@@ -118,8 +118,8 @@ user's word, never inferred: `git-guard.assistant` in `.claude/vdm-plugins.json`
   `git-guard-prepare --grant`, which reads `HEAD:<config path>`. An edit nobody committed grants nothing. No
   `jq`, no file in `HEAD`, a value that is neither word — no grant, and everything works as it always did.
 - **The grant changes only by the user's run.** Write the key when the user asks for it, then prepare the commit
-  as usual: a commit whose index changes `git-guard.assistant` is always handed off as a line, even where commit is
-  granted. The grant takes effect once the user runs that line.
+  as usual: a commit whose index changes vdm-plugins.json at all — `.claude/` or `.qwen/`, any key — is always
+  handed off as a line, even where commit is granted. The grant takes effect once the user runs that line.
 - **Commit, granted:** stage the block and run `git-guard-prepare "<subject>"`. The helper builds the same line,
   with every check in it, runs it itself, prints git's output and `committed <sha> <subject>`, and leaves no line
   to hand off. A raw `git commit` stays blocked: the hook sends it back to the prep. If the commit fails (a hook, a
@@ -130,10 +130,12 @@ user's word, never inferred: `git-guard.assistant` in `.claude/vdm-plugins.json`
 - **Push, granted:** a plain `git push [remote] [branch]` run as its own command goes through the hook. What it
   may carry is a list of what is allowed, because git takes any unambiguous prefix of a long option (`--forc` is
   `--force`): options only from `-u`/`--set-upstream`, `--tags`, `--follow-tags`, `-q`, `-v`, `-n`/`--dry-run`,
-  `--atomic`, `--porcelain`, `--progress`; a remote by name, not a URL or a path; refspecs without `+`, without a
-  leading `:` and without patterns. Refused too: a `cd` or `git -C` in front, a push inside `bash -c` or `$( )`,
-  and any push from a repository whose config sets `remote.<x>.mirror` or a `+` push refspec — there even a plain
-  push forces. Push once the commits of the block are in, and not for notes alone into a branch under review.
+  `--atomic`, `--porcelain`, `--progress`; a remote configured in the repository, by name — not a URL, not a path;
+  refspecs without `+`, without a leading `:` and without patterns. The push is the **only** command of the call:
+  nothing before it, after it, piped beside it or redirected — whatever runs there runs after the hook read the
+  repository (`git config remote.x.mirror true && git push`). Refused too: `git -C` in front, a push inside
+  `bash -c` or `$( )`, `GIT_DIR` / `GIT_WORK_TREE` / `GIT_CONFIG_*` in the environment, and any push from a
+  repository whose config sets `remote.<x>.mirror` or a `+` push refspec — there even a plain push forces. Push once the commits of the block are in, and not for notes alone into a branch under review.
 - **Nothing marks the commit as the assistant's** — the author and the committer stay what git is configured with
   (decided with the user: docs/tasks/git-commit-privilege in the plugin repository, DL #2).
 

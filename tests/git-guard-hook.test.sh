@@ -124,7 +124,7 @@ FG="$TMP/grant"
 mkdir -p "$FG/.claude"
 ( cd "$FG" && git init -q . && git config user.email t@t && git config user.name t ) >/dev/null 2>&1
 printf '{"git-guard":{"assistant":["commit","push"]}}\n' > "$FG/.claude/vdm-plugins.json"
-( cd "$FG" && git add -A && git commit -qm init ) >/dev/null 2>&1
+( cd "$FG" && git add -A && git commit -qm init && git remote add origin "$TMP/nowhere.git" ) >/dev/null 2>&1
 pcmd="git "; pcmd="${pcmd}push"
 
 payload "$pcmd origin master" "$FG" "$TMP/p-push.json"
@@ -135,6 +135,11 @@ payload "$pcmd --force origin master" "$FG" "$TMP/p-force.json"
 OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-force.json" 2>&1); RC=$?
 eq "RED: …a forced one does not" 2 "$RC"
 says "…and the refusal says why" "$OUT" "is not among the options a granted push may carry"
+
+payload "$pcmd upstream master" "$FG" "$TMP/p-noremote.json"
+OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-noremote.json" 2>&1); RC=$?
+eq "RED: …nor one to a remote the repository does not have" 2 "$RC"
+says "…and the refusal says so" "$OUT" "is not a configured remote"
 
 ( cd "$FG" && git config remote.origin.mirror true )
 payload "$pcmd origin master" "$FG" "$TMP/p-mirror.json"

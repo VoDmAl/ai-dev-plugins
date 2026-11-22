@@ -1,6 +1,9 @@
 {
   "git-guard": {
-    "subject-max": 80
+    "subject-max": 80,
+    "assistant": [
+      "commit"
+    ]
   },
   "intercom": {
     "mail-session": true

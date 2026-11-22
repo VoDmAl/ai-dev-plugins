@@ -137,7 +137,15 @@ PUSH_CASES = [
     (True,  "set upstream",                  'git push -u origin feature-x'),
     (True,  "tags",                          'git push --tags'),
     (True,  "a refspec that only renames",   'git push origin HEAD:refs/heads/main'),
-    (True,  "after a status, in sequence",   'git status --short && git push'),
+    (False, "stderr joined to stdout",       'git push origin master 2>&1'),
+    (False, "a redirect onto the config",    'git push > .git/config'),
+    # Alone in the call: what runs beside the push runs after the hook read the
+    # repository (automated security review of 9a7b5c1, 2026-11-20).
+    (False, "after a status, in sequence",   'git status --short && git push'),
+    (False, "config changed in the same call", 'git config remote.origin.mirror true && git push'),
+    (False, "GIT_DIR exported first",        'export GIT_DIR=/other/.git; git push'),
+    (False, "piped into tail",               'git push 2>&1 | tail -3'),
+    (False, ".git/config written first",     "printf x >> .git/config && git push"),
     (False, "--force",                       'git push --force'),
     (False, "-f",                            'git push -f origin master'),
     (False, "-f inside a cluster",           'git push -uf origin master'),

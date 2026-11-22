@@ -659,50 +659,86 @@ _REMOTE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 _REFSPEC_OK = re.compile(r"[A-Za-z0-9._/@^~-]+(:[A-Za-z0-9._/-]+)?")
 
 
+def _push_positional(argv):
+    """The words of `git push …` that are not options: remote, then refspecs."""
+    return [a for a in argv[2:] if not (a.startswith("-") and len(a) > 1)]
+
+
 def push_refusal(command):
     """Why this push cannot go under the grant, or None when it can. Allowed: a
-    plain `git push [remote] [refspec…]` run as its own command in the directory
-    the session is in — the one the grant was read for: options from a short
-    list, a remote by name (no URL), refspecs that neither force (+), delete (:x)
-    nor match by pattern."""
+    plain `git push [remote] [refspec…]` as the ONLY command of the call, run in
+    the directory the session is in — the one the grant was read for: options
+    from a short list, a remote by name (checked against the configured ones by
+    push_target_refusal), refspecs that neither force (+), delete (:x) nor match
+    by pattern. Alone, because whatever runs beside it in the same call — `git
+    config remote.x.mirror true`, an `export GIT_DIR=…`, a write to .git/config —
+    runs after the hook has read the repository and before the push
+    (automated security review of 9a7b5c1, 2026-11-20)."""
     try:
         commands = simple_commands(command)
     except ValueError:
         return "the command cannot be read word by word"
-    found = False
-    for argv in commands:
-        if argv and os.path.basename(argv[0]) in ("cd", "pushd"):
-            return "it changes directory first, and the grant was read for the directory the session is in"
-        for script in _inner_scripts(argv):
-            if _command_invokes(script, "push"):
-                return "the push runs inside a nested shell or a substitution"
-        if "push" not in _git_subcommands(argv):
-            continue
-        found = True
-        if os.path.basename(argv[0]) != "git":
-            return f"`{argv[0]}` stands in front of git — only a push run as its own command goes under the grant"
-        if len(argv) < 2 or argv[1] != "push":
-            return f"`{argv[1]}` stands between git and push — options of git itself can point it elsewhere"
-        positional = []
-        for a in argv[2:]:
-            if a.startswith("--"):
-                if a not in _PUSH_LONG_OK:
-                    return f"`{a}` is not among the options a granted push may carry"
-            elif a.startswith("-") and len(a) > 1:
-                if not set(a[1:]) <= _PUSH_SHORT_OK:
-                    return f"`{a}` is not among the options a granted push may carry"
-            else:
-                positional.append(a)
-        if positional and not _REMOTE_NAME.fullmatch(positional[0]):
-            return f"`{positional[0]}` is not a remote's name — a push to a URL or a path is the user's"
-        for ref in positional[1:]:
-            if ref.startswith("+"):
-                return f"the refspec `{ref}` forces"
-            if ref.startswith(":"):
-                return f"the refspec `{ref}` deletes a remote branch"
-            if not _REFSPEC_OK.fullmatch(ref):
-                return f"the refspec `{ref}` is not a plain one"
-    return None if found else "no push to check"
+    if len(commands) != 1:
+        return "a granted push goes as the only command of the call — nothing before, after or piped beside it"
+    argv = commands[0]
+    for script in _inner_scripts(argv):
+        if _command_invokes(script, "push"):
+            return "the push runs inside a nested shell or a substitution"
+    if "push" not in _git_subcommands(argv):
+        return "no push to check"
+    if os.path.basename(argv[0]) != "git":
+        return f"`{argv[0]}` stands in front of git — only a push run as its own command goes under the grant"
+    if len(argv) < 2 or argv[1] != "push":
+        return f"`{argv[1]}` stands between git and push — options of git itself can point it elsewhere"
+    # The reader leaves redirections in as words (`>`, `>&`, `<`). The shell
+    # opens them before git starts: `git push > .git/config` rewrites the config
+    # the hook has just read. The harness keeps both streams anyway.
+    redirect = next((a for a in argv[2:] if a[:1] in "<>" or a.startswith("&>")), None)
+    if redirect:
+        return f"the redirection `{redirect}` runs before the push — push without one"
+    for a in argv[2:]:
+        if a.startswith("--"):
+            if a not in _PUSH_LONG_OK:
+                return f"`{a}` is not among the options a granted push may carry"
+        elif a.startswith("-") and len(a) > 1:
+            if not set(a[1:]) <= _PUSH_SHORT_OK:
+                return f"`{a}` is not among the options a granted push may carry"
+    positional = _push_positional(argv)
+    if positional and not _REMOTE_NAME.fullmatch(positional[0]):
+        return f"`{positional[0]}` is not a remote's name — a push to a URL or a path is the user's"
+    for ref in positional[1:]:
+        if ref.startswith("+"):
+            return f"the refspec `{ref}` forces"
+        if ref.startswith(":"):
+            return f"the refspec `{ref}` deletes a remote branch"
+        if not _REFSPEC_OK.fullmatch(ref):
+            return f"the refspec `{ref}` is not a plain one"
+    return None
+
+
+# Variables that point git at another repository or feed it config, inherited
+# from the harness by the shell the push runs in.
+_PUSH_ENV_DENIED = ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT")
+
+
+def push_target_refusal(command, cwd):
+    """Why the push's target is not one the grant covers, or None. A word that
+    looks like a name is a path to git when no remote has it (`git push ..
+    main`), so the remote must be a configured one; and git must not be pointed
+    elsewhere by the environment."""
+    env = [k for k in _PUSH_ENV_DENIED if os.environ.get(k)]
+    if env:
+        return f"`{env[0]}` is set in the environment and can point git elsewhere"
+    try:
+        argv = simple_commands(command)[0]
+    except (ValueError, IndexError):
+        return "the command cannot be read word by word"
+    positional = _push_positional(argv)
+    if positional:
+        remotes = set(run_git(["remote"], cwd=cwd).split())
+        if positional[0] not in remotes:
+            return f"`{positional[0]}` is not a configured remote of this repository"
+    return None
 
 
 def push_config_refusal(cwd):
@@ -747,8 +783,9 @@ def build_push_refusal(why, command):
         "This project lets the assistant push, but only a plain push from the repository the",
         "session is in: `git push [remote] [branch]` as its own command, a remote by name, options",
         "only from -u/--set-upstream, --tags, --follow-tags, -q, -v, -n/--dry-run, --atomic,",
-        "--porcelain, --progress — no force, no deletion, no `cd` or `git -C` in front, and not",
-        "from a repository whose config mirrors or forces. Push plainly, or hand the user the command.",
+        "--porcelain, --progress — no force, no deletion, a configured remote, the push as the only",
+        "command of the call, and not from a repository whose config mirrors or forces. Push",
+        "plainly, or hand the user the command.",
         "",
     ])
 
@@ -779,7 +816,7 @@ def main():
         if grant is None:
             grant = committed_grant(cwd)
         if op_subcommand == "push" and "push" in grant:
-            why = push_refusal(command) or push_config_refusal(cwd)
+            why = push_refusal(command) or push_target_refusal(command, cwd) or push_config_refusal(cwd)
             if why is None:
                 continue
             print(build_push_refusal(why, command), file=sys.stderr)

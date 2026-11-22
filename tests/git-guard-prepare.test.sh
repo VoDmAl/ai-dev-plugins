@@ -1551,6 +1551,16 @@ expect_says "RED: …says the grant changes only by the user's run" "$out" "the 
 expect_says "RED: …hands off the line" "$out" "git commit -F"
 expect_eq "RED: …and commits nothing itself" "$before" "$(git rev-parse HEAD)"
 
+d=$(grant_repo grant_other_key '{"git-guard":{"assistant":["commit"]}}'); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf '{"git-guard":{"assistant":["commit"],"subject-max":60}}\n' > .claude/vdm-plugins.json
+git add .claude/vdm-plugins.json
+before=$(git rev-parse HEAD)
+out=$("$PREP" "[*] another key of the config" 2>&1); rc=$?
+expect_exit "a commit that changes another key of the config → exit 0" 0 "$rc"
+expect_says "RED: …goes to the user too: the whole file is where the grant lives" "$out" "the grant changes only by the user"
+expect_eq "RED: …and commits nothing itself" "$before" "$(git rev-parse HEAD)"
+
 d=$(grant_repo grant_fail '{"git-guard":{"assistant":["commit"]}}'); cd "$d" || exit 1
 export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
 mkdir -p .git/hooks

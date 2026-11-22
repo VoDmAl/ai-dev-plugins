@@ -1774,12 +1774,19 @@ fi
 # Survey behind it: in 30 days the owner pasted 1614 lines and 490 pushes, and
 # 47 lines died on "paths changed" in the minutes between prep and run — the
 # window this closes.
+# The comparison is the whole config file in both places a harness keeps it,
+# not the one key at the one path resolve_config_path picks: a commit that
+# touches either goes to the user (automated security review of 9a7b5c1,
+# 2026-11-20). `diff-index`, not `git diff --cached`, so the read writes no index.
 grant_now=$(grant_of HEAD:)
 if grant_has "$grant_now" commit; then
-  if [ "$(grant_of :)" != "$grant_now" ]; then
+  grant_top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+  if ! git -C "$grant_top" diff-index --cached --quiet HEAD -- \
+       .claude/vdm-plugins.json .qwen/vdm-plugins.json 2>/dev/null; then
     {
-      echo "git-guard-prepare: this commit changes \`git-guard.assistant\` — the grant changes only by the user's own"
-      echo "                   run of the line. Hand off the line below; no commit was made."
+      echo "git-guard-prepare: this commit changes vdm-plugins.json, where \`git-guard.assistant\` lives:"
+      echo "                   the grant changes only by the user's own run of the line. Hand off the line below;"
+      echo "                   no commit was made."
     } >&2
   else
     echo "git-guard-prepare: this project grants the assistant commit (git-guard.assistant, committed) — committing now" >&2
