@@ -1001,7 +1001,7 @@ mksession sib.json      "$LIVE_PID" "$TMP/hop-b-2"   hop-b2-sibling  idle "$SOCK
 mksession live-a.json   "$LIVE_PID" "$TMP/hop-a"     hop-a-33        idle "$SOCKS/a.sock"
 
 printf 'The body.\n' > "$B/live.md"
-out="$( cd "$TMP/hop-a" && CLAUDE_CODE_SESSION_ID=self-sid bash "$IC" send hop-b body-live --title "Wake up" --body "$B/live.md" 2>&1 )"; rc=$?
+out="$( cd "$TMP/hop-a" && CLAUDE_CODE_SESSION_ID=self-sid bash "$IC" send hop-b body-live --waits "the fixture waits" --title "Wake up" --body "$B/live.md" 2>&1 )"; rc=$?
 eq "send still succeeds with live sessions around" "$rc" "0"
 says "a live session of the recipient is named" "$out" "hop-b-11 (idle)"
 says "…a busy one is listed too" "$out" "hop-b-22 (busy)"
@@ -1014,14 +1014,14 @@ says_not "a sync-conflict copy from another machine is not live" "$out" "hop-b-c
 says_not "the caller's own session is never woken" "$out" "hop-b-self"
 says_not "a sibling directory sharing the prefix is someone else" "$out" "hop-b2-sibling"
 
-out="$( cd "$TMP/hop-a" && bash "$IC" send hop-b body-scaffold --title "Later" 2>&1 )"
+out="$( cd "$TMP/hop-a" && bash "$IC" send hop-b body-scaffold --waits "the fixture waits" --title "Later" 2>&1 )"
 says "a scaffold is woken only after its body is written" "$out" "once the body is written"
 
-out="$( cd "$TMP/hop-a" && bash "$IC" send hop-c body-nolive --body "$B/live.md" 2>&1 )"
+out="$( cd "$TMP/hop-a" && bash "$IC" send hop-c body-nolive --waits "the fixture waits" --body "$B/live.md" 2>&1 )"
 says_not "no live session of the recipient ⇒ no wake line, as before" "$out" "SendMessage"
 
 mv "$SESS" "$SESS.off"
-out="$( cd "$TMP/hop-a" && bash "$IC" send hop-b body-nosess --body "$B/live.md" 2>&1 )"; rc=$?
+out="$( cd "$TMP/hop-a" && bash "$IC" send hop-b body-nosess --waits "the fixture waits" --body "$B/live.md" 2>&1 )"; rc=$?
 eq "a harness that keeps no session files ⇒ send works as before" "$rc" "0"
 says_not "…and says nothing about waking" "$out" "SendMessage"
 mv "$SESS.off" "$SESS"
@@ -1031,9 +1031,9 @@ mv "$SESS.off" "$SESS"
 mkrepo "$TMP/hop-b/nested" "git@example.com:acme/nested.git"
 ( cd "$TMP/hop-b/nested" && bash "$IC" register --name "nested" --describe "a repo inside hop-b" >/dev/null 2>&1 )
 mksession nested.json "$LIVE_PID" "$TMP/hop-b/nested" nested-44 idle "$SOCKS/c.sock"
-out="$( cd "$TMP/hop-a" && bash "$IC" send hop-b body-nest --body "$B/live.md" 2>&1 )"
+out="$( cd "$TMP/hop-a" && bash "$IC" send hop-b body-nest --waits "the fixture waits" --body "$B/live.md" 2>&1 )"
 says_not "a session in a nested repo is not the outer repo's" "$out" "nested-44"
-out="$( cd "$TMP/hop-a" && bash "$IC" send nested body-nest2 --body "$B/live.md" 2>&1 )"
+out="$( cd "$TMP/hop-a" && bash "$IC" send nested body-nest2 --waits "the fixture waits" --body "$B/live.md" 2>&1 )"
 says "…it is the nested repo's" "$out" "nested-44"
 rm -f "$SESS/nested.json"
 
@@ -1041,7 +1041,7 @@ echo "-- the receipt"
 out="$( cd "$TMP/hop-b" && bash "$IC" pickup body-live 2>&1 )"
 says "pickup offers a receipt to the sender's live session" "$out" "hop-a-33"
 says "…with a text that names the letter and who took it" "$out" '✅ intercom: `body-live` picked up by `hop-b`'
-( cd "$TMP/hop-c" && bash "$IC" send hop-b from-c --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-c" && bash "$IC" send hop-b from-c --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 out="$( cd "$TMP/hop-b" && bash "$IC" pickup from-c 2>&1 )"
 says_not "a sender with no live session gets no receipt line" "$out" "SendMessage"
 
@@ -1096,7 +1096,7 @@ turn() {  # turn <dir> <sessionId> <cwd> <timestamp> [<origin>] — one turn in 
   printf '{"type":"user","timestamp":"%s","sessionId":"%s","cwd":"%s","turnOrigin":"%s","message":{"role":"user","content":"x"}}\n' \
     "$4" "$2" "$3" "${5:-human}" >> "$PROJ/$1/$2.jsonl"
 }
-wake_out() { ( cd "$TMP/hop-a" && CLAUDE_CODE_SESSION_ID=self-sid VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-b "$1" --body "$B/live.md" 2>&1 ); }
+wake_out() { ( cd "$TMP/hop-a" && CLAUDE_CODE_SESSION_ID=self-sid VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-b "$1" --waits "the fixture waits" --body "$B/live.md" 2>&1 ); }
 out="$(wake_out one-nodata)"
 says "RED: with no turn of the owner's anywhere, one session is woken, not each" "$out" "→ wake one:"
 eq "…exactly one" "$(printf '%s\n' "$out" | grep -c '→ wake one:')" "1"
@@ -1187,7 +1187,7 @@ out="$( cd "$TMP/hop-a" && VDM_INTERCOM_NOW="$NOW_EPOCH" VDM_INTERCOM_TODAY=2026
 says_not "RED: sent does not offer a focused session either" "$out" "hop-b-focus"
 mkdir -p "$TMP/hop-c"
 mksession foc-c.json "$FOC_PID" "$TMP/hop-c" hop-c-focus idle "$SOCKS/c.sock"
-out="$( cd "$TMP/hop-a" && bash "$IC" send hop-c foc-only --body "$B/live.md" 2>&1 )"
+out="$( cd "$TMP/hop-a" && bash "$IC" send hop-c foc-only --waits "the fixture waits" --body "$B/live.md" 2>&1 )"
 says_not "RED: a recipient whose only live session is focused — no live list" "$out" "live session(s)"
 says_not "…and nothing to wake" "$out" "SendMessage"
 rm -f "$SESS/foc-b.json" "$SESS/foc-c.json" "$PROJ/hb/sid-hop-b-focus.jsonl" "$VDM_INTERCOM_ROOT"/hop-c/foc-only.md
@@ -1219,7 +1219,7 @@ out="$(sent_c)"
 says "RED: a session on the other machine is named with how long ago it was active" "$out" "on \`m-other\` one was active 3 min ago"
 says "…as one that cannot be woken from here" "$out" "cannot be woken from here"
 says_not "…not as 'no live session — it waits for their next check'" "$out" "no live session — it waits"
-out="$( cd "$TMP/hop-a" && VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-c far-one --body "$B/live.md" 2>&1 )"
+out="$( cd "$TMP/hop-a" && VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-c far-one --waits "the fixture waits" --body "$B/live.md" 2>&1 )"
 says "RED: send says the same, where it used to say nothing" "$out" "📣 no live session on this machine — on \`m-other\`"
 rm -f "$VDM_INTERCOM_ROOT/hop-c/far-one.md"
 hookrec hc "sid-c-far" "$TMP/hop-c" "2026-10-04T10:58:00Z" m-other focused
@@ -1364,8 +1364,8 @@ echo "-- a chain between intercom sessions stops (intercom-session-wake, item 4)
 # fast may agree on what is the owner's to decide. A link written in a mail
 # session is marked `session: mail`; past 3 such links in a row the next one is
 # refused and goes to the owner instead. A link from any other session ends the run.
-msend() { ( cd "$TMP/$1" && shift && VDX_INTERCOM=1 bash "$IC" send "$@" --body "$B/live.md" 2>&1 ); }
-( cd "$TMP/hop-a" && bash "$IC" send hop-b ch-0 --body "$B/live.md" >/dev/null 2>&1 )
+msend() { ( cd "$TMP/$1" && shift && VDX_INTERCOM=1 bash "$IC" send "$@" --waits "the fixture waits" --body "$B/live.md" 2>&1 ); }
+( cd "$TMP/hop-a" && bash "$IC" send hop-b ch-0 --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 says_not "a letter from an ordinary session carries no session mark" "$(cat "$VDM_INTERCOM_ROOT/hop-b/ch-0.md")" "session:"
 out="$(msend hop-b hop-a ch-1 --reply-to hop-b/ch-0)"; rc=$?
 eq "an intercom session answers a brief" "$rc" "0"
@@ -1381,7 +1381,7 @@ says "…and where the question goes instead" "$out" "one line on their list at 
 out="$( cd "$TMP/hop-a" && VDX_INTERCOM=1 bash "$IC" reply ch-3 --done "agreed" --ball "nobody — closed" 2>&1 )"; rc=$?
 eq "RED: reply in an intercom session is held by the same limit" "$rc" "4"
 [ -f "$VDM_INTERCOM_ROOT/hop-a/ch-3.md" ] && ok "…and the letter stays in the inbox, not archived" || bad "a refused reply archived its letter"
-out="$( cd "$TMP/hop-a" && bash "$IC" send hop-b ch-4 --reply-to hop-a/ch-3 --body "$B/live.md" 2>&1 )"; rc=$?
+out="$( cd "$TMP/hop-a" && bash "$IC" send hop-b ch-4 --waits "the fixture waits" --reply-to hop-a/ch-3 --body "$B/live.md" 2>&1 )"; rc=$?
 eq "a session the owner works in continues the chain" "$rc" "0"
 out="$(msend hop-b hop-a ch-5 --reply-to hop-b/ch-4)"; rc=$?
 eq "…and after that move the intercom sessions may answer again" "$rc" "0"
@@ -1398,7 +1398,7 @@ echo "-- the sender starts the recipient's intercom session, no key (intercom-se
 VX="$TMP/vdx-shim"; mkdir -p "$VX"
 printf '#!/bin/sh\n[ "$1" = --version ] && { [ -n "${VDX_SHIM_VERSION-0.63.0}" ] && echo "${VDX_SHIM_VERSION-0.63.0}"; exit 0; }\necho "$*" >> "%s/vdx.log"\n' "$TMP" > "$VX/vdx"
 chmod +x "$VX/vdx"
-vsend() { ( cd "$TMP/hop-a" && PATH="$VX:$PATH" CLAUDE_CODE_SESSION_ID=self-sid bash "$IC" send hop-b "$@" 2>&1 ); }
+vsend() { ( cd "$TMP/hop-a" && PATH="$VX:$PATH" CLAUDE_CODE_SESSION_ID=self-sid bash "$IC" send hop-b "$@" --waits "the fixture waits" 2>&1 ); }
 rm -rf "$TMP/hop-b/.claude"
 HB_PATH="$(jq -r '.paths[0]' "$VDM_INTERCOM_ROOT/_registry/hop-b.json")"
 out="$(vsend ms-start --body "$B/live.md")"
@@ -1439,10 +1439,10 @@ mksession mail-b.json "$MAIL_PID" "$TMP/hop-b" hop-b-mail idle "$SOCKS/b.sock"
 out="$(vsend ms-live --body "$B/live.md")"
 says "an intercom session live here is woken, as before" "$out" "→ wake one: hop-b-mail"
 says_not "…and none is started" "$out" "vdx ai --intercom"
-out="$( cd "$TMP/hop-b" && PATH="$VX:$PATH" bash "$IC" send hop-b ms-self --body "$B/live.md" 2>&1 )"
+out="$( cd "$TMP/hop-b" && PATH="$VX:$PATH" bash "$IC" send hop-b ms-self --waits "the fixture waits" --body "$B/live.md" 2>&1 )"
 says_not "RED: a note to one's own project does not wake its intercom session" "$out" "wake one: hop-b-mail"
 rm -f "$SESS/mail-b.json"
-out="$( cd "$TMP/hop-b" && PATH="$VX:$PATH" bash "$IC" send hop-b ms-self2 --body "$B/live.md" 2>&1 )"
+out="$( cd "$TMP/hop-b" && PATH="$VX:$PATH" bash "$IC" send hop-b ms-self2 --waits "the fixture waits" --body "$B/live.md" 2>&1 )"
 says_not "RED: …nor starts one" "$out" "vdx ai --intercom"
 [ ! -s "$TMP/vdx.log" ] && ok "send never runs vdx itself: it names the start" || bad "send ran vdx" "$(cat "$TMP/vdx.log")"
 # The registry lists every checkout seen, the harness's copy of a plugin
@@ -1463,8 +1463,8 @@ echo "-- an intercom session ends itself with close (intercom-session-wake, DL #
 # owner, read from `taken:`. A letter nobody took is a letter nobody handled.
 mkrepo "$TMP/mail-x" "git@example.com:acme/mail-x.git"
 ( cd "$TMP/mail-x" && bash "$IC" register --name "mail-x" --describe "a project with an intercom session" >/dev/null 2>&1 )
-for s in mx-1 mx-2 mx-3 mx-4 mx-5 mx-6; do ( cd "$TMP/hop-a" && bash "$IC" send mail-x "$s" --body "$B/live.md" >/dev/null 2>&1 ); done
-( cd "$TMP/mail-x" && bash "$IC" send mail-x mx-note --body "$B/live.md" >/dev/null 2>&1 )
+for s in mx-1 mx-2 mx-3 mx-4 mx-5 mx-6; do ( cd "$TMP/hop-a" && bash "$IC" send mail-x "$s" --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 ); done
+( cd "$TMP/mail-x" && bash "$IC" send mail-x mx-note --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 mclose() { ( cd "$TMP/mail-x" && PATH="$VX:$PATH" bash "$IC" close 2>&1 ); }
 : > "$TMP/vdx.log"
 out="$(mclose)"; rc=$?
@@ -1662,7 +1662,7 @@ echo "-- taken by a session that is gone (intercom-taken-by-gone-session)"
 markit() { awk -v m="$2" 'NR == 1 { print; print "taken: " m " 2026-10-29T20:19:00Z"; next } { print }' \
   "$VDM_INTERCOM_ROOT/hop-b/$1.md" > "$TMP/mark.tmp" && mv "$TMP/mark.tmp" "$VDM_INTERCOM_ROOT/hop-b/$1.md"; }
 for s in tg-gone tg-live tg-nosock tg-other tg-self tg-focus tg-old; do
-  ( cd "$TMP/hop-a" && bash "$IC" send hop-b "$s" --body "$B/live.md" >/dev/null 2>&1 )
+  ( cd "$TMP/hop-a" && bash "$IC" send hop-b "$s" --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 done
 env VDX_FOCUSED=1 python3 -c 'import time; time.sleep(300)' & TGF_PID=$!; disown "$TGF_PID" 2>/dev/null || true
 mksession tg-foc.json "$TGF_PID" "$TMP/hop-b" hop-b-tgfocus idle "$SOCKS/b.sock"
@@ -1721,7 +1721,7 @@ echo "-- two live sessions of one name, and one renamed by --resume: the mark kn
 # (2026-11-09: its own letters read "gone", with --force offered). The mark carries
 # the id, between the name and the time (DL #4).
 for s in sb-twin sb-gone sb-resume sb-plain; do
-  ( cd "$TMP/hop-a" && bash "$IC" send hop-b "$s" --body "$B/live.md" >/dev/null 2>&1 )
+  ( cd "$TMP/hop-a" && bash "$IC" send hop-b "$s" --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 done
 mksession sb-t1.json "$LIVE_PID" "$TMP/hop-b" hop-b-twin idle "$SOCKS/b.sock" sid-twin-1
 mksession sb-t2.json "$LIVE_PID" "$TMP/hop-b" hop-b-twin idle "$SOCKS/b.sock" sid-twin-2
@@ -1749,7 +1749,7 @@ says "…the session that took it reads it as its own (control)" "$(sbline "$out
 for f in 1 2; do
   jq --arg t "hop-b@m:@$f.%$f" '.tmux = $t' "$SESS/sb-t$f.json" > "$SESS/sb-t$f.tmp" && mv "$SESS/sb-t$f.tmp" "$SESS/sb-t$f.json"
 done
-for s in sb-addr sb-addr-one; do ( cd "$TMP/hop-a" && bash "$IC" send hop-b "$s" --body "$B/live.md" >/dev/null 2>&1 ); done
+for s in sb-addr sb-addr-one; do ( cd "$TMP/hop-a" && bash "$IC" send hop-b "$s" --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 ); done
 forsid() { awk -v l="for-session: $2" 'NR == 1 { print; print l; next } { print }' "$VDM_INTERCOM_ROOT/hop-b/$1.md" > "$TMP/fs.tmp" \
   && mv "$TMP/fs.tmp" "$VDM_INTERCOM_ROOT/hop-b/$1.md"; }
 forsid sb-addr sid-twin-2
@@ -1861,7 +1861,7 @@ mksession tf.json "$TF_PID"  "$TMP/hop-t" hop-t-focus idle "$SOCKS/b.sock"
 mksession tq.json "$TQ_PID"  "$TMP/hop-t" hop-t-quiet idle "$SOCKS/b.sock"
 mksession tp.json "$TPL_PID" "$TMP/hop-t" hop-t-plain idle "$SOCKS/b.sock"
 settopic 7 "$T1"
-tsend() { ( cd "$TMP/hop-a" && PATH="$TP" CLAUDE_CODE_SESSION_ID=self-sid VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-t "$@" 2>&1 ); }
+tsend() { ( cd "$TMP/hop-a" && PATH="$TP" CLAUDE_CODE_SESSION_ID=self-sid VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-t "$@" --waits "the fixture waits" 2>&1 ); }
 tfoc()  { ( cd "$TMP/hop-t" && PATH="$TP" VDX_FOCUSED=1 TMUX="$TX/sock,4242,0" TMUX_PANE=%7 CLAUDE_CODE_SESSION_ID=sid-hop-t-focus \
             VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" "$@" 2>&1 ); }
 tpl()   { ( cd "$TMP/hop-t" && PATH="$TP" CLAUDE_CODE_SESSION_ID=sid-hop-t-plain VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" "$@" 2>&1 ); }
@@ -2025,7 +2025,7 @@ ranswer() { hopa reply "$1" --done "done" --ball "nobody — closed"; }
 
 rbrief ra-1
 eq "RED: a letter carries the session that wrote it" "$(grep '^from-session:' "$HI/ra-1.md")" "from-session: sid-hop-r-focus"
-( cd "$TMP/hop-r" && bash "$IC" send hop-a ra-nosid --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-r" && bash "$IC" send hop-a ra-nosid --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 grep -q '^from-session:' "$HI/ra-nosid.md" && bad "a harness that names no session writes no field" "$(grep '^from-session:' "$HI/ra-nosid.md")" || ok "a harness that names no session writes no field"
 rmail send hop-a ra-mail --body "$B/live.md" >/dev/null
 grep -q '^from-session:' "$HI/ra-mail.md" && bad "an intercom session's letter names no session: the project's intercom session answers for it" "$(grep '^from-session:' "$HI/ra-mail.md")" || ok "an intercom session's letter names no session: the project's intercom session answers for it"
@@ -2104,7 +2104,7 @@ out="$(rmail take ra-4-back)"; rc=$?
 eq "…and works" "$rc" "0"
 rmail release ra-4-back >/dev/null
 rbrief ra-5
-out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" CLAUDE_CODE_SESSION_ID=sid-hop-a VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" reply ra-5 --done "done" --ball "nobody — closed" 2>&1 )"
+out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" CLAUDE_CODE_SESSION_ID=sid-hop-a VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" reply ra-5 --done "done" --ball "nobody — closed" --waits "the fixture waits" 2>&1 )"
 says "RED: …and send says so" "$out" "the session that wrote the letter this answers is gone — an ordinary letter"
 says "…and goes on as before: the intercom session is started" "$out" "start it with your shell tool"
 
@@ -2306,7 +2306,7 @@ says "RED: …and one that continues an ordinary letter" "$(printf '%s\n' "$out"
 rm -f "$QI/q-fake.md" "$QI/q-noask.md"
 
 # Nobody to ask through: the question does not go, and the way to HQ is named.
-( cd "$TMP/hop-r" && VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID=sid-qrm bash "$IC" send hop-q q-frommail --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-r" && VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID=sid-qrm bash "$IC" send hop-q q-frommail --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 out="$(qmail ask q-frommail --question "Кому?")"; rc=$?
 eq "RED: a letter from an intercom session has nobody to ask through" "$rc" "3"
 says "…said so" "$out" "written in an intercom session"
@@ -2314,16 +2314,16 @@ says "RED: …the way to the owner's list is named" "$out" "one line on their li
 says "…and the letter it is about" "$out" "hop-q/q-frommail"
 [ ! -f "$RI/q-frommail-ask.md" ] && ok "…nothing sent" || bad "…nothing sent" "sent"
 grep -q '^deferred:' "$QI/q-frommail.md" && bad "…and the letter does not claim to wait" "$(grep '^deferred:' "$QI/q-frommail.md")" || ok "…and the letter does not claim to wait"
-( cd "$TMP/hop-r" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-q q-old --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-r" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-q q-old --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 out="$(qmail ask q-old --question "Кому?")"; rc=$?
 eq "RED: nor a letter that names no session" "$rc" "3"
 says "…said so" "$out" "it names no session"
-( cd "$TMP/hop-r" && CLAUDE_CODE_SESSION_ID=sid-gone bash "$IC" send hop-q q-gone --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-r" && CLAUDE_CODE_SESSION_ID=sid-gone bash "$IC" send hop-q q-gone --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 out="$(qmail ask q-gone --question "Кому?")"; rc=$?
 eq "RED: nor a session that is gone" "$rc" "3"
 says "…said so" "$out" "the session that wrote it is gone"
 printf '{"hookEvent":"SessionStart","type":"hook_success","content":"[intercom] 🪪 You are `hop-r` on `m-other`"}\n{"type":"assistant","timestamp":"2026-10-04T10:50:00.000Z"}\n' > "$QPROJ/sid-far.jsonl"
-( cd "$TMP/hop-r" && CLAUDE_CODE_SESSION_ID=sid-far bash "$IC" send hop-q q-far --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-r" && CLAUDE_CODE_SESSION_ID=sid-far bash "$IC" send hop-q q-far --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 out="$(qmail ask q-far --question "Там?")"; rc=$?
 eq "RED: a session on another machine is asked" "$rc" "0"
 says "…it cannot be woken from here" "$out" "it cannot be woken from here"
@@ -2394,7 +2394,7 @@ echo "-- mail piling up: no key is offered any more (intercom-session-no-key)"
 # nine days old, no key.
 mkrepo "$TMP/pile" "git@example.com:acme/pile.git"
 ( cd "$TMP/pile" && bash "$IC" register --name "pile" --describe "a project whose mail piles up" >/dev/null 2>&1 )
-for s in pl-1 pl-2 pl-3 pl-4 pl-5; do ( cd "$TMP/hop-a" && bash "$IC" send pile "$s" --body "$B/live.md" >/dev/null 2>&1 ); done
+for s in pl-1 pl-2 pl-3 pl-4 pl-5; do ( cd "$TMP/hop-a" && bash "$IC" send pile "$s" --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 ); done
 d0="$(sed -n 's/^created: \([0-9-]*\)T.*/\1/p' "$VDM_INTERCOM_ROOT/pile/pl-1.md")"
 later="$(date -j -v+9d -f %Y-%m-%d "$d0" +%Y-%m-%d 2>/dev/null || date -u -d "$d0 +9 days" +%Y-%m-%d)"
 eq "the canary: five letters from others lie in the inbox" "$(ls "$VDM_INTERCOM_ROOT/pile/" | grep -c '^pl-[0-9].md$')" "5"
@@ -2807,7 +2807,7 @@ out="$(wake_out hq-mail)"
 says "RED: a live intercom session still comes first" "$out" "→ wake one: hop-b-mail"
 rm -f "$SESS/hq-mail.json"
 
-note_out() { ( cd "$TMP/hop-b" && CLAUDE_CODE_SESSION_ID="$1" VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-b "$2" --body "$B/live.md" 2>&1 ); }
+note_out() { ( cd "$TMP/hop-b" && CLAUDE_CODE_SESSION_ID="$1" VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-b "$2" --waits "the fixture waits" --body "$B/live.md" 2>&1 ); }
 out="$(note_out sid-work hq-note)"
 says "RED: a note to the project itself wakes nobody: it is for its next session" "$out" "a letter to your own project is a note"
 says_not "…neither the HQ session" "$out" "→ wake one"
@@ -2815,7 +2815,7 @@ out="$(VDX_HQ=1 note_out sid-hq hq-note-2)"
 says "RED: nor the ordinary one, when the HQ session writes it" "$out" "a letter to your own project is a note"
 says_not "…which it would wake by the turn before" "$out" "→ wake one"
 
-( cd "$TMP/hop-b" && CLAUDE_CODE_SESSION_ID=sid-work bash "$IC" send hop-a hq-ask --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-b" && CLAUDE_CODE_SESSION_ID=sid-work bash "$IC" send hop-a hq-ask --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 out="$( cd "$TMP/hop-a" && CLAUDE_CODE_SESSION_ID=self-sid VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" reply hq-ask --done "done" --ball "nobody — closed" 2>&1 )"
 says "RED: an answer to a letter of the ordinary session stays its own" "$out" "the answer to a letter of the session hop-b-work"
 says "…and wakes it" "$out" "→ wake one: hop-b-work"
@@ -2991,19 +2991,19 @@ w_novdx="$(hq_waits)"; w_vdx="$(PATH="$VX:$PATH" hq_waits)"
 [ -n "$w_novdx" ] && [ -n "$w_vdx" ] && [ "$w_vdx" -lt "$w_novdx" ] \
   && ok "RED: a vdx that would start the intercom session — 👑 counts fewer ($w_vdx of $w_novdx)" \
   || bad "RED: a vdx that would start the intercom session — 👑 counts fewer" "no vdx: [$w_novdx], with vdx: [$w_vdx]"
-( cd "$TMP/hop-a" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-b ha-agent-late --body "$B/live.md" >/dev/null 2>&1 )
-( cd "$TMP/hop-a" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-b ha-ask-late --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-a" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-b ha-agent-late --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-a" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-b ha-ask-late --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 mark_in ha-ask-late "ask: owner"
 VDX_INTERCOM=1 note_out sid-mail ha-mail-late >/dev/null
 out="$(PATH="$VX:$PATH" hq_arrive_hq)"
 says_not "RED: a letter from another agent goes to the intercom session — the HQ arrival line does not name it" "$out" "ha-agent-late"
 says "…a question for the owner it does" "$out" "ha-ask-late"
 says "…and a letter an intercom session wrote to this project" "$out" "ha-mail-late"
-( cd "$TMP/hop-a" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-b ha-agent-novdx --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-a" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-b ha-agent-novdx --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 says "with no vdx to start one, such a letter is the HQ session's, as before" "$(hq_arrive_hq)" "ha-agent-novdx"
 mksession ha-mail.json "$HAM_PID" "$HOPB" hop-b-mail idle "$SOCKS/ha2.sock" sid-mail
-( cd "$TMP/hop-a" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-b ha-agent-live --body "$B/live.md" >/dev/null 2>&1 )
-( cd "$TMP/hop-a" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-b ha-ask-live --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-a" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-b ha-agent-live --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-a" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-b ha-ask-live --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 mark_in ha-ask-live "ask: owner"
 out="$(hq_arrive_hq)"
 says "the canary: the question beside it is named" "$out" "ha-ask-live"
@@ -3011,7 +3011,7 @@ says_not "RED: …nor while an intercom session lives here, vdx or not" "$out" "
 rm -f "$SESS/ha-mail.json"
 
 # `ask` with nobody to ask through: the owner sits here.
-( cd "$TMP/hop-a" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-b ha-orphan --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-a" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-b ha-orphan --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 out="$( cd "$TMP/hop-b" && VDX_HQ=1 CLAUDE_CODE_SESSION_ID=sid-hq bash "$IC" ask ha-orphan --question "What now?" 2>&1 )"; rc=$?
 eq "ask in an HQ session with nobody to ask through: nothing sent" "$rc" "3"
 says "RED: …it asks the user here" "$out" "You are the HQ session and the user sits here"
@@ -3149,7 +3149,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 mksession ss.json "$SS_PID" "$TMP/hop-s" hop-s-mail idle "$SOCKS/b.sock" sid-hop-s-mail
 jq '.startedAt = 1000' "$SESS/ss.json" > "$TMP/ss.json" && mv "$TMP/ss.json" "$SESS/ss.json"   # for the arrival line
-ssend() { ( cd "$TMP/hop-a" && PATH="$TP" CLAUDE_CODE_SESSION_ID=self-sid VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-s "$@" 2>&1 ); }
+ssend() { ( cd "$TMP/hop-a" && PATH="$TP" CLAUDE_CODE_SESSION_ID=self-sid VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-s "$@" --waits "the fixture waits" 2>&1 ); }
 # sown <pane> <command...> — a command in an intercom session of hop-s, on that pane
 # The vdx shim first: a real vdx must never be reached from a fixture.
 sown() { local pane="$1"; shift; ( cd "$TMP/hop-s" && PATH="$VX:$TP" VDX_INTERCOM=1 TMUX="$TX/sock,4242,0" TMUX_PANE="%$pane" \
@@ -3195,10 +3195,10 @@ out="$(sown 22 bash -c "printf '{}' | bash '$HOOK'")"
 says "RED: the start line counts the questions for the user" "$out" "❓ 1 of them: question(s) for the user"
 rm -f "$SI/ss-q.md"
 
-out="$(sown 22 bash "$IC" send hop-a ss-out --body "$B/live.md")"
+out="$(sown 22 bash "$IC" send hop-a ss-out --waits "the fixture waits" --body "$B/live.md")"
 eq "RED: its letter still counts as a link between agents" "$(grep -c '^session: mail$' "$VDM_INTERCOM_ROOT/hop-a/ss-out.md")" "1"
 eq "RED: …and names its session, so an answer finds it" "$(grep '^from-session:' "$VDM_INTERCOM_ROOT/hop-a/ss-out.md")" "from-session: sid-hop-s-mail"
-out="$(sown 23 bash "$IC" send hop-a ss-out2 --body "$B/live.md")"
+out="$(sown 23 bash "$IC" send hop-a ss-out2 --waits "the fixture waits" --body "$B/live.md")"
 eq "control: unmarked, no session named" "$(grep -c '^from-session:' "$VDM_INTERCOM_ROOT/hop-a/ss-out2.md")" "0"
 out="$( cd "$TMP/hop-a" && PATH="$TP" CLAUDE_CODE_SESSION_ID=self-sid VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" ask ss-out --question "Ставить?" 2>&1 )"; rc=$?
 eq "RED: a question on its letter goes back to it" "$rc" "0"
@@ -3221,6 +3221,61 @@ says_not "control: unmarked, close as before" "$out" "this session stays"
 kill "$SS_PID" 2>/dev/null
 rm -f "$SESS/ss.json" "$TX/panes/21.stays" "$TX/panes/22.stays"
 unset TMUX_STUB_DIR
+
+echo "== a letter nobody waits on is deferred, and its sender is told (intercom-start-only-for-orchestration) =="
+# The owner (2026-11-28): an intercom session started for one incoming letter that
+# blocked nobody's work is not frugal — orchestration starts one, "отложка" does
+# not. Measured the same day: 714 intercom sessions in twelve days, 46 to 120 of
+# them for such letters alone (DL #2). A letter with no `waits:` wakes nobody and
+# starts nothing, and `send` says so with the command that changes it, because
+# "the agent that sent it has to understand it is deferred" (DL #3).
+dsend() { ( cd "$TMP/hop-a" && PATH="$VX:$PATH" CLAUDE_CODE_SESSION_ID=self-sid bash "$IC" send "$@" 2>&1 ); }
+: > "$TMP/vdx.log"
+out="$(dsend hop-b df-plain --body "$B/live.md")"; rc=$?
+eq "a letter with no --waits is sent" "$rc" "0"
+says "RED: …and called deferred" "$out" "⏸ deferred: nothing in its envelope says your work waits on this letter"
+says_not "RED: …with no intercom session started, though vdx could start one" "$out" "start it with your shell tool"
+says_not "RED: …and nobody woken" "$out" "→ wake one:"
+says "RED: …with the one command that reaches the recipient now" "$out" "intercom waits hop-b/df-plain \"<what of yours waits on it>\""
+says "…and when it is offered a wake anyway" "$out" "\`sent\` offers to wake it once it is 3 days old"
+eq "…no waits: in its envelope" "$(grep -c '^waits:' "$VDM_INTERCOM_ROOT/hop-b/df-plain.md")" "0"
+[ ! -s "$TMP/vdx.log" ] && ok "…and send ran no vdx" || bad "send ran vdx" "$(cat "$TMP/vdx.log")"
+out="$(dsend hop-b df-scaffold)"
+says "after a scaffold the move waits for the body" "$out" "say so once the body is written"
+out="$(dsend hop-b df-waits --waits "my deploy waits on the answer" --body "$B/live.md")"
+says_not "control: a letter sent with --waits is not deferred" "$out" "⏸ deferred"
+eq "…and carries what waits on it" "$(grep '^waits:' "$VDM_INTERCOM_ROOT/hop-b/df-waits.md")" 'waits: "my deploy waits on the answer"'
+out="$(dsend hop-b df-empty --waits "  " --body "$B/live.md")"; rc=$?
+eq "RED: an empty --waits is refused" "$rc" "2"
+[ ! -e "$VDM_INTERCOM_ROOT/hop-b/df-empty.md" ] && ok "…and writes no letter" || bad "an empty --waits wrote a letter"
+out="$(dsend hop-a df-self --body "$B/live.md")"
+says_not "a note to one's own project keeps its own rules: not called deferred" "$out" "⏸ deferred"
+
+out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" bash "$IC" waits hop-b/df-plain "my release waits on it after all" 2>&1 )"; rc=$?
+eq "RED: waits on a deferred letter of yours → 0" "$rc" "0"
+says "…saying it is waited on now" "$out" "⏩ intercom: hop-b/df-plain — waited on: my release waits on it after all."
+eq "…written into its envelope" "$(grep '^waits:' "$VDM_INTERCOM_ROOT/hop-b/df-plain.md")" 'waits: "my release waits on it after all"'
+if printf '%s\n' "$out" | grep -qE 'start it with your shell tool|→ wake one:|do not wake here|waits for its next check'; then
+  ok "RED: …and routed as a waited-on letter: started, woken, or said why not"
+else bad "RED: …and routed as a waited-on letter: started, woken, or said why not" "$out"; fi
+says_not "…not deferred again" "$out" "⏸ deferred"
+out="$( cd "$TMP/hop-b" && bash "$IC" waits hop-b/df-scaffold "x" 2>&1 )"; rc=$?
+eq "waits on a letter that is not yours is refused" "$rc" "1"
+says "RED: …saying whose word it is" "$out" "said by its sender"
+
+today="$(date -u +%Y-%m-%d)"
+later="$(python3 -c 'import datetime; print((datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=4)).strftime("%Y-%m-%d"))')"
+( cd "$TMP/hop-a" && bash "$IC" send hop-b df-old --body "$B/live.md" >/dev/null 2>&1 )
+out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" VDM_INTERCOM_TODAY="$today" bash "$IC" sent 2>&1 )"
+says "RED: sent wakes nobody for a deferred letter under 3 days old" "$(printf '%s\n' "$out" | grep -m1 'hop-b/df-old' -A1)" "deferred — nothing says your work waits on it, so nobody is woken"
+out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" VDM_INTERCOM_TODAY="$later" bash "$IC" sent 2>&1 )"
+says_not "RED: …and past 3 days offers it as before" "$(printf '%s\n' "$out" | grep -m1 'hop-b/df-old' -A1)" "deferred —"
+
+( cd "$TMP/hop-b" && bash "$IC" send hop-a df-brief --body "$B/live.md" >/dev/null 2>&1 )
+out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" bash "$IC" reply df-brief --done "done" --ball "hop-b — check it" --waits "hop-b's next step" 2>&1 )"; rc=$?
+eq "reply takes --waits" "$rc" "0"
+eq "RED: …and writes it into the outcome" "$(grep '^waits:' "$VDM_INTERCOM_ROOT/hop-b/df-brief-outcome.md")" "waits: \"hop-b's next step\""
+rm -f "$VDM_INTERCOM_ROOT"/hop-b/df-*.md "$VDM_INTERCOM_ROOT"/hop-a/df-*.md "$VDM_INTERCOM_ROOT"/hop-a/_done/df-*.md
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

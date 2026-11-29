@@ -355,16 +355,17 @@ re-derive its logic:
 | `directory [-v]` (aka `who`, `list`, `agents`) | Every registered agent: identity, names + aliases, description, pending count; `⚠ unnamed` where the human part is missing; plus inboxes that exist with no registered agent (unclaimed first-contact sends). `-v` adds remotes and paths. |
 | `resolve <name>` | Print the canonical identity `<name>` addresses; on failure list the nearest agents (exit 2 unknown, 3 ambiguous). |
 | `check [--count]` | List (or count) pending messages for this repo; also registers it. |
-| `send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic "<topic>"] [--to ID] [--first-contact]` | Scaffold an envelope message addressed to `<to>` (identity, alias or name) and print its path. Unknown / ambiguous target = **hard stop** with suggestions and the next command. `--to <identity>` delivers there and records `<to>` as that agent's name (the resend after the user said whom they meant). `--reply-to <ref>` records which letter this one continues (§ The relay form). `--body <file>` makes the file the letter's body, byte for byte (§ Sending a message). `--topic` says the letter is on the topic of the recipient's focused session, which alone takes it and is woken (§ A focused session's topic). `--first-contact` creates a fresh inbox for a recipient that has never registered. |
+| `send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic "<topic>"] [--waits "<what waits>"] [--to ID] [--first-contact]` | Scaffold an envelope message addressed to `<to>` (identity, alias or name) and print its path. Unknown / ambiguous target = **hard stop** with suggestions and the next command. `--to <identity>` delivers there and records `<to>` as that agent's name (the resend after the user said whom they meant). `--reply-to <ref>` records which letter this one continues (§ The relay form). `--body <file>` makes the file the letter's body, byte for byte (§ Sending a message). `--topic` says the letter is on the topic of the recipient's focused session, which alone takes it and is woken (§ A focused session's topic). `--waits "<what of yours waits on it>"` says your work waits on the letter: only then is the recipient woken or its intercom session started — without it the letter is deferred, and `send` says so (§ A letter nobody waits on is deferred). `--first-contact` creates a fresh inbox for a recipient that has never registered. |
 | `chain <slug>` | The relay chain behind a letter — every link it continues, and where each one lives right now. |
 | `claim <inbox> [--force]` | Move an unclaimed inbox (no registered agent) whose name matches one of your names/aliases into your own inbox; `to:` is rewritten to your identity, `to_input` stays as the trace, the name is recorded. `--force` for an orphan that matches none of your names. |
 | `take <slug> [--force]` | Mark a letter in your inbox as taken by this session before working on it (§ Receiving). Refuses a letter taken by another session unless `--force`. A `deferred:` note left by `release` goes with the new mark. |
 | `release <slug> [--note "<what it waits for>"] [--force]` | The reverse of `take` (§ Receiving). Drops this session's mark; with `--note`, writes `deferred: <time> <note>` in its place, which `check` shows beside the letter and `close` counts as handled. Refuses a letter taken by another session unless `--force`, and an empty note. |
 | `pickup <slug> [--grow] [--force]` | Archive a message to `_done/` (or, with `--grow`, hand it to `/vdm:crystal-grow` — the letter stays in the inbox, marked taken). Refuses a letter taken by another session unless `--force`. When the sender has a live session on this machine, prints the receipt to send it (§ Delivery is not receipt). For a brief whose outcome has not gone back yet it prints the `reply` that closes it; with `--grow` it prints that as a Next action for the crystal (§ Closing a brief with its outcome). |
-| `reply <letter> (--done "<what>" [--link <url>]… --ball "<who — what ⏰ date>" \| --body FILE) [--title T] [--slug S] [--force]` | Close a letter **you received** with its outcome. It goes to the letter's sender as a `reply-to` link; recipient and link come from the envelope. Works on a letter in the inbox (archived in the same step; refused while another session has it taken, unless `--force`) or in `_done/`. `--done` and `--ball` repeat; `--ball` is required — "nobody — closed" is an answer (§ Closing a brief with its outcome). |
+| `reply <letter> (--done "<what>" [--link <url>]… --ball "<who — what ⏰ date>" \| --body FILE) [--title T] [--slug S] [--waits "<what waits>"] [--force]` | Close a letter **you received** with its outcome. It goes to the letter's sender as a `reply-to` link; recipient and link come from the envelope. Works on a letter in the inbox (archived in the same step; refused while another session has it taken, unless `--force`) or in `_done/`. `--done` and `--ball` repeat; `--ball` is required — "nobody — closed" is an answer (§ Closing a brief with its outcome). An outcome nobody waits on is deferred like any letter; `--waits` as in `send`. |
 | `ask <letter> --question "<q>" [--option "<o>"]… [--slug S] [--force]` | A question for the user on a letter you received: it goes to the session that wrote that letter, and your letter is released with a note of what it waits for. Exit 3 and the way to the list at HQ when there is no such session (§ A question for the user goes through the session that asked). |
 | `answer <question letter> --word "<their words>" [--slug S] [--force]` | The user's word back to whoever asked, with the session and machine it was said on. Refused (exit 2, nothing sent) unless the words stand as whole words in what the user typed in this session after the question came. The question is archived in the same step. |
-| `sent` (aka `outbox`) | Every letter **you** wrote that still lies unpicked in someone's inbox, oldest first, with its age and whether the recipient has a live session to wake now — or an intercom session to start (§ Intercom sessions). |
+| `sent` (aka `outbox`) | Every letter **you** wrote that still lies unpicked in someone's inbox, oldest first, with its age and whether the recipient has a live session to wake now — or an intercom session to start (§ Intercom sessions). A deferred letter under 3 days old is named as deferred, with no wake. |
+| `waits <letter> "<what of yours waits on it>"` | A letter you sent, deferred, is waited on after all: `waits:` goes into its envelope, and it is routed now — woken, started, or told why not (§ A letter nobody waits on is deferred). Only the sender's, only a letter still untaken in an inbox. |
 | `ball-home <letter> "<where>"` | The balls a picked-up letter left with you live somewhere the session-start check does not read: written into the letter's envelope (`ball-home:`), and they are named no more (§ Closing a brief with its outcome). |
 | `close` | In an intercom session, once its inbox is handled: run `vdx ai --close --waiting <n>`, n being the letters it took and left for the user. Refused outside an intercom session and while a letter nobody took is in the inbox (§ Intercom sessions). |
 | `topics [<agent>]` | The topics of that agent's live focused sessions on this machine — this repository's without an argument, this session included (§ A focused session's topic). |
@@ -690,7 +691,8 @@ it, because `check` shows only what came in.
 
 So three things happen on top of the inbox, and none of them replaces it:
 
-- **`send` names the recipient's live sessions on this machine** — sessions of
+- **For a letter that is waited on** (a deferred one wakes nobody, § A letter
+  nobody waits on is deferred), **`send` names the recipient's live sessions on this machine** — sessions of
   the harness whose working directory lies inside one of the recipient's
   registered checkouts, with a live process and socket — and **which one to
   wake**. When it prints `→ wake one: <session>`, wake that one session in the
@@ -768,6 +770,39 @@ printed by `send`, and nothing is required. Live sessions are read from the harn
 (`${CLAUDE_CONFIG_DIR:-~/.claude}/sessions/`); a copy synced from another
 machine, a dead process or a missing socket never counts as live, and your own
 session is never listed.
+
+### A letter nobody waits on is deferred
+
+The owner (2026-11-28), seeing an intercom session started for one incoming letter
+that blocked nobody's work: *"it doesn't block anyone's work — it isn't frugal. When it
+is orchestration — fine. Here it is pure deferral."* Measured the same day on both
+machines: 714 intercom sessions in twelve days. Of them, 46 to 120 handled nothing but
+outcomes nobody waited on, and of ten briefs read by hand, two were waited on. Each start
+is a whole agent session: hooks, rules and skills loaded, and a slot of vdx's machine
+limit.
+
+- **Orchestration wakes, deferral does not.** A letter is waited on when its sender's
+  work stops until it is answered: a brief whose outcome the sender needs to go on, an
+  answer a session is waiting for, a question in a chain of agents. Everything else is
+  deferred: an item for the owner's list at an HQ, a note, an FYI, an outcome whose ball
+  is on nobody right now.
+- **The sender says it, with `--waits "<what of yours waits on it>"`** on `send` or
+  `reply`. It writes `waits:` into the envelope, and the letter goes as before: woken,
+  started, or told why not. A letter without it, brief or outcome, wakes nobody and
+  starts no intercom session. `send` prints `⏸ deferred` and who takes it: the
+  recipient's next intercom session, started for a letter that is waited on, which takes
+  the whole inbox, or the session the user opens. Then it prints the one command that
+  changes this: `intercom waits <identity>/<slug> "<what waits on it>"`.
+- **Read the `⏸ deferred` line and decide.** The owner: the agent that sent the letter
+  has to understand it is deferred, and decide whether that suits it. If your next step
+  waits on the answer, run the `waits` line in the same turn. Otherwise leave it.
+- **Waited on by construction, no flag needed:** the answer to a session that asked
+  (`for-session`, § An answer goes to the session that asked), a question for the user
+  (`ask`) and its answer, and a letter on a focused session's topic. A note to your own
+  project keeps its own rules (§ Intercom sessions → "A note to its own project").
+- **A deferral does not rot.** `sent` names a deferred letter as deferred while it is
+  under 3 days old and wakes nobody. Past that it offers the wake or the start as before,
+  and the session-start line already names letters of yours unpicked for 3+ days.
 
 ### A mention gone stale — the session that named a letter hears it was taken
 
@@ -1110,9 +1145,10 @@ start line said nobody sits there.
   other fast may agree on what is the user's to decide; the count of 3 is ours.
 - **Started by the sender, in any project.** A letter that arrives by sync
   starts nothing by itself, so the sender starts the recipient's intercom
-  session on its own machine. That happens when three things hold: the
-  recipient has a working checkout here, no intercom session of it is live here,
-  and the vdx here is 0.63 or later. A checkout is a working clone: the
+  session on its own machine. That happens when four things hold: the letter
+  is waited on (§ A letter nobody waits on is deferred), the recipient has a
+  working checkout here, no intercom session of it is live here, and the vdx
+  here is 0.63 or later. A checkout is a working clone: the
   harness's own copy of a plugin's repository (`…/plugins/marketplaces/<name>`,
   `…/plugins/cache/…`) is passed over — nobody works there, and the harness does
   not trust it. `role --path` passes it over the same way. Then `send` (and
