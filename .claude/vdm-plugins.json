@@ -2,7 +2,8 @@
   "git-guard": {
     "subject-max": 80,
     "assistant": [
-      "commit"
+      "commit",
+      "push"
     ]
   },
   "intercom": {

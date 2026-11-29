@@ -2,7 +2,7 @@
 title: "Stop-хук git-guard: строка этой сессии в соседнем репозитории — не чужая"
 slug: git-guard-handoff-other-repo
 description: "Научить --check-handoff узнавать ждущую строку сессии, подготовленную в другом репозитории"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-21
 last-updated: 2026-11-28
@@ -161,12 +161,14 @@ git для неё не нужен.
       молчат, чинить вместе или отдельным коммитом — молчали, чинено вместе (DL #3)
 - [x] Бамп vdm-git (PATCH), marketplace, `PROJECT_CHANGELOG.md`, дрейф `docs/model/suite.md` — MINOR 2.32.0: `--pending`
       называет строку из соседнего места, это новое поведение; `suite.md` — строка Stop-хука и продолжение шестого урока
-- [ ] Outcome to `vdx`: intercom reply git-guard-handoff-other-repo --slug git-guard-handoff-other-repo-fixed
+- [x] Outcome to `vdx`: intercom reply git-guard-handoff-other-repo --slug git-guard-handoff-other-repo-fixed
       --done "<что сделано, версия vdm-git>" --link <коммит> --ball "<у кого мяч — что>". Свой slug, потому что
-      промежуточный ответ уже занял `-outcome`. В тексте назвать и `git-guard-stop-other-repo`, второе письмо о том же
-- [ ] Outcome to product (агент рабочего проекта, DL #2): intercom reply git-guard-stop-hook-misses-worktree-line
+      промежуточный ответ уже занял `-outcome`. В тексте назвать и `git-guard-stop-other-repo`, второе письмо о том же —
+      2026-11-28, `a371be6` в `master`; оба slug названы в тексте
+- [x] Outcome to product (агент рабочего проекта, DL #2): intercom reply git-guard-stop-hook-misses-worktree-line
       --slug git-guard-stop-hook-misses-worktree-line-fixed --done "<что сделано, версия vdm-git>" --link <коммит>
-      --ball "<у кого мяч — что>"
+      --ball "<у кого мяч — что>" — 2026-11-28, мяч nobody; сессию intercom получателя не поднимали: итога никто не
+      ждёт
 
 ## References
 
