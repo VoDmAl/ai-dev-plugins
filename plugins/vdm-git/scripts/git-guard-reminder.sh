@@ -63,6 +63,9 @@ sid=$(printf '%s' "$payload" | _vdm_reminder_session_id 2>/dev/null || printf 'd
 # whether to ask it at all. The glob is over records (`.meta`), not message
 # files: a line whose message file was deleted outside git-guard has only its
 # record left, and is named as lost (docs/tasks/git-guard-line-lifetime, DL #4).
+# A line with nothing left to commit — another commit took its paths, or it ran
+# on another branch — is retired by --pending itself and named here once, exit 5
+# (docs/tasks/git-guard-line-taken-by-other-commit, DL #3).
 # The directory is the helper's, spelled the same way there (STATE_DIR).
 pending_notice() {
   local state f any="" sid_env="" out rc call what
@@ -80,6 +83,7 @@ pending_notice() {
        text="[git-guard] A commit line you handed off is still waiting to be run: ${what}. End this turn with its short call, as inline code on a line of its own — \`${call}\` — the same commit, with the message-file check and the path list inside; the full line is further up. Repeat it at the end of every turn until the user runs it (\`git-guard-prepare --pending\` prints it again), and prepare nothing new meanwhile." ;;
     3) text="[git-guard] A commit line you handed off is still waiting to be run: ${out}. It has no short call: repeat the full line at the end of this turn if it has scrolled far up, and prepare nothing new meanwhile." ;;
     4) text="[git-guard] The commit line you handed off is lost: ${out}. Its full line and short call now fail with that reason. Prepare it again — git-guard-prepare, no --supersede needed — and hand off the new line, saying the earlier one is void." ;;
+    5) text="[git-guard] The commit line you handed off is void, retired just now — ${out}. Its full line and short call now say so; stop repeating it. Tell the user in one line that it is no longer needed, and why. Prepare it again only where the reason says its change is not in HEAD and the change is still wanted." ;;
     *) return 1 ;;
   esac
   text=${text//\\/\\\\}; text=${text//\"/\\\"}; text=${text//$'\t'/ }; text=${text//$'\n'/ }

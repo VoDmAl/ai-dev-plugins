@@ -469,6 +469,22 @@ you:
   line is void.
 - **Look without replacing it:** `git-guard-prepare --check` runs the prep's
   checks on the waiting line's paths and writes nothing.
+- **A line with nothing left to commit is void, and says so once.** Another
+  commit may take its paths under another message (a neighbouring session's,
+  the user's own from the IDE). The user may also carry the staged block to a
+  new branch with `git switch -c` and commit it there. The helper finds a line's
+  own commit by its message, so it recognises neither. When, on every path the
+  line names, the index equals HEAD and the work tree equals the index, the line
+  cannot commit anything. `--pending` then retires it with its reason and exits
+  5 once, and the reminder says so. The reason says either that what it
+  prepared is already in HEAD, naming the commit that last changed those paths,
+  or that the content is not in HEAD. Tell the user in one line that the line is
+  no longer needed and why. Prepare it again only if its change is not in HEAD
+  and is still wanted. A line whose edits sit in `git stash` is retired the same
+  way, with the same reason. Field case (vdx, 2026-11-28): another session
+  committed a line's eight paths, and for six days `--pending` kept naming the
+  line and the reminder asked to end every turn with it. Its run said "nothing
+  to commit", and no command could withdraw it.
 
 A dead line still gets run — from the scrollback, by a mistaken paste, in a
 restored session where every old line looks current. Git runs pre-commit before
@@ -504,8 +520,9 @@ still stop at its first line.
   `UserPromptSubmit` reminder looks for a waiting line of this session on every
   prompt, with no throttle. When it finds one, it names the call and says to end
   the turn with it. `git-guard-prepare --pending` prints the call (exit 0), or
-  the subject alone when the line has no script (exit 3), or nothing when no
-  line waits (exit 1).
+  the subject alone when the line has no script (exit 3), or why a line with
+  nothing left to commit is void, once, as it retires it (exit 5), or nothing
+  when no line waits (exit 1).
 - The script lives in `<state>/sh/` (see [Where the files live](#where-the-files-live)).
   The directory must be the user's own — a real directory, not a symlink, owned
   by them, writable by nobody else — and the script the user's own regular file.
@@ -541,8 +558,8 @@ owner's machines sync, and not a cache, which anything may clean.
   touched: a prep replaces them.
 - **A line that dies says why.** Whatever the helper deletes leaves a one-line
   record beside it, and a stub in place of the short call prints the same line:
-  replaced by a newer line, already committed as `<sha>`, untraceable after a
-  rewrite of history, expired. A dead line with no record had its message file
+  replaced by a newer line, already committed as `<sha>`, nothing left to commit,
+  untraceable after a rewrite of history, expired. A dead line with no record had its message file
   deleted outside git-guard, and says that.
 - **A lost line is named.** When a line's record is there and its message file
   is not, `--pending` exits 4 with the reason and the reminder says to prepare

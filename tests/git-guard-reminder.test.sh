@@ -172,5 +172,19 @@ out=$(grant_says push)
 json_ok "push alone ⇒ still a JSON answer" "$out"
 says "RED: push alone ⇒ the line reminder, the push named the assistant's" "$out" "is yours here: this project grants push"
 
+echo "== a line with nothing left to commit: named void once =="
+# docs/tasks/git-guard-line-taken-by-other-commit, DL #3. --pending retires such
+# a line itself and exits 5 with its reason; the reminder says it once. The
+# helper is a stub here: the real case needs a commit (tests/git-guard-prepare).
+# The record the reminder looks for before asking is the waiting section's.
+printf '#!/bin/bash\ncase "$1" in --pending) echo "[*] the block — prepared 10:00, 5 min ago: nothing left to commit: what it prepared is in HEAD already"; exit 5 ;; *) exit 1 ;; esac\n' \
+  > "$GP/bin/git-guard-prepare"
+chmod +x "$GP/bin/git-guard-prepare"
+out=$( cd "$G" && printf '{"session_id":"sess-w"}' | bash "$GP/scripts/git-guard-reminder.sh" 2>/dev/null )
+json_ok "exit 5 ⇒ a JSON answer" "$out"
+says "RED: …naming the line void, retired now" "$out" "is void, retired just now"
+says "…with the helper's reason" "$out" "nothing left to commit"
+says "RED: …and telling the assistant to stop repeating it" "$out" "stop repeating it"
+
 printf '\ngit-guard-reminder: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

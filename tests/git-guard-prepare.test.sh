@@ -1576,6 +1576,136 @@ expect_eq "…HEAD stayed" "$before" "$(git rev-parse HEAD)"
 "$PREP" --pending >/dev/null 2>&1; rc=$?
 expect_exit "RED: …and its line is retired, not left waiting" 1 "$rc"
 
+printf '\n=== a line with nothing left to commit is void, and says so once ===\n'
+# docs/tasks/git-guard-line-taken-by-other-commit, DL #3. Field case (vdx,
+# 2026-11-28): another session committed the line's eight paths under its own
+# message, and for six days --pending kept naming the line, the reminder asked to
+# end every turn with it, and nothing could take it back. Its own commit is
+# found by its message; a commit under another message took its paths and left
+# it nothing to commit.
+
+d=$(new_repo spent_taken); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'a\n' > a.txt; printf 'b\n' > b.txt; git add a.txt b.txt
+line=$("$PREP" "[*] ours" 2>/dev/null | head -1)
+script=$("$PREP" --pending 2>/dev/null | head -1); script="${script#sh }"
+git commit -qm "[*] another session's" -- a.txt b.txt
+taker=$(git rev-parse --short=7 HEAD)
+out=$("$PREP" --pending 2>/dev/null); rc=$?
+expect_exit "RED: --pending once another commit took its paths → 5, not 0" 5 "$rc"
+expect_says "RED: …saying it has nothing left to commit" "$out" "nothing left to commit"
+expect_says "RED: …that what it prepared is in HEAD, by the commit that took it" "$out" "last changed by $taker"
+expect_says "…naming the line by its subject" "$out" "[*] ours"
+"$PREP" --pending >/dev/null 2>&1; rc=$?
+expect_exit "RED: …once: the next --pending → 1" 1 "$rc"
+out=$(run_emitted "$line" 2>&1); rc=$?
+expect_exit "the full line, run now, fails" 1 "$rc"
+expect_says "RED: …before git, with the reason" "$out" "nothing left to commit"
+expect_says "RED: …and says no new one is needed" "$out" "no new one is needed"
+if [ -f "$script" ] && ! grep -qE 'git (commit|diff)|^cd ' "$script"; then
+  out=$(sh "$script" 2>&1)
+  expect_says "RED: the short call is a stub with the same reason" "$out" "nothing left to commit"
+else
+  bad "RED: the short call is a stub with the same reason" "[$script] $( [ -f "$script" ] && head -3 "$script")"
+fi
+expect_eq "…and HEAD is still the other commit" "$taker" "$(git rev-parse --short=7 HEAD)"
+
+d=$(new_repo spent_verify); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'a\n' > a.txt; git add a.txt
+"$PREP" "[*] ours" >/dev/null 2>&1
+git commit -qm "[*] theirs" -- a.txt
+out=$("$PREP" --verify-last 2>&1); rc=$?
+expect_exit "--verify-last after another commit took its paths → 0" 0 "$rc"
+expect_says "RED: …says it had nothing left to commit, not that it waits" "$out" "had nothing left to commit"
+expect_not_says "…and audits nothing as its own" "$out" "SWEPT IN"
+"$PREP" --pending >/dev/null 2>&1; rc=$?
+expect_exit "…and retires it: --pending → 1" 1 "$rc"
+
+d=$(new_repo spent_replaced); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'ours\n' > a.txt; git add a.txt
+"$PREP" "[*] ours" >/dev/null 2>&1
+printf 'theirs\n' > a.txt; git add a.txt; git commit -qm "[*] theirs" -- a.txt
+out=$("$PREP" --pending 2>/dev/null); rc=$?
+expect_exit "RED: another commit put other content on its path → 5" 5 "$rc"
+expect_says "RED: …and it says its content is not in HEAD" "$out" "not with what it prepared"
+expect_not_says "…not that it is in HEAD" "$out" "is in HEAD already"
+
+d=$(new_repo spent_touched); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'a\n' > a.txt; git add a.txt
+"$PREP" "[*] ours" >/dev/null 2>&1
+git commit -qm "[*] theirs" -- a.txt
+touch -t 203001010000 a.txt
+if [ -n "$(git diff-files --name-only -- a.txt)" ]; then ok "fixture: the touched file is stat-dirty for git"
+else bad "fixture: the touched file is stat-dirty for git" "diff-files names nothing — the case below proves nothing"; fi
+"$PREP" --pending >/dev/null 2>&1; rc=$?
+expect_exit "RED: a file touched with its content unchanged is no change → 5" 5 "$rc"
+
+# Controls: a line that has something left to commit keeps waiting.
+d=$(new_repo spent_control); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'a\n' > a.txt; git add a.txt
+"$PREP" "[*] ours" -- a.txt >/dev/null 2>&1
+printf 'c\n' > c.txt; git add c.txt; git commit -qm "[*] another path" -- c.txt
+"$PREP" --pending >/dev/null 2>&1; rc=$?
+expect_exit "control: a commit of other paths leaves the line waiting → 0" 0 "$rc"
+d=$(new_repo spent_control_edit); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'a\n' > a.txt; git add a.txt
+"$PREP" "[*] ours" >/dev/null 2>&1
+git commit -qm "[*] theirs" -- a.txt
+printf 'a, edited again\n' > a.txt
+"$PREP" --pending >/dev/null 2>&1; rc=$?
+expect_exit "control: its path edited again after that commit → still waiting, 0" 0 "$rc"
+
+# The paths are read from where they were named. Explicit paths from a
+# subdirectory name `x.txt`, which the top of the work tree does not have.
+d=$(new_repo spent_subdir); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+mkdir -p sub; printf 'x\n' > sub/x.txt; git add sub/x.txt
+(cd sub && "$PREP" "[*] from sub" -- x.txt >/dev/null 2>&1)
+git commit -qm "[*] theirs" -- sub/x.txt
+"$PREP" --pending >/dev/null 2>&1; rc=$?
+expect_exit "RED: a line prepared from a subdirectory, asked from the top → 5" 5 "$rc"
+# A prep made before `.base` was written: from the top when every path is there…
+d=$(new_repo spent_no_base); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'a\n' > a.txt; git add a.txt
+"$PREP" "[*] old" >/dev/null 2>&1
+rm -f "$d"/tmp/*-commit-*.base
+git commit -qm "[*] theirs" -- a.txt
+"$PREP" --pending >/dev/null 2>&1; rc=$?
+expect_exit "RED: a prep without .base, its paths found at the top → 5" 5 "$rc"
+# …and otherwise no verdict: it waits as it did.
+d=$(new_repo spent_no_base_sub); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+mkdir -p sub; printf 'x\n' > sub/x.txt; git add sub/x.txt
+(cd sub && "$PREP" "[*] old, from sub" -- x.txt >/dev/null 2>&1)
+rm -f "$d"/tmp/*-commit-*.base
+git commit -qm "[*] theirs" -- sub/x.txt
+"$PREP" --pending >/dev/null 2>&1; rc=$?
+expect_exit "a prep without .base whose paths the top lacks → no verdict, still 0" 0 "$rc"
+
+# docs/tasks/git-guard-line-consumed-on-other-branch: prepared on the first
+# branch, carried to a new one by `git switch -c` and committed there, then
+# asked about back on the first. Its message is on the other branch; its paths
+# on this one equal HEAD, so its line has nothing left to commit here.
+d=$(new_repo spent_branch); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+first=$(git symbolic-ref --short HEAD)
+printf 'a\n' > a.txt; git add a.txt
+"$PREP" "[*] on a branch" >/dev/null 2>&1
+script=$("$PREP" --pending 2>/dev/null | head -1); script="${script#sh }"
+git switch -q -c feature
+sh "$script" >/dev/null 2>&1
+expect_eq "fixture: the short call committed on the new branch" "[*] on a branch" "$(git log -1 --format=%s)"
+git switch -q "$first"
+out=$("$PREP" --pending 2>/dev/null); rc=$?
+expect_exit "RED: back on the branch it was prepared on → 5, not waiting" 5 "$rc"
+expect_says "RED: …its content is not in this HEAD" "$out" "committed on another branch"
+
 # ---------------------------------------------------------------------------
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

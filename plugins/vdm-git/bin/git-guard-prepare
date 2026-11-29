@@ -64,6 +64,7 @@
 #     <scope>/<repo>-<branch>-commit-<token>.meta    the HEAD prepped against
 #     <scope>/<repo>-<branch>-commit-<token>.dels    NUL-separated untrackings (only when there are any)
 #     <scope>/<repo>-<branch>-commit-<token>.blobs   "<path>\t<staged blob>" per path, NUL-separated
+#     <scope>/<repo>-<branch>-commit-<token>.base    the directory the paths are named from
 #
 # One form without a pathspec. A path untracked with `git rm --cached` and still
 #   on disk cannot be committed by pathspec: git takes the listed path from the
@@ -262,6 +263,31 @@
 #   (DL #2). `--pending` and the reminder name such a lost line: its record
 #   (`.meta`) is there and its message file is not (DL #4).
 #
+# A line with nothing left to commit is void
+#   Its own commit is found by its message (prep_state). Another commit may take
+#   its paths under another message — a neighbouring session's, the owner's own
+#   from the IDE — or the line may run on a branch it was not prepared on, and
+#   then be looked for back on the first one. Field cases: vdx, 2026-11-28 (a
+#   line waited six days after its eight paths went out in another session's
+#   commit; the run said "nothing to commit"), and a project's agent, 2026-11-16
+#   (prepared on master, committed on a new branch, still "waiting" on master).
+#   Neither was ever recognised: the line waited, the reminder repeated it, and
+#   nothing could take it back.
+#
+#   So a prep whose line has nothing left to commit — on every path it names the
+#   index equals HEAD and the work tree equals the index — is `spent`. That is
+#   asked, not guessed: such a line cannot make a commit, so calling it dead
+#   loses nothing, unlike the old "HEAD moved, so it ran" (see prep_state). Its
+#   own commit is still looked for first, or our own commit would read as spent
+#   and go unaudited. `--pending` retires a spent line with its reason and says
+#   it once (exit 5): with the content it prepared in HEAD, by the commit that
+#   last changed those paths; otherwise, that its content is not in HEAD. The
+#   price: a line whose edits sit in `git stash` is retired too, saying why, and
+#   costs one new prep. The paths are read from where they were named, kept in
+#   `.base` from vdm-git 2.31.0; a prep made before that is read from the top of
+#   the work tree only when every path is found there, and otherwise waits as it
+#   did. (docs/tasks/git-guard-line-taken-by-other-commit, DL #3)
+#
 # Exit codes:
 #   0 success
 #   1 missing message / not a git repo / write failed / nothing staged /
@@ -351,7 +377,7 @@ grant_of() {
 # grant_has <grant text> <what> — the grant names <what>.
 grant_has() { case $'\n'"$1"$'\n' in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 1; }
 
-# rm_trio <stem> [<why>] — retire one prep completely.
+# rm_trio <stem> [<why> [<what next>]] — retire one prep completely.
 #
 # All three go together or none do. Removing only `.meta` (which is all the
 # audit needs) leaves `.txt` on disk, and a message file on disk is a command
@@ -362,12 +388,13 @@ grant_has() { case $'\n'"$1"$'\n' in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 
 # With <why>, the death is recorded: `<stem>.gone` holds the line the dead full
 # line prints, and a stub in the script's place prints it for the short call
 # (see "A line that dies says why" in the header). The stub runs nothing else.
+# <what next> ends that line; "ask for a new one" unless the caller knows better.
 rm_trio() {
   local s why_line
   s=$(short_script "$1")
-  rm -f "$1.txt" "$1.paths" "$1.meta" "$1.dels" "$1.blobs" "$s"
+  rm -f "$1.txt" "$1.paths" "$1.meta" "$1.dels" "$1.blobs" "$1.base" "$s"
   [ -n "${2:-}" ] || return 0
-  why_line="git-guard: this line is void — $2; ask for a new one"
+  why_line="git-guard: this line is void — $2; ${3:-ask for a new one}"
   printf '%s\n' "$why_line" > "$1.gone" 2>/dev/null || true
   if short_dir_ok "${s%/*}"; then
     printf '#!/bin/sh\necho %s >&2\nexit 1\n' "$(shell_quote "$why_line")" > "$s" 2>/dev/null || true
@@ -430,6 +457,8 @@ norm_msg() { sed -e 's/[[:space:]]*$//' | cat -s | sed -e '/./,$!d'; }
 # prep_state <stem> <head> — what became of one prep. Prints one of:
 #   pending         no commit carries its message yet: the line is unrun
 #   consumed <sha>  <sha> is the commit its line produced
+#   spent           no commit carries its message, and its line has nothing
+#                   left to commit (see "A line with nothing left to commit")
 #   unknown         cannot say — the record is incomplete, or history was
 #                   rewritten since (amend, rebase onto something else, reset)
 #
@@ -438,27 +467,123 @@ norm_msg() { sed -e 's/[[:space:]]*$//' | cat -s | sed -e '/./,$!d'; }
 # both ways: a neighbour's commit made an unrun line look consumed (swept
 # without a word), and our own commit landing on top of the neighbour's was not
 # recognised as ours (never audited). So the prep's own commit is found by its
-# message, among the commits made on top of the prep's HEAD.
+# message, among the commits made on top of the prep's HEAD — before `spent` is
+# asked, which our own commit makes true as well.
 prep_state() {
   local stem="$1" head="$2" recorded want rec sha body
   if [ ! -f "$stem.meta" ] || [ ! -f "$stem.txt" ] || [ ! -f "$stem.paths" ]; then
     echo unknown; return 0
   fi
   recorded=$(cat "$stem.meta" 2>/dev/null || echo "")
-  [ "$recorded" = "$head" ] && { echo pending; return 0; }
-  [ -n "$recorded" ] || { echo unknown; return 0; }
-  git merge-base --is-ancestor "$recorded" HEAD 2>/dev/null || { echo unknown; return 0; }
+  if [ "$recorded" != "$head" ]; then
+    [ -n "$recorded" ] || { echo unknown; return 0; }
+    git merge-base --is-ancestor "$recorded" HEAD 2>/dev/null || { echo unknown; return 0; }
 
-  want=$(norm_msg < "$stem.txt")
-  while IFS= read -r -d '' rec; do
-    sha=${rec%%$'\n'*}
-    body=${rec#*$'\n'}
-    if [ "$(printf '%s' "$body" | norm_msg)" = "$want" ]; then
-      echo "consumed $sha"; return 0
-    fi
-  done < <(git log -z --ancestry-path --max-count=200 --format='%H%n%B' \
-             "$recorded..HEAD" 2>/dev/null || true)
-  echo pending
+    want=$(norm_msg < "$stem.txt")
+    while IFS= read -r -d '' rec; do
+      sha=${rec%%$'\n'*}
+      body=${rec#*$'\n'}
+      if [ "$(printf '%s' "$body" | norm_msg)" = "$want" ]; then
+        echo "consumed $sha"; return 0
+      fi
+    done < <(git log -z --ancestry-path --max-count=200 --format='%H%n%B' \
+               "$recorded..HEAD" 2>/dev/null || true)
+  fi
+  if is_spent "$stem"; then echo spent; else echo pending; fi
+}
+
+# spent_base <stem> — the directory the prep's paths are named from: its `.base`,
+# or, for a prep made before `.base` was written, the top of the work tree when
+# every path is found there (a file, an index entry or one of HEAD). Nothing
+# when it cannot say — and then nothing is called spent.
+spent_base() {
+  local stem="$1" b="" top p
+  if [ -f "$stem.base" ]; then
+    IFS= read -r b < "$stem.base" || true
+    [ -n "$b" ] && [ -d "$b" ] && printf '%s' "$b"
+    return 0
+  fi
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
+  while IFS= read -r -d '' p; do
+    { [ -e "$top/$p" ] || [ -L "$top/$p" ]; } && continue
+    git -C "$top" ls-files --error-unmatch -- "$p" >/dev/null 2>&1 && continue
+    git -C "$top" cat-file -e "HEAD:./$p" 2>/dev/null && continue
+    return 0
+  done < "$stem.paths"
+  printf '%s' "$top"
+}
+
+# is_spent <stem> — true when the prep's line has nothing left to commit: on
+# every path it names the index equals HEAD and the work tree equals the index.
+# Both pathspec forms commit those paths, and the whole-index form refuses on
+# its tree check once its paths no longer differ, so neither can make a commit.
+#
+# The index against HEAD by blob id (diff-index --cached). The work tree against
+# the index by content: diff-files decides by stat, so every path it names is
+# hashed and compared with its index entry — a touched file is not a change.
+# Neither writes the index; the reminder asks this at every prompt. Anything
+# unclear — no HEAD, a symlink, a file gone, an unmerged entry — is "not spent",
+# and the line waits as before.
+is_spent() {
+  local stem="$1" b top f idx wt rc ps=()
+  b=$(spent_base "$stem"); [ -n "$b" ] || return 1
+  while IFS= read -r -d '' f; do ps+=("$f"); done < "$stem.paths"
+  [ ${#ps[@]} -gt 0 ] || return 1
+  GIT_OPTIONAL_LOCKS=0 git -C "$b" diff-index --cached --quiet HEAD -- "${ps[@]}" >/dev/null 2>&1 || return 1
+  rc=0; GIT_OPTIONAL_LOCKS=0 git -C "$b" diff-files --quiet -- "${ps[@]}" >/dev/null 2>&1 || rc=$?
+  [ "$rc" -eq 0 ] && return 0
+  [ "$rc" -eq 1 ] || return 1
+  top=$(git -C "$b" rev-parse --show-toplevel 2>/dev/null) || return 1
+  while IFS= read -r -d '' f; do
+    { [ -f "$top/$f" ] && [ ! -L "$top/$f" ]; } || return 1
+    idx=$(git -C "$top" rev-parse -q --verify ":$f" 2>/dev/null) || return 1
+    wt=$(git -C "$top" hash-object -- "$f" 2>/dev/null) || return 1
+    [ "$idx" = "$wt" ] || return 1
+  done < <(GIT_OPTIONAL_LOCKS=0 git -C "$b" diff-files --name-only -z -- "${ps[@]}" 2>/dev/null)
+  return 0
+}
+
+# spent_why <stem> — why a spent line is void, two lines: the reason, and what
+# to do next (for rm_trio). Its content is in HEAD when every blob it staged is
+# HEAD's and every path it untracked is gone from HEAD; then the commit named is
+# the one that last changed its paths. Otherwise the content went elsewhere.
+spent_why() {
+  local stem="$1" b top rec p want got landed=1 last ps=()
+  b=$(spent_base "$stem"); [ -n "$b" ] || b=$(pwd)
+  top=$(git -C "$b" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$b")
+  if [ -f "$stem.blobs" ]; then
+    while IFS= read -r -d '' rec; do
+      p="${rec%%$'\t'*}"; want="${rec#*$'\t'}"
+      got=$(git -C "$top" rev-parse -q --verify "HEAD:$p" 2>/dev/null || true)
+      [ "$got" = "$want" ] || { landed=0; break; }
+    done < "$stem.blobs"
+  fi
+  if [ "$landed" -eq 1 ] && [ -f "$stem.dels" ]; then
+    while IFS= read -r -d '' p; do
+      git -C "$top" cat-file -e "HEAD:$p" 2>/dev/null && { landed=0; break; }
+    done < "$stem.dels"
+  fi
+  if [ "$landed" -eq 1 ]; then
+    while IFS= read -r -d '' p; do ps+=("$p"); done < "$stem.paths"
+    last=$(git -C "$b" log -1 --format='%h «%s»' HEAD -- ${ps[@]+"${ps[@]}"} 2>/dev/null || true)
+    printf 'nothing left to commit: what it prepared is in HEAD already%s\n' "${last:+, last changed by $last}"
+    printf 'no new one is needed\n'
+  else
+    printf 'nothing left to commit: its paths match HEAD, but not with what it prepared — it was committed on another branch, or replaced or discarded\n'
+    printf 'ask for a new one if that change is still wanted\n'
+  fi
+}
+
+# retire_spent <stem> <base> — retire a spent line with its reason, and print
+# "<subject> — prepared HH:MM, N min ago: <reason>" for --pending to say once.
+retire_spent() {
+  local stem="$1" base="$2" subject tok epoch why
+  subject=$(head -n 1 "$stem.txt" 2>/dev/null || true)
+  tok="${stem##*/}"; tok="${tok#"$base"-}"; epoch="${tok%%-*}"
+  case "$epoch" in ''|*[!0-9]*) epoch="" ;; esac
+  why=$(spent_why "$stem")
+  rm_trio "$stem" "${why%%$'\n'*}" "${why#*$'\n'}"
+  printf '%s%s: %s\n' "$subject" "$(when_said "$epoch")" "${why%%$'\n'*}"
 }
 
 # sweep_superseded <dir> <base> <head>
@@ -476,15 +601,22 @@ sweep_superseded() {
   local dir="$1" base="$2" head="$3"
   local f stem pending=0
 
+  local st why
   for f in "$dir/$base"*.txt; do
     [ -f "$f" ] || continue
     stem="${f%.txt}"
-    if [ "$(prep_state "$stem" "$head")" = pending ]; then
-      pending=$((pending + 1))
-      rm_trio "$stem" "replaced by a newer line, prepared $(date '+%Y-%m-%d %H:%M')"
-    else
-      rm_trio "$stem" "retired by a later prep: its commit cannot be traced (history rewritten, or its record incomplete)"
-    fi
+    st=$(prep_state "$stem" "$head")
+    case "$st" in
+      pending)
+        pending=$((pending + 1))
+        rm_trio "$stem" "replaced by a newer line, prepared $(date '+%Y-%m-%d %H:%M')" ;;
+      spent)
+        # verify_last retires these first; one seen here still says its own reason.
+        why=$(spent_why "$stem")
+        rm_trio "$stem" "${why%%$'\n'*}" "${why#*$'\n'}" ;;
+      *)
+        rm_trio "$stem" "retired by a later prep: its commit cannot be traced (history rewritten, or its record incomplete)" ;;
+    esac
   done
 
   # Leftover from the pre-token scheme, which kept one shared sentinel per base.
@@ -500,6 +632,32 @@ sweep_superseded() {
   return 0
 }
 
+# scan_scope <dir> <base> <head> — one pass over this scope's preps: sets
+# SCAN_WAITING to the line not yet run, as "<epoch>\t<stem>\t<subject>" (empty
+# when there is none), and SCAN_SPENT to the stems whose line has nothing left
+# to commit. Called outside a subshell, so the caller reads both from one pass:
+# the reminder asks --pending at every prompt, and a second pass would ask git
+# about the same prep twice.
+SCAN_WAITING="" SCAN_SPENT=()
+scan_scope() {
+  local dir="$1" base="$2" head="$3" f stem tok epoch st
+  SCAN_WAITING="" SCAN_SPENT=()
+  for f in "$dir/$base"*.txt; do
+    [ -f "$f" ] || continue
+    stem="${f%.txt}"
+    st=$(prep_state "$stem" "$head")
+    case "$st" in
+      spent) SCAN_SPENT+=("$stem") ;;
+      pending)
+        [ -z "$SCAN_WAITING" ] || continue
+        tok="${stem##*/}"; tok="${tok#"$base"-}"; epoch="${tok%%-*}"
+        case "$epoch" in ''|*[!0-9]*) epoch="" ;; esac
+        SCAN_WAITING=$(printf '%s\t%s\t%s' "$epoch" "$stem" "$(head -n 1 "$f")") ;;
+    esac
+  done
+  return 0
+}
+
 # waiting_line <dir> <base> <head> — the prep in this scope whose line has not
 # been run, as "<epoch>\t<stem>\t<subject>"; nothing when there is none.
 #
@@ -507,16 +665,8 @@ sweep_superseded() {
 # after it has killed it, so its notice can tell the caller that a line died
 # but never stop it from dying — see "A line that is still waiting" above.
 waiting_line() {
-  local dir="$1" base="$2" head="$3" f stem tok epoch
-  for f in "$dir/$base"*.txt; do
-    [ -f "$f" ] || continue
-    stem="${f%.txt}"
-    [ "$(prep_state "$stem" "$head")" = pending ] || continue
-    tok="${stem##*/}"; tok="${tok#"$base"-}"; epoch="${tok%%-*}"
-    case "$epoch" in ''|*[!0-9]*) epoch="" ;; esac
-    printf '%s\t%s\t%s\n' "$epoch" "$stem" "$(head -n 1 "$f")"
-    return 0
-  done
+  scan_scope "$1" "$2" "$3"
+  [ -z "$SCAN_WAITING" ] || printf '%s\n' "$SCAN_WAITING"
   return 0
 }
 
@@ -589,7 +739,7 @@ mint_stem() {
 # for ours nor allowed to hide ours.
 #
 # Leaves counts behind for --verify-last's summary: verify_clean,
-# verify_dirty, verify_pending, verify_unknown, and the last audited sha.
+# verify_dirty, verify_pending, verify_spent, verify_unknown, and the last audited sha.
 #
 # Two directions, and they are not symmetric:
 #   EXTRA   — in the commit, never named. Always wrong. Something else wrote to
@@ -602,11 +752,11 @@ mint_stem() {
 # Fail-open everywhere: an unreadable sidecar, a rebase, a squash, anything
 # unexpected — say nothing. A detector that cries wolf on ordinary git usage
 # gets ignored, and then it is worse than absent.
-verify_clean=0 verify_dirty=0 verify_pending=0 verify_unknown=0 verify_sha=""
+verify_clean=0 verify_dirty=0 verify_pending=0 verify_spent=0 verify_unknown=0 verify_sha=""
 
 verify_last() {
   local dir="$1" base="$2"
-  local meta stem state sha head
+  local meta stem state sha head why
 
   head=$(git rev-parse --verify HEAD 2>/dev/null || echo "")
 
@@ -618,6 +768,12 @@ verify_last() {
       pending)
         # Its line has not run. Leave it for the sweep, which says so.
         verify_pending=$((verify_pending + 1)) ;;
+      spent)
+        # Nothing left for its line to commit, and no commit of its own to
+        # audit: another commit took its paths, or it ran on another branch.
+        verify_spent=$((verify_spent + 1))
+        why=$(spent_why "$stem")
+        rm_trio "$stem" "${why%%$'\n'*}" "${why#*$'\n'}" ;;
       consumed\ *)
         sha=${state#consumed }
         verify_sha=$sha
@@ -781,7 +937,9 @@ kept as a short call, `sh <state>/sh/<token>.sh`, printed as a second line,
 `# short call: sh …`; --pending prints the call
 of the line still waiting (exit 0), its subject alone when it has no script
 (exit 3), why it is lost when its message file was deleted outside git-guard
-(exit 4), or nothing (exit 1).
+(exit 4), why it is void when it has nothing left to commit — another commit
+took its paths, or it ran on another branch — retiring it as it says so
+(exit 5, once), or nothing (exit 1).
 
 While a prepared line has not been run, preparing again refuses and deletes
 nothing: the user may not be done. With --supersede the earlier line's message
@@ -835,9 +993,10 @@ fi
 # again without remembering it. Exit 0 and two lines on stdout — its short call,
 # then its subject and when it was prepared; exit 3 and the second line alone
 # when it has no short call; exit 4 and one line when the line is lost — its
-# message file deleted outside git-guard (DL #4); exit 1, silent, when no line
-# waits. The reminder asks it on every prompt — see "The short call" in the
-# header.
+# message file deleted outside git-guard (DL #4); exit 5 and one line when the
+# line had nothing left to commit and is retired now — said once; exit 1,
+# silent, when no line waits. The reminder asks it on every prompt — see "The
+# short call" in the header.
 if [ "$1" = "--pending" ]; then
   pd_root=$(git rev-parse --show-toplevel 2>/dev/null || true)
   [ -n "$pd_root" ] || exit 1
@@ -848,7 +1007,20 @@ if [ "$1" = "--pending" ]; then
   [ -n "$pd_branch" ] || pd_branch=detached
   pd_scope=$(session_scope)
   pd_base="$(basename "$pd_root")-${pd_branch}-commit"
-  waiting=$(waiting_line "$pd_scope" "$pd_base" "$(git rev-parse --verify -q HEAD 2>/dev/null || true)")
+  scan_scope "$pd_scope" "$pd_base" "$(git rev-parse --verify -q HEAD 2>/dev/null || true)"
+  waiting=$SCAN_WAITING
+  # A line with nothing left to commit is retired here, with its reason, and said
+  # once: the next call finds neither it nor its record (see "A line with nothing
+  # left to commit" in the header).
+  pd_said=""
+  for pd_stem in ${SCAN_SPENT[@]+"${SCAN_SPENT[@]}"}; do
+    pd_out=$(retire_spent "$pd_stem" "$pd_base")
+    [ -n "$pd_said" ] || pd_said=$pd_out
+  done
+  if [ -z "$waiting" ] && [ -n "$pd_said" ]; then
+    printf '%s\n' "$pd_said"
+    exit 5
+  fi
   if [ -z "$waiting" ]; then
     lost=$(lost_line "$pd_scope" "$pd_base")
     [ -n "$lost" ] || exit 1
@@ -934,6 +1106,9 @@ if [ "$1" = "--verify-last" ]; then
     :
   elif [ "$verify_clean" -gt 0 ]; then
     echo "git-guard-prepare: ✓ $(git rev-parse --short "$verify_sha") matches what was prepared."
+  elif [ "$verify_spent" -gt 0 ]; then
+    echo "git-guard-prepare: nothing to verify — the prepared command had nothing left to commit"
+    echo "                   (its paths match HEAD, and no commit carries its message); it is retired."
   elif [ "$verify_pending" -gt 0 ]; then
     echo "git-guard-prepare: nothing to verify — the prepared command has not been committed yet"
     echo "                   (no commit since the prep carries its message)."
@@ -1689,6 +1864,12 @@ while IFS= read -r -d '' rec; do
   printf '%s\t%s\0' "${rec#*$'\t'}" "$blob" >> "$tmpfile"
 done < <(git -C "$path_base" ls-files -s -z --full-name -- "${paths[@]}" 2>/dev/null || true)
 mv -f "$tmpfile" "${stem}.blobs"
+
+# Where the paths are named from: the top for a snapshot of the index, the
+# caller's directory for an explicit list. Asking later whether the line has
+# anything left to commit reads them from here (see "A line with nothing left
+# to commit" in the header).
+printf '%s\n' "$path_base" > "${stem}.base"
 
 printf '%s\n' "${head_sha:-}" > "${stem}.meta"
 

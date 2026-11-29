@@ -2,10 +2,10 @@
 title: "git-guard: строка, выполненная на другой ветке, остаётся «ждущей» на исходной"
 slug: git-guard-line-consumed-on-other-branch
 description: "Узнавать коммит строки, сделанный на другой ветке, и перестать называть её ждущей"
-status: ready
+status: in-progress
 session-type: short-bug
 created: 2026-11-16
-last-updated: 2026-11-16
+last-updated: 2026-11-28
 relates-to:
   - "[[crystal-roots-git-excluded/workitem|crystal-roots-git-excluded]]"
   - "[[git-guard-withdraw-waiting-line/workitem|git-guard-withdraw-waiting-line]]"
@@ -70,13 +70,45 @@ relates-to:
 чужой коммит, поэтому кристалл.
 **Implication:** работа — в `prep_state` (поиск за пределами текущей ветки), а не в коротком вызове.
 
+### #2 / 2026-11-28 / Закрывается проверкой «нечего коммитить» соседнего кристалла; reflog и `--branches` не нужны
+
+**Source:** assistant
+**Basis:** inferred
+**Basis-detail:** решение записано в [[git-guard-line-taken-by-other-commit/workitem|git-guard-line-taken-by-other-commit]],
+DL #3 (2026-11-28), там же код и тесты (vdm-git 2.31.0). Красный тест этого случая — в том же разделе
+`tests/git-guard-prepare.test.sh` («back on the branch it was prepared on»).
+**Context:** DL #1 оставил выбор между поиском по reflog и по `--branches`.
+**Why:** после `git switch master` пути строки равны HEAD `master` в индексе и в дереве, коммитить ей нечего, и
+`prep_state` теперь называет это состоянием `spent` до короткой ветки `recorded = HEAD`. Поиск по веткам угадывал бы
+коммит, а проверка «нечего коммитить» не угадывает ничего. Посторонняя правка тех же путей держит строку ждущей:
+тогда коммитить есть что.
+**Implication:** «Готово, когда» сужается. Строку перестают называть ждущей, `--pending` один раз говорит, что её
+содержимое не в этом HEAD, и снимает её. Аудит коммита на другой ветке как своего не выполняется: на новой ветке
+подготовку `master` никто не спрашивает, а на `master` строка распознаётся как отжившая, а не как своя.
+
 ## Sidetracks
+
+### #1. Проверка «строке нечего коммитить» может закрыть этот случай без поиска по веткам
+
+**Возникло в:** [[git-guard-line-taken-by-other-commit/workitem|git-guard-line-taken-by-other-commit]], Sidetrack #1 (2026-11-28)
+**Описание:** соседний кристалл чинит строку, чьи пути закоммитил чужой коммит под другим сообщением. Признак там —
+ни один путь строки не отличается от HEAD ни в индексе, ни в дереве. Здесь после `git switch master` пути строки тоже
+равны HEAD `master`. Если поставить проверку до короткой ветки `recorded = HEAD → pending`, этот случай закроется
+тем же изменением, без reflog и `--branches`. Решать вместе с тем кристаллом, одной записью в Decision Log. Не
+проверено: посторонние правки тех же путей в дереве после переключения.
+
+**Status:** resolved — DL #2: закрывается проверкой соседнего кристалла; посторонняя правка держит строку ждущей
 
 ## Next actions
 
-- [ ] Красный тест в `tests/git-guard-prepare.test.sh`: подготовка на `master` → `git switch -c` → коммит коротким
-      вызовом → `git switch master` → `--pending` молчит (сейчас называет строку)
-- [ ] Выбор reflog / `--branches` (или оба) записью в Decision Log; починка `prep_state`, выпуск vdm-git
+- [x] Красный тест в `tests/git-guard-prepare.test.sh`: подготовка на `master` → `git switch -c` → коммит коротким
+      вызовом → `git switch master` → `--pending` молчит (сейчас называет строку) — 2026-11-28: `--pending` один раз
+      говорит «committed on another branch» и снимает строку; на хелпере `HEAD` красный
+- [x] Sidetrack #1: решить вместе с [[git-guard-line-taken-by-other-commit/workitem|git-guard-line-taken-by-other-commit]],
+      закрывает ли его проверка «нечего коммитить» этот случай — да, DL #2
+- [x] Выбор reflog / `--branches` (или оба) записью в Decision Log — ни то ни другое, DL #2; починка `prep_state` —
+      в соседнем кристалле
+- [x] Выпуск vdm-git 2.31.0 с этой правкой — вместе с соседним кристаллом, в одном коммите с этой записью
 - [ ] Итог агенту рабочего проекта: ссылка на коммит — общим `reply` с [[crystal-roots-git-excluded/workitem|crystal-roots-git-excluded]]
       или отдельным (`--slug`), как решено там
 
