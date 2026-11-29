@@ -586,6 +586,64 @@ retire_spent() {
   printf '%s%s: %s\n' "$subject" "$(when_said "$epoch")" "${why%%$'\n'*}"
 }
 
+# here_base — "<top>\t<repo>-<branch>-commit" for the repository the caller
+# stands in, the name its preps' files start with; nothing outside one.
+here_base() {
+  local root br
+  root=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
+  br=$(git symbolic-ref --quiet --short HEAD 2>/dev/null \
+    || git rev-parse --short HEAD 2>/dev/null || echo detached)
+  br=$(printf '%s' "$br" \
+    | sed -e 's|[^A-Za-z0-9_-]|-|g' -e 's|-\{2,\}|-|g' -e 's|^-||' -e 's|-$||')
+  [ -n "$br" ] || br=detached
+  printf '%s\t%s' "$root" "$(basename "$root")-${br}-commit"
+}
+
+# state_where <stem> — what became of a prep, asked in the repository it was
+# prepared in: "<prep_state>\t<its top>". A session prepares in a neighbouring
+# repository or in a worktree (`cd '<there>' && git-guard-prepare …`), and
+# whether that line waits is a question about THAT HEAD and history, not the
+# caller's. The place is its `.base`; a prep without one (before vdm-git
+# 2.31.0), a directory that is gone, or a repository now on another branch than
+# the line's gives nothing. (docs/tasks/git-guard-handoff-other-repo, DL #3)
+state_where() {
+  local stem="$1" b=""
+  [ -f "$stem.base" ] || return 0
+  IFS= read -r b < "$stem.base" || true
+  [ -n "$b" ] && [ -d "$b" ] || return 0
+  ( cd "$b" 2>/dev/null || exit 0
+    hb=$(here_base); [ -n "$hb" ] || exit 0
+    case "${stem##*/}" in "${hb#*$'\t'}"-*) ;; *) exit 0 ;; esac
+    printf '%s\t%s' "$(prep_state "$stem" "$(git rev-parse --verify -q HEAD 2>/dev/null || true)")" "${hb%%$'\t'*}" )
+}
+
+# waiting_elsewhere <scope> <base> — a line of this session waiting in another
+# repository or worktree than the caller's (whose preps start with <base>), as
+# "<epoch>\t<stem>\t<subject>\t<its top>"; nothing when there is none. Asked at
+# every prompt, so only a prep whose short call still holds its commit is asked
+# about: once its line ran or died the script is a stub, and reading that costs
+# no git. Field case (vdx, 2026-11-21): a line prepared in the rubric repository
+# from a session in vdx's own was never repeated, and the Stop hook called it
+# another project's. (docs/tasks/git-guard-handoff-other-repo, Sidetrack #1)
+waiting_elsewhere() {
+  local scope="$1" base="$2" f stem s st tok epoch
+  for f in "$scope"/*-commit-*.txt; do
+    [ -f "$f" ] || continue
+    stem="${f%.txt}"
+    case "${stem##*/}" in "$base"-*) continue ;; esac
+    [ -f "$stem.base" ] || continue
+    s=$(short_script "$stem")
+    { [ -f "$s" ] && grep -q 'git commit' "$s" 2>/dev/null; } || continue
+    st=$(state_where "$stem")
+    [ "${st%%$'\t'*}" = pending ] || continue
+    tok="${stem##*-commit-}"; epoch="${tok%%-*}"
+    case "$epoch" in ''|*[!0-9]*) epoch="" ;; esac
+    printf '%s\t%s\t%s\t%s\n' "$epoch" "$stem" "$(head -n 1 "$f")" "${st#*$'\t'}"
+    return 0
+  done
+  return 0
+}
+
 # sweep_superseded <dir> <base> <head>
 #
 # Every prep begins by clearing the field. Whatever sidecars survived the audit
@@ -939,7 +997,9 @@ of the line still waiting (exit 0), its subject alone when it has no script
 (exit 3), why it is lost when its message file was deleted outside git-guard
 (exit 4), why it is void when it has nothing left to commit — another commit
 took its paths, or it ran on another branch — retiring it as it says so
-(exit 5, once), or nothing (exit 1).
+(exit 5, once), or nothing (exit 1). With no line waiting in this repository,
+it names this session's line waiting in another repository or a worktree,
+saying where. --check-handoff takes such a line as this session's too.
 
 While a prepared line has not been run, preparing again refuses and deletes
 nothing: the user may not be done. With --supersede the earlier line's message
@@ -995,8 +1055,10 @@ fi
 # when it has no short call; exit 4 and one line when the line is lost — its
 # message file deleted outside git-guard (DL #4); exit 5 and one line when the
 # line had nothing left to commit and is retired now — said once; exit 1,
-# silent, when no line waits. The reminder asks it on every prompt — see "The
-# short call" in the header.
+# silent, when no line waits. With none waiting in this repository, a line of
+# this session waiting in another one or in a worktree is named the same way,
+# its subject followed by ", in <its top>". The reminder asks it on every
+# prompt — see "The short call" in the header.
 if [ "$1" = "--pending" ]; then
   pd_root=$(git rev-parse --show-toplevel 2>/dev/null || true)
   [ -n "$pd_root" ] || exit 1
@@ -1021,24 +1083,32 @@ if [ "$1" = "--pending" ]; then
     printf '%s\n' "$pd_said"
     exit 5
   fi
+  pd_where=""
   if [ -z "$waiting" ]; then
     lost=$(lost_line "$pd_scope" "$pd_base")
-    [ -n "$lost" ] || exit 1
-    printf 'its message file was deleted outside git-guard%s\n' "$(when_said "${lost%%$'\t'*}")"
-    exit 4
+    if [ -n "$lost" ]; then
+      printf 'its message file was deleted outside git-guard%s\n' "$(when_said "${lost%%$'\t'*}")"
+      exit 4
+    fi
+    # None here: this session's line may wait in a neighbouring repository or
+    # a worktree, and then it is named with where (waiting_elsewhere).
+    waiting=$(waiting_elsewhere "$pd_scope" "$pd_base")
+    [ -n "$waiting" ] || exit 1
+    pd_where=", in ${waiting##*$'\t'}"; waiting=${waiting%$'\t'*}
   fi
   pd_epoch="${waiting%%$'\t'*}"; pd_rest="${waiting#*$'\t'}"
   pd_stem="${pd_rest%%$'\t'*}"; pd_subject="${pd_rest#*$'\t'}"
   pd_short=$(short_call "$pd_stem")
   [ -z "$pd_short" ] || printf '%s\n' "$pd_short"
-  printf '%s%s\n' "$pd_subject" "$(when_said "$pd_epoch")"
+  printf '%s%s%s\n' "$pd_subject" "$(when_said "$pd_epoch")" "$pd_where"
   [ -n "$pd_short" ] && exit 0
   exit 3
 fi
 
 # --check-handoff: the answer the assistant is about to end its turn with, on
 # stdin. Every commit line or short call it names must be the line of this scope
-# still waiting in this repository; exit 1 and, on stdout, what is wrong and the
+# still waiting in this repository, or a line of this session still waiting
+# where it was prepared (state_where); exit 1 and, on stdout, what is wrong and the
 # right line, otherwise exit 0 and silence. The Stop hook asks it at every turn
 # whose answer names one (scripts/git-guard-stop-check.sh). Field case (a
 # project, 2026-11-17): the prep refused twice — the subject over the ceiling —
@@ -1068,9 +1138,20 @@ if [ "$1" = "--check-handoff" ]; then
       ch_tok="${ch_stem##*-commit-}"
     fi
   fi
-  ch_bad=""
+  # A token that is not the line waiting here may still be this session's line
+  # waiting where it was prepared — a neighbouring repository, a worktree — and
+  # then it is no wrong line (docs/tasks/git-guard-handoff-other-repo, DL #3).
+  ch_bad=""; ch_scope=$(session_scope)
   while IFS= read -r t; do
-    [ -n "$t" ] && [ "$t" != "$ch_tok" ] && ch_bad="${ch_bad:+$ch_bad, }$t"
+    [ -n "$t" ] && [ "$t" != "$ch_tok" ] || continue
+    ch_live=""
+    for ch_f in "$ch_scope"/*-commit-"$t".txt; do
+      [ -f "$ch_f" ] || continue
+      ch_st=$(state_where "${ch_f%.txt}")
+      [ "${ch_st%%$'\t'*}" = pending ] && ch_live=1
+    done
+    [ -n "$ch_live" ] && continue
+    ch_bad="${ch_bad:+$ch_bad, }$t"
   done <<< "$ch_named"
   [ -n "$ch_bad" ] || exit 0
   if [ -n "$ch_tok" ]; then

@@ -183,6 +183,8 @@ When the assistant has finished work that warrants a commit — implementation d
 
    **The end of the turn checks it.** A `Stop` hook reads your answer and compares every commit line or short call in it with the line waiting in this session and repository — a line is known by its prep's token, `<epoch>-<pid>`, in its message file's name and its script's alike. One that is not that line — another project's, another session's, one already run, or any line while nothing waits because the prep refused — is named back to you with the right one, and the turn goes on: say the right line to the user right under the wrong one. Naming a line only to call it void is fine; leave its command out, so it cannot be copied.
 
+   **A line prepared elsewhere is still yours.** A session prepares in a neighbouring repository or in a worktree (`cd '<there>' && git add … && git-guard-prepare …`). Whether that line waits is asked where it was prepared, so the `Stop` hook passes it, and `--pending` and the reminder name it with where it waits ("…, in <its top>") when nothing waits where the session stands. Prepare nothing new for it in the session's own repository. Field cases: vdx, 2026-11-21, twice: a line prepared in a neighbouring repository was called another project's, with advice to prepare again. A product agent, 2026-11-27, three times: the same for a line prepared in a worktree under `.claude/worktrees/`.
+
    Example:
 
    > Implementation done. Type-check passes.

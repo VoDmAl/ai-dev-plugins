@@ -2,7 +2,7 @@
 title: "git-guard: строка, выполненная на другой ветке, остаётся «ждущей» на исходной"
 slug: git-guard-line-consumed-on-other-branch
 description: "Узнавать коммит строки, сделанный на другой ветке, и перестать называть её ждущей"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-16
 last-updated: 2026-11-28
@@ -109,8 +109,10 @@ DL #3 (2026-11-28), там же код и тесты (vdm-git 2.31.0). Крас�
 - [x] Выбор reflog / `--branches` (или оба) записью в Decision Log — ни то ни другое, DL #2; починка `prep_state` —
       в соседнем кристалле
 - [x] Выпуск vdm-git 2.31.0 с этой правкой — вместе с соседним кристаллом, в одном коммите с этой записью
-- [ ] Итог агенту рабочего проекта: ссылка на коммит — общим `reply` с [[crystal-roots-git-excluded/workitem|crystal-roots-git-excluded]]
-      или отдельным (`--slug`), как решено там
+- [x] Итог агенту рабочего проекта: ссылка на коммит — общим `reply` с [[crystal-roots-git-excluded/workitem|crystal-roots-git-excluded]]
+      или отдельным (`--slug`), как решено там — отдельным, 2026-11-28: `crystals-blind-local-exclude-and-guard-stale-item2`,
+      коммит `d218b50`; пункт 1 остаётся за `crystal-roots-git-excluded`. Сессию intercom получателя не поднимали:
+      итога никто не ждёт (слово владельца через штаб, письмо `intercom-start-only-for-orchestration`)
 
 ## References
 

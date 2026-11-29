@@ -2,7 +2,7 @@
 title: "git-guard: строка остаётся ждущей, когда её пути закоммитил чужой коммит"
 slug: git-guard-line-taken-by-other-commit
 description: "Признавать отжившей строку, которой нечего коммитить: её пути в индексе и дереве равны HEAD"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-28
 last-updated: 2026-11-28
@@ -162,7 +162,7 @@ to commit», так что признать её мёртвой ничего н�
 - [x] Версия `vdm-git` (PATCH) в `plugin.json` и `marketplace.json`, запись в `PROJECT_CHANGELOG.md`, сигнал дрейфа
       `docs/model/suite.md`. Вышла MINOR, 2.31.0: новое состояние и код выхода 5 — новое поведение. В
       `suite.md` — шестой урок и сигнал в строке `git-guard-prepare`
-- [ ] Outcome to `vdx`: intercom reply git-guard-line-taken-by-other-commit --slug git-guard-line-taken-by-other-commit-shipped --done "<что сделано, версия vdm-git>" --link <коммит> --ball "<у кого мяч — что>"
+- [x] Outcome to `vdx`: intercom reply git-guard-line-taken-by-other-commit --slug git-guard-line-taken-by-other-commit-shipped --done "<что сделано, версия vdm-git>" --link <коммит> --ball "<у кого мяч — что>" — 2026-11-28, коммит `d218b50` в `master`, сессия отправителя разбужена
 
 ## References
 

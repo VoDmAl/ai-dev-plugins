@@ -1706,6 +1706,58 @@ out=$("$PREP" --pending 2>/dev/null); rc=$?
 expect_exit "RED: back on the branch it was prepared on → 5, not waiting" 5 "$rc"
 expect_says "RED: …its content is not in this HEAD" "$out" "committed on another branch"
 
+printf '\n=== a line of this session waiting in another repository or a worktree is its own ===\n'
+# docs/tasks/git-guard-handoff-other-repo, DL #3. Field cases (vdx, 2026-11-21,
+# twice): a session in one repository prepared in a neighbouring one, and the
+# Stop hook called the line another project's and advised preparing again —
+# while --pending there showed it waiting. A product agent, 2026-11-27: the same
+# for a line prepared in a git worktree. And nothing repeated such a line: the
+# reminder asks --pending where the session stands.
+export CLAUDE_CODE_SESSION_ID=sess-handoff GIT_GUARD_STATE_DIR="$TMP/handoff_state"
+A=$(new_repo handoff_a); B=$(new_repo handoff_b)
+export TMPDIR="$A/tmp"
+cd "$B" || exit 1
+printf 'b\n' > b.txt; git add b.txt
+printed=$("$PREP" "[*] in B" 2>/dev/null)
+line=$(printf '%s\n' "$printed" | head -1)
+call=$(printf '%s\n' "$printed" | sed -n 's/^# short call: //p')
+cd "$A" || exit 1
+out=$(printf 'Run it:\n\n`%s`\n' "$call" | "$PREP" --check-handoff); rc=$?
+expect_exit "RED: this session's line waiting in another repository passes --check-handoff → 0" 0 "$rc"
+expect_silent "…silently" "$out"
+out=$(printf '%s\n' "$line" | "$PREP" --check-handoff); rc=$?
+expect_exit "RED: …its full line as well → 0" 0 "$rc"
+out=$("$PREP" --pending 2>/dev/null); rc=$?
+expect_exit "RED: --pending from the other repository names it → 0" 0 "$rc"
+expect_says "…by its short call" "$out" "$call"
+expect_says "RED: …saying where it waits" "$out" "[*] in B — prepared"
+expect_says "RED: …and naming that repository" "$out" ", in $(cd "$B" && pwd -P)"
+out=$(printf '`%s`\n' "$call" | CLAUDE_CODE_SESSION_ID=sess-other "$PREP" --check-handoff); rc=$?
+expect_exit "control: in another session the same call is still named → 1" 1 "$rc"
+out=$(printf '`sh %s/1700000000-1.sh`\n' "$GIT_GUARD_SHORT_DIR" | "$PREP" --check-handoff); rc=$?
+expect_exit "control: a token prepared nowhere is still named → 1" 1 "$rc"
+(cd / && sh "${call#sh }") >/dev/null 2>&1
+expect_eq "fixture: the short call committed in B" "[*] in B" "$(git -C "$B" log -1 --format=%s)"
+out=$(printf '`%s`\n' "$call" | "$PREP" --check-handoff); rc=$?
+expect_exit "control: once it ran, it is named again → 1" 1 "$rc"
+"$PREP" --pending >/dev/null 2>&1; rc=$?
+expect_exit "…and --pending in the other repository is silent → 1" 1 "$rc"
+
+W=$(new_repo handoff_wt); cd "$W" || exit 1
+export TMPDIR="$W/tmp"
+git worktree add -q "$W/.claude/worktrees/x" -b feature-x 2>/dev/null
+cd "$W/.claude/worktrees/x" || exit 1
+printf 'w\n' > w.txt; git add w.txt
+call=$("$PREP" "[*] in the worktree" 2>/dev/null | sed -n 's/^# short call: //p')
+cd "$W" || exit 1
+expect_eq "fixture: the main checkout stays on its own branch" "1" "$(git branch --show-current | grep -vc feature-x)"
+out=$(printf '`%s`\n' "$call" | "$PREP" --check-handoff); rc=$?
+expect_exit "RED: a line waiting in a worktree passes --check-handoff from the main checkout → 0" 0 "$rc"
+out=$("$PREP" --pending 2>/dev/null); rc=$?
+expect_exit "RED: …and --pending from the main checkout names it → 0" 0 "$rc"
+expect_says "…in the worktree" "$out" ", in $(cd "$W/.claude/worktrees/x" && pwd -P)"
+unset CLAUDE_CODE_SESSION_ID
+
 # ---------------------------------------------------------------------------
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
