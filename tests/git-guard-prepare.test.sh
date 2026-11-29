@@ -1758,6 +1758,24 @@ expect_exit "RED: …and --pending from the main checkout names it → 0" 0 "$rc
 expect_says "…in the worktree" "$out" ", in $(cd "$W/.claude/worktrees/x" && pwd -P)"
 unset CLAUDE_CODE_SESSION_ID
 
+printf '\n=== a line the helper runs itself is run by nobody else ===\n'
+# docs/tasks/git-commit-privilege, Sidetrack #6. Under the grant the helper runs
+# the line itself, and a long pre-commit kept --pending naming it "waiting" all
+# the while: the reminder told the assistant to hand the owner a line already
+# running (this repository, 2026-11-29). The helper marks the run with its pid.
+d=$(new_repo running_line); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'a\n' > a.txt; git add a.txt
+"$PREP" "[*] being run" >/dev/null 2>&1
+stem=""; for f in "$d"/tmp/*-commit-*.txt; do [ -f "$f" ] && stem="${f%.txt}"; done
+sleep 60 & sp=$!
+printf '%s\n' "$sp" > "$stem.running"
+"$PREP" --pending >/dev/null 2>&1; rc=$?
+expect_exit "RED: while the helper runs it — a live pid in .running — --pending does not name it → 1" 1 "$rc"
+kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
+"$PREP" --pending >/dev/null 2>&1; rc=$?
+expect_exit "control: once that pid is gone, the line is named waiting again → 0" 0 "$rc"
+
 # ---------------------------------------------------------------------------
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

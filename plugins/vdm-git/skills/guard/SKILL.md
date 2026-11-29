@@ -125,7 +125,8 @@ user's word, never inferred: `git-guard.assistant` in `.claude/vdm-plugins.json`
   to hand off. A raw `git commit` stays blocked: the hook sends it back to the prep. If the commit fails (a hook, a
   check), the helper prints why, retires the line and exits 1: fix it and prepare again. If it prints SWEPT IN or
   NOT COMMITTED, stop, show the user `git show --stat`, and make no commit of your own in this session until they
-  say so. Never `--no-verify`. In a project whose pre-commit hook is slow, give the prep's Bash call a long
+  say so. Never `--no-verify`. While it runs the line, the helper marks it with its pid (`.running`), and
+  `--pending` and the reminder do not name it as waiting: hand nothing off while the prep is still running. In a project whose pre-commit hook is slow, give the prep's Bash call a long
   timeout or run it in the background.
 - **Push, granted:** a plain `git push [remote] [branch]` run as its own command goes through the hook. What it
   may carry is a list of what is allowed, because git takes any unambiguous prefix of a long option (`--forc` is

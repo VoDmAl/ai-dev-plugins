@@ -65,6 +65,7 @@
 #     <scope>/<repo>-<branch>-commit-<token>.dels    NUL-separated untrackings (only when there are any)
 #     <scope>/<repo>-<branch>-commit-<token>.blobs   "<path>\t<staged blob>" per path, NUL-separated
 #     <scope>/<repo>-<branch>-commit-<token>.base    the directory the paths are named from
+#     <scope>/<repo>-<branch>-commit-<token>.running the helper's pid while it runs the line itself (a granted commit)
 #
 # One form without a pathspec. A path untracked with `git rm --cached` and still
 #   on disk cannot be committed by pathspec: git takes the listed path from the
@@ -392,7 +393,7 @@ grant_has() { case $'\n'"$1"$'\n' in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 
 rm_trio() {
   local s why_line
   s=$(short_script "$1")
-  rm -f "$1.txt" "$1.paths" "$1.meta" "$1.dels" "$1.blobs" "$1.base" "$s"
+  rm -f "$1.txt" "$1.paths" "$1.meta" "$1.dels" "$1.blobs" "$1.base" "$1.running" "$s"
   [ -n "${2:-}" ] || return 0
   why_line="git-guard: this line is void — $2; ${3:-ask for a new one}"
   printf '%s\n' "$why_line" > "$1.gone" 2>/dev/null || true
@@ -636,6 +637,7 @@ waiting_elsewhere() {
     { [ -f "$s" ] && grep -q 'git commit' "$s" 2>/dev/null; } || continue
     st=$(state_where "$stem")
     [ "${st%%$'\t'*}" = pending ] || continue
+    ! prep_running "$stem" || continue
     tok="${stem##*-commit-}"; epoch="${tok%%-*}"
     case "$epoch" in ''|*[!0-9]*) epoch="" ;; esac
     printf '%s\t%s\t%s\t%s\n' "$epoch" "$stem" "$(head -n 1 "$f")" "${st#*$'\t'}"
@@ -690,6 +692,21 @@ sweep_superseded() {
   return 0
 }
 
+# prep_running <stem> — the helper is running that prep's line itself right now,
+# a granted commit: its `.running` names a live pid. Such a line waits for nobody,
+# and a second run beside it would commit over the first. Field case (this
+# repository, 2026-11-29): a pre-commit of more than ten minutes, and all that
+# time the reminder told the assistant to hand the owner the line the helper was
+# running (docs/tasks/git-commit-privilege, Sidetrack #6). A pid that is gone —
+# the helper killed — is no mark.
+prep_running() {
+  local pid=""
+  [ -f "$1.running" ] || return 1
+  IFS= read -r pid < "$1.running" || true
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  kill -0 "$pid" 2>/dev/null
+}
+
 # scan_scope <dir> <base> <head> — one pass over this scope's preps: sets
 # SCAN_WAITING to the line not yet run, as "<epoch>\t<stem>\t<subject>" (empty
 # when there is none), and SCAN_SPENT to the stems whose line has nothing left
@@ -708,6 +725,7 @@ scan_scope() {
       spent) SCAN_SPENT+=("$stem") ;;
       pending)
         [ -z "$SCAN_WAITING" ] || continue
+        ! prep_running "$stem" || continue
         tok="${stem##*/}"; tok="${tok#"$base"-}"; epoch="${tok%%-*}"
         case "$epoch" in ''|*[!0-9]*) epoch="" ;; esac
         SCAN_WAITING=$(printf '%s\t%s\t%s' "$epoch" "$stem" "$(head -n 1 "$f")") ;;
@@ -2053,7 +2071,11 @@ if grant_has "$grant_now" commit; then
   else
     echo "git-guard-prepare: this project grants the assistant commit (git-guard.assistant, committed) — committing now" >&2
     sc_rc=0
+    # While it runs, the line is the helper's: --pending and the reminder do not
+    # hand it off (prep_running).
+    printf '%s\n' "$$" > "${stem}.running" 2>/dev/null || true
     if [ -f "$short" ]; then sh "$short" || sc_rc=$?; else sh -c "$line" || sc_rc=$?; fi
+    rm -f "${stem}.running"
     if [ "$sc_rc" -eq 0 ]; then
       verify_dirty=0
       verify_last "$scope" "$base"

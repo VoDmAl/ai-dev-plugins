@@ -2,7 +2,7 @@
 title: "Сессию intercom поднимать только под оркестрацию, а не под отложку"
 slug: intercom-start-only-for-orchestration
 description: "Различать письмо, которое кто-то ждёт, и письмо в отложку: только первое поднимает сессию intercom"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-28
 last-updated: 2026-11-28
@@ -145,7 +145,7 @@ last-updated: 2026-11-28
       `intercom` 1088/1088, из них 25 новых проверок отложки
 - [x] Сказать vdx, если правка тронет его очередь или лимит сессий intercom — не трогает: команда старта и лимит
       прежние, стартов становится меньше; письма не нужно
-- [ ] Итог штабу инфраструктуры (`hq`, получатель — из конверта письма): intercom reply intercom-start-only-for-orchestration --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
+- [x] Итог штабу инфраструктуры (`hq`, получатель — из конверта письма): intercom reply intercom-start-only-for-orchestration --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>" — 2026-11-28, `f3b8b74` в `master`; ушёл отложкой — первая живая проверка: `⏸ deferred`, никто не разбужен, команда `waits` напечатана
 
 ## References
 
