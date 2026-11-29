@@ -204,6 +204,20 @@ is shown to anyone, and open the sections below when a line does not settle.
   is the sign.
 - **Do not hand an executor our internal delays and blockers** — a reason not to
   start now. The block fires by itself where it stands.
+- **The owner's time goes out as hours, not as its events.** Every agent of the
+  owner may see the names of the events in all of their calendars; a text a
+  person reads does not carry them. "Busy from 2 to 5", "not available that
+  evening" is the whole of it: no event's name, nobody it is with, nothing from
+  another area of the owner's life or work (another business, family,
+  community). Inside one area as well, an event of one line of work is not given
+  as the reason for something in another. The owner may add a reason
+  themselves; propose it above the separator (§ 8), never write it in. To the
+  owner, in chat and on the sheets, everything goes by its own name.
+  Field case (2026-11-28): asked whether an HQ of another area may see the names
+  of the owner's events, the owner: why shouldn't my agents see them — what must
+  hold is outgoing communication, which does not disclose another area's
+  details; and even inside one business, why say I have a meeting with the
+  security service as the reason for something in another line of it?
 - **A ticket or a letter is not a meeting report.** What we promised goes
   separately, when it is ready; no thanks and no overview folded in.
 - **A mass letter carries only what every addressee must know or do.** The
