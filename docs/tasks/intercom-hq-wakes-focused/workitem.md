@@ -2,7 +2,7 @@
 title: "Письмо focused-сессии будит её сразу, когда владелец печатает в другой сессии проекта"
 slug: intercom-hq-wakes-focused
 description: "Окно в 15 минут не держит письмо focused-сессии, если владелец после её хода печатал в другой сессии"
-status: ready
+status: in-progress
 session-type: short-bug
 created: 2026-11-04
 last-updated: 2026-11-30
