@@ -2583,9 +2583,11 @@ intercom_word_said() {
   return "$found"
 }
 
-# intercom_questions_here <identity> <sessionId> — the questions for the owner in
-# that inbox this session is the one to put, one path per line: addressed to it,
-# or, in a session that is not focused, addressed to a session that is gone.
+# intercom_questions_here <identity> <sessionId> [<kind>] — the questions for the
+# owner in that inbox this session is the one to put, one path per line: addressed
+# to it, or, in a session that is not focused, addressed to a session that is gone.
+# <kind> is the value of `ask:`: `owner` (default) a question, `step` a step
+# (intercom-owner-step-and-own-arrival, Sidetrack #1).
 intercom_questions_here() {
   local f fs
   while IFS= read -r f; do
@@ -2594,7 +2596,7 @@ intercom_questions_here() {
     if [ -n "$fs" ] && [ "$fs" = "$2" ]; then printf '%s\n' "$f"; continue; fi
     intercom_focused && continue
     [ "$(intercom_session_state "$fs")" != gone ] || printf '%s\n' "$f"
-  done < <(_intercom_letters_where "$1" ask owner)
+  done < <(_intercom_letters_where "$1" ask "${3:-owner}")
 }
 
 # _intercom_fm_put <letter> <key> <value> [append] — write one envelope key:

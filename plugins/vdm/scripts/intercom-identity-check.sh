@@ -98,7 +98,8 @@ if intercom_focused || [ -n "$hq_quiet" ]; then
   topic="$(intercom_own_topic)"
   answers="$(_intercom_letters_where "$id" for-session "$own_sid" | grep -c .)"
   questions="$(intercom_questions_here "$id" "$own_sid" | grep -c .)"
-  answers=$((answers - questions))
+  steps="$(intercom_questions_here "$id" "$own_sid" step | grep -c .)"
+  answers=$((answers - questions - steps))
   if [ -n "$topic" ]; then
     on_topic="$(intercom_topic_letters "$id" "$topic" | grep -c .)"
     msg="${msg}. 🔇 Focused session on «${topic}»: mail is not shown here, except letters on this topic and answers to letters this session wrote — they are this session's, and a sender may wake it with one."
@@ -113,6 +114,7 @@ if intercom_focused || [ -n "$hq_quiet" ]; then
     [ "$answers" -eq 0 ] || msg="${msg} 📬 ${answers} answer(s) to this session's letters in the inbox → /vdm:intercom check."
   fi
   [ "$questions" -eq 0 ] || msg="${msg} ❓ ${questions} question(s) for the user on this session's letters → /vdm:intercom check, and put them to the user first: another agent waits on them."
+  [ "$steps" -eq 0 ] || msg="${msg} 👣 ${steps} step(s) for the user on this session's letters → /vdm:intercom check, and tell them first, each line ready to paste: another agent's letter waits on them."
   jq -c -n --arg c "$msg" '{hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:$c}}'
   exit 0
 fi
@@ -160,6 +162,8 @@ if [ -z "$missing" ]; then
     # A question whose session is gone or is this one: the user is here (DL #5).
     questions="$(intercom_questions_here "$id" "$own_sid" | grep -c .)"
     [ "$questions" -eq 0 ] || msg="${msg} ❓ ${questions} of them: question(s) for the user — put them first: another agent waits on them."
+    steps="$(intercom_questions_here "$id" "$own_sid" step | grep -c .)"
+    [ "$steps" -eq 0 ] || msg="${msg} 👣 ${steps} of them: step(s) for the user — tell them first, each line ready to paste: another agent's letter waits on them."
   fi
   # Balls left here by letters picked up lately and written nowhere at home
   # (held-ball-after-pickup, DL #2): named until a crystal or a pending file says
@@ -221,9 +225,11 @@ if intercom_stays_session; then
   if [ "$pending" -gt 0 ]; then inbox_now="${pending} letter(s) are waiting now."; else inbox_now="The inbox is empty now."; fi
   questions="$(intercom_questions_here "$id" "$own_sid" | grep -c .)"
   [ "$questions" -eq 0 ] && q_now="" || q_now=" ❓ ${questions} of them: question(s) for the user — put them first."
+  steps="$(intercom_questions_here "$id" "$own_sid" step | grep -c .)"
+  [ "$steps" -eq 0 ] || q_now="${q_now} 👣 ${steps} of them: step(s) for the user — tell them first."
   msg="${msg}
 📮 Intercom session of \`${id}\`: the inbox is your work, not a reminder — the user started or joined this session (@vdx_stays), and the wakes for this project come here. ${inbox_now}${q_now} Now and at every wake: /vdm:intercom check, then each letter in turn — take it, read it, act, close it with reply or pickup, or release --note one that waits for something outside the inbox.
-  • Here you answer, check and do small things. Work that changes the code is left for the owner's main session as a crystal (/vdm:crystal-grow, or /vdm:crystal-bud on an active one): the two share one working tree.
+  • Here you answer, check and do small things. Work that changes the code is left for the owner's main session as a crystal (/vdm:crystal-grow, or /vdm:crystal-bud on an active one): the two share one working tree. Only the user opens that session: tell them here, or on another agent's letter hand it with /vdm:intercom step <slug> --work \"<topic>\" — never a bare release --note, which reaches nobody.
   • A question for the user is asked here, in a plain message, options too — the user is at this session. On a letter of another agent's that waits for it, /vdm:intercom ask still sends it to the session that wrote that letter, when it lives.
   • A chain of letters between intercom sessions stops after ${INTERCOM_CHAIN_LIMIT} links in a row; send refuses the next one.
   • A letter from \`${id}\` itself is a note for the owner's next working session, not mail: leave it untaken.
@@ -232,7 +238,7 @@ elif intercom_mail_session; then
   if [ "$pending" -gt 0 ]; then inbox_now="${pending} letter(s) are waiting now."; else inbox_now="The inbox is empty now."; fi
   msg="${msg}
 📮 Intercom session of \`${id}\`: the inbox is your work, not a reminder — nobody sits at this session, and the wakes for this project come here. ${inbox_now} Now and at every wake: /vdm:intercom check, then each letter in turn — take it, read it, act, and close it: reply for a brief, pickup for a note; one that waits for something outside the inbox goes back with release --note \"<what it waits for>\".
-  • Here you answer, check and do small things. Work that changes the code is left for the owner's main session as a crystal (/vdm:crystal-grow, or /vdm:crystal-bud on an active one): the working tree is shared with it, and an edit here rides into its commit.
+  • Here you answer, check and do small things. Work that changes the code is left for the owner's main session as a crystal (/vdm:crystal-grow, or /vdm:crystal-bud on an active one): the working tree is shared with it, and an edit here rides into its commit. Only the owner opens that session, so tell them in the same turn: /vdm:intercom step <slug> --work \"<topic>\" hands them the line that opens it, by the way of ask, and close counts the letter as left for them — never a bare release --note, which reaches nobody.
   • A question for the owner is not asked in this pane — nobody reads it. On a letter: /vdm:intercom ask <slug> --question \"<as the owner should read it>\" [--option \"<option>\"] puts it to the session that wrote the letter, and the letter waits with a note. When ask refuses, or the question is on no letter: Put one line on their list at HQ (the access layer's \`hq <project root> --obligations\` names it; the access layer: /vdm:intercom role access-layer). Either way take the next letter; do not wait for the answer.
   • A chain of letters between intercom sessions stops after ${INTERCOM_CHAIN_LIMIT} links in a row; send refuses the next one, and it goes to the owner the same way.
   • A letter from \`${id}\` itself is a note for the owner's next session, not mail: leave it untaken.
@@ -255,6 +261,9 @@ if intercom_hq_session; then
   questions="$(intercom_questions_here "$id" "$own_sid" | grep -c .)"
   [ "$questions" -eq 0 ] || msg="${msg}
 ❓ ${questions} question(s) for the user on letters here — put them first: another agent waits on them."
+  steps="$(intercom_questions_here "$id" "$own_sid" step | grep -c .)"
+  [ "$steps" -eq 0 ] || msg="${msg}
+👣 ${steps} step(s) for the user on letters here — tell them first, each line ready to paste: another agent's letter waits on them."
 fi
 
 # Delivery is not receipt, from the sender's side. A letter this agent wrote

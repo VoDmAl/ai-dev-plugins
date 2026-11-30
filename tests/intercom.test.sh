@@ -2451,6 +2451,15 @@ ctx="$(printf '%s' "$out" | jq -r .hookSpecificOutput.additionalContext 2>/dev/n
 says "RED: the step is named as one" "$ctx" '👣 `q-sarr` from `hop-q`'
 says "RED: …to be handed on in this same turn, the command ready" "$ctx" "tell them the step in this same turn"
 says_not "…not as a question" "$ctx" "❓"
+# The start line: a step that came before the session started (Sidetrack #1). It
+# selected questions by `ask: owner` alone, and counted a step as an answer.
+out="$( cd "$TMP/hop-r" && printf '{"session_id":"sid-qf"}' | VDX_FOCUSED=1 VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$HOOK" )"
+says "RED: a focused session's start line names the step apart" "$out" "👣 1 step(s) for the user on this session's letters"
+says "…the question as before (control)" "$out" "❓ 1 question(s) for the user on this session's letters"
+says "RED: …and does not count the step as an answer" "$out" "📬 1 answer(s)"
+out="$( cd "$TMP/hop-r" && printf '{"session_id":"sid-qrm"}' | VDX_INTERCOM=1 bash "$HOOK" | jq -r .hookSpecificOutput.additionalContext 2>/dev/null )"
+says "RED: an intercom session's start line says how the code's wait reaches the user" "$out" '/vdm:intercom step <slug> --work "<topic>"'
+says "RED: …never a bare release" "$out" "never a bare release --note"
 rm -f "$RI/q-sarr.md" "$RI"/q-step*.md "$QI"/q-step*.md
 
 kill "$QF_PID" 2>/dev/null

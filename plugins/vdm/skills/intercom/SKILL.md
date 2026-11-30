@@ -1015,7 +1015,9 @@ the letter came from a session they may have just been in.
   `close` counts it as left for the user. In the session that gets it, the arrival
   line names it with 👣: answer the user's message, then tell them the step in the
   same turn, its line on a line of its own; nothing goes back, so `pickup` it once
-  they have it — `answer` refuses a step. Field case (2026-11-30): an intercom
+  they have it — `answer` refuses a step. One that came before the session started
+  is counted by its start line, 👣 apart from ❓ questions and 📬 answers; the
+  intercom session's own start line names `step` beside the rule on code. Field case (2026-11-30): an intercom
   session released a brief "for the working session" after the user had said to
   build it now; `close` said 0 letters were left for the user, and four hours
   later they asked why nobody had told them to start anything.
