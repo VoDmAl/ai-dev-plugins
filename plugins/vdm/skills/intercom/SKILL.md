@@ -363,6 +363,7 @@ re-derive its logic:
 | `pickup <slug> [--grow] [--force]` | Archive a message to `_done/` (or, with `--grow`, hand it to `/vdm:crystal-grow` — the letter stays in the inbox, marked taken). Refuses a letter taken by another session unless `--force`. When the sender has a live session on this machine, prints the receipt to send it (§ Delivery is not receipt). For a brief whose outcome has not gone back yet it prints the `reply` that closes it; with `--grow` it prints that as a Next action for the crystal (§ Closing a brief with its outcome). |
 | `reply <letter> (--done "<what>" [--link <url>]… --ball "<who — what ⏰ date>" \| --body FILE) [--title T] [--slug S] [--waits "<what waits>"] [--force]` | Close a letter **you received** with its outcome. It goes to the letter's sender as a `reply-to` link; recipient and link come from the envelope. Works on a letter in the inbox (archived in the same step; refused while another session has it taken, unless `--force`) or in `_done/`. `--done` and `--ball` repeat; `--ball` is required — "nobody — closed" is an answer (§ Closing a brief with its outcome). An outcome nobody waits on is deferred like any letter; `--waits` as in `send`. |
 | `ask <letter> --question "<q>" [--option "<o>"]… [--slug S] [--force]` | A question for the user on a letter you received: it goes to the session that wrote that letter, and your letter is released with a note of what it waits for. Exit 3 and the way to the list at HQ when there is no such session (§ A question for the user goes through the session that asked). |
+| `step <letter> (--work "<topic>" \| --do "<what the user does>" [--run "<line>"]) [--slug S] [--force]` | A step for the user on a letter you received that is not a question — most often opening the project's working session for code an intercom session does not write. It goes the way of `ask`, marked `ask: step`; `--work` writes the line `vdx ai '<this checkout>' --focused '<topic>'` itself. Your letter waits with the note `for the user: …`, which `close` counts as left for the user. Exit 3 and the way to the list at HQ when there is no session to hand it through (§ A question for the user goes through the session that asked). |
 | `answer <question letter> --word "<their words>" [--slug S] [--force]` | The user's word back to whoever asked, with the session and machine it was said on. Refused (exit 2, nothing sent) unless the words stand as whole words in what the user typed in this session after the question came. The question is archived in the same step. |
 | `sent` (aka `outbox`) | Every letter **you** wrote that still lies unpicked in someone's inbox, oldest first, with its age and whether the recipient has a live session to wake now — or an intercom session to start (§ Intercom sessions). A deferred letter under 3 days old is named as deferred, with no wake. |
 | `waits <letter> "<what of yours waits on it>"` | A letter you sent, deferred, is waited on after all: `waits:` goes into its envelope, and it is routed now — woken, started, or told why not (§ A letter nobody waits on is deferred). Only the sender's, only a letter still untaken in an inbox. |
@@ -563,9 +564,12 @@ pending messages:
      `Outcome to <sender>` line. `reply` reads the recipient from the letter's
      envelope, so the name in that checkbox is only a label.
 
-**The user's pending steps come first.** One exception: a question for the user
-on a letter of this session is put to them in the same turn (§ A question for
-the user goes through the session that asked). Other mail that arrives
+**The user's pending steps come first.** Three exceptions, all of them this
+session's own: a question or a step for the user on a letter of this session is
+put to them in the same turn (§ A question for the user goes through the session
+that asked); a letter on this session's topic or an answer to its letter is its
+work, taken in the same turn after the user's message is answered (§ A focused
+session's topic, § An answer goes to the session that asked). Other mail that arrives
 mid-session — a wake, the opt-in reminder, a receipt — is almost never urgent, and the user may
 be in the middle of steps you handed them: a commit to run, a push, a decision
 to make. Then, in that turn:
@@ -741,7 +745,9 @@ So three things happen on top of the inbox, and none of them replaces it:
   `📬 Arrived while the user was in this session …`. Letters that were there
   at the start were named by the session-start line. This is how a letter that
   was not woken still reaches the session within minutes; answer it by the rule
-  in § Receiving / picking up → "The user's pending steps come first": one line at the end. Off per project
+  in § Receiving / picking up → "The user's pending steps come first": one line at
+  the end for other mail, the same turn for this session's own letters, questions
+  and steps, each in a block of its own. Off per project
   with `intercom.arrival-line: false`.
 - **`pickup` offers a receipt**: when the sender has a live session, it prints
   `→ send a receipt to one: <session>` and the text
@@ -900,8 +906,13 @@ option: a focused session with no topic, deaf as above.
   with the user's next message there. No intercom session is started or woken for
   it. The topic changes or the session ends, and the letter is ordinary again.
 - **In the focused session** the start line names the topic and counts the
-  letters on it; the arrival line names only letters on its topic; `check` marks
-  such a letter as its own.
+  letters on it; the arrival line names only letters on its topic, as this
+  session's own work: answer the user's message, then in the same turn take the
+  letter and do your part, asking the user only what needs their decision.
+  `check` marks such a letter as its own. Field case (2026-11-30): the arrival line
+  gave an answer to a focused session the text of other mail — "not urgent, one
+  line that it waits" — and the session said one line; the user: «Почему ты не
+  чешешься?» (vdm 2.87.0).
 - **Corrections are misses, and are counted.** A letter given to it off its topic
   the focused session gives back: `topic <slug> --miss "<why>"` drops `topic:`,
   writes `topic-miss: <session> <time> «<topic>» — <why>`, and prints whom the
@@ -946,8 +957,10 @@ there.
   the intercom session or the session where the user typed last, as any letter
   does. `send` and `check` say so.
 - **In that session** the arrival line names the answer, focused or not, with a
-  topic or without; the start line of a focused session counts such answers;
-  `check` marks each as its own.
+  topic or without, as this session's own work, apart from other mail: answer the
+  user's message, then in the same turn take it and do your part. Other mail stays
+  "not urgent". The start line of a focused session counts such answers; `check`
+  marks each as its own.
 
 ### A question for the user goes through the session that asked
 
@@ -992,6 +1005,20 @@ the letter came from a session they may have just been in.
 - **A question whose session went** is put by the next session the user works in:
   `check` and its start line say so. In an intercom session `check` sends it to
   the list at HQ, and the letter is archived with `pickup`.
+- **A step that is not a question goes the same way: `step`.** Something only the
+  user does, with nothing to answer — above all opening the project's working
+  session for code an intercom session leaves alone: `step <letter> --work
+  "<topic>"`. Any other step: `--do "<what the user does>" [--run "<the line they
+  paste>"]`. The letter carries `ask: step` and goes to the session that wrote
+  yours; with none, exit 3 and the way to the list at HQ, the step and its line
+  printed for it. Your letter waits with the note `for the user: <step>`, and
+  `close` counts it as left for the user. In the session that gets it, the arrival
+  line names it with 👣: answer the user's message, then tell them the step in the
+  same turn, its line on a line of its own; nothing goes back, so `pickup` it once
+  they have it — `answer` refuses a step. Field case (2026-11-30): an intercom
+  session released a brief "for the working session" after the user had said to
+  build it now; `close` said 0 letters were left for the user, and four hours
+  later they asked why nobody had told them to start anything.
 
 ### HQ sessions — the sheet and what comes from outside
 
@@ -1129,7 +1156,10 @@ start line said nobody sits there.
 - **What stays out of it.** Work that changes the code is left for the user's
   main session as a crystal (`/vdm:crystal-grow`, or `/vdm:crystal-bud` on an
   active one): the two sessions share one working tree, and an edit here rides
-  into the other's commit. A question for the user is not asked in its pane,
+  into the other's commit. Only the user opens that session, so in the same turn
+  they are told: `step <letter> --work "<topic>"` (§ A question for the user goes
+  through the session that asked), never a bare `release --note`, which reaches
+  nobody. A question for the user is not asked in its pane,
   which nobody reads. On a letter it goes to the session that wrote the letter
   (§ A question for the user goes through the session that asked); with no such
   session, or on no letter, one line goes to the user's list at HQ (the access
@@ -1189,7 +1219,8 @@ start line said nobody sits there.
   says what was done and runs `/vdm:intercom close`. That is refused outside an
   intercom session, and while a letter nobody took is in the inbox (one may have
   come in after the last check); one released with a note is handled. Otherwise it runs `vdx ai --close --waiting
-  <n>`, n being the letters in the inbox it took and left for the user — and
+  <n>`, n being the letters in the inbox it took and left for the user, those
+  waiting on a step of theirs (`step`) — and
   those a session of this machine took and is gone, which wait for the user
   too — read from `taken:` and kept nowhere. vdx marks the project's other tmux sessions on
   this machine with that n and closes the intercom session's pane; the turn ends on

@@ -69,6 +69,10 @@ command -v intercom_inbox_count >/dev/null 2>&1 || exit 0
 # any session; one to a letter of another session still there is that session's
 # (intercom-hitl-via-initiator, DL #4). <hq>: an HQ session is not told of a note
 # this project left for its next working session (hq-session-active, DL #1).
+# Each line opens with its kind and a tab — `q` a question for the owner, `step` a
+# step for the owner, `own` a letter on this session's topic or an answer to its
+# letter, `mail` any other — since the caller says of each kind what it says of no
+# other (intercom-owner-step-and-own-arrival, DL #2).
 _ic_arrivals() {
   local id="$1" sid="$2" own="${3:-}" focused="${4:-}" hq="${5:-}" sdir sfile started seen f base
   case "$sid" in ''|default) return 0 ;; esac
@@ -94,13 +98,17 @@ _ic_arrivals() {
     fresh+=("$f")
   done < <(intercom_inbox_list "$id")
   [ ${#fresh[@]} -gt 0 ] || return 0
-  local taken created from topic forsid ask sess title ts mark mt=""
+  local taken created from topic forsid ask sess title ts kind mt=""
   while IFS=$'\037' read -r f taken created from topic forsid ask sess title; do
     [ -n "$f" ] || continue
     base="${f##*/}"; base="${base%.md}"
-    # A question for the owner opens its line with ❓: the caller says of it what
-    # it says of no other letter.
-    mark=""; [ -z "$ask" ] || mark="❓ "
+    # A question or a step for the owner is a kind of its own: the caller says of
+    # it what it says of no other letter.
+    case "$ask" in
+      '')   kind=mail ;;
+      step) kind=step ;;
+      *)    kind=q ;;
+    esac
     # Created before the session started (the start line named it), or with
     # no time to tell: never named.
     if [ -n "$taken" ] || [ -z "$created" ] || [ "$created" \< "$started" ]; then
@@ -113,7 +121,8 @@ _ic_arrivals() {
     fi
     if [ -n "$forsid" ] && [ "$forsid" = "$sid" ]; then
       printf '%s\n' "$base" >> "$seen" 2>/dev/null
-      printf '%s`%s` from `%s` — %s\n' "$mark" "$base" "$from" "${title:-$base}"
+      [ "$kind" != mail ] || kind=own
+      printf '%s\t`%s` from `%s` — %s\n' "$kind" "$base" "$from" "${title:-$base}"
       continue
     fi
     if [ -n "$forsid" ]; then
@@ -125,6 +134,7 @@ _ic_arrivals() {
     topic="$(_intercom_topic_clean "$topic")"
     if [ -n "$focused" ]; then
       [ -n "$own" ] && [ "$topic" = "$own" ] || continue
+      [ "$kind" != mail ] || kind=own
     elif [ -n "$topic" ]; then
       ts="$(intercom_letter_topic "$f")"
       if [ "${ts%%$'\037'*}" = held ]; then
@@ -144,7 +154,7 @@ _ic_arrivals() {
       fi
     fi
     printf '%s\n' "$base" >> "$seen" 2>/dev/null
-    printf '%s`%s` from `%s` — %s\n' "$mark" "$base" "$from" "${title:-$base}"
+    printf '%s\t`%s` from `%s` — %s\n' "$kind" "$base" "$from" "${title:-$base}"
   done < <(awk '
     function val(line, n) { v = substr(line, n); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); return v }
     BEGIN {
@@ -284,28 +294,41 @@ if [ "$arrival_on" = "true" ]; then
   arrived="$(_ic_arrivals "$id" "$sid" "$own_topic" "$focused" "$hq")"
   if [ -n "$arrived" ]; then
     n="$(printf '%s\n' "$arrived" | wc -l | tr -d ' ')"
-    list="$(printf '%s\n' "$arrived" | sed 's/^/- /')"
+    # _ic_arrivals_kind <kind> [<mark>] — the lines of that kind, as a list.
+    _ic_arrivals_kind() { printf '%s\n' "$arrived" | awk -F '\t' -v k="$1" -v m="${2:-}" '$1 == k { sub(/^[^\t]*\t/, ""); print "- " m $0 }'; }
+    questions="$(_ic_arrivals_kind q '❓ ')"
+    steps="$(_ic_arrivals_kind step '👣 ')"
+    mine="$(_ic_arrivals_kind own)"
+    others="$(_ic_arrivals_kind mail)"
     if [ -n "$own_topic" ]; then
       lead="Arrived on this session's topic «$(_vdm_json_escape "$own_topic")» or in answer to its letters while the user was in it"
-    elif [ -n "$focused" ]; then
-      lead="Arrived in answer to this session's letters while the user was in it"
     else
-      lead="Arrived while the user was in this session"
+      lead="Arrived in answer to this session's letters while the user was in it"
     fi
-    # A question for the owner is not mail that waits behind their steps: another
-    # agent holds a letter open on it, and this message is the moment they are here.
-    questions="$(printf '%s\n' "$list" | grep -F -- '- ❓')"
-    letters="$(printf '%s\n' "$list" | grep -vF -- '- ❓')"
+    hqlead="$lead"; [ -n "$focused" ] || hqlead="Arrived while the user was in this session"
     msg=""
     # In an HQ session letters are the work (hq-session-active): the session that
     # was told to name one in a line handed the owner a command and kept the questions.
-    if [ -n "$letters" ] && [ -n "$hq" ]; then
-      msg="[intercom] 📬 ${lead} — letters are this HQ session's work, not a reminder:\n$(_vdm_json_escape "$letters")\nAnswer the user's message first, then in this same turn take each one and handle it (/vdm:intercom check). Ask the user only where the answer needs their decision: in words, with your recommendation, never a command for them to run. /vdm:intercom check in your answer to them means the work was not done."
-    elif [ -n "$letters" ]; then
-      msg="[intercom] 📬 ${lead} — not urgent, and no turn of its own:\n$(_vdm_json_escape "$letters")\nAnswer the user's message first. At the end, one line that it waits (/vdm:intercom check); retell nothing else — the user's open steps are still on their screen."
+    if [ -n "$hq" ]; then
+      letters="$(printf '%s\n%s\n' "$mine" "$others" | grep -v '^$')"
+      [ -z "$letters" ] || msg="[intercom] 📬 ${hqlead} — letters are this HQ session's work, not a reminder:\n$(_vdm_json_escape "$letters")\nAnswer the user's message first, then in this same turn take each one and handle it (/vdm:intercom check). Ask the user only where the answer needs their decision: in words, with your recommendation, never a command for them to run. /vdm:intercom check in your answer to them means the work was not done."
+    else
+      # A letter on this session's topic and an answer to its letter are what it
+      # waits on by construction: another agent did its share for this session, and
+      # the user, here now, waits for the rest (intercom-owner-step-and-own-arrival,
+      # DL #2; field case 2026-11-30: «Почему ты не чешешься?»).
+      [ -z "$mine" ] || msg="[intercom] 📬 ${lead} — this session's own work, not mail that waits:\n$(_vdm_json_escape "$mine")\nAnswer the user's message first, then in this same turn take each one (/vdm:intercom check) and do your part: another agent did its share for this session. Ask the user only where the next step needs their decision."
+      [ -z "$others" ] || msg="${msg:+${msg}\n}[intercom] 📬 Arrived while the user was in this session — not urgent, and no turn of its own:\n$(_vdm_json_escape "$others")\nAnswer the user's message first. At the end, one line that it waits (/vdm:intercom check); retell nothing else — the user's open steps are still on their screen."
     fi
+    # A question for the owner is not mail that waits behind their steps: another
+    # agent holds a letter open on it, and this message is the moment they are here.
     if [ -n "$questions" ]; then
       msg="${msg:+${msg}\n}[intercom] ❓ A question for the user on a letter of this session, and another agent waits on it:\n$(_vdm_json_escape "$questions")\nAnswer the user's message, then in this same turn read it (/vdm:intercom check) and put it to them as written, in a plain message, options too: a question dialog does not do, only what they type counts as their word. Their answer goes back with /vdm:intercom answer <slug> --word \\\"<their words, verbatim>\\\"."
+    fi
+    # A step for the owner (`intercom step`): a letter waits on something only the
+    # user does, most often opening the project's working session.
+    if [ -n "$steps" ]; then
+      msg="${msg:+${msg}\n}[intercom] 👣 A step for the user on a letter of this session — another agent's letter waits on it:\n$(_vdm_json_escape "$steps")\nAnswer the user's message, then read it (/vdm:intercom check) and tell them the step in this same turn, its command on a line of its own, ready to paste. It asks nothing, so no answer goes back: /vdm:intercom pickup <slug> once they have it."
     fi
     msg="${msg}${stale_msg:+\n${stale_msg}}"
     _vdm_reminder_emit intercom 1 "📬 intercom: ${n} arrived during this session → /vdm:intercom check" "$msg"

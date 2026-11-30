@@ -1866,6 +1866,9 @@ tfoc()  { ( cd "$TMP/hop-t" && PATH="$TP" VDX_FOCUSED=1 TMUX="$TX/sock,4242,0" T
             VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" "$@" 2>&1 ); }
 tpl()   { ( cd "$TMP/hop-t" && PATH="$TP" CLAUDE_CODE_SESSION_ID=sid-hop-t-plain VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" "$@" 2>&1 ); }
 tl()    { printf '%s\n' "$1" | grep -A3 "/$2.md"; }
+# arrblk <arrival context> <words of a block's header> — the lines of that block of
+# the arrival line, up to the next [intercom] header.
+arrblk() { printf '%s\n' "$1" | awk -v h="$2" 'index($0, h) { f = 1; next } /^\[intercom\]/ { f = 0 } f'; }
 
 out="$( cd "$TMP/hop-a" && PATH="$TP" bash "$IC" topics hop-t 2>&1 )"
 says "RED: topics names a focused session's topic, read through tmux from its process" "$out" "hop-t-focus — «${T1}»"
@@ -1973,6 +1976,8 @@ farrive() { ( cd "$TMP/hop-t" && printf '{"session_id":"tarr-focus"}' | PATH="$T
 out="$(farrive)"
 says "RED: a focused session hears of a letter on its topic" "$out" '`tp-none` from `hop-a`'
 says "…named as on its topic" "$out" "on this session's topic «${T1}»"
+says "RED: …as this session's work, in this same turn (intercom-owner-step-and-own-arrival)" "$out" "this same turn"
+says_not "RED: …not as mail that waits" "$out" "not urgent"
 says_not "…and of nothing else" "$out" "tp-late"
 tpl topic tp-late "$T1" >/dev/null
 out="$(farrive)"
@@ -1980,6 +1985,7 @@ says "RED: a letter handed to it after it was looked at is heard of then" "$out"
 says_not "…once" "$out" "tp-none"
 out="$( cd "$TMP/hop-t" && printf '{"session_id":"tarr-plain"}' | PATH="$TP" TMPDIR="$TMP/arr-tmp" bash "$REM" 2>&1 )"
 says "an ordinary session hears of an ordinary letter" "$out" '`tp-on` from `hop-a`'
+says "…as mail that waits, as before (control)" "$out" "not urgent"
 says_not "RED: …not of one on a live focused session's topic" "$out" "tp-none"
 
 out="$( cd "$TMP/hop-t" && printf '{}' | PATH="$TP" VDX_FOCUSED=1 TMUX="$TX/sock,4242,0" TMUX_PANE=%7 bash "$HOOK" )"
@@ -2137,11 +2143,19 @@ printf -- '---\nintercom: v1\nfrom: hop-a\nto: hop-r\ncreated: %s\nslug: ra-othe
 out="$( cd "$TMP/hop-r" && printf '{"session_id":"sid-rarr-focus"}' | VDX_FOCUSED=1 TMPDIR="$TMP/arr-tmp" bash "$REM" 2>&1 )"
 says "RED: a focused session with no topic hears of the answer to its letter" "$out" '`ra-arr` from `hop-a`'
 says "…named as such" "$out" "in answer to this session's letters"
+says "RED: …as this session's work, in this same turn" "$out" "this same turn"
+says_not "RED: …not as mail that waits" "$out" "not urgent"
 says_not "…and of nothing else" "$out" "ra-other"
 out="$( cd "$TMP/hop-r" && printf '{"session_id":"sid-rarr-focus"}' | VDX_FOCUSED=1 TMPDIR="$TMP/arr-tmp" bash "$REM" 2>&1 )"
 eq "once, and a focused session hears of nothing else on the next message" "$out" ""
+rfresh ra-own rarr-plain
 out="$( cd "$TMP/hop-r" && printf '{"session_id":"rarr-plain"}' | TMPDIR="$TMP/arr-tmp" bash "$REM" 2>&1 )"
 says "an ordinary session hears of an ordinary letter" "$out" '`ra-other` from `hop-a`'
+ctx="$(printf '%s' "$out" | jq -r .hookSpecificOutput.additionalContext 2>/dev/null)"
+says "RED: …and of the answer to its own letter, as its work" "$(arrblk "$ctx" "this session's own work")" '`ra-own` from `hop-a`'
+says_not "…the ordinary letter not with it" "$(arrblk "$ctx" "this session's own work")" "ra-other"
+says "…which stays mail that waits" "$(arrblk "$ctx" "not urgent, and no turn of its own")" '`ra-other` from `hop-a`'
+says_not "…without the answer" "$(arrblk "$ctx" "not urgent, and no turn of its own")" "ra-own"
 says_not "RED: …not of the answer to another live session's letter" "$out" "ra-arr"
 
 out="$( cd "$TMP/hop-r" && printf '{"session_id":"sid-rarr-focus"}' | VDX_FOCUSED=1 bash "$HOOK" )"
@@ -2353,8 +2367,8 @@ says "RED: the question is named as one" "$ctx" '❓ `q-arr` from `hop-q`'
 says "RED: …to be put in this same turn" "$ctx" "in this same turn"
 says "…in a plain message" "$ctx" "a question dialog does not do"
 says "…with how to answer" "$ctx" '/vdm:intercom answer <slug> --word "<their words, verbatim>"'
-says "an answer beside it stays a line that waits" "$ctx" '- `q-arr2` from `hop-q`'
-says "…not urgent" "$ctx" "not urgent"
+says "RED: an answer beside it is this session's work" "$(arrblk "$ctx" "this session's own work")" '- `q-arr2` from `hop-q`'
+says_not "RED: …not mail that waits" "$ctx" "not urgent"
 
 out="$( cd "$TMP/hop-r" && printf '{"session_id":"sid-qf"}' | VDX_FOCUSED=1 VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$HOOK" )"
 says "RED: a focused session's start line puts the questions first" "$out" "❓ 1 question(s) for the user on this session's letters"
@@ -2364,6 +2378,80 @@ says "RED: an ordinary session names only the question whose session is gone" "$
 out="$( cd "$TMP/hop-r" && printf '{"session_id":"sid-qrm"}' | VDX_INTERCOM=1 bash "$HOOK" )"
 says "RED: an intercom session is told of ask" "$out" "/vdm:intercom ask <slug> --question"
 says "…and still of the list at HQ" "$out" "Put one line on their list at HQ"
+
+# A step for the user that is not a question (intercom-owner-step-and-own-arrival).
+# Field case, 2026-11-30: an intercom session left the code of a brief to the
+# project's working session, which only the user opens, and nobody told them;
+# close said 0 letters were left for the owner. The step goes the way of ask.
+for f in "$QI"/*.md; do rm -f "$f"; done
+qbrief q-step
+( cd "$TMP/hop-q" && VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID=sid-qm bash "$IC" take q-step >/dev/null 2>&1 )
+out="$(qmail step q-step --work "Блок списка проектов")"; rc=$?
+eq "RED: step goes to the session that wrote the letter" "$rc" "0"
+SL="$RI/q-step-step.md"
+eq "RED: …marked as a step for the user, not a question" "$(grep '^ask:' "$SL" 2>/dev/null)" "ask: step"
+eq "…for that session" "$(grep '^for-session:' "$SL" 2>/dev/null)" "for-session: sid-qf"
+eq "…continuing the letter" "$(grep '^reply-to:' "$SL" 2>/dev/null)" "reply-to: hop-q/q-step"
+QROOT="$(cd "$TMP/hop-q" && git rev-parse --show-toplevel)"
+says "RED: …with the line that opens the working session, ready to paste" "$(cat "$SL" 2>/dev/null)" "vdx ai '$QROOT' --focused 'Блок списка проектов'"
+says "…and what it waits on" "$(cat "$SL" 2>/dev/null)" "an intercom session does not write code"
+says "RED: …naming the session's topic — a variable before « breaks under bash 3.2" "$(cat "$SL" 2>/dev/null)" "on «Блок списка проектов»: the letter"
+says "…and no answer owed: pickup closes it" "$(cat "$SL" 2>/dev/null)" "intercom pickup q-step-step"
+says "RED: that session is the one woken" "$out" "→ wake one: hop-r-qf"
+says "RED: …told it is a step for the user" "$out" "A step for the user on a letter of this session"
+says "RED: the letter waits for the user, and says so" "$(grep '^deferred:' "$QI/q-step.md")" "for the user: open a working session of"
+grep -q '^taken:' "$QI/q-step.md" && bad "…this session's mark goes" "$(grep '^taken:' "$QI/q-step.md")" || ok "…this session's mark goes"
+says "check names the wait" "$(qmail check)" "for the user: open a working session of"
+: > "$TMP/vdx.log"
+out="$( cd "$TMP/hop-q" && PATH="$VX:$PATH" VDX_INTERCOM=1 bash "$IC" close 2>&1 )"; rc=$?
+eq "close goes through" "$rc" "0"
+eq "RED: …counting the letter as left for the owner, not 0" "$(cat "$TMP/vdx.log")" "ai --close --waiting 1"
+
+# The other side: the session the owner sits at hands the step on, and answers nothing.
+out="$(qfoc check)"
+says "RED: check there says to hand the step to the user" "$(tl "$out" q-step-step)" "👣 a step for the user: tell them now"
+says_not "…not as a question" "$(tl "$out" q-step-step)" "❓"
+out="$(qfoc answer q-step-step --word "вариант б")"; rc=$?
+eq "a step has no answer to send" "$rc" "1"
+says "RED: …said so, with what to do" "$out" "a step for the user, not a question"
+out="$(qmail sent)"
+says "RED: sent wakes that session with a step's pointer" "$(printf '%s\n' "$out" | grep -A1 'hop-r/q-step-step')" "A step for the user on a letter of this session"
+rm -f "$SL"
+
+qbrief q-step2
+out="$(qmail step q-step2 --do "Пройди проверку браузера на странице входа" --run "open https://example.com/login")"; rc=$?
+eq "a step of another kind: --do, with its own line" "$rc" "0"
+says "…written as given" "$(cat "$RI/q-step2-step.md" 2>/dev/null)" "Пройди проверку браузера на странице входа"
+says "…its line too" "$(cat "$RI/q-step2-step.md" 2>/dev/null)" "open https://example.com/login"
+rm -f "$RI/q-step2-step.md"
+qbrief q-step3
+out="$(qmail step q-step3)"; rc=$?
+eq "a step names what the user does" "$rc" "1"
+out="$(qmail step q-step3 --work "x" --do "y")"; rc=$?
+eq "…one of --work and --do" "$rc" "1"
+out="$(qmail step q-step3 --run "ls")"; rc=$?
+eq "…--run only beside --do" "$rc" "1"
+out="$(qmail step q-step3 --work "x" --bogus)"; rc=$?
+eq "an unknown flag is refused" "$rc" "1"
+says "…nothing sent" "$out" "nothing sent"
+[ ! -f "$RI/q-step3-step.md" ] && ok "…and nothing is" || bad "…and nothing is" "the letter is there"
+
+# Nobody to hand it through: the way to the owner's list, nothing sent.
+( cd "$TMP/hop-r" && VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID=sid-qrm bash "$IC" send hop-q q-step-mail --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
+out="$(qmail step q-step-mail --work "Блок")"; rc=$?
+eq "RED: a letter from an intercom session has nobody to hand the step through" "$rc" "3"
+says "RED: …the way to the owner's list is named" "$out" "one line on their list at HQ"
+says "…with the step and its line" "$out" "vdx ai '$QROOT' --focused 'Блок'"
+[ ! -f "$RI/q-step-mail-step.md" ] && ok "…nothing sent" || bad "…nothing sent" "sent"
+
+# Hearing of it: this message is the moment the owner is here.
+printf -- '---\nintercom: v1\nfrom: hop-q\nto: hop-r\ncreated: %s\nslug: q-sarr\nfor-session: sid-qf\nask: step\nstatus: pending\n---\n\n# A step for the user: arrives\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$RI/q-sarr.md"
+out="$( cd "$TMP/hop-r" && printf '{"session_id":"sid-qf"}' | VDX_FOCUSED=1 TMPDIR="$TMP/arr-tmp" bash "$REM" 2>&1 )"
+ctx="$(printf '%s' "$out" | jq -r .hookSpecificOutput.additionalContext 2>/dev/null)"
+says "RED: the step is named as one" "$ctx" '👣 `q-sarr` from `hop-q`'
+says "RED: …to be handed on in this same turn, the command ready" "$ctx" "tell them the step in this same turn"
+says_not "…not as a question" "$ctx" "❓"
+rm -f "$RI/q-sarr.md" "$RI"/q-step*.md "$QI"/q-step*.md
 
 kill "$QF_PID" 2>/dev/null
 trap 'kill "$LIVE_PID" 2>/dev/null; rm -rf "$TMP" "$SOCKS"' EXIT

@@ -8,6 +8,12 @@ This file tracks significant changes: features, bugs, architecture decisions, an
 
 ---
 
+## 2026-11-30
+
+### ✨ FEATURE — intercom: шаг владельцу при отложке (`step`) и своё письмо в строке прихода — работа этого хода (vdm 2.87.0)
+
+Два сбоя одной цепочки 30.11, разобранные штабом. **Первый:** сессия intercom отложила бриф до рабочей сессии проекта (`release --note`), хотя владелец уже велел строить. `close` насчитал «0 для владельца», и через четыре часа владелец спросил сам, почему ему не сказали ничего запустить. Теперь у сессии есть `intercom step <letter> --work "<тема>"` (или `--do "<что>" [--run "<строка>"]`). Шаг идёт маршрутом `ask`: письмом `ask: step` с готовой строкой `vdx ai '<checkout>' --focused '<тема>'` в сессию, написавшую бриф, а без такой сессии — выход 3 и путь в список HQ. Бриф отпускается с заметкой `for the user: …`, и `close` считает его в `--waiting`. В сессии отправителя строка прихода называет шаг через 👣 и велит передать его в этом же ходе; `check` и указатель `sent` говорят то же, а `answer` на шаг отказывает. **Второй:** строка прихода называла письмо по теме focused-сессии и ответ на её письмо «not urgent, one line that it waits», то есть текстом для чужой почты, и сессия ответила владельцу одной строкой. Теперь `_ic_arrivals` помечает каждое письмо по роду. Своё (тема этой сессии или `for-session` = эта сессия) идёт отдельным блоком: «this session's own work… in this same turn», в focused и в обычной сессии. Прочая почта остаётся «not urgent». SKILL.md intercom: «What stays out of it», § A question for the user…, § Receiving, строка прихода, таблица подкоманд. Тесты — в `tests/intercom.test.sh`. Кристалл: [`docs/tasks/intercom-owner-step-and-own-arrival/workitem.md`](docs/tasks/intercom-owner-step-and-own-arrival/workitem.md). Повторная побудка после окна тишины записана побегом #2 в [`docs/tasks/intercom-hq-wakes-focused/workitem.md`](docs/tasks/intercom-hq-wakes-focused/workitem.md).
+
 ## 2026-11-29
 
 ### 🐛 BUG — git-guard: строку, которую хелпер под правом гоняет сам, напоминание больше не просит отдать (vdm-git 2.32.1)
