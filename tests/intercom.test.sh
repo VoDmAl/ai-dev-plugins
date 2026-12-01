@@ -26,7 +26,7 @@ unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY \
       GIT_PREFIX GIT_CEILING_DIRECTORIES GIT_INDEX_VERSION \
       GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE \
       GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE GIT_EDITOR \
-      VDX_FOCUSED VDX_INTERCOM VDX_HQ CLAUDE_CODE_SESSION_ID TMUX TMUX_PANE 2>/dev/null || true
+      VDX_FOCUSED VDX_INTERCOM VDX_HQ VDX_HOST CLAUDE_CODE_SESSION_ID TMUX TMUX_PANE 2>/dev/null || true
 
 # Nor the machine's git config: git 2.54 runs a hook declared there
 # (`hook.<name>.command`) on every commit, a fixture's included — the case is
@@ -3488,6 +3488,83 @@ says "RED: the start line of an intercom session says what check lists first" "$
 kill "$WF_PID" "$WL_PID" 2>/dev/null
 rm -f "$SESS/wf.json" "$SESS/wl.json" "$TX/panes/31"
 unset TMUX_STUB_DIR
+
+echo "== the price of a deferral, said for this letter; the start on the other machine (intercom-work-list-and-deferral, part B) =="
+# The owner (2026-11-30): what matters is whether the agent knows --waits and the
+# price of leaving it out (Q2); a sender raises the recipient itself when an urgent
+# letter is not taken, here or with `vdx ai@<machine>` (Q3). vdx knows a machine by
+# another name than the system does, so the start line names vdx's host too.
+out="$( cd "$TMP/hop-a" && printf '{}' | VDX_HOST=far bash "$HOOK" )"
+says "RED: under vdx the start line names its host beside the machine" "$out" "on \`$machine\` (vdx \`far\`)"
+out="$( cd "$TMP/hop-a" && printf '{}' | VDX_HOST='far away' bash "$HOOK" )"
+says_not "…and nothing that is not a plain host name" "$out" "(vdx"
+out="$( cd "$TMP/hop-a" && printf '{}' | bash "$HOOK" )"
+says_not "…nor without vdx" "$out" "(vdx"
+out="$(bash "$IC" --help)"
+says "RED: send's help names --waits" "$(printf '%s\n' "$out" | grep -A12 '^  intercom send ')" "--waits \"<what of yours waits on it>\""
+
+mkrepo "$TMP/hop-x" "git@example.com:acme/hop-x.git"
+( cd "$TMP/hop-x" && bash "$IC" register --name "hop-x" --describe "nobody anywhere" >/dev/null 2>&1 )
+out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-x pb-none --body "$B/live.md" 2>&1 )"
+says "RED: no session anywhere — said so" "$out" "No intercom session of \`hop-x\` is live here or seen elsewhere; no session of it was active here or elsewhere in the last 12 h"
+says "RED: …with the price: it lies until the next session" "$out" "Without --waits the letter lies until its next session"
+says "…and the command that changes it" "$out" "intercom waits hop-x/pb-none"
+
+mkrepo "$TMP/hop-y" "git@example.com:acme/hop-y.git"
+( cd "$TMP/hop-y" && bash "$IC" register --name "hop-y" --describe "intercom session here" >/dev/null 2>&1 )
+env VDX_INTERCOM=1 python3 -c 'import time; time.sleep(300)' & PY_PID=$!; disown "$PY_PID" 2>/dev/null || true
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  { [ -r "/proc/$PY_PID/environ" ] || ps -wwE -p "$PY_PID" -o command= 2>/dev/null | grep -q 'VDX_INTERCOM=1'; } && break
+  python3 -c 'import time; time.sleep(0.2)'
+done
+mksession py.json "$PY_PID" "$TMP/hop-y" hop-y-mail idle "$SOCKS/b.sock" sid-hop-y-mail
+out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-y pb-live --body "$B/live.md" 2>&1 )"
+says "RED: its intercom session live here — named, with what it does with the letter" "$out" "Its intercom session hop-y-mail is live on this machine (idle): the letter is its work"
+says_not "…not the price of a recipient with no session" "$out" "lies until its next session"
+says_not "…and still nobody woken by you" "$out" "→ wake one:"
+kill "$PY_PID" 2>/dev/null; rm -f "$SESS/py.json"
+
+# hop-z works only on the other machine: registered, its checkout here gone, and a
+# transcript of its intercom session there, under vdx host `far`.
+mkrepo "$TMP/hop-z" "git@example.com:acme/hop-z.git"
+( cd "$TMP/hop-z" && bash "$IC" register --name "hop-z" --describe "the other machine only" >/dev/null 2>&1 )
+ZP="$(jq -r '.paths[0]' "$VDM_INTERCOM_ROOT/_registry/hop-z.json")"
+rm -rf "$TMP/hop-z"
+ZD="$PROJ/$(printf '%s' "$ZP" | LC_ALL=C sed 's/[^A-Za-z0-9]/-/g')"; mkdir -p "$ZD"
+zrec() {  # zrec <stdout of the start line> — a start record of hop-z's session on m-other, then a turn
+  jq -cn --arg cwd "$ZP" --arg out "$1" \
+    '{type:"attachment", timestamp:"2026-10-04T10:40:00Z", sessionId:"sid-z-far", cwd:$cwd,
+      attachment:{type:"hook_success", hookName:"SessionStart:startup", hookEvent:"SessionStart", stdout:$out}}' > "$ZD/sid-z-far.jsonl"
+  printf '{"type":"user","timestamp":"2026-10-04T10:57:00Z","sessionId":"sid-z-far","cwd":"%s","turnOrigin":"human","message":{"role":"user","content":"x"}}\n' "$ZP" >> "$ZD/sid-z-far.jsonl"
+}
+zrec "[intercom] 🪪 You are \`hop-z\` on \`m-other\` — aka: hop-z. Other agents address you by any of these."
+out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-z pb-old --waits "my release" --body "$B/live.md" 2>&1 )"
+says_not "control: a start line that names no vdx host gives no start there" "$out" "vdx ai@"
+rm -f "$VDM_INTERCOM_ROOT/hop-z/pb-old.md"
+zrec "[intercom] 🪪 You are \`hop-z\` on \`m-other\` (vdx \`far\`) — aka: hop-z. Other agents address you by any of these."
+out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-z pb-far --waits "my release" --body "$B/live.md" 2>&1 )"
+says "RED: waited on, nothing to start here — the move on the other machine" "$out" "⏱ waited on: if nobody takes it within 15 min, start its intercom session on \`m-other\`"
+says "RED: …as the line vdx takes there, with the checkout of that session" "$out" "vdx ai@far '$ZP' --intercom --detach"
+says "…and when the user gets it" "$out" "Exit 4 (it did not start) or 5 (that machine is full"
+out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-z pb-far-def --body "$B/live.md" 2>&1 )"
+says "RED: deferred, the price names where it was last active" "$out" "it was last active 3 min ago on \`m-other\`"
+says_not "…and gives no start: nobody waits on it" "$out" "vdx ai@"
+python3 - "$VDM_INTERCOM_ROOT/hop-z/pb-far.md" "$NOW_EPOCH" <<'PYZ'
+import sys, re, time
+f, now = sys.argv[1], int(sys.argv[2])
+t = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 20 * 60))
+s = open(f, encoding="utf-8").read()
+open(f, "w", encoding="utf-8").write(re.sub(r"(?m)^created: .*$", "created: " + t, s, count=1))
+PYZ
+out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" VDM_INTERCOM_NOW="$NOW_EPOCH" VDM_INTERCOM_TODAY=2026-10-04 bash "$IC" sent 2>&1 | grep -A6 'hop-z/pb-far ' )"
+says "RED: sent — untaken 20 min, the start there" "$out" "⏱ waited on and untaken for 20 min: start its intercom session on \`m-other\`"
+says "…the same line" "$out" "vdx ai@far '$ZP' --intercom --detach"
+zrec "[intercom] 🪪 You are \`hop-z\` on \`m-other\` (vdx \`far\`) — aka: hop-z.
+📮 Intercom session of \`hop-z\`: the inbox is your work, not a reminder — nobody sits at this session."
+out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-z pb-far-mail --body "$B/live.md" 2>&1 )"
+says "RED: deferred, its intercom session active on the other machine is named" "$out" "On \`m-other\` its intercom session was active 3 min ago: open there, it takes the letter"
+says_not "…not as a recipient with no session" "$out" "lies until its next session"
+rm -rf "$ZD" "$VDM_INTERCOM_ROOT"/hop-z/pb-*.md "$VDM_INTERCOM_ROOT"/hop-x/pb-*.md "$VDM_INTERCOM_ROOT"/hop-y/pb-*.md
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

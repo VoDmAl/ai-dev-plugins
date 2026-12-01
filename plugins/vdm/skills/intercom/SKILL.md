@@ -796,13 +796,25 @@ limit.
 - **The sender says it, with `--waits "<what of yours waits on it>"`** on `send` or
   `reply`. It writes `waits:` into the envelope, and the letter goes as before: woken,
   started, or told why not. A letter without it, brief or outcome, wakes nobody and
-  starts no intercom session. `send` prints `⏸ deferred` and who takes it: the
-  recipient's next intercom session, started for a letter that is waited on, which takes
-  the whole inbox, or the session the user opens. Then it prints the one command that
-  changes this: `intercom waits <identity>/<slug> "<what waits on it>"`.
+  starts no intercom session. `send` prints `⏸ deferred` and the price for this letter,
+  not in general — the owner (2026-11-30): what matters is that the agent knows the flag
+  *and the price of leaving it out*. Its intercom session live here: it takes the letter
+  at its next wake or check. One active on the other machine: there, while it is open.
+  None: where and when the recipient was last active, and that the letter lies until its
+  next session — one started for a letter that is waited on, or one the user opens. Then
+  the one command that changes this: `intercom waits <identity>/<slug> "<what waits on
+  it>"`. Agents decide by that output: of 84 sends since 11-29, 6 carried `--waits` at
+  once and 14 were marked waited on after the line.
 - **Read the `⏸ deferred` line and decide.** The owner: the agent that sent the letter
   has to understand it is deferred, and decide whether that suits it. If your next step
   waits on the answer, run the `waits` line in the same turn. Otherwise leave it.
+- **Tell the user in one line what the `⏸` line said**, when they hear of the letter at
+  all: «the letter lies with X; its intercom session on <machine> takes it at its next
+  wake» or «X has no session now; its next one takes it — nothing for you to do». Not
+  "tell me whether to wake it": whether a session is woken is the mechanism's call, not
+  the user's and not the sender's. Field case (2026-11-30): a sender asked the owner
+  exactly that, and the owner answered that waking is the access layer's job, not the
+  sender's and not his.
 - **Waited on by construction, no flag needed:** the answer to a session that asked
   (`for-session`, § An answer goes to the session that asked), a question for the user
   (`ask`) and its answer, and a letter on a focused session's topic. A note to your own
@@ -1168,6 +1180,16 @@ start line said nobody sits there.
   session asks (the access layer's alarm), so the three cannot part. HQ, focused
   and ordinary sessions keep the full list: the user asked there, and an HQ
   session's own letters are told apart by other rules (§ HQ sessions).
+- **No wait longer than an hour.** An intercom session holds a short wait itself —
+  CI for ten minutes. A longer one goes out of it: into an item of the crystal
+  (`when:` with its `check:`, or `(due: …)`), and the session ends with `close`. A
+  timer inside the session (Claude Code: `CronCreate`) lives in its memory only: the
+  session closes, tmux falls, the machine restarts — and the timer is gone, while the
+  session holds a slot of vdx's machine limit for days. Field case (2026-11-30): an
+  intercom session set a timer two days ahead and told the owner "do not close this
+  session". Who wakes the item on its date is being agreed with the access layer (its
+  clock, the owner's choice of 2026-11-30); until it is, the date in the crystal is
+  what the next session's start line names.
 - **What stays out of it.** Work that changes the code is left for the user's
   main session as a crystal (`/vdm:crystal-grow`, or `/vdm:crystal-bud` on an
   active one): the two sessions share one working tree, and an edit here rides
@@ -1204,6 +1226,15 @@ start line said nobody sits there.
   `/vdm:intercom check`, so no wake follows the start and no other session is
   woken: two sessions would only do the letter twice. `sent` names the same
   start for a letter still lying there.
+  **On the other machine.** A waited-on letter whose recipient has no checkout here
+  gets the line that starts its intercom session where it works — `vdx ai@<host>
+  '<path>' --intercom --detach` — from its latest transcript there: the session-start
+  line names vdx's host beside the machine (`on `<machine>` (vdx `<host>`)`), since
+  `vdx ai@` takes vdx's name, not the system's, and the path is that session's
+  `cwd`. `send` names it as the move if nobody takes the letter within 15 minutes;
+  `sent` names it once the letter is that old. Exit 4 (it did not start) or 5 (that
+  machine is full): only then the user gets the line. The owner's choice of
+  2026-11-30: the sender raises the recipient itself.
   **No key, and the brake is vdx's.** Every intercom session is a whole agent
   session; until vdm 2.83.0 a project switched it on with `intercom.session:
   true`, and only there was it started (the user's word, 2026-10-22). The owner

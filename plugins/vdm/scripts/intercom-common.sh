@@ -1762,27 +1762,29 @@ _intercom_ago() {
   if [ "$1" -lt 120 ]; then printf '%s min' "$1"; else printf '%s h' "$(( $1 / 60 ))"; fi
 }
 
-# intercom_seen_elsewhere <identity> — "<minutes ago><US><machine><US><mode>" for
+# intercom_seen_elsewhere <identity> [<mode>] — "<minutes ago><US><machine><US><mode>" for
 # that agent's transcript last written inside the window by a session started on
 # another machine, or on one it does not record (a session started before the
 # start line named it: machine empty). Nothing when there is none. A transcript
 # from this machine is a session closed here, and is skipped: ask only when
 # `intercom_live_sessions` came back empty. Activity is the transcript's last
 # timestamp, not its mtime: the record of the session, not of the copy.
-intercom_seen_elsewhere() {
-  local id="$1" projects owners here cutoff f cwd ts best="" best_ts="" mm m mode
+# With <mode> (`mail`), only a session of that kind counts.
+# _intercom_agent_transcripts <identity> <minutes> [<mode>] — "<file><TAB><cwd>"
+# for each transcript of that agent's sessions written in the last <minutes>, by
+# the session's `cwd`. The harness names a project's directory after its path,
+# every character other than a letter or a digit turned into `-`. Lossy (`a-b` and
+# `a/b` look the same), so it only narrows the scan to the agent's own directories
+# — a sub-directory session's included, by prefix — and the transcript's `cwd`
+# still decides. Measured 2026-10-20: 0.7 s for 23 transcripts of all projects,
+# where the agent owned one. No directory matches → every one, unless <mode> is
+# `own`: then nothing (a wide window over every project costs too much).
+_intercom_agent_transcripts() {
+  local id="$1" mins="$2" projects owners f cwd
   projects="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
   [ -d "$projects" ] || return 0
   owners="$(_intercom_owners)"
   [ -n "$owners" ] || return 0
-  here="$(_intercom_machine_name)"
-  cutoff="$(_intercom_iso_utc "$(( $(_intercom_now) - INTERCOM_PRESENCE_WINDOW_H * 3600 ))")"
-  # The harness names a project's directory after its path, every character
-  # other than a letter or a digit turned into `-`. Lossy (`a-b` and `a/b` look
-  # the same), so it only narrows the scan to the agent's own directories — a
-  # sub-directory session's included, by prefix — and the transcript's `cwd`
-  # still decides. Measured 2026-10-20: 0.7 s for 23 transcripts of all
-  # projects, where the agent owned one. No directory matches → every one.
   local dirs=() p d
   while IFS=$'\t' read -r p d; do
     [ "$d" = "$id" ] || continue
@@ -1791,12 +1793,25 @@ intercom_seen_elsewhere() {
   done <<<"$owners"
   # Started at projects/ itself, the walk needs find -H: see intercom_owner_turns.
   local depth=1
-  [ "${#dirs[@]}" -gt 0 ] || { dirs=("$projects"); depth=2; }
+  if [ "${#dirs[@]}" -eq 0 ]; then
+    [ "${3:-}" != own ] || return 0
+    dirs=("$projects"); depth=2
+  fi
   while IFS= read -r f; do
     case "${f##*/}" in *.sync-conflict-*) continue ;; esac
     cwd="$(grep -m1 -o '"cwd":"[^"]*"' "$f" 2>/dev/null | head -1 | sed 's/^"cwd":"//; s/"$//')"
     [ -n "$cwd" ] || continue
     [ "$(_intercom_owner_of "$(_intercom_realpath "$cwd")" "$owners")" = "$id" ] || continue
+    printf '%s\t%s\n' "$f" "$cwd"
+  done < <(find -H "${dirs[@]}" -mindepth "$depth" -maxdepth "$depth" -name '*.jsonl' -mmin "-$mins" 2>/dev/null)
+}
+
+intercom_seen_elsewhere() {
+  local id="$1" here cutoff f cwd ts best="" best_ts="" mm m mode
+  here="$(_intercom_machine_name)"
+  cutoff="$(_intercom_iso_utc "$(( $(_intercom_now) - INTERCOM_PRESENCE_WINDOW_H * 3600 ))")"
+  while IFS=$'\t' read -r f cwd; do
+    [ -n "$f" ] || continue
     ts="$(tail -n 30 "$f" 2>/dev/null | grep -o '"timestamp":"[^"]*"' | tail -1 | sed 's/^"timestamp":"//; s/"$//')"
     [ -n "$ts" ] || continue
     ts="${ts%%.*}"; ts="${ts%Z}Z"
@@ -1805,8 +1820,9 @@ intercom_seen_elsewhere() {
     mm="$(_intercom_transcript_machine "$f")"
     IFS=$'\037' read -r m mode <<<"$mm"
     [ -n "$m" ] && [ "$m" = "$here" ] && continue
+    [ -z "${2:-}" ] || [ "$mode" = "$2" ] || continue
     best_ts="$ts"; best="${m}"$'\037'"${mode}"
-  done < <(find -H "${dirs[@]}" -mindepth "$depth" -maxdepth "$depth" -name '*.jsonl' -mmin "-$((INTERCOM_PRESENCE_WINDOW_H * 60 + 60))" 2>/dev/null)
+  done < <(_intercom_agent_transcripts "$id" "$((INTERCOM_PRESENCE_WINDOW_H * 60 + 60))")
   [ -n "$best_ts" ] || return 0
   local e mins
   e="$(_intercom_epoch_utc "$best_ts")"
@@ -1836,6 +1852,53 @@ intercom_elsewhere_line() {
   else
     printf 'no live session on this machine — on `%s` one was active %s ago; it cannot be woken from here: the letter reaches it as one line with your next message there, or at its next `check`' "$m" "$(_intercom_ago "$mins")"
   fi
+}
+
+# intercom_vdx_host_mark — " (vdx `<host>`)" for the start line when this session
+# runs under vdx, which knows the machine by another name than the system does
+# (`VDX_HOST`, a short name of vdx's own), and `vdx ai@<host>` takes that
+# one. Nothing otherwise, or when the name is not a plain host name.
+intercom_vdx_host_mark() {
+  case "${VDX_HOST:-}" in
+    ''|*[!A-Za-z0-9._-]*) return 0 ;;
+  esac
+  printf ' (vdx `%s`)' "$VDX_HOST"
+}
+
+# _intercom_transcript_vdx_host <transcript> — the vdx host the last start line of
+# this plugin in that transcript names; nothing when it names none.
+_intercom_transcript_vdx_host() {
+  grep -F '"hookEvent":"SessionStart"' "$1" 2>/dev/null | grep -F '"type":"hook_success"' \
+    | LC_ALL=C grep -E '(🪪 You are|INCOMPLETE for) `[^`]*` on `[^`]*` \(vdx `' | tail -1 \
+    | LC_ALL=C sed -nE 's/.*(🪪 You are|INCOMPLETE for) `[^`]*` on `[^`]*` \(vdx `([A-Za-z0-9._-]+)`\).*/\2/p'
+}
+
+# intercom_remote_start <identity> — "<vdx host><US><checkout><US><machine>" of that
+# agent on another machine: from its latest transcript there in the last 14 days
+# whose start line names a vdx host (intercom-work-list-and-deferral, DL #6).
+# Nothing when there is none — a transcript started before the start line named the
+# host included. The checkout is that session's `cwd`, a path on that machine.
+intercom_remote_start() {
+  local id="$1" here f cwd mm m mode host best="" best_t=0 t
+  here="$(_intercom_machine_name)"
+  while IFS=$'\t' read -r f cwd; do
+    [ -n "$f" ] || continue
+    mm="$(_intercom_transcript_machine "$f")"
+    IFS=$'\037' read -r m mode <<<"$mm"
+    [ -n "$m" ] && [ "$m" != "$here" ] || continue
+    host="$(_intercom_transcript_vdx_host "$f")"
+    [ -n "$host" ] || continue
+    t="$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f" 2>/dev/null || echo 0)"
+    [ "$t" -gt "$best_t" ] || continue
+    best_t="$t"; best="${host}"$'\037'"${cwd}"$'\037'"${m}"
+  done < <(_intercom_agent_transcripts "$id" $((14 * 24 * 60)) own)
+  [ -z "$best" ] || printf '%s\n' "$best"
+}
+
+# intercom_remote_start_cmd <vdx host> <checkout> — the line that starts that
+# agent's intercom session on the other machine, the path single-quoted.
+intercom_remote_start_cmd() {
+  printf "vdx ai@%s '%s' --intercom --detach" "$1" "$(printf '%s' "$2" | sed "s/'/'\\\\''/g")"
 }
 
 # intercom_wake_choice <identity> [<live>] — one line, or nothing when no

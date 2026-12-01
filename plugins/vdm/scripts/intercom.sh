@@ -16,14 +16,14 @@
 #   intercom check [--count|--all]        list (or count) pending messages; an intercom session gets its work list
 #   intercom open-set [--json] [<agent>]  the letters open for an intercom session to take, waited-on first
 #   intercom chain <slug>                 the relay chain behind a letter, and where each link lives
-#   intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--to ID] [--first-contact]
+#   intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic T] [--waits W] [--to ID] [--first-contact]
 #   intercom claim <inbox> [--force]      move an unclaimed inbox addressed to one of your names home
 #   intercom take <slug> [--force]        mark a letter taken by this session before working on it
 #   intercom release <slug> [--note T] [--force]
 #                                         give a taken letter back; with --note it waits, and check says for what
 #   intercom pickup <slug> [--grow] [--force]
 #                                         archive a message (or promote with --grow)
-#   intercom reply <letter> (--done T [--link U]... --ball T | --body F)
+#   intercom reply <letter> (--done T [--link U]... --ball T | --body F) [--waits W]
 #                                         close a letter you received with its outcome, to its sender
 #   intercom ask <letter> --question Q [--option O]... [--slug S] [--force]
 #   intercom step <letter> (--work TOPIC | --do T [--run L]) [--slug S] [--force]
@@ -1260,7 +1260,7 @@ cmd_send() {
   # itself keeps its own rules below.
   if [ "$canon" != "$from" ] && [ -z "$waits" ]; then
     [ -z "$live" ] || printf '    📣 live session(s) of `%s` on this machine: %s\n' "$canon" "$(_ic_live_list "$live")"
-    _ic_deferred_lines "$canon" "$slug" "$body_set"
+    _ic_deferred_lines "$canon" "$slug" "$body_set" "$live"
     return 0
   fi
   start="$(intercom_mail_start "$canon" "$live" "$from")"
@@ -1330,7 +1330,33 @@ cmd_send() {
     local seen
     seen="$(intercom_seen_elsewhere "$canon")"
     [ -z "$seen" ] || printf '    📣 %s.\n' "$(intercom_elsewhere_line "$canon" "$seen")"
+    # Waited on, and nothing to start here: the move if nobody takes it, on the
+    # machine where the recipient works (intercom-work-list-and-deferral, DL #6).
+    [ "$canon" = "$from" ] || _ic_remote_start_lines "$canon" 0 "    "
   fi
+}
+
+# _ic_remote_start_lines <identity> <minutes since the letter was written> <indent>
+# — a waited-on letter whose recipient has no intercom session to start or wake
+# here: the line that starts one on the machine where it works. The owner,
+# 2026-11-30 (Q3): the sender sees nobody took an urgent letter and raises the
+# recipient itself, here or with `vdx ai@<machine>`; the user gets the command
+# only when the start failed (exit 4) or the machine is full (exit 5). The 15
+# minutes are the quiet window intercom keeps for sessions a person may sit at.
+# Nothing when no transcript of the recipient on another machine names its vdx
+# host (intercom_remote_start).
+_ic_remote_start_lines() {
+  local rs rh rc rm
+  rs="$(intercom_remote_start "$1")"
+  [ -n "$rs" ] || return 0
+  IFS=$'\037' read -r rh rc rm <<<"$rs"
+  if [ "${2:-0}" -ge 15 ]; then
+    printf '%s⏱ waited on and untaken for %s: start its intercom session on `%s` with your shell tool:\n' "$3" "$(_intercom_ago "$2")" "$rm"
+  else
+    printf '%s⏱ waited on: if nobody takes it within 15 min, start its intercom session on `%s` with your shell tool:\n' "$3" "$rm"
+  fi
+  printf '%s    %s\n' "$3" "$(intercom_remote_start_cmd "$rh" "$rc")"
+  printf '%s  Exit 4 (it did not start) or 5 (that machine is full, the start is queued): only then hand the user that line.\n' "$3"
 }
 
 # _ic_novdx_line <identity> <novdx line of intercom_mail_start> — why its
@@ -1400,21 +1426,57 @@ _ic_wake_lines() {
   printf '         %s\n' "$(_ic_pointer "$3" "$4" "$5" "$6" "${8:-}")"
 }
 
-# _ic_deferred_lines <identity> <slug> [<body written: 1|0>] — what the sender of a
-# letter nobody waits on is told: that it is deferred, who takes it and when, and
-# the one command that marks it waited on and reaches the recipient now. The
-# owner (2026-11-28): such a letter is deferred, "but the agent that sent it has
-# to understand it is deferred — let it decide whether that suits it". Measured
-# the same day: of 714 intercom sessions in twelve days, 46 to 120 handled only
-# letters nobody waited on (intercom-start-only-for-orchestration, DL #2, #3).
+# _ic_deferred_lines <identity> <slug> [<body written: 1|0>] [<live>] — what the
+# sender of a letter nobody waits on is told: that it is deferred, who takes it
+# and when, and the one command that marks it waited on and reaches the recipient
+# now. The owner (2026-11-28): such a letter is deferred, "but the agent that sent
+# it has to understand it is deferred — let it decide whether that suits it".
+# Measured the same day: of 714 intercom sessions in twelve days, 46 to 120
+# handled only letters nobody waited on (intercom-start-only-for-orchestration,
+# DL #2, #3). And it is told the price for this letter, not in general (the owner,
+# 2026-11-30: «важно знает ли агент ключ --waits и цену отсутствия этого
+# параметра»): whether an intercom session of the recipient is there to take it,
+# and if none, where and when the recipient was last active
+# (intercom-work-list-and-deferral, DL #7). <live> is the caller's own
+# intercom_live_sessions output when it has it.
 _ic_deferred_lines() {
-  printf '    ⏸ deferred: nothing in its envelope says your work waits on this letter, so nobody is woken and no\n'
-  printf '       intercom session is started for it. `%s` takes it at its next session — one started for a letter\n' "$1"
-  printf '       that is waited on, or one the user opens — and `sent` offers to wake it once it is 3 days old.\n'
-  printf '       If your work waits on its answer, say so'
-  [ "${3:-1}" = 1 ] && printf ' now' || printf ' once the body is written'
+  local id="$1" slug="$2" body="${3:-1}" live mrow mname mstatus seen mins m mode lastly
+  if [ $# -ge 4 ]; then live="$4"; else live="$(intercom_live_sessions "$id")"; fi
+  printf '    ⏸ deferred: nothing in its envelope says your work waits on this letter, so no intercom session is\n'
+  printf '       started for it and you wake nobody.\n'
+  mrow="$(printf '%s\n' "$live" | awk -F '\t' '$4 == "mail" || $4 == "stays" { print; exit }')"
+  if [ -n "$mrow" ]; then
+    IFS=$'\t' read -r mname mstatus _ <<<"$mrow"
+    printf '       Its intercom session %s is live on this machine (%s): the letter is its work, and it takes it at its\n' "$mname" "$mstatus"
+    printf '       next wake or check — busy, at once; idle, when something wakes it. No flag needed for that.\n'
+  else
+    seen="$(intercom_seen_elsewhere "$id" mail)"
+    if [ -n "$seen" ]; then
+      IFS=$'\037' read -r mins m mode <<<"$seen"
+      printf '       On `%s` its intercom session was active %s ago: open there, it takes the letter at its next wake or\n' "$m" "$(_intercom_ago "$mins")"
+      printf '       check; closed, the letter waits for the next one.\n'
+    else
+      if [ -n "$live" ]; then
+        lastly="its sessions live here — $(_ic_live_list "$live") — hear of it as one line with the user's next message there"
+      else
+        seen="$(intercom_seen_elsewhere "$id")"
+        if [ -n "$seen" ]; then
+          IFS=$'\037' read -r mins m mode <<<"$seen"
+          if [ -n "$m" ]; then lastly="it was last active $(_intercom_ago "$mins") ago on \`$m\`"
+          else lastly="a session of it wrote its transcript $(_intercom_ago "$mins") ago (its machine is not recorded)"; fi
+        else
+          lastly="no session of it was active here or elsewhere in the last ${INTERCOM_PRESENCE_WINDOW_H} h"
+        fi
+      fi
+      printf '       No intercom session of `%s` is live here or seen elsewhere; %s.\n' "$id" "$lastly"
+      printf '       Without --waits the letter lies until its next session — one started for a letter that is waited on,\n'
+      printf '       or one the user opens — and `sent` offers to wake it once it is 3 days old.\n'
+    fi
+  fi
+  printf '       If your work waits on its answer (it blocks you, or has a hard deadline), say so'
+  [ "$body" = 1 ] && printf ' now' || printf ' once the body is written'
   printf ', and it reaches the recipient at once:\n'
-  printf '         intercom waits %s/%s "<what of yours waits on it>"\n' "$1" "$2"
+  printf '         intercom waits %s/%s "<what of yours waits on it>"\n' "$id" "$slug"
 }
 
 # _ic_pointer <slug> <from> <title> <mode> [<topic>] — the wake text. Into a mail
@@ -1566,8 +1628,22 @@ cmd_sent() {
       fi
     else
       printf '      %s\n' "$choice"
+      # Waited on, nobody to start or wake here (intercom-work-list-and-deferral, DL #6).
+      if [ "$inbox" != "$id" ] && [ -n "$(intercom_fm_field "$file" waits)" ]; then
+        _ic_remote_start_lines "$inbox" "$(_ic_letter_minutes "$file")" "      "
+      fi
     fi
   done <<<"$list"
+}
+
+# _ic_letter_minutes <letter> — minutes since its `created:`; 0 when unreadable.
+_ic_letter_minutes() {
+  local c e m
+  c="$(intercom_fm_field "$1" created)"; c="${c%%.*}"; c="${c%Z}Z"
+  e="$(_intercom_epoch_utc "$c")"
+  [ -n "$e" ] || { printf '0'; return 0; }
+  m=$(( ($(_intercom_now) - e) / 60 )); [ "$m" -ge 0 ] || m=0
+  printf '%s' "$m"
 }
 
 # `close` — the intercom session ends itself once its inbox is handled
@@ -2789,13 +2865,18 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         with a count of the rest by kind (for code that wakes
                                         an intercom session)
   intercom chain <slug>                 the relay chain behind a letter, and where each link lives
-  intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic "<topic>"] [--to ID] [--first-contact]
+  intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic "<topic>"] [--waits "<what waits>"] [--to ID] [--first-contact]
                                         stage a message addressed to <to> (identity, alias
                                         or name); unknown target = hard stop with next steps.
                                         --to <identity>: deliver there and record <to> as
                                         that agent's name (after the user said whom they meant).
                                         --topic: the letter is on the topic of the recipient's
-                                        focused session, which alone takes it and is woken
+                                        focused session, which alone takes it and is woken.
+                                        --waits "<what of yours waits on it>": your work stops
+                                        until it is answered (it blocks you, or has a hard
+                                        deadline) — only then is the recipient woken or its
+                                        intercom session started. Without it the letter is
+                                        deferred: send says who takes it and when
   intercom claim <inbox> [--force]      move an unclaimed inbox that was addressed to one of
                                         your names into your own inbox
   intercom take <slug> [--force]        mark a letter taken by this session before working on it;
@@ -2805,10 +2886,11 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         shows the note, and close counts it as handled
   intercom pickup <slug> [--grow] [--force]
                                         archive a message (or promote with --grow, which marks it taken)
-  intercom reply <letter> (--done "<what>" [--link <url>]... --ball "<who — what ⏰ date>" | --body FILE)
+  intercom reply <letter> (--done "<what>" [--link <url>]... --ball "<who — what ⏰ date>" | --body FILE) [--waits "<what waits>"]
                                         close a letter you received with its outcome: it goes
                                         to the letter's sender as a reply-to link; a letter
-                                        still in the inbox is archived in the same step
+                                        still in the inbox is archived in the same step.
+                                        --waits as in send: without it the outcome is deferred
   intercom ask <letter> --question "<q>" [--option "<o>"]... [--slug S] [--force]
                                         a question for the user on a letter you received:
                                         it goes to the session that wrote that letter, and

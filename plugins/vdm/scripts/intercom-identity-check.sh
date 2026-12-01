@@ -73,6 +73,10 @@ names="$(intercom_registry_get "$id" '(.names // []) | join(", ")')"
 # is how a sender on the other one learns where this session runs
 # (intercom_seen_elsewhere; docs/tasks/intercom-session-wake, DL #1).
 machine="$(_intercom_machine_name)"
+# And vdx's name for it, when the session runs under vdx: `vdx ai@<host>` takes that
+# name, not the one above, and a sender on the other machine starts this project's
+# intercom session there with it (intercom-work-list-and-deferral, DL #6).
+vdx_on="$(intercom_vdx_host_mark)"
 
 # A focused session (VDX_FOCUSED=1, `vdx ai --focused`) is deaf to mail: one
 # line saying who it is, and nothing that calls it to the inbox — no count, no
@@ -93,7 +97,7 @@ machine="$(_intercom_machine_name)"
 hq_quiet=""
 if ! intercom_focused && command -v vdm_hq_quiet >/dev/null 2>&1 && vdm_hq_quiet; then hq_quiet=1; fi
 if intercom_focused || [ -n "$hq_quiet" ]; then
-  msg="[intercom] 🪪 You are \`${id}\` on \`${machine}\`"
+  msg="[intercom] 🪪 You are \`${id}\` on \`${machine}\`${vdx_on}"
   [ -n "$names" ] && msg="${msg} — aka: ${names}"
   topic="$(intercom_own_topic)"
   answers="$(_intercom_letters_where "$id" for-session "$own_sid" | grep -c .)"
@@ -153,7 +157,7 @@ fi
 
 msg=""
 if [ -z "$missing" ]; then
-  msg="[intercom] 🪪 You are \`${id}\` on \`${machine}\`"
+  msg="[intercom] 🪪 You are \`${id}\` on \`${machine}\`${vdx_on}"
   [ -n "$names" ] && msg="${msg} — aka: ${names}"
   [ -n "$aliases" ] && msg="${msg} (auto-aliases: ${aliases})"
   msg="${msg}. Other agents address you by any of these."
@@ -183,7 +187,7 @@ Write each where this project keeps its open items (/vdm:crystal-bud) before oth
 else
   reach="\`${id}\`"
   [ -n "$aliases" ] && reach="${reach}, ${aliases}"
-  msg="[intercom] ⚠ Agent registration INCOMPLETE for \`${id}\` on \`${machine}\` — missing: ${missing}."
+  msg="[intercom] ⚠ Agent registration INCOMPLETE for \`${id}\` on \`${machine}\`${vdx_on} — missing: ${missing}."
   msg="${msg}
 Right now other agents can reach this repo only as ${reach} — those are machine-derived names. A brief the user addresses to \"vdm\", \"the intercom agent\" or whatever they actually call this project will NOT land here."
   # A READY-TO-RUN line, not an instruction to derive one.
