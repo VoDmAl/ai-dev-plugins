@@ -3566,5 +3566,25 @@ says "RED: deferred, its intercom session active on the other machine is named" 
 says_not "…not as a recipient with no session" "$out" "lies until its next session"
 rm -rf "$ZD" "$VDM_INTERCOM_ROOT"/hop-z/pb-*.md "$VDM_INTERCOM_ROOT"/hop-x/pb-*.md "$VDM_INTERCOM_ROOT"/hop-y/pb-*.md
 
+echo "== a note an HQ session leaves its project is for the next HQ session (intercom-work-list-and-deferral, part C) =="
+# Measured 2026-12-01 by the infrastructure HQ: notes /vdm:wrap left in HQ sessions
+# lay up to 26 days in HQ projects' inboxes — check in an HQ session called each «a
+# note … for its next working session: leave it untaken», and in an HQ project the
+# next session is an HQ session. send from an HQ session marks the note `session: hq`.
+mkrepo "$TMP/hop-h" "git@example.com:acme/hop-h.git"
+( cd "$TMP/hop-h" && bash "$IC" register --name "hop-h" --describe "an HQ project" >/dev/null 2>&1 )
+HI2="$VDM_INTERCOM_ROOT/hop-h"
+( cd "$TMP/hop-h" && PATH="$VX:$PATH" VDX_HQ=1 CLAUDE_CODE_SESSION_ID=sid-hh-hq bash "$IC" send hop-h hh-note --title "Куда вернуться в HQ" --body "$B/live.md" >/dev/null 2>&1 )
+( cd "$TMP/hop-h" && PATH="$VX:$PATH" CLAUDE_CODE_SESSION_ID=sid-hh-work bash "$IC" send hop-h hh-work --title "Рабочей сессии" --body "$B/live.md" >/dev/null 2>&1 )
+eq "RED: a note from an HQ session is marked for the next HQ session" "$(grep '^session:' "$HI2/hh-note.md")" "session: hq"
+eq "…one from a working session is not" "$(grep -c '^session:' "$HI2/hh-work.md")" "0"
+out="$( cd "$TMP/hop-h" && PATH="$VX:$PATH" VDX_HQ=1 CLAUDE_CODE_SESSION_ID=sid-hh-hq2 bash "$IC" check 2>&1 )"
+says "RED: the next HQ session's check calls it its own" "$(printf '%s\n' "$out" | grep -A4 '/hh-note.md')" "a note the last HQ session of this project left for the next one — yours"
+says "RED: …and offers to take it" "$(printf '%s\n' "$out" | grep -A6 '/hh-note.md')" "take before work: /vdm:intercom take hh-note"
+says "…while the working session's note is still left alone" "$(printf '%s\n' "$out" | grep -A2 '/hh-work.md')" "not for this HQ session: leave it untaken"
+out="$( cd "$TMP/hop-h" && printf '{}' | PATH="$VX:$PATH" VDX_HQ=1 CLAUDE_CODE_SESSION_ID=sid-hh-hq2 bash "$HOOK" 2>&1 )"
+says "RED: its start line counts it as waiting for it" "$out" "👑 HQ session of \`hop-h\`: letters are your work, not a reminder. 1 wait now."
+rm -f "$HI2"/hh-*.md
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

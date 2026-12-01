@@ -290,7 +290,7 @@ less visibly.
 | `/vdm:crystal-bud` | a chat-only item that is a sidetrack |
 | `/vdm:crystal-grow` | the next goal needs its own crystal (`status: ready`); with `--clear`, work no crystal covers (`status: in-progress`) |
 | `crystal-cave.sh` | with `--clear`, finding the crystal the work belongs to |
-| `/vdm:intercom` | the note to a future session of this repository |
+| `/vdm:intercom` | the note to a future session of this repository; from an HQ session it is marked for the next HQ session (`session: hq`), which takes it |
 | `/vdm:learn` | a lesson that is a rule, not a fact |
 | `vdm-git:guard` | the single commit at the end |
 

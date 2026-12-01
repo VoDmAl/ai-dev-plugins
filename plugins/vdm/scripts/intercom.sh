@@ -466,6 +466,11 @@ _ic_check_entry() {
     printf '    a note this project left for its next working session, not for this HQ session: leave it untaken\n\n'
     return 0
   fi
+  # And what it takes: a note the last HQ session left for this one
+  # (intercom-work-list-and-deferral, DL #9).
+  if [ -n "$hq" ] && [ "$from" = "$id" ] && [ "$(intercom_fm_field "$f" session)" = hq ]; then
+    printf '    a note the last HQ session of this project left for the next one — yours\n'
+  fi
   taken="$(intercom_fm_field "$f" taken)"
   deferred="$(intercom_fm_field "$f" deferred)"
   if [ -n "$deferred" ]; then
@@ -1086,6 +1091,13 @@ cmd_send() {
     if intercom_stays_session && [ "$canon" != "$from" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
       session_line="$session_line"$'\n'"from-session: $CLAUDE_CODE_SESSION_ID"
     fi
+  elif [ "$canon" = "$from" ] && intercom_hq_session; then
+    # A note an HQ session leaves its own project is for the next HQ session, and
+    # that one takes it (intercom-work-list-and-deferral, DL #9). Unmarked, it read
+    # as a note for the next working session, and in an HQ project the next session
+    # is an HQ session: measured 2026-12-01, notes of /vdm:wrap in HQ sessions lay
+    # up to 26 days in the inboxes of HQ projects.
+    session_line="session: hq"
   elif [ "$canon" != "$from" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
     session_line="from-session: $CLAUDE_CODE_SESSION_ID"
   fi

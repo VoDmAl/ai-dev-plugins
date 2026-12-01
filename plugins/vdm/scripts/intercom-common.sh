@@ -1278,7 +1278,9 @@ intercom_stays_session() {
 # What it leaves is a note (DL #1): a letter a session of this project wrote to
 # this project with the owner at it, for the next such session. A letter an
 # intercom session wrote to its own project carries `session: mail`: nobody sat
-# there to ask, so it is the HQ session's to take. A question is never a note.
+# there to ask, so it is the HQ session's to take. One an HQ session wrote carries
+# `session: hq`: it is for the next HQ session, which takes it
+# (intercom-work-list-and-deferral, DL #9). A question is never a note.
 # ---------------------------------------------------------------------------
 
 # intercom_hq_session — this session is its project's HQ session. Focused and
@@ -1290,7 +1292,7 @@ intercom_hq_session() {
 
 # _intercom_note_fields <from> <session> <ask> <identity> — these envelope fields
 # make a note. No process: the arrival line asks it on every message.
-_intercom_note_fields() { [ "$1" = "$4" ] && [ "$2" != mail ] && [ -z "$3" ]; }
+_intercom_note_fields() { [ "$1" = "$4" ] && [ "$2" != mail ] && [ "$2" != hq ] && [ -z "$3" ]; }
 
 # intercom_mail_takes <identity> — the project's intercom session takes its letters
 # from other agents here: one is live on this machine (mail, or one the owner

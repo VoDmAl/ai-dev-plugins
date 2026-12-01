@@ -260,7 +260,7 @@ if intercom_hq_session; then
     msg="${msg}
 👑 HQ session of \`${id}\`: letters are your work, not a reminder. ${hq_work} wait now. After the user's message, if there is one: /vdm:intercom check now, then each letter in turn — take it, read it, act, and close it: reply for a brief, pickup for a note.
   • The user sits here. Ask them only where the answer needs their decision: in this session, in words, with your recommendation, never a command for them to run. \`/vdm:intercom check\` in your answer to them means the work was not done.
-  • A note this project left for its next working session is not yours: \`check\` says which; leave it untaken."
+  • A note this project left for its next working session is not yours: \`check\` says which; leave it untaken. One the last HQ session left for this one (\`session: hq\`) is yours."
   fi
   questions="$(intercom_questions_here "$id" "$own_sid" | grep -c .)"
   [ "$questions" -eq 0 ] || msg="${msg}

@@ -1107,6 +1107,12 @@ the user's word sends either one to the other's work.
   written for. A letter an intercom session wrote to its own project carries
   `session: mail`, nobody sat there to ask, so it wakes the HQ session and is its to
   take; so is any letter carrying `ask`.
+- **A note an HQ session leaves its project is for the next HQ session.** `send` from an
+  HQ session to its own project writes `session: hq`, and an HQ session counts, names
+  and takes such a note as its own; `check` says so. In an HQ project the next session
+  is an HQ session, and unmarked such notes read as notes for a working session nobody
+  opens: measured 2026-12-01, notes `/vdm:wrap` left in HQ sessions lay up to 26 days
+  in the inboxes of HQ projects. A note written before the mark keeps the old reading.
 - **It gets everything else an ordinary session got.**
 - **This machine and this project only.** A session on the user's other machine does
   not quiet this one, and a worktree beside the checkout is not yet the same project.
