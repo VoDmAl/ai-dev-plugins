@@ -354,7 +354,8 @@ re-derive its logic:
 | `unregister <identity> [--force]` | Remove **one** directory entry. Refuses while the agent is addressed by a human name; `--force` overrides. Never a sweep — there is no bulk form on purpose. |
 | `directory [-v]` (aka `who`, `list`, `agents`) | Every registered agent: identity, names + aliases, description, pending count; `⚠ unnamed` where the human part is missing; plus inboxes that exist with no registered agent (unclaimed first-contact sends). `-v` adds remotes and paths. |
 | `resolve <name>` | Print the canonical identity `<name>` addresses; on failure list the nearest agents (exit 2 unknown, 3 ambiguous). |
-| `check [--count]` | List (or count) pending messages for this repo; also registers it. |
+| `check [--count\|--all]` | List (or count) pending messages for this repo; also registers it. In an intercom session: its work list (§ Intercom sessions); `--all` lists every letter. |
+| `open-set [--json] [<agent>]` | The open set of an inbox — the letters `close` will not leave untaken — waited-on first, each oldest first: one slug per line, or with `--json` one object with the letters and a count of the rest by kind. For code that wakes an intercom session (§ Intercom sessions). |
 | `send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic "<topic>"] [--waits "<what waits>"] [--to ID] [--first-contact]` | Scaffold an envelope message addressed to `<to>` (identity, alias or name) and print its path. Unknown / ambiguous target = **hard stop** with suggestions and the next command. `--to <identity>` delivers there and records `<to>` as that agent's name (the resend after the user said whom they meant). `--reply-to <ref>` records which letter this one continues (§ The relay form). `--body <file>` makes the file the letter's body, byte for byte (§ Sending a message). `--topic` says the letter is on the topic of the recipient's focused session, which alone takes it and is woken (§ A focused session's topic). `--waits "<what of yours waits on it>"` says your work waits on the letter: only then is the recipient woken or its intercom session started — without it the letter is deferred, and `send` says so (§ A letter nobody waits on is deferred). `--first-contact` creates a fresh inbox for a recipient that has never registered. |
 | `chain <slug>` | The relay chain behind a letter — every link it continues, and where each one lives right now. |
 | `claim <inbox> [--force]` | Move an unclaimed inbox (no registered agent) whose name matches one of your names/aliases into your own inbox; `to:` is rewritten to your identity, `to_input` stays as the trace, the name is recorded. `--force` for an orphan that matches none of your names. |
@@ -1137,7 +1138,7 @@ start line said nobody sits there.
   machine, `send`, `sent` and the receipt after `pickup` wake that one, ahead
   of the session where the user typed last and without the 15-minute window:
   nobody sits at it. Its pointer says what to do — *"You are the intercom session:
-  take it and handle it — /vdm:intercom check"* — with no "not urgent". The
+  take it and handle it — /vdm:intercom take <slug>"* — with no "not urgent". The
   live list marks it `(idle, mail)`. On the user's other machine it is named
   from its transcript, like any session: *"its intercom session was active 2 min
   ago"*. Two kinds of letter are not its own: one on the topic of a live focused
@@ -1155,6 +1156,18 @@ start line said nobody sits there.
   pending count: check now and at every wake, then each letter in turn — take,
   read, act, close with `reply` or `pickup`, or `release --note` one that waits
   for something outside the inbox.
+- **Its `check` is a work list.** First the letters waited on (`waits:`) — what
+  the session was started or woken for — then the open ones, each oldest first and
+  in full; the rest of the inbox is one count line by kind: released with a note,
+  waiting on the user's step, answers to a session still there, on a focused
+  session's topic, notes the project left itself, taken elsewhere. `check --all`
+  lists every letter. The owner (2026-12-01): «зачем мы раз за разом трогаем
+  сообщения которые ждут чего-то» — 119 intercom sessions since 11-28 had been
+  listed 1442 letters and took up about 269. The selection is one function, read
+  by `close`, by this list and by `open-set`, which code that wakes an intercom
+  session asks (the access layer's alarm), so the three cannot part. HQ, focused
+  and ordinary sessions keep the full list: the user asked there, and an HQ
+  session's own letters are told apart by other rules (§ HQ sessions).
 - **What stays out of it.** Work that changes the code is left for the user's
   main session as a crystal (`/vdm:crystal-grow`, or `/vdm:crystal-bud` on an
   active one): the two sessions share one working tree, and an edit here rides

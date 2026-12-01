@@ -222,7 +222,7 @@ if intercom_stays_session; then
   # One the owner started or joined (vdx 0.48.0, @vdx_stays): the same work, and the
   # owner sits here — the start of the 📮 line is the mark a sender elsewhere reads,
   # so it stays (intercom-session-stays, DL #5).
-  if [ "$pending" -gt 0 ]; then inbox_now="${pending} letter(s) are waiting now."; else inbox_now="The inbox is empty now."; fi
+  if [ "$pending" -gt 0 ]; then inbox_now="${pending} letter(s) in the inbox now; check lists first the ones waited on, then the open ones, and counts the rest in one line."; else inbox_now="The inbox is empty now."; fi
   questions="$(intercom_questions_here "$id" "$own_sid" | grep -c .)"
   [ "$questions" -eq 0 ] && q_now="" || q_now=" ❓ ${questions} of them: question(s) for the user — put them first."
   steps="$(intercom_questions_here "$id" "$own_sid" step | grep -c .)"
@@ -235,7 +235,7 @@ if intercom_stays_session; then
   • A letter from \`${id}\` itself is a note for the owner's next working session, not mail: leave it untaken.
   • Inbox handled: say what was done, then /vdm:intercom close — the session stays and waits for the next wake; vdx keeps it open."
 elif intercom_mail_session; then
-  if [ "$pending" -gt 0 ]; then inbox_now="${pending} letter(s) are waiting now."; else inbox_now="The inbox is empty now."; fi
+  if [ "$pending" -gt 0 ]; then inbox_now="${pending} letter(s) in the inbox now; check lists first the ones waited on, then the open ones, and counts the rest in one line."; else inbox_now="The inbox is empty now."; fi
   msg="${msg}
 📮 Intercom session of \`${id}\`: the inbox is your work, not a reminder — nobody sits at this session, and the wakes for this project come here. ${inbox_now} Now and at every wake: /vdm:intercom check, then each letter in turn — take it, read it, act, and close it: reply for a brief, pickup for a note; one that waits for something outside the inbox goes back with release --note \"<what it waits for>\".
   • Here you answer, check and do small things. Work that changes the code is left for the owner's main session as a crystal (/vdm:crystal-grow, or /vdm:crystal-bud on an active one): the working tree is shared with it, and an edit here rides into its commit. Only the owner opens that session, so tell them in the same turn: /vdm:intercom step <slug> --work \"<topic>\" hands them the line that opens it, by the way of ask, and close counts the letter as left for them — never a bare release --note, which reaches nobody.

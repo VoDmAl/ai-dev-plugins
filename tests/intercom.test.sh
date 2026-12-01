@@ -1296,6 +1296,7 @@ says "the intercom session is listed as one" "$out" "hop-b-mail (busy, mail)"
 says "RED: it is the one woken — ahead of where the owner typed last, busy or not" "$out" "→ wake one: hop-b-mail"
 says "…and the line says why" "$out" "the intercom session of \`hop-b\` — nobody sits at it"
 says "RED: the pointer tells it to handle the letter" "$out" "You are the intercom session: take it and handle it"
+says "RED: …by taking that letter, not by a check of the whole inbox (intercom-work-list-and-deferral, DL #2)" "$(printf '%s\n' "$out" | grep '📬')" "/vdm:intercom take mail-wake"
 says_not "…not that the user's steps come first: there are none in it" "$(printf '%s\n' "$out" | grep '📬')" "pending steps"
 out="$( cd "$TMP/hop-a" && VDM_INTERCOM_NOW="$NOW_EPOCH" VDM_INTERCOM_TODAY=2026-10-04 bash "$IC" sent 2>&1 )"
 says "RED: sent offers the intercom session with the same pointer" "$(printf '%s\n' "$out" | grep -m1 'hop-b/mail-wake' -A1)" "You are the intercom session"
@@ -2063,7 +2064,10 @@ says_not "…nor anybody else in its place" "$out" "→ wake one:"
 jq 'del(.statusUpdatedAt)' "$SESS/rf.json" > "$TMP/rf.json" && mv "$TMP/rf.json" "$SESS/rf.json"
 
 out="$(rmail check)"
-says "RED: check in another session leaves the answer to its session" "$(tl "$out" ra-1-outcome)" "the answer to a letter of the session hop-r-focus, live here — leave it to that session"
+says_not "RED: an intercom session's work list leaves the answer out (intercom-work-list-and-deferral)" "$out" "/ra-1-outcome.md"
+says "…counting it as an answer to a session still there" "$out" "answers to a session still there"
+out="$(rmail check --all)"
+says "RED: check --all in another session leaves the answer to its session" "$(tl "$out" ra-1-outcome)" "the answer to a letter of the session hop-r-focus, live here — leave it to that session"
 says_not "…offering no take" "$(tl "$out" ra-1-outcome)" "take before work"
 out="$(rmail take ra-1-outcome)"; rc=$?
 eq "RED: take in another session is refused" "$rc" "1"
@@ -2097,7 +2101,7 @@ env VDX_FOCUSED=1 python3 -c 'import time; time.sleep(300)' & RF2_PID=$!; disown
 trap 'kill "$LIVE_PID" "$RF_PID" "$RM_PID" "$RF2_PID" 2>/dev/null; rm -rf "$TMP" "$SOCKS"' EXIT
 kill "$RF_PID" 2>/dev/null; rm -f "$SESS/rf.json"
 mksession rf2.json "$RF2_PID" "$TMP/hop-r" hop-r-restarted idle "$SOCKS/b.sock" sid-hop-r-focus
-out="$(rmail check)"
+out="$(rmail check --all)"
 says "RED: after a restart the same id holds the letter, under its new name" "$(tl "$out" ra-4-back)" "the answer to a letter of the session hop-r-restarted, live here"
 
 # Gone: the letter is ordinary again, no mark to remove.
@@ -2121,7 +2125,7 @@ rtranscript() {  # rtranscript <id> <machine> <timestamp>
 }
 rtranscript sid-far m-other "2026-10-04T10:30:00.000Z"
 printf -- '---\nintercom: v1\nfrom: hop-a\nto: hop-r\ncreated: 2026-10-04T10:40:00Z\nslug: ra-far\nfor-session: sid-far\nstatus: pending\n---\n\n# Far\n' > "$RI/ra-far.md"
-out="$(rmail check)"
+out="$(rmail check --all)"
 says "RED: an answer for a session on another machine stays that session's" "$(tl "$out" ra-far)" "a session on \`m-other\`, active 30 min ago — not checked from here; leave it to that session"
 out="$(rmail take ra-far)"; rc=$?
 eq "…take is refused" "$rc" "1"
@@ -2401,7 +2405,8 @@ says "RED: that session is the one woken" "$out" "→ wake one: hop-r-qf"
 says "RED: …told it is a step for the user" "$out" "A step for the user on a letter of this session"
 says "RED: the letter waits for the user, and says so" "$(grep '^deferred:' "$QI/q-step.md")" "for the user: open a working session of"
 grep -q '^taken:' "$QI/q-step.md" && bad "…this session's mark goes" "$(grep '^taken:' "$QI/q-step.md")" || ok "…this session's mark goes"
-says "check names the wait" "$(qmail check)" "for the user: open a working session of"
+says "check --all names the wait" "$(qmail check --all)" "for the user: open a working session of"
+says "RED: the work list counts it as waiting on the user's step (intercom-work-list-and-deferral)" "$(qmail check)" "1 waiting on a step of the user's"
 : > "$TMP/vdx.log"
 out="$( cd "$TMP/hop-q" && PATH="$VX:$PATH" VDX_INTERCOM=1 bash "$IC" close 2>&1 )"; rc=$?
 eq "close goes through" "$rc" "0"
@@ -3373,6 +3378,116 @@ out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" bash "$IC" reply df-brief --done "do
 eq "reply takes --waits" "$rc" "0"
 eq "RED: …and writes it into the outcome" "$(grep '^waits:' "$VDM_INTERCOM_ROOT/hop-b/df-brief-outcome.md")" "waits: \"hop-b's next step\""
 rm -f "$VDM_INTERCOM_ROOT"/hop-b/df-*.md "$VDM_INTERCOM_ROOT"/hop-a/df-*.md "$VDM_INTERCOM_ROOT"/hop-a/_done/df-*.md
+
+echo "== an intercom session's check is its work list; close, check and open-set share one open set (intercom-work-list-and-deferral) =="
+# The owner (2026-12-01): «зачем мы раз за разом трогаем сообщения которые ждут
+# чего-то». Measured that day: 119 intercom sessions since 11-28 were listed 1442
+# letters by check and took up about 269. So in an intercom session check lists the
+# waited-on letters first, then the open ones, and counts the rest in one line;
+# --all lists every letter. The selection is close's, and open-set hands the same
+# to the alarm that wakes an intercom session (DL #2, #3).
+mkrepo "$TMP/hop-w" "git@example.com:acme/hop-w.git"
+( cd "$TMP/hop-w" && bash "$IC" register --name "hop-w" --describe "work list fixture" >/dev/null 2>&1 )
+WI="$VDM_INTERCOM_ROOT/hop-w"; mkdir -p "$WI"
+export TMUX_STUB_DIR="$TX"
+env VDX_FOCUSED=1 TMUX="$TX/sock,4242,0" TMUX_PANE=%31 python3 -c 'import time; time.sleep(300)' & WF_PID=$!; disown "$WF_PID" 2>/dev/null || true
+# A live session of its own: LIVE_PID sleeps 300 s from the start of the suite, gone by here.
+python3 -c 'import time; time.sleep(300)' & WL_PID=$!; disown "$WL_PID" 2>/dev/null || true
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  { [ -r "/proc/$WF_PID/environ" ] || ps -wwE -p "$WF_PID" -o command= 2>/dev/null | grep -q 'TMUX_PANE=%31'; } && break
+  python3 -c 'import time; time.sleep(0.2)'
+done
+mksession wf.json "$WF_PID"   "$TMP/hop-w" hop-w-focus idle "$SOCKS/b.sock" sid-hop-w-focus
+mksession wl.json "$WL_PID"   "$TMP/hop-w" hop-w-live  idle "$SOCKS/b.sock" sid-hop-w-live
+settopic 31 "разбор очереди"
+WM="$(bash -c ". '$REPO_ROOT/plugins/vdm/scripts/intercom-common.sh'; _intercom_machine_name")"
+# wletter <slug> <from> <created> <extra envelope lines>
+wletter() { printf -- '---\nintercom: v1\nfrom: %s\nto: hop-w\ncreated: %s\nslug: %s\n%bstatus: pending\n---\n\n# Letter %s\n\nBody.\n' \
+              "$2" "$3" "$1" "$4" "$1" > "$WI/$1.md"; }
+wletter wl-a-open       hop-a 2026-10-04T10:05:00Z ''
+wletter wl-b-urgent     hop-a 2026-10-04T10:10:00Z 'waits: "my deploy waits on it"\n'
+wletter wl-c-urgent-old hop-a 2026-10-04T10:01:00Z 'waits: "my release waits on it"\n'
+wletter wl-d-deferred   hop-a 2026-10-04T09:00:00Z 'deferred: 2026-10-04T09:30:00Z ждёт деплоя\n'
+wletter wl-e-step       hop-a 2026-10-04T09:01:00Z 'deferred: 2026-10-04T09:31:00Z for the user: open the working session\n'
+wletter wl-f-note       hop-w 2026-10-04T09:02:00Z ''
+wletter wl-g-answer     hop-a 2026-10-04T09:03:00Z 'for-session: sid-hop-w-live\n'
+wletter wl-h-topic      hop-a 2026-10-04T09:04:00Z 'topic: "разбор очереди"\n'
+wletter wl-i-taken      hop-a 2026-10-04T09:05:00Z 'taken: other-box/hop-w-x session:sid-elsewhere 2026-10-04T09:40:00Z\n'
+wletter wl-j-gone       hop-a 2026-10-04T09:06:00Z "taken: $WM/hop-w-old session:sid-long-gone 2026-10-04T09:41:00Z\n"
+wletter wl-k-mine       hop-a 2026-10-04T09:07:00Z "taken: $WM/hop-w-mail session:sid-hop-w-mail 2026-10-04T09:42:00Z\n"
+# wmail <command…> — in the intercom session of hop-w. The vdx shim first.
+wmail() { ( cd "$TMP/hop-w" && PATH="$VX:$TP" VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID=sid-hop-w-mail VDM_INTERCOM_NOW="$NOW_EPOCH" "$@" 2>&1 ); }
+# wpos <haystack> <slug> — the line on which the slug's file is named
+wpos() { printf '%s\n' "$1" | grep -n "/$2.md" | head -1 | cut -d: -f1; }
+
+out="$(wmail bash "$IC" check)"
+says "RED: check in an intercom session is its work list" "$out" "the work list of this intercom session — 3 open of 11 letter(s)"
+says "RED: …the waited-on letters under their own head" "$out" "⏱ Waited on — its sender's work stops until it is answered"
+says "RED: …each saying what waits on it" "$out" "⏱ waited on: my deploy waits on it"
+p_c="$(wpos "$out" wl-c-urgent-old)"; p_b="$(wpos "$out" wl-b-urgent)"; p_a="$(wpos "$out" wl-a-open)"
+if [ -n "$p_c" ] && [ -n "$p_b" ] && [ -n "$p_a" ] && [ "$p_c" -lt "$p_b" ] && [ "$p_b" -lt "$p_a" ]; then
+  ok "RED: …waited on first, oldest first, then the open one, though it is older than one of them"
+else bad "RED: …waited on first, oldest first, then the open one, though it is older than one of them" "c=$p_c b=$p_b a=$p_a"; fi
+says "…with the command to take each" "$out" "take before work: /vdm:intercom take wl-c-urgent-old"
+for s in wl-d-deferred wl-e-step wl-f-note wl-g-answer wl-h-topic wl-i-taken wl-j-gone; do
+  says_not "RED: $s is not listed — only counted" "$out" "/$s.md"
+done
+says "RED: the rest is one count line" "$out" "⋯ Not for this session to take now (7):"
+says "…released with a note" "$out" "1 released with a note"
+says "…a step of the user's" "$out" "1 waiting on a step of the user's"
+says "…an answer to a session still there" "$out" "1 answers to a session still there"
+says "…a focused session's topic" "$out" "1 on the topic of a focused session"
+says "…a note to itself" "$out" "1 notes this project left itself"
+says "…taken by another session" "$out" "1 taken by another session"
+says "…taken by a session that is gone" "$out" "1 taken by a session that is gone"
+says "…and the way to every letter" "$out" "Every letter: /vdm:intercom check --all"
+says "RED: its own taken letter is named in one line" "$out" "✋ Taken by this session: wl-k-mine"
+says_not "…not listed in full" "$out" "/wl-k-mine.md"
+
+out="$(wmail bash "$IC" check --all)"
+missing=""
+for s in wl-a-open wl-b-urgent wl-c-urgent-old wl-d-deferred wl-e-step wl-f-note wl-g-answer wl-h-topic wl-i-taken wl-j-gone wl-k-mine; do
+  case "$out" in *"/$s.md"*) ;; *) missing="$missing $s" ;; esac
+done
+eq "check --all lists every letter, as check did before" "${missing:-none}" "none"
+says_not "…with no work list" "$out" "the work list"
+out="$( cd "$TMP/hop-w" && PATH="$TP" CLAUDE_CODE_SESSION_ID=sid-hop-w-plain VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" check 2>&1 )"
+says "control: outside an intercom session check lists every letter" "$out" "/wl-f-note.md"
+says_not "…with no work list" "$out" "the work list"
+
+out="$(wmail bash "$IC" open-set)"
+eq "RED: open-set — the open letters, waited on first, oldest first" "$out" "wl-c-urgent-old"$'\n'"wl-b-urgent"$'\n'"wl-a-open"
+out="$(wmail bash "$IC" open-set --json)"
+eq "RED: open-set --json — the same letters in the same order" "$(printf '%s' "$out" | jq -c '[.open[].slug]')" '["wl-c-urgent-old","wl-b-urgent","wl-a-open"]'
+eq "…waited-on ones marked so" "$(printf '%s' "$out" | jq -c '[.open[].urgent]')" '[true,true,false]'
+eq "…with what waits on them" "$(printf '%s' "$out" | jq -r '.open[0].waits')" "my release waits on it"
+eq "…an absent field is null" "$(printf '%s' "$out" | jq -r '.open[2].waits')" "null"
+eq "…and the rest counted by kind" "$(printf '%s' "$out" | jq -c '.set_aside')" '{"answer":1,"deferred":1,"left":1,"mine":1,"note":1,"step":1,"taken":1,"topic":1}'
+eq "…naming the inbox" "$(printf '%s' "$out" | jq -r '.identity')" "hop-w"
+out="$( cd "$TMP/hop-a" && PATH="$TP" bash "$IC" open-set hop-w 2>&1 )"
+eq "open-set of another agent by its name" "$out" "wl-c-urgent-old"$'\n'"wl-b-urgent"$'\n'"wl-a-open"
+out="$( cd "$TMP/hop-a" && bash "$IC" open-set nobody-such 2>&1 )"; rc=$?
+eq "…an unknown one is refused" "$rc" "2"
+
+: > "$TMP/vdx.log"
+out="$(wmail bash "$IC" close)"; rc=$?
+eq "close refuses while letters are open" "$rc" "1"
+says "…naming the open ones" "$out" "• wl-c-urgent-old — from hop-a"
+says_not "…and none of the rest: one open set" "$out" "wl-d-deferred"
+for s in wl-a-open wl-b-urgent wl-c-urgent-old; do wmail bash "$IC" pickup "$s" >/dev/null; done
+out="$(wmail bash "$IC" check)"
+says "with nothing open, check says so and names close" "$out" "Nothing open here. Once what you took is handled: /vdm:intercom close"
+out="$(wmail bash "$IC" close)"; rc=$?
+eq "close runs once nothing is open" "$rc" "0"
+says "…counting what waits for the owner: its own, the gone session's and the step" "$(cat "$TMP/vdx.log")" "ai --close --waiting 3"
+
+out="$( cd "$TMP/hop-w" && PATH="$TP" VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID=sid-hop-w-mail bash "$IC" take wl-d-deferred 2>&1 )"
+says "RED: take names the letter's file" "$out" "file: $WI/wl-d-deferred.md"
+out="$(wmail bash -c "printf '{}' | bash '$HOOK'")"
+says "RED: the start line of an intercom session says what check lists first" "$out" "check lists first the ones waited on, then the open ones"
+kill "$WF_PID" "$WL_PID" 2>/dev/null
+rm -f "$SESS/wf.json" "$SESS/wl.json" "$TX/panes/31"
+unset TMUX_STUB_DIR
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

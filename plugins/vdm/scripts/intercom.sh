@@ -13,7 +13,8 @@
 #   intercom role <role> [--path]         which agent holds <role> — or its checkout on this machine
 #   intercom directory [-v]               list every registered agent (aka: who, list, agents)
 #   intercom resolve <name>               which agent does <name> address?
-#   intercom check [--count]              list (or count) pending messages
+#   intercom check [--count|--all]        list (or count) pending messages; an intercom session gets its work list
+#   intercom open-set [--json] [<agent>]  the letters open for an intercom session to take, waited-on first
 #   intercom chain <slug>                 the relay chain behind a letter, and where each link lives
 #   intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--to ID] [--first-contact]
 #   intercom claim <inbox> [--force]      move an unclaimed inbox addressed to one of your names home
@@ -402,8 +403,11 @@ cmd_resolve() {
 }
 
 cmd_check() {
-  local count_only=0
-  [ "${1:-}" = "--count" ] && count_only=1
+  local count_only=0 all=0
+  case "${1:-}" in
+    --count) count_only=1 ;;
+    --all)   all=1 ;;
+  esac
   intercom_register --implicit 2>/dev/null   # checking your inbox is the natural "I exist" moment
   local id n
   id="$(intercom_identity)"
@@ -418,121 +422,235 @@ cmd_check() {
     return 0
   fi
   _ic_print_unclaimed "$id" "   "
-  printf '📬 intercom: %s pending message(s) for `%s`\n   inbox: %s\n\n' "$n" "$id" "$(intercom_inbox_dir "$id")"
-  # The owner may join an intercom session after its start line said nobody sits
-  # at it (intercom-session-stays, DL #5): said here, where it is asked anew.
-  if intercom_stays_session; then
-    printf '   👤 The user started or joined this intercom session (@vdx_stays): a question goes to them here, in a plain message, and close leaves the session waiting.\n\n'
+  # An intercom session gets its work list (intercom-work-list-and-deferral, DL #2):
+  # what it was started or woken for first, every letter only with --all.
+  if [ "$all" -eq 0 ] && intercom_mail_session; then
+    _ic_stays_line
+    _ic_work_list "$id" "$n"
+    return 0
   fi
-  local f from created slug title prev taken deferred tstate ttopic tname trest fstate fa fb fc owner_word hq="" mst mby mat mx my
+  printf '📬 intercom: %s pending message(s) for `%s`\n   inbox: %s\n\n' "$n" "$id" "$(intercom_inbox_dir "$id")"
+  _ic_stays_line
+  local f hq=""
   intercom_hq_session && hq=1
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    from="$(intercom_fm_field "$f" from)"
-    created="$(intercom_fm_field "$f" created)"
-    slug="$(intercom_fm_field "$f" slug)"
-    [ -n "$slug" ] || slug="$(basename "$f" .md)"
-    title="$(grep -m1 '^# ' "$f" 2>/dev/null | sed 's/^# //')"
-    [ -n "$title" ] || title="$slug"
-    printf '  • %s\n    from: %s   created: %s\n    file: %s\n' \
-      "$title" "${from:-?}" "${created:-?}" "$f"
-    # What an HQ session leaves alone (hq-session-active, DL #1). No pickup offered:
-    # archived here, the note never reaches the session it was written for.
-    if [ -n "$hq" ] && _intercom_note_fields "$from" "$(intercom_fm_field "$f" session)" "$(intercom_fm_field "$f" ask)" "$id"; then
-      printf '    a note this project left for its next working session, not for this HQ session: leave it untaken\n\n'
-      continue
-    fi
-    taken="$(intercom_fm_field "$f" taken)"
-    deferred="$(intercom_fm_field "$f" deferred)"
-    if [ -n "$deferred" ]; then
-      printf '    deferred at %s — %s\n' "${deferred%% *}" "${deferred#* }"
-    fi
-    # By its topic (intercom-focused-topic, DL #4): a letter on the topic of a
-    # live focused session here is that session's, as a taken one is.
-    IFS=$'\037' read -r tstate ttopic tname trest <<<"$(intercom_letter_topic "$f")"
-    case "$tstate" in
-      self) printf '    on this session'"'"'s topic «%s» — yours. Not on it after all? Give it back: /vdm:intercom topic %s --miss "<why>"\n' \
-              "$ttopic" "$(basename "$f" .md)" ;;
-      held) printf '    on the topic «%s» of the focused session %s, live here — leave it to that session\n' "$ttopic" "$tname" ;;
-      free) printf '    topic «%s» — no live focused session here is on it: an ordinary letter\n' "$ttopic" ;;
-    esac
-    # By the session it answers (intercom-hitl-via-initiator, DL #4).
-    IFS=$'\037' read -r fstate fa fb fc <<<"$(intercom_letter_for "$f")"
-    case "$fstate" in
-      self) printf '    the answer to a letter of this session — yours\n' ;;
-      live) printf '    the answer to a letter of the session %s, live here — leave it to that session\n' "$fa" ;;
-      away) printf '    the answer to a letter of a session on `%s`, active %s ago — not checked from here; leave it to that session\n' "$fa" "$(_intercom_ago "$fb")" ;;
-      gone) printf '    the answer to a letter of a session that is gone — an ordinary letter\n' ;;
-    esac
-    # A question for the owner, and the owner's word back (intercom-hitl-via-initiator, DL #5).
-    if [ "$(intercom_fm_field "$f" ask)" = step ] && [ "$fstate" != live ] && [ "$fstate" != away ]; then
-      if intercom_mail_session && ! intercom_stays_session; then
-        printf '    👣 a step for the user, and the session that wrote the letter is gone. Nobody sits here: one line on their list at HQ with the step and its line (the access layer'"'"'s `hq <project root> --obligations`), then pickup\n'
-      else
-        printf '    👣 a step for the user: tell them now, its line on a line of its own, ready to paste; nothing goes back — then /vdm:intercom pickup %s\n' "$(basename "$f" .md)"
-      fi
-    elif [ -n "$(intercom_fm_field "$f" ask)" ] && [ "$fstate" != live ] && [ "$fstate" != away ]; then
-      if intercom_mail_session && ! intercom_stays_session; then
-        printf '    ❓ a question for the user, and the session that wrote the letter is gone. Nobody sits here: one line on their list at HQ, naming this letter (the access layer'"'"'s `hq <project root> --obligations`), then pickup\n'
-      else
-        printf '    ❓ a question for the user: put it to them now, as written, in a plain message, options too; then /vdm:intercom answer %s --word "<their words, verbatim>"\n' "$(basename "$f" .md)"
-      fi
-    fi
-    owner_word="$(intercom_fm_field "$f" owner-word)"
-    [ -z "$owner_word" ] || _ic_word_line "$f" "$owner_word"
-    if [ -n "$taken" ]; then
-      # Checked against the sessions live here: a mark outlives its session
-      # (intercom-taken-by-gone-session, DL #3).
-      mst="$(intercom_mark_state "$taken")"; mby="${taken%% *}"; mat="$(intercom_mark_time "$taken")"
-      case "$mst" in
-        self)      printf '    taken by %s at %s — this session\n' "$mby" "$mat" ;;
-        gone)      printf '    taken by %s at %s — that session is gone: take it over with /vdm:intercom take %s --force\n' \
-                     "$mby" "$mat" "$(basename "$f" .md)" ;;
-        unchecked) printf '    taken by %s at %s — not checked from here; leave it to that session\n' "$mby" "$mat" ;;
-        # A mark with no session id, and no session by its name here: one resumed
-        # since carries another name (intercom-session-by-id, DL #3).
-        unsure)    printf '    taken by %s at %s — no live session by that name here, and the mark carries no session id: a session resumed since goes by another name. Not checked from here: look at its transcript before taking the letter over\n' "$mby" "$mat" ;;
-        away*)     IFS=$'\037' read -r _ mx my <<<"$mst"
-                   printf '    taken by %s at %s — that session is on `%s`, active %s ago; leave it to that session\n' "$mby" "$mat" "$mx" "$(_intercom_ago "$my")" ;;
-        *)         mx="${mst#live}"; mx="${mx#$'\037'}"
-                   if [ -n "$mx" ] && [ "$mby" != "${mby%%/*}/$mx" ]; then
-                     printf '    taken by %s at %s — live here as %s; leave it to that session\n' "$mby" "$mat" "$mx"
-                   else
-                     printf '    taken by %s at %s — leave it to that session\n' "$mby" "$mat"
-                   fi ;;
-      esac
-    elif [ -n "$deferred" ]; then
-      printf '    when the wait is over: /vdm:intercom take %s\n' "$(basename "$f" .md)"
-    elif [ "$tstate" = held ] || [ "$fstate" = live ] || [ "$fstate" = away ]; then
-      :
-    else
-      # The mark from the other machine arrives about a minute after it is set,
-      # so this list can be older than the letter's state. Field case (echelon,
-      # 2026-10-21): a session read the list, worked a letter later without
-      # `take`, and learned at `reply` that a session on the other machine had
-      # taken it — two works, six Syncthing conflicts. `take` refuses a letter
-      # taken elsewhere; it is the check that holds, so it is offered here.
-      printf '    take before work: /vdm:intercom take %s\n' "$(basename "$f" .md)"
-    fi
-    # A relay letter is only half a message without what it continues, and the
-    # chain is derived here rather than written into the letter so that picking
-    # a link up (inbox → _done/) cannot make a stored path lie.
-    prev="$(intercom_fm_field "$f" reply-to)"
-    if [ -n "$prev" ]; then
-      printf '    continues:\n'
-      _ic_print_chain "$prev" "      "
-    fi
-    # pickup finds a letter by its file name, and a file name is not always the
-    # envelope's slug: two letters given one name on two machines leave
-    # Syncthing's copy of the second, `<slug>.sync-conflict-…`, carrying the
-    # same envelope. Offered the envelope's slug, pickup finds the first
-    # letter, or nothing once that is archived, and the copy stays for good.
-    case "${f##*/}" in
-      *.sync-conflict-*)
-        printf '    a second letter that got the name `%s` on another machine — Syncthing kept it under its own name\n' "$slug" ;;
-    esac
-    printf '    pickup: /vdm:intercom pickup %s\n\n' "$(basename "$f" .md)"
+    _ic_check_entry "$f" "$id" "$hq"
   done < <(intercom_inbox_list "$id")
+}
+
+# _ic_stays_line — the owner may join an intercom session after its start line said
+# nobody sits at it (intercom-session-stays, DL #5): said by check, where it is asked anew.
+_ic_stays_line() {
+  if intercom_stays_session; then
+    printf '   👤 The user started or joined this intercom session (@vdx_stays): a question goes to them here, in a plain message, and close leaves the session waiting.\n\n'
+  fi
+}
+
+# _ic_check_entry <letter> <identity> <hq: 1|""> — one letter of `check`: who wrote
+# it, what it is to this session, and the command for it.
+_ic_check_entry() {
+  local f="$1" id="$2" hq="$3"
+  local from created slug title prev taken deferred waits tstate ttopic tname trest fstate fa fb fc owner_word mst mby mat mx my
+  from="$(intercom_fm_field "$f" from)"
+  created="$(intercom_fm_field "$f" created)"
+  slug="$(intercom_fm_field "$f" slug)"
+  [ -n "$slug" ] || slug="$(basename "$f" .md)"
+  title="$(grep -m1 '^# ' "$f" 2>/dev/null | sed 's/^# //')"
+  [ -n "$title" ] || title="$slug"
+  printf '  • %s\n    from: %s   created: %s\n    file: %s\n' \
+    "$title" "${from:-?}" "${created:-?}" "$f"
+  # What an HQ session leaves alone (hq-session-active, DL #1). No pickup offered:
+  # archived here, the note never reaches the session it was written for.
+  if [ -n "$hq" ] && _intercom_note_fields "$from" "$(intercom_fm_field "$f" session)" "$(intercom_fm_field "$f" ask)" "$id"; then
+    printf '    a note this project left for its next working session, not for this HQ session: leave it untaken\n\n'
+    return 0
+  fi
+  taken="$(intercom_fm_field "$f" taken)"
+  deferred="$(intercom_fm_field "$f" deferred)"
+  if [ -n "$deferred" ]; then
+    printf '    deferred at %s — %s\n' "${deferred%% *}" "${deferred#* }"
+  fi
+  # By its topic (intercom-focused-topic, DL #4): a letter on the topic of a
+  # live focused session here is that session's, as a taken one is.
+  IFS=$'\037' read -r tstate ttopic tname trest <<<"$(intercom_letter_topic "$f")"
+  case "$tstate" in
+    self) printf '    on this session'"'"'s topic «%s» — yours. Not on it after all? Give it back: /vdm:intercom topic %s --miss "<why>"\n' \
+            "$ttopic" "$(basename "$f" .md)" ;;
+    held) printf '    on the topic «%s» of the focused session %s, live here — leave it to that session\n' "$ttopic" "$tname" ;;
+    free) printf '    topic «%s» — no live focused session here is on it: an ordinary letter\n' "$ttopic" ;;
+  esac
+  # By the session it answers (intercom-hitl-via-initiator, DL #4).
+  IFS=$'\037' read -r fstate fa fb fc <<<"$(intercom_letter_for "$f")"
+  case "$fstate" in
+    self) printf '    the answer to a letter of this session — yours\n' ;;
+    live) printf '    the answer to a letter of the session %s, live here — leave it to that session\n' "$fa" ;;
+    away) printf '    the answer to a letter of a session on `%s`, active %s ago — not checked from here; leave it to that session\n' "$fa" "$(_intercom_ago "$fb")" ;;
+    gone) printf '    the answer to a letter of a session that is gone — an ordinary letter\n' ;;
+  esac
+  # A question for the owner, and the owner's word back (intercom-hitl-via-initiator, DL #5).
+  if [ "$(intercom_fm_field "$f" ask)" = step ] && [ "$fstate" != live ] && [ "$fstate" != away ]; then
+    if intercom_mail_session && ! intercom_stays_session; then
+      printf '    👣 a step for the user, and the session that wrote the letter is gone. Nobody sits here: one line on their list at HQ with the step and its line (the access layer'"'"'s `hq <project root> --obligations`), then pickup\n'
+    else
+      printf '    👣 a step for the user: tell them now, its line on a line of its own, ready to paste; nothing goes back — then /vdm:intercom pickup %s\n' "$(basename "$f" .md)"
+    fi
+  elif [ -n "$(intercom_fm_field "$f" ask)" ] && [ "$fstate" != live ] && [ "$fstate" != away ]; then
+    if intercom_mail_session && ! intercom_stays_session; then
+      printf '    ❓ a question for the user, and the session that wrote the letter is gone. Nobody sits here: one line on their list at HQ, naming this letter (the access layer'"'"'s `hq <project root> --obligations`), then pickup\n'
+    else
+      printf '    ❓ a question for the user: put it to them now, as written, in a plain message, options too; then /vdm:intercom answer %s --word "<their words, verbatim>"\n' "$(basename "$f" .md)"
+    fi
+  fi
+  owner_word="$(intercom_fm_field "$f" owner-word)"
+  [ -z "$owner_word" ] || _ic_word_line "$f" "$owner_word"
+  if [ -n "$taken" ]; then
+    # Checked against the sessions live here: a mark outlives its session
+    # (intercom-taken-by-gone-session, DL #3).
+    mst="$(intercom_mark_state "$taken")"; mby="${taken%% *}"; mat="$(intercom_mark_time "$taken")"
+    case "$mst" in
+      self)      printf '    taken by %s at %s — this session\n' "$mby" "$mat" ;;
+      gone)      printf '    taken by %s at %s — that session is gone: take it over with /vdm:intercom take %s --force\n' \
+                   "$mby" "$mat" "$(basename "$f" .md)" ;;
+      unchecked) printf '    taken by %s at %s — not checked from here; leave it to that session\n' "$mby" "$mat" ;;
+      # A mark with no session id, and no session by its name here: one resumed
+      # since carries another name (intercom-session-by-id, DL #3).
+      unsure)    printf '    taken by %s at %s — no live session by that name here, and the mark carries no session id: a session resumed since goes by another name. Not checked from here: look at its transcript before taking the letter over\n' "$mby" "$mat" ;;
+      away*)     IFS=$'\037' read -r _ mx my <<<"$mst"
+                 printf '    taken by %s at %s — that session is on `%s`, active %s ago; leave it to that session\n' "$mby" "$mat" "$mx" "$(_intercom_ago "$my")" ;;
+      *)         mx="${mst#live}"; mx="${mx#$'\037'}"
+                 if [ -n "$mx" ] && [ "$mby" != "${mby%%/*}/$mx" ]; then
+                   printf '    taken by %s at %s — live here as %s; leave it to that session\n' "$mby" "$mat" "$mx"
+                 else
+                   printf '    taken by %s at %s — leave it to that session\n' "$mby" "$mat"
+                 fi ;;
+    esac
+  elif [ -n "$deferred" ]; then
+    printf '    when the wait is over: /vdm:intercom take %s\n' "$(basename "$f" .md)"
+  elif [ "$tstate" = held ] || [ "$fstate" = live ] || [ "$fstate" = away ]; then
+    :
+  else
+    # The mark from the other machine arrives about a minute after it is set,
+    # so this list can be older than the letter's state. Field case (echelon,
+    # 2026-10-21): a session read the list, worked a letter later without
+    # `take`, and learned at `reply` that a session on the other machine had
+    # taken it — two works, six Syncthing conflicts. `take` refuses a letter
+    # taken elsewhere; it is the check that holds, so it is offered here.
+    printf '    take before work: /vdm:intercom take %s\n' "$(basename "$f" .md)"
+  fi
+  # A relay letter is only half a message without what it continues, and the
+  # chain is derived here rather than written into the letter so that picking
+  # a link up (inbox → _done/) cannot make a stored path lie.
+  prev="$(intercom_fm_field "$f" reply-to)"
+  if [ -n "$prev" ]; then
+    printf '    continues:\n'
+    _ic_print_chain "$prev" "      "
+  fi
+  # pickup finds a letter by its file name, and a file name is not always the
+  # envelope's slug: two letters given one name on two machines leave
+  # Syncthing's copy of the second, `<slug>.sync-conflict-…`, carrying the
+  # same envelope. Offered the envelope's slug, pickup finds the first
+  # letter, or nothing once that is archived, and the copy stays for good.
+  case "${f##*/}" in
+    *.sync-conflict-*)
+      printf '    a second letter that got the name `%s` on another machine — Syncthing kept it under its own name\n' "$slug" ;;
+  esac
+  # What of its sender's work waits on it (intercom-work-list-and-deferral, DL #2).
+  waits="$(intercom_fm_field "$f" waits)"
+  [ -z "$waits" ] || printf '    ⏱ waited on: %s\n' "$waits"
+  printf '    pickup: /vdm:intercom pickup %s\n\n' "$(basename "$f" .md)"
+}
+
+# _ic_work_list <identity> <letters in the inbox> — `check` in an intercom session
+# (intercom-work-list-and-deferral, DL #2). The owner, 2026-12-01: «зачем мы раз за
+# разом трогаем сообщения которые ждут чего-то». Measured that day: an intercom
+# session of the access layer was listed some 60 letters, 24 thousand characters,
+# at every start, and one spent half a minute grepping its own listing for the two
+# it was started for. So the letters its sender's work waits on come first — what
+# the session was started or woken for — then the open ones, each in full; the
+# rest of the inbox is one count line, and `check --all` lists every letter.
+_ic_work_list() {
+  local id="$1" total="$2" kind f k c rest="" set_aside="" n_aside=0 mine=""
+  local -a urg=() opn=()
+  while IFS=$'\t' read -r kind _ f; do
+    [ -n "$f" ] || continue
+    case "$kind" in
+      urgent) urg+=("$f") ;;
+      open)   opn+=("$f") ;;
+      mine)   mine="${mine:+$mine, }$(basename "$f" .md)" ;;
+      *)      rest="${rest}${kind}"$'\n'; n_aside=$((n_aside + 1)) ;;
+    esac
+  done < <(intercom_inbox_kinds "$id")
+  printf '📬 intercom: the work list of this intercom session — %s open of %s letter(s) in the inbox of `%s`\n   inbox: %s\n\n' \
+    "$(( ${#urg[@]} + ${#opn[@]} ))" "$total" "$id" "$(intercom_inbox_dir "$id")"
+  if [ "${#urg[@]}" -gt 0 ]; then
+    printf '⏱ Waited on — its sender'"'"'s work stops until it is answered; what this session was started or woken for (%s):\n\n' "${#urg[@]}"
+    for f in "${urg[@]}"; do _ic_check_entry "$f" "$id" ""; done
+  fi
+  if [ "${#opn[@]}" -gt 0 ]; then
+    printf '📨 Open — nobody waits on it; take it after those (%s):\n\n' "${#opn[@]}"
+    for f in "${opn[@]}"; do _ic_check_entry "$f" "$id" ""; done
+  fi
+  [ -z "$mine" ] || printf '✋ Taken by this session: %s — reply or pickup each, or release it with a note.\n\n' "$mine"
+  if [ "$n_aside" -gt 0 ]; then
+    for k in deferred step answer topic note taken left; do
+      c="$(printf '%s' "$rest" | grep -cx "$k")"
+      [ "$c" -eq 0 ] || set_aside="${set_aside:+$set_aside, }$(intercom_kind_label "$k" "$c")"
+    done
+    printf '⋯ Not for this session to take now (%s): %s. Every letter: /vdm:intercom check --all\n' "$n_aside" "$set_aside"
+  fi
+  if [ $(( ${#urg[@]} + ${#opn[@]} )) -eq 0 ]; then
+    printf '\n   Nothing open here. Once what you took is handled: /vdm:intercom close\n'
+  fi
+}
+
+# `open-set [--json] [<agent>]` — the open set of an inbox, for code that wakes an
+# intercom session (intercom-work-list-and-deferral, DL #3): the owner, 2026-12-01,
+# «будильник echelon будит сессию intercom только на открытые письма и берёт их
+# список у intercom одной командой». The letters close would not let the session
+# leave untaken, waited-on ones first, each oldest first. Taken ones are not in it,
+# this session's included: a wake is for a letter nobody has. Plain: one slug per
+# line. --json: one object, the letters in that order and a count of the rest by kind.
+cmd_open_set() {
+  local json=0 agent="" id kind f n=0 k
+  local usage='Usage: intercom open-set [--json] [<agent>]'
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) json=1; shift ;;
+      -*)     _ic_die "open-set: unknown option '$1'. $usage" 2 ;;
+      *)      [ -z "$agent" ] || _ic_die "open-set: one agent at most. $usage" 2
+              agent="$1"; shift ;;
+    esac
+  done
+  if [ -n "$agent" ]; then
+    id="$(intercom_resolve_target "$agent" 2>/dev/null)" || _ic_die "open-set: \"$agent\" does not resolve to exactly one registered agent — /vdm:intercom resolve \"$agent\" names the nearest." 2
+  else
+    id="$(intercom_identity)"
+  fi
+  if [ "$json" -eq 0 ]; then
+    while IFS=$'\t' read -r kind _ f; do
+      case "$kind" in urgent|open) printf '%s\n' "$(basename "$f" .md)" ;; esac
+    done < <(intercom_inbox_kinds "$id")
+    return 0
+  fi
+  command -v jq >/dev/null 2>&1 || _ic_die "open-set: --json needs jq." 1
+  intercom_inbox_kinds "$id" | while IFS=$'\t' read -r kind _ f; do
+    [ -n "$f" ] || continue
+    jq -cn --arg kind "$kind" --arg file "$f" --arg slug "$(basename "$f" .md)" \
+      --arg from "$(intercom_fm_field "$f" from)" --arg created "$(intercom_fm_field "$f" created)" \
+      --arg waits "$(intercom_fm_field "$f" waits)" --arg fs "$(intercom_fm_field "$f" from-session)" \
+      --arg rt "$(intercom_fm_field "$f" reply-to)" --arg title "$(grep -m1 '^# ' "$f" 2>/dev/null | sed 's/^# //')" \
+      '{kind: $kind, slug: $slug, file: $file, from: $from, created: $created, title: $title,
+        waits: $waits, from_session: $fs, reply_to: $rt}'
+  done | jq -cs --arg id "$id" --arg inbox "$(intercom_inbox_dir "$id")" '
+    { identity: $id, inbox: $inbox,
+      open: [ .[] | select(.kind == "urgent" or .kind == "open")
+              | {slug, file, from, created, title, urgent: (.kind == "urgent"),
+                 waits: (if .waits == "" then null else .waits end),
+                 from_session: (if .from_session == "" then null else .from_session end),
+                 reply_to: (if .reply_to == "" then null else .reply_to end)} ],
+      set_aside: (map(select(.kind != "urgent" and .kind != "open")) | group_by(.kind)
+                  | map({key: .[0].kind, value: length}) | from_entries) }'
 }
 
 # _ic_word_line <letter> <word> — the owner's word a letter carries, and what its
@@ -1304,14 +1422,17 @@ _ic_deferred_lines() {
 # no steps of the user's in it to come first (intercom-session-wake, DL #4).
 # Into an HQ session too, and the user sits there: their word only for a decision
 # (hq-session-active).
+# An intercom session is told the letter itself — `take <slug>`, not `check`: its
+# inbox was handled already, and the wake is for this one letter
+# (intercom-work-list-and-deferral, DL #2).
 # Into a focused session (mode `topic`) it names the topic: that is why the
 # session hears of this letter at all (intercom-focused-topic, DL #4). An answer
 # (mode `reply`) says whose it is, for the same reason.
 _ic_pointer() {
   if [ "$4" = mail ]; then
-    printf '📬 intercom: `%s` from `%s` — %s. You are the intercom session: take it and handle it — /vdm:intercom check' "$1" "$2" "$3"
+    printf '📬 intercom: `%s` from `%s` — %s. You are the intercom session: take it and handle it — /vdm:intercom take %s' "$1" "$2" "$3" "$1"
   elif [ "$4" = stays ]; then
-    printf '📬 intercom: `%s` from `%s` — %s. You are the intercom session, and the user started or joined it: take it and handle it now — /vdm:intercom check; ask them here where the answer needs their decision' "$1" "$2" "$3"
+    printf '📬 intercom: `%s` from `%s` — %s. You are the intercom session, and the user started or joined it: take it and handle it now — /vdm:intercom take %s; ask them here where the answer needs their decision' "$1" "$2" "$3" "$1"
   elif [ "$4" = hq ]; then
     printf '📬 intercom: `%s` from `%s` — %s. You are the HQ session: take it and handle it now — /vdm:intercom check; ask the user only where the answer needs their decision, in words, with your recommendation' "$1" "$2" "$3"
   elif [ "$4" = topic ]; then
@@ -1461,39 +1582,24 @@ cmd_sent() {
 cmd_close() {
   [ $# -eq 0 ] || _ic_die "close: takes no arguments. Usage: intercom close"
   intercom_mail_session || _ic_die "close: this is not an intercom session (vdx ai --intercom) — nothing to close here."
-  local id f taken from ts deferred n=0 open=""
+  local id f kind from n=0 open=""
   id="$(intercom_identity)"
-  while IFS= read -r f; do
+  # The open set is one function (intercom_letter_kind), read here, by check and
+  # by open-set. Left for the owner and counted: taken by this session or by one
+  # of this machine that is gone (intercom-taken-by-gone-session, DL #4; an old
+  # mark nobody can check counts as gone — a count only shows the owner a letter,
+  # a miss would hide one, intercom-session-by-id, DL #4), and released for a step
+  # of theirs (intercom-owner-step-and-own-arrival, DL #3). Not open and not
+  # counted: taken on the other machine, released with a note, the answer to a
+  # session still there, on a focused session's topic, a note to itself.
+  while IFS=$'\t' read -r kind _ f; do
     [ -n "$f" ] || continue
-    taken="$(intercom_fm_field "$f" taken)"
-    if [ -n "$taken" ]; then
-      # Taken by this session, or by one of this machine that is gone: either
-      # way it waits for the owner (intercom-taken-by-gone-session, DL #4).
-      # One of another machine may be in work there, and is not counted. One
-      # whose old mark nobody can check is counted as gone was: a count only
-      # shows the owner a letter, a miss would hide one (intercom-session-by-id, DL #4).
-      case "$(intercom_mark_state "$taken")" in self|gone|unsure) n=$((n + 1)) ;; esac
-      continue
-    fi
-    # Released with a note: handled for now, it waits for something outside
-    # the inbox, and the note says what. A step for the owner (`step`) is what
-    # waits for them, and is counted (intercom-owner-step-and-own-arrival, DL #3).
-    deferred="$(intercom_fm_field "$f" deferred)"
-    if [ -n "$deferred" ]; then
-      case "${deferred#* }" in "for the user:"*) n=$((n + 1)) ;; esac
-      continue
-    fi
-    # The answer to a letter of a session still there: that session's, not open
-    # here (intercom-hitl-via-initiator, DL #4).
-    case "$(intercom_letter_for "$f")" in live*|away*) continue ;; esac
-    # On the topic of a live focused session here: that session's, not open
-    # here (intercom-focused-topic, DL #4).
-    ts="$(intercom_letter_topic "$f")"
-    [ "${ts%%$'\037'*}" != held ] || continue
-    from="$(intercom_fm_field "$f" from)"
-    [ "$from" != "$id" ] || continue
-    open="${open}     • $(basename "$f" .md) — from ${from:-?}"$'\n'
-  done < <(intercom_inbox_list "$id")
+    case "$kind" in
+      mine|left|step) n=$((n + 1)) ;;
+      urgent|open)    from="$(intercom_fm_field "$f" from)"
+                      open="${open}     • $(basename "$f" .md) — from ${from:-?}"$'\n' ;;
+    esac
+  done < <(intercom_inbox_kinds "$id")
   if [ -n "$open" ]; then
     printf 'intercom: ✗ not closing — letters nobody has taken are in the inbox:\n%s' "$open" >&2
     printf '   Handle each (take it, then reply or pickup), take it and leave it for the owner, or release it\n' >&2
@@ -1972,7 +2078,7 @@ cmd_take() {
   [ -f "$msg" ] || _ic_die "take: no pending message '$slug' in your inbox ($(intercom_inbox_dir "$id"))."
   [ "$force" -eq 1 ] || _ic_refuse_if_taken "take" "$msg" "$slug"
   intercom_take "$msg" || _ic_die "take: could not write the mark into $msg"
-  printf '✋ intercom: %s taken by %s — work on it, then reply or pickup.\n' "$slug" "$(intercom_fm_field "$msg" taken)"
+  printf '✋ intercom: %s taken by %s — work on it, then reply or pickup.\n   file: %s\n' "$slug" "$(intercom_fm_field "$msg" taken)" "$msg"
   _ic_stale_lines "$id" "$slug" "was taken by $(_intercom_taker)"
 }
 
@@ -2630,6 +2736,7 @@ case "$sub" in
   directory|who|list|agents)  cmd_directory "$@" ;;
   resolve)                    cmd_resolve "$@" ;;
   check|inbox)                cmd_check "$@" ;;
+  open-set)                   cmd_open_set "$@" ;;
   send)                       cmd_send "$@" ;;
   claim)                      cmd_claim "$@" ;;
   pickup)                     cmd_pickup "$@" ;;
@@ -2673,7 +2780,14 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         is addressed by a human name. Never a sweep.
   intercom directory [-v]               every registered agent (aka: who, list, agents)
   intercom resolve <name>               which agent does <name> address?
-  intercom check [--count]              list (or count) pending messages for this repo
+  intercom check [--count|--all]        list (or count) pending messages for this repo. In an
+                                        intercom session: its work list — the letters waited on
+                                        first, then the open ones, the rest one count line;
+                                        --all lists every letter
+  intercom open-set [--json] [<agent>]  the open set of an inbox — what close will not leave
+                                        untaken — waited-on first: one slug per line, or JSON
+                                        with a count of the rest by kind (for code that wakes
+                                        an intercom session)
   intercom chain <slug>                 the relay chain behind a letter, and where each link lives
   intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic "<topic>"] [--to ID] [--first-contact]
                                         stage a message addressed to <to> (identity, alias
@@ -2726,5 +2840,5 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         at session start
 HELP
     ;;
-  *) _ic_die "unknown subcommand '$sub' (try: identity|whoami|store|register|names|describe|unregister|directory|resolve|check|send|claim|take|pickup|reply|sent|chain|close|topics|topic|topic-misses|ball-home)" ;;
+  *) _ic_die "unknown subcommand '$sub' (try: identity|whoami|store|register|names|describe|unregister|directory|resolve|check|open-set|send|claim|take|pickup|reply|sent|chain|close|topics|topic|topic-misses|ball-home)" ;;
 esac

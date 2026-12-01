@@ -2513,6 +2513,83 @@ intercom_letter_for() {
 }
 
 # ---------------------------------------------------------------------------
+# The open set (docs/tasks/intercom-work-list-and-deferral, DL #2). One answer to
+# "what in this inbox is for the asking session to take now", read by `close`
+# (which may not end while one is open), by `check` in an intercom session (its
+# work list) and by `open-set` (the alarm of the access layer, which wakes an
+# intercom session only for these). Three places that each kept their own copy
+# would part, and the alarm would wake a session for letters `close` lets it
+# leave. Measured 2026-12-01 on both machines: 119 intercom sessions since 11-28
+# were listed 1442 letters by `check` and took up about 269.
+# ---------------------------------------------------------------------------
+
+# intercom_letter_kind <letter> <inbox identity> — one word, in the order `close`
+# has always asked:
+#   mine      taken by this session
+#   left      taken by a session of this machine that is gone, or by an old mark
+#             nobody can check: it waits for the owner
+#   taken     taken by a session live here, or open on the other machine
+#   step      released for a step of the owner's (`for the user:`): waits for them
+#   deferred  released with a note: waits for something outside the inbox
+#   answer    the answer to a letter of a session still there (`for-session`)
+#   topic     on the topic of a live focused session here
+#   note      a note the project left itself
+#   urgent    open, and its sender's work waits on it (`waits:`)
+#   open      open
+intercom_letter_kind() {
+  local f="$1" id="$2" v
+  v="$(intercom_fm_field "$f" taken)"
+  if [ -n "$v" ]; then
+    case "$(intercom_mark_state "$v")" in
+      self)        printf 'mine' ;;
+      gone|unsure) printf 'left' ;;
+      *)           printf 'taken' ;;
+    esac
+    return 0
+  fi
+  v="$(intercom_fm_field "$f" deferred)"
+  if [ -n "$v" ]; then
+    case "${v#* }" in "for the user:"*) printf 'step' ;; *) printf 'deferred' ;; esac
+    return 0
+  fi
+  case "$(intercom_letter_for "$f")" in live*|away*) printf 'answer'; return 0 ;; esac
+  v="$(intercom_letter_topic "$f")"
+  [ "${v%%$'\037'*}" != held ] || { printf 'topic'; return 0; }
+  [ "$(intercom_fm_field "$f" from)" != "$id" ] || { printf 'note'; return 0; }
+  if [ -n "$(intercom_fm_field "$f" waits)" ]; then printf 'urgent'; else printf 'open'; fi
+}
+
+# intercom_inbox_kinds <identity> — "<kind><TAB><created><TAB><file>" for every
+# letter of that inbox, the open ones first: urgent, then open, each oldest
+# first; the rest after them in inbox order.
+intercom_inbox_kinds() {
+  local f k
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    k="$(intercom_letter_kind "$f" "$1")"
+    printf '%s\t%s\t%s\n' "$k" "$(intercom_fm_field "$f" created)" "$f"
+  done < <(intercom_inbox_list "$1") | awk -F '\t' '
+    { r = ($1 == "urgent") ? 0 : (($1 == "open") ? 1 : 2) }
+    r < 2 { print r "\t" $2 "\t" NR "\t" $0; next }
+    { print r "\t\t" NR "\t" $0 }' | sort -t "$(printf '\t')" -k1,1n -k2,2 -k3,3n | cut -f4-
+}
+
+# intercom_kind_label <kind> <n> — how the count line of `check` names n letters
+# of a kind it does not list.
+intercom_kind_label() {
+  case "$1" in
+    mine)     printf '%s taken by this session' "$2" ;;
+    left)     printf '%s taken by a session that is gone (left for the user)' "$2" ;;
+    taken)    printf '%s taken by another session' "$2" ;;
+    step)     printf '%s waiting on a step of the user'"'"'s' "$2" ;;
+    deferred) printf '%s released with a note (waiting for something outside the inbox)' "$2" ;;
+    answer)   printf '%s answers to a session still there' "$2" ;;
+    topic)    printf '%s on the topic of a focused session' "$2" ;;
+    note)     printf '%s notes this project left itself' "$2" ;;
+  esac
+}
+
+# ---------------------------------------------------------------------------
 # A question for the owner, through the session that wrote the letter
 # (docs/tasks/intercom-hitl-via-initiator, DL #5). The owner, 2026-10-28: an
 # intercom session mostly handles what needs them, and nothing stops it asking
