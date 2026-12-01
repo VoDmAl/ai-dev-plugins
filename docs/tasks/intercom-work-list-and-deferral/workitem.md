@@ -310,7 +310,8 @@ echelon отчитается.
       (`wake-at:` в записке себе, вид `scheduled`, в срок — `urgent` в `open-set`, watch поднимает сессию)
 - [x] Сторона intercom письма с датой (`send --at`, вид `scheduled`, `wake_at` в `open-set`, скилл, тесты) — when:
       echelon ответил на `intercom-dated-letter-form`; check: его письмо в ящике `ai-dev-plugins` — DL #10, vdm 2.90.0
-- [ ] Ответ echelon на `intercom-dated-letter-form-outcome`: версия vdm с `--at` и что след отказа `take` не нужен
+- [x] Ответ echelon на `intercom-dated-letter-form-outcome`: версия vdm с `--at` и что след отказа `take` не нужен —
+      2026-12-01, `17952f2` (vdm 2.90.0), отправлен его сессии очереди; письмо в `_done/`
 - [x] Скилл, красные тесты, версия, changelog, строка коммита части B — vdm 2.89.0; набор `intercom` 1206/1206
 - [x] Outcome to the infrastructure HQ (`hq`): intercom reply intercom-idle-session-wake-plugins --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>" — в тексте назвать и `skill-weight-after-check-same-session`: этим итогом закрыто и оно (взято тем, что сессия сменила тему) — 2026-12-01, `c0145ce`, отправлен; письмо в `_done/`
 
