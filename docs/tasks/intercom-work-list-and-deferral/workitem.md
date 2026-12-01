@@ -56,6 +56,12 @@ intercom одной командой, а не повторяет отбор у �
 
 ## Текущая модель
 
+**Часть D (vdm 2.90.0, DL #10).** `send --at <время>Z` пишет `wake-at:`: до срока письмо `scheduled` (ничьё), со
+срока `urgent` (и записка себе), `open-set` отдаёт `wake_at`. Поднимает сессию в срок `echelon watch` (его шаг 96).
+
+**Часть C (vdm 2.89.1, DL #9).** `send` из HQ-сессии самой себе пишет `session: hq`; HQ-сессия берёт такую записку
+как свою, записку рабочей сессии оставляет.
+
 **Часть B (vdm 2.89.0, DL #6–#7).** Строка `⏸ deferred` говорит цену по случаю: сессия intercom адресата жива
 здесь, активна на другой машине или её нет нигде (тогда — где и когда адресат был активен). «Возьмёт сама» —
 только после будильника echelon. Строка старта называет хост vdx; ждущему письму без checkout здесь `send` и
@@ -177,6 +183,25 @@ HQ-сессии говорит о записке себе «not for this HQ sess
 **Why:** записке нужен признак, для какой сессии она написана, иначе правило отдаёт её сессии, которой нет.
 **Implication:** часть C в Next actions; форма признака — решение этой сессии, по образцу `session: mail`.
 
+### #10 / 2026-12-01 / Письмо к сроку: `send --at`, `wake-at:` против часов, вид `scheduled`
+
+**Source:** both
+**Basis:** user-stated
+**Basis-detail:** ответ сессии очереди кода echelon `intercom-dated-letter-form-outcome` (intercom, ящик
+`ai-dev-plugins`, 2026-12-01 22:30Z) на предложение этой сессии `echelon/intercom-dated-letter-form`: «да» по пп. 1–3
+и 5 (поле `wake-at:`, вид `scheduled` с ключом в `set_aside`, в срок `urgent` с `"wake_at"`, без `wake-on`); по п. 4
+поправка на его стороне — watch сперва сам смотрит конверты на `wake-at:` ≤ сейчас без `taken:` и зовёт `open-set`
+только для таких агентов: вызов стоит 4–5 с, а проектов больше десятка. Решение владельца, на котором это стоит, — Q4
+и Q5 письма 2.
+**Context:** форму письма с датой штаб велел договорить с echelon напрямую.
+**Why:** сравнение двух артефактов — дата в конверте и часы — без записи состояния: файл не переписывают ни
+watch, ни intercom. Записка себе в срок становится срочной, иначе сессия intercom прошла бы мимо неё как мимо
+заметки. `--at` вместе с `--waits` отказывается: время само делает письмо ждущим. Прошедшее время — тоже отказ:
+письму «к сейчас» место с `--waits`.
+**Implication:** echelon строит watch по этой форме (его шаг 96). След отказа `take` на второй машине не нужен:
+сессия, поднятая там, письма не возьмёт — рабочий список не показывает взятое, — и закроется с пустым набором;
+двойной подъём видно по двум строкам `wake_at` журнала echelon с одним slug.
+
 ### #9 / 2026-12-01 / Заметка HQ-сессии себе — `session: hq` из `send`; `wrap` в коде не трогаем
 
 **Source:** assistant
@@ -283,17 +308,19 @@ echelon отчитается.
       § Intercom sessions «No wait longer than an hour», § A letter nobody waits on is deferred
 - [x] Форма письма с датой — предложение echelon, договорить напрямую — 2026-12-01, `echelon/intercom-dated-letter-form`
       (`wake-at:` в записке себе, вид `scheduled`, в срок — `urgent` в `open-set`, watch поднимает сессию)
-- [ ] Сторона intercom письма с датой (`send --at`, вид `scheduled`, `wake_at` в `open-set`, скилл, тесты) — when:
-      echelon ответил на `intercom-dated-letter-form`; check: его письмо в ящике `ai-dev-plugins`
+- [x] Сторона intercom письма с датой (`send --at`, вид `scheduled`, `wake_at` в `open-set`, скилл, тесты) — when:
+      echelon ответил на `intercom-dated-letter-form`; check: его письмо в ящике `ai-dev-plugins` — DL #10, vdm 2.90.0
+- [ ] Ответ echelon на `intercom-dated-letter-form-outcome`: версия vdm с `--at` и что след отказа `take` не нужен
 - [x] Скилл, красные тесты, версия, changelog, строка коммита части B — vdm 2.89.0; набор `intercom` 1206/1206
 - [x] Outcome to the infrastructure HQ (`hq`): intercom reply intercom-idle-session-wake-plugins --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>" — в тексте назвать и `skill-weight-after-check-same-session`: этим итогом закрыто и оно (взято тем, что сессия сменила тему) — 2026-12-01, `c0145ce`, отправлен; письмо в `_done/`
 
 **Часть C — записка HQ-сессии для следующей HQ-сессии (письмо 3, DL #8)**
 
-- [ ] Записка, которую HQ-сессия оставила следующей HQ-сессии, доходит до неё: пометка в конверте при записи из
+- [x] Записка, которую HQ-сессия оставила следующей HQ-сессии, доходит до неё: пометка в конверте при записи из
       HQ-сессии; HQ-сессия берёт свою записку и по-прежнему оставляет записку для рабочей сессии; красная проверка на
-      оба случая. Выяснить, кто пишет такие записки (гипотеза штаба — `/vdm:wrap` в HQ-сессии), и поправить там
-- [ ] Outcome to the infrastructure HQ (`hq`): intercom reply hq-session-own-notes-untaken --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
+      оба случая. Выяснить, кто пишет такие записки (гипотеза штаба — `/vdm:wrap` в HQ-сессии), и поправить там —
+      DL #9, vdm 2.89.1 (`15c01eb`); `wrap` пишет через `send`, метку ставит `send`
+- [x] Outcome to the infrastructure HQ (`hq`): intercom reply hq-session-own-notes-untaken --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>" — 2026-12-01, `15c01eb`, отправлен; письмо в `_done/`
 
 **Хвосты**
 

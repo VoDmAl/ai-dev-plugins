@@ -356,7 +356,7 @@ re-derive its logic:
 | `resolve <name>` | Print the canonical identity `<name>` addresses; on failure list the nearest agents (exit 2 unknown, 3 ambiguous). |
 | `check [--count\|--all]` | List (or count) pending messages for this repo; also registers it. In an intercom session: its work list (§ Intercom sessions); `--all` lists every letter. |
 | `open-set [--json] [<agent>]` | The open set of an inbox — the letters `close` will not leave untaken — waited-on first, each oldest first: one slug per line, or with `--json` one object with the letters and a count of the rest by kind. For code that wakes an intercom session (§ Intercom sessions). |
-| `send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic "<topic>"] [--waits "<what waits>"] [--to ID] [--first-contact]` | Scaffold an envelope message addressed to `<to>` (identity, alias or name) and print its path. Unknown / ambiguous target = **hard stop** with suggestions and the next command. `--to <identity>` delivers there and records `<to>` as that agent's name (the resend after the user said whom they meant). `--reply-to <ref>` records which letter this one continues (§ The relay form). `--body <file>` makes the file the letter's body, byte for byte (§ Sending a message). `--topic` says the letter is on the topic of the recipient's focused session, which alone takes it and is woken (§ A focused session's topic). `--waits "<what of yours waits on it>"` says your work waits on the letter: only then is the recipient woken or its intercom session started — without it the letter is deferred, and `send` says so (§ A letter nobody waits on is deferred). `--first-contact` creates a fresh inbox for a recipient that has never registered. |
+| `send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic "<topic>"] [--waits "<what waits>"] [--to ID] [--first-contact]` | Scaffold an envelope message addressed to `<to>` (identity, alias or name) and print its path. Unknown / ambiguous target = **hard stop** with suggestions and the next command. `--to <identity>` delivers there and records `<to>` as that agent's name (the resend after the user said whom they meant). `--reply-to <ref>` records which letter this one continues (§ The relay form). `--body <file>` makes the file the letter's body, byte for byte (§ Sending a message). `--topic` says the letter is on the topic of the recipient's focused session, which alone takes it and is woken (§ A focused session's topic). `--waits "<what of yours waits on it>"` says your work waits on the letter: only then is the recipient woken or its intercom session started — without it the letter is deferred, and `send` says so (§ A letter nobody waits on is deferred). `--at <YYYY-MM-DDTHH:MMZ>` makes it a letter for that time: nobody's until then, waited on from then (§ Intercom sessions → "No wait longer than an hour"). `--first-contact` creates a fresh inbox for a recipient that has never registered. |
 | `chain <slug>` | The relay chain behind a letter — every link it continues, and where each one lives right now. |
 | `claim <inbox> [--force]` | Move an unclaimed inbox (no registered agent) whose name matches one of your names/aliases into your own inbox; `to:` is rewritten to your identity, `to_input` stays as the trace, the name is recorded. `--force` for an orphan that matches none of your names. |
 | `take <slug> [--force]` | Mark a letter in your inbox as taken by this session before working on it (§ Receiving). Refuses a letter taken by another session unless `--force`. A `deferred:` note left by `release` goes with the new mark. |
@@ -1193,9 +1193,14 @@ start line said nobody sits there.
   session closes, tmux falls, the machine restarts — and the timer is gone, while the
   session holds a slot of vdx's machine limit for days. Field case (2026-11-30): an
   intercom session set a timer two days ahead and told the owner "do not close this
-  session". Who wakes the item on its date is being agreed with the access layer (its
-  clock, the owner's choice of 2026-11-30); until it is, the date in the crystal is
-  what the next session's start line names.
+  session". The date goes to a letter for that time, a note to the project itself:
+  `send <this project> <slug> --at <YYYY-MM-DDTHH:MMZ> --body <file>`, the body naming
+  the crystal and its item. Until then the letter is nobody's — `check` counts it,
+  `open-set` and `close` pass it over; from then it is waited on, though nothing
+  rewrites it: `wake-at:` is compared with the clock. The access layer's clock (the
+  owner's choice of 2026-11-30, form agreed with it 2026-12-01) starts the project's
+  intercom session on the machine where it fires, and that session's `check` lists the
+  letter first. The item in the crystal stays the truth; the letter only wakes.
 - **What stays out of it.** Work that changes the code is left for the user's
   main session as a crystal (`/vdm:crystal-grow`, or `/vdm:crystal-bud` on an
   active one): the two sessions share one working tree, and an edit here rides

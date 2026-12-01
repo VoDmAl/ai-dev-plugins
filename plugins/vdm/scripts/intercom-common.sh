@@ -1320,12 +1320,18 @@ _intercom_mail_letter() { [ "$1" != "$3" ] && [ -z "$2" ]; }
 # over the inbox; a holder is looked up only for a letter that names one, and the
 # intercom session once, for the first letter of its kind.
 intercom_hq_work() {
-  local id="$1" f files=() from sess ask taken topic forsid n=0 state mt=
+  local id="$1" f files=() from sess ask taken topic forsid wake n=0 state mt= now e
   while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(intercom_inbox_list "$id")
   [ ${#files[@]} -gt 0 ] || { printf '0'; return 0; }
-  while IFS=$'\037' read -r f from sess ask taken topic forsid; do
+  now="$(_intercom_now)"
+  while IFS=$'\037' read -r f from sess ask taken topic forsid wake; do
     [ -n "$f" ] || continue
     ! _intercom_note_fields "$from" "$sess" "$ask" "$id" || continue
+    # For a time not come yet: nobody's (intercom-work-list-and-deferral, DL #10).
+    if [ -n "$wake" ]; then
+      e="$(_intercom_epoch_utc "$wake")"
+      [ -z "$e" ] || [ "$e" -le "$now" ] || continue
+    fi
     if [ -n "$taken" ]; then
       case "$(intercom_mark_state "$taken")" in self|gone) ;; *) continue ;; esac
     fi
@@ -1346,7 +1352,7 @@ intercom_hq_work() {
     function val(line, n) { v = substr(line, n); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); return v }
     BEGIN {
       for (i = 1; i < ARGC; i++) {
-        f = ARGV[i]; first = 1; from = sess = ask = taken = deferred = topic = forsid = ""
+        f = ARGV[i]; first = 1; from = sess = ask = taken = deferred = topic = forsid = wake = ""
         while ((getline line < f) > 0) {
           if (first) { first = 0; if (line != "---") break; continue }
           if (line == "---") break
@@ -1357,10 +1363,11 @@ intercom_hq_work() {
           if (line ~ /^deferred:/)    deferred = val(line, 10)
           if (line ~ /^topic:/)       topic = val(line, 7)
           if (line ~ /^for-session:/) forsid = val(line, 13)
+          if (line ~ /^wake-at:/)     wake = val(line, 9)
         }
         close(f)
         if (deferred != "") continue
-        printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, from, sess, ask, taken, topic, forsid
+        printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, from, sess, ask, taken, topic, forsid, wake
       }
       exit
     }' "${files[@]}")
@@ -2596,6 +2603,8 @@ intercom_letter_for() {
 #   taken     taken by a session live here, or open on the other machine
 #   step      released for a step of the owner's (`for the user:`): waits for them
 #   deferred  released with a note: waits for something outside the inbox
+#   scheduled for a time not come yet (`wake-at:`); once it has come the letter
+#             is urgent, a note to the project itself included (DL #10)
 #   answer    the answer to a letter of a session still there (`for-session`)
 #   topic     on the topic of a live focused session here
 #   note      a note the project left itself
@@ -2615,6 +2624,12 @@ intercom_letter_kind() {
   v="$(intercom_fm_field "$f" deferred)"
   if [ -n "$v" ]; then
     case "${v#* }" in "for the user:"*) printf 'step' ;; *) printf 'deferred' ;; esac
+    return 0
+  fi
+  v="$(intercom_fm_field "$f" wake-at)"
+  if [ -n "$v" ]; then
+    v="$(_intercom_epoch_utc "$v")"
+    if [ -n "$v" ] && [ "$v" -gt "$(_intercom_now)" ]; then printf 'scheduled'; else printf 'urgent'; fi
     return 0
   fi
   case "$(intercom_letter_for "$f")" in live*|away*) printf 'answer'; return 0 ;; esac
@@ -2650,6 +2665,7 @@ intercom_kind_label() {
     deferred) printf '%s released with a note (waiting for something outside the inbox)' "$2" ;;
     answer)   printf '%s answers to a session still there' "$2" ;;
     topic)    printf '%s on the topic of a focused session' "$2" ;;
+    scheduled) printf '%s for a time not come yet (wake-at)' "$2" ;;
     note)     printf '%s notes this project left itself' "$2" ;;
   esac
 }

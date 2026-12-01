@@ -3586,5 +3586,46 @@ out="$( cd "$TMP/hop-h" && printf '{}' | PATH="$VX:$PATH" VDX_HQ=1 CLAUDE_CODE_S
 says "RED: its start line counts it as waiting for it" "$out" "👑 HQ session of \`hop-h\`: letters are your work, not a reminder. 1 wait now."
 rm -f "$HI2"/hh-*.md
 
+echo "== a letter for a time: nobody's until then, waited on from then (intercom-work-list-and-deferral, part D) =="
+# The owner (2026-11-30, Q4/Q5): an intercom session holds no wait longer than an
+# hour, and the access layer's clock raises the hand on the date. The form agreed
+# with it 2026-12-01: `send … --at <time>` writes `wake-at:`; before it the letter is
+# `scheduled`, from it `urgent` — the envelope against the clock, nothing rewritten.
+mkrepo "$TMP/hop-d" "git@example.com:acme/hop-d.git"
+( cd "$TMP/hop-d" && bash "$IC" register --name "hop-d" --describe "a hand with a date" >/dev/null 2>&1 )
+DI="$VDM_INTERCOM_ROOT/hop-d"
+dsendat() { ( cd "$TMP/hop-d" && PATH="$VX:$PATH" VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-d "$@" 2>&1 ); }
+out="$(dsendat dd-later --at 2026-10-05T09:30Z --body "$B/live.md")"; rc=$?
+eq "RED: a letter for a time is sent" "$rc" "0"
+eq "RED: …its time in the envelope, with seconds" "$(grep '^wake-at:' "$DI/dd-later.md")" "wake-at: 2026-10-05T09:30:00Z"
+says "RED: …and send says what happens when" "$out" "⏰ for 2026-10-05T09:30:00Z: until then nobody's"
+out="$(dsendat dd-past --at 2026-10-04T10:00Z --body "$B/live.md")"; rc=$?
+eq "RED: a time already past is refused" "$rc" "2"
+[ ! -e "$DI/dd-past.md" ] && ok "…writing nothing" || bad "…writing nothing" "$out"
+out="$(dsendat dd-bad --at tomorrow --body "$B/live.md")"; rc=$?
+eq "RED: …and one that is not a UTC time" "$rc" "2"
+out="$(dsendat dd-both --at 2026-10-05T09:30Z --waits "x" --body "$B/live.md")"; rc=$?
+eq "RED: --at with --waits is refused: the time makes it waited on" "$rc" "2"
+dmail() { ( cd "$TMP/hop-d" && PATH="$VX:$PATH" VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID=sid-hop-d-mail VDM_INTERCOM_NOW="$1" bash "$IC" "${@:2}" 2>&1 ); }
+out="$(dmail "$NOW_EPOCH" check)"
+says "RED: before its time the work list counts it, and lists nothing open" "$out" "1 for a time not come yet (wake-at)"
+says_not "…not listed in full" "$out" "/dd-later.md"
+eq "…and open-set passes it over" "$(dmail "$NOW_EPOCH" open-set)" ""
+eq "…counting it as scheduled" "$(dmail "$NOW_EPOCH" open-set --json | jq -c '.set_aside')" '{"scheduled":1}'
+out="$(dmail "$NOW_EPOCH" check --all)"
+says "…check --all says when it is due" "$out" "⏰ for 2026-10-05T09:30:00Z — nobody's until then"
+LATER_EPOCH=$((NOW_EPOCH + 86400))
+out="$(dmail "$LATER_EPOCH" open-set --json)"
+eq "RED: from its time it is open and waited on, though a note to itself" "$(printf '%s' "$out" | jq -c '[.open[] | {slug, urgent, wake_at}]')" '[{"slug":"dd-later","urgent":true,"wake_at":"2026-10-05T09:30:00Z"}]'
+out="$(dmail "$LATER_EPOCH" check)"
+says "RED: …first in the work list, under waited on" "$out" "⏱ Waited on — its sender's work stops until it is answered"
+says "…saying since when" "$out" "⏰ due since 2026-10-05T09:30:00Z — waited on"
+: > "$TMP/vdx.log"
+out="$(dmail "$NOW_EPOCH" close)"; rc=$?
+eq "before its time close does not wait for it" "$rc" "0"
+out="$(dmail "$LATER_EPOCH" close)"; rc=$?
+eq "RED: from its time close refuses while it is untaken" "$rc" "1"
+rm -f "$DI"/dd-*.md
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

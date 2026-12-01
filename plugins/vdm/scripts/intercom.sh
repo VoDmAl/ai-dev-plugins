@@ -16,7 +16,7 @@
 #   intercom check [--count|--all]        list (or count) pending messages; an intercom session gets its work list
 #   intercom open-set [--json] [<agent>]  the letters open for an intercom session to take, waited-on first
 #   intercom chain <slug>                 the relay chain behind a letter, and where each link lives
-#   intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic T] [--waits W] [--to ID] [--first-contact]
+#   intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic T] [--waits W] [--at TIME] [--to ID] [--first-contact]
 #   intercom claim <inbox> [--force]      move an unclaimed inbox addressed to one of your names home
 #   intercom take <slug> [--force]        mark a letter taken by this session before working on it
 #   intercom release <slug> [--note T] [--force]
@@ -560,6 +560,16 @@ _ic_check_entry() {
     *.sync-conflict-*)
       printf '    a second letter that got the name `%s` on another machine — Syncthing kept it under its own name\n' "$slug" ;;
   esac
+  # A letter for a time (DL #10): when it is due, or since when.
+  local wake_at
+  wake_at="$(intercom_fm_field "$f" wake-at)"
+  if [ -n "$wake_at" ]; then
+    if [ "$(intercom_letter_kind "$f" "$id")" = scheduled ]; then
+      printf '    ⏰ for %s — nobody'"'"'s until then\n' "$wake_at"
+    else
+      printf '    ⏰ due since %s — waited on\n' "$wake_at"
+    fi
+  fi
   # What of its sender's work waits on it (intercom-work-list-and-deferral, DL #2).
   waits="$(intercom_fm_field "$f" waits)"
   [ -z "$waits" ] || printf '    ⏱ waited on: %s\n' "$waits"
@@ -598,7 +608,7 @@ _ic_work_list() {
   fi
   [ -z "$mine" ] || printf '✋ Taken by this session: %s — reply or pickup each, or release it with a note.\n\n' "$mine"
   if [ "$n_aside" -gt 0 ]; then
-    for k in deferred step answer topic note taken left; do
+    for k in scheduled deferred step answer topic note taken left; do
       c="$(printf '%s' "$rest" | grep -cx "$k")"
       [ "$c" -eq 0 ] || set_aside="${set_aside:+$set_aside, }$(intercom_kind_label "$k" "$c")"
     done
@@ -645,15 +655,17 @@ cmd_open_set() {
       --arg from "$(intercom_fm_field "$f" from)" --arg created "$(intercom_fm_field "$f" created)" \
       --arg waits "$(intercom_fm_field "$f" waits)" --arg fs "$(intercom_fm_field "$f" from-session)" \
       --arg rt "$(intercom_fm_field "$f" reply-to)" --arg title "$(grep -m1 '^# ' "$f" 2>/dev/null | sed 's/^# //')" \
+      --arg wa "$(intercom_fm_field "$f" wake-at)" \
       '{kind: $kind, slug: $slug, file: $file, from: $from, created: $created, title: $title,
-        waits: $waits, from_session: $fs, reply_to: $rt}'
+        waits: $waits, from_session: $fs, reply_to: $rt, wake_at: $wa}'
   done | jq -cs --arg id "$id" --arg inbox "$(intercom_inbox_dir "$id")" '
     { identity: $id, inbox: $inbox,
       open: [ .[] | select(.kind == "urgent" or .kind == "open")
               | {slug, file, from, created, title, urgent: (.kind == "urgent"),
                  waits: (if .waits == "" then null else .waits end),
                  from_session: (if .from_session == "" then null else .from_session end),
-                 reply_to: (if .reply_to == "" then null else .reply_to end)} ],
+                 reply_to: (if .reply_to == "" then null else .reply_to end),
+                 wake_at: (if .wake_at == "" then null else .wake_at end)} ],
       set_aside: (map(select(.kind != "urgent" and .kind != "open")) | group_by(.kind)
                   | map({key: .[0].kind, value: length}) | from_entries) }'
 }
@@ -782,15 +794,17 @@ _ic_splice_body() {
 
 cmd_send() {
   local to="" slug="" title="" title_given=0 from_agent="" first_contact=0 deliver_to="" reply_to=""
-  local body_file="" body_set=0 topic="" topic_set=0 waits="" waits_set=0
+  local body_file="" body_set=0 topic="" topic_set=0 waits="" waits_set=0 at="" at_set=0
   to="${1:-}"; [ $# -gt 0 ] && shift
   slug="${1:-}"; [ $# -gt 0 ] && shift
   while [ $# -gt 0 ]; do
     case "$1" in
-      --title|--from-agent|--to|--reply-to|--body|--topic|--waits)
+      --title|--from-agent|--to|--reply-to|--body|--topic|--waits|--at)
                         _intercom_need_value "$1" $# || exit 2 ;;
     esac
     case "$1" in
+      --at)             at="$2"; at_set=1; shift 2 ;;
+      --at=*)           at="${1#--at=}"; at_set=1; shift ;;
       --title)          title="$2"; title_given=1; shift 2 ;;
       --title=*)        title="${1#--title=}"; title_given=1; shift ;;
       --from-agent)     from_agent="$2"; shift 2 ;;
@@ -811,14 +825,14 @@ cmd_send() {
       # the same shape as every other defect this suite hunts: silence that
       # reads as success. Caught on the first real use of `--reply-to`, against
       # an installed version that predated the flag.
-      -*)               _ic_die "send: unknown option '$1'. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--to <identity>] [--first-contact]" ;;
+      -*)               _ic_die "send: unknown option '$1'. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--at <YYYY-MM-DDTHH:MMZ>] [--to <identity>] [--first-contact]" ;;
       # A stray word after <slug> is almost always a value whose flag was
       # forgotten — a title without --title — and dropping it sends a letter
       # that is not the one the sender wrote.
-      *)                _ic_die "send: unexpected argument '$1' — after <target> <slug> every value takes a flag. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--to <identity>] [--first-contact]" ;;
+      *)                _ic_die "send: unexpected argument '$1' — after <target> <slug> every value takes a flag. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--at <YYYY-MM-DDTHH:MMZ>] [--to <identity>] [--first-contact]" ;;
     esac
   done
-  [ -n "$to" ]   || _ic_die "send: missing <target>. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--to <identity>] [--first-contact]"
+  [ -n "$to" ]   || _ic_die "send: missing <target>. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--at <YYYY-MM-DDTHH:MMZ>] [--to <identity>] [--first-contact]"
   [ -n "$slug" ] || _ic_die "send: missing <slug>."
   slug="$(_ic_sanitize_slug "$slug")"
   [ -n "$slug" ] || _ic_die "send: slug is empty after sanitization."
@@ -836,6 +850,17 @@ cmd_send() {
   if [ "$waits_set" -eq 1 ]; then
     waits="$(_intercom_topic_clean "$waits" | tr '"' "'")"
     [ -n "$waits" ] || _ic_die "send: --waits is empty — say what of yours waits on the answer, or leave --waits out and the letter is deferred." 2
+  fi
+  # A letter for a time (intercom-work-list-and-deferral, DL #10): nobody's until
+  # then, waited on from then, by the comparison of `wake-at:` with the clock —
+  # nothing rewrites the letter. The access layer's clock starts the recipient's
+  # intercom session when it is due.
+  if [ "$at_set" -eq 1 ]; then
+    local at_e
+    at="$(_ic_norm_at "$at")" || _ic_die "send: --at takes a UTC time, YYYY-MM-DDTHH:MMZ (seconds may follow the minutes) — not '${at}'." 2
+    [ "$waits_set" -eq 0 ] || _ic_die "send: --at and --waits together — a letter for a time is waited on from that time by itself; leave --waits out." 2
+    at_e="$(_intercom_epoch_utc "$at")"
+    [ "$at_e" -gt "$(_intercom_now)" ] || _ic_die "send: --at $at is not in the future — a letter due now goes with --waits." 2
   fi
 
   # The sender side of the envelope gets the same law as the recipient side: a
@@ -1108,6 +1133,7 @@ cmd_send() {
   # A question for the owner and the owner's word: set by `ask` and `answer` (DL #5).
   [ -z "${_IC_ENVELOPE_EXTRA:-}" ] || session_line="${session_line:+$session_line$'\n'}$_IC_ENVELOPE_EXTRA"
   [ -z "$waits" ] || session_line="${session_line:+$session_line$'\n'}waits: \"$waits\""
+  [ -z "$at" ] || session_line="${session_line:+$session_line$'\n'}wake-at: $at"
   local topic_line=""
   [ -z "$topic" ] || topic_line="topic: \"$topic\""
 
@@ -1215,6 +1241,12 @@ cmd_send() {
   # An answer to a letter of a session that is still there is that session's
   # (intercom-hitl-via-initiator, DL #4): it alone is woken, by the rule of any
   # session the owner may sit at, and no intercom session is started for it.
+  if [ -n "$at" ]; then
+    printf '    ⏰ for %s: until then nobody'"'"'s — no wake, no start, and no session lists it as open; from then it is\n' "$at"
+    printf '       waited on: the access layer'"'"'s clock starts the intercom session of `%s` where it has a checkout,\n' "$canon"
+    printf '       and its check lists the letter first.\n'
+    return 0
+  fi
   if [ -n "$for_session" ]; then
     local fstate fa fb fc fengaged
     IFS=$'\037' read -r fstate fa fb fc <<<"$(intercom_session_state "$for_session")"
@@ -1346,6 +1378,19 @@ cmd_send() {
     # machine where the recipient works (intercom-work-list-and-deferral, DL #6).
     [ "$canon" = "$from" ] || _ic_remote_start_lines "$canon" 0 "    "
   fi
+}
+
+# _ic_norm_at <time> — YYYY-MM-DDTHH:MM[:SS]Z as YYYY-MM-DDTHH:MM:SSZ, the form
+# _intercom_epoch_utc reads; fails on anything else, or on a time that does not exist.
+_ic_norm_at() {
+  local t="$1"
+  case "$t" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]Z) t="${t%Z}:00Z" ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;;
+    *) return 1 ;;
+  esac
+  [ "$(_intercom_iso_utc "$(_intercom_epoch_utc "$t" 2>/dev/null)" 2>/dev/null)" = "$t" ] || return 1
+  printf '%s' "$t"
 }
 
 # _ic_remote_start_lines <identity> <minutes since the letter was written> <indent>
@@ -2877,7 +2922,7 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         with a count of the rest by kind (for code that wakes
                                         an intercom session)
   intercom chain <slug>                 the relay chain behind a letter, and where each link lives
-  intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic "<topic>"] [--waits "<what waits>"] [--to ID] [--first-contact]
+  intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic "<topic>"] [--waits "<what waits>"] [--at <YYYY-MM-DDTHH:MMZ>] [--to ID] [--first-contact]
                                         stage a message addressed to <to> (identity, alias
                                         or name); unknown target = hard stop with next steps.
                                         --to <identity>: deliver there and record <to> as
@@ -2888,7 +2933,12 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         until it is answered (it blocks you, or has a hard
                                         deadline) — only then is the recipient woken or its
                                         intercom session started. Without it the letter is
-                                        deferred: send says who takes it and when
+                                        deferred: send says who takes it and when.
+                                        --at <UTC time>: a letter for that time — nobody's
+                                        until then, waited on from then: the access layer's
+                                        clock starts the recipient's intercom session. Most
+                                        often a note to your own project, for a wait longer
+                                        than an intercom session may hold
   intercom claim <inbox> [--force]      move an unclaimed inbox that was addressed to one of
                                         your names into your own inbox
   intercom take <slug> [--force]        mark a letter taken by this session before working on it;
