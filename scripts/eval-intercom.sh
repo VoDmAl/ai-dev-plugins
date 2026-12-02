@@ -15,6 +15,14 @@
 # EVAL_VDX_* — the only variables the harness passes (intercom-skill-weight, DL #3).
 # Defaults: the model of the intercom sessions, one arm (no plugin-less baseline:
 # intercom without the plugin is no intercom), Bash granted, scaffolds run.
+#
+# Writing a grader: a `tool_used` grader's input_match is tested against the tool's
+# input as JSON (`{"command":"…","description":"…"}`), not the bare command — a quote
+# there is `\"` and a newline `\n` (measured 2026-12-02: 87 of 87 verdicts on each arm
+# reproduced that way, 57 off against the bare command). Anchor on the call itself —
+# `(intercom[.]sh|[$][{]?NAME[}]?)[^ ]* +<subcommand>` — never on the words alone: a
+# letter's body written by a heredoc in the same command carries them too, and a
+# `\"?` after the path never matches (intercom-skill-weight, DL #15, #17).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
