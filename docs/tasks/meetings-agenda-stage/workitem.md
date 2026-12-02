@@ -2,7 +2,7 @@
 title: "vdm-comms:meetings — стадия повестки в agenda.md: скелет, фактура, утверждено"
 slug: meetings-agenda-stage
 description: "Поле стадии в agenda.md, нити встречи в повестке, стадия и дата встречи в --json"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-24
 last-updated: 2026-12-02
@@ -164,9 +164,10 @@ DL #3 (12.11): натяжение — арифметика по полям, он
 Отложенная трижды на четвёртую встречу не идёт: письмо владельцу, эскалация или снятие. Бриф этого не просит.
 Решить, нужно ли такое в контракте или это правило одного штаба.
 
-**Status:** open
+**Status:** migrated → [[series-queue-deferral-count/workitem|series-queue-deferral-count]] — владелец 2026-12-02:
+в контракт vdm-comms
 
-- [ ] Sidetrack #1: счётчик откладываний темы — в контракт vdm-comms или оставить правилом одного штаба
+- [x] Sidetrack #1: счётчик откладываний темы — migrated → series-queue-deferral-count (решение владельца 02.12)
 
 ### #2. Встреча серии через два рабочих дня, а повестка в `skeleton` или нет питча — строка на старте сессии
 
@@ -198,12 +199,11 @@ DL #3 (12.11): натяжение — арифметика по полям, он
       `pitch: true` (Sidetrack #2)
 - [x] Шаблон `templates/meeting/agenda.md`, контракт в `meetings/SKILL.md`, red-тесты `comms-lint` и `comms-pending`;
       версия vdm-comms, marketplace, `PROJECT_CHANGELOG.md` — 0.46.0
-- [ ] Outcome to command-center по п. 4 и по всему письму: `intercom reply promise-section-in-protocol --done "<строка
-      старта о неготовой повестке, версия vdm-comms; пп. 1–3 ушли в 0.45.0>" --link <коммит> --ball "<…>"`. Письмо
-      взято этой сессией (`taken:`), лежит в ящике до итога ([[meetings-promise-section/workitem|meetings-promise-section]])
-- [ ] Outcome to echelon: intercom reply agenda-skeleton-form --slug agenda-skeleton-form-outcome-2 --done "<что
-      сделано, версия vdm-comms>" --link <коммит> --ball "<кто дальше — что ⏰ дата>". Промежуточный итог ушёл
-      2026-11-24 (`agenda-skeleton-form-outcome`): принято в кристалл, расхождение по ролям натяжения названо, мяч у нас
+- [x] Итог command-center по п. 4 и по всему письму — `promise-section-in-protocol-outcome`, 2026-12-02: строка старта,
+      поле у них уже в форме, ссылки на 9d74eef и d3d60cf; мяч ничей, письмо в `_done/`
+- [x] Итог echelon — `agenda-skeleton-form-outcome-2`, 2026-12-02 (отложен, ничего не ждёт): все три просьбы в 0.46.0,
+      ключи `meetings_upcoming` и `stage`, роли по DL #2, рабочие дни без праздников; названо, что ключи не прислали
+      заранее, как обещали 24.11. Мяч у echelon — читать `meetings_upcoming` вместо своей арифметики
 
 ## References
 
