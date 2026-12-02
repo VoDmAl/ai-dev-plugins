@@ -92,6 +92,12 @@ intercom сразу: она тоже «агент, который выпуска
 - [ ] Outcome to the HQ on step 3: intercom reply learn-install-without-asking --done "<что в шагах 3 и 6, версия vdm>" --link <коммит> --ball "<кто — что ⏰ дата>" (due: 2026-11-25)
 - [ ] Outcome to the same HQ, the measure: intercom reply rules-deep-pass-due-2026-11-18 --done "<замер после прохода>" --ball "nobody — closed"
 - [ ] Outcome to the second HQ, the measure: intercom reply rules-deep-pass-due-1119 --done "<замер после прохода>" --ball "nobody — closed"
+- [ ] Outcome to program (третий сигнал, 29.11; слой 8995 из 9000 на 01.12): intercom reply rules-deep-pass-due-2026-11-29 --done "<замер после прохода>" --ball "nobody — closed"
+- [ ] В проход — два урока поведения контент-агента (письмо 30.11, в архиве ящика с 01.12): «сегодня, а не в
+      следующий раз» — перед «осталось / ждём» проверить, нельзя ли пробой без последствий сейчас, и стоит ли
+      `waits` у письма, на котором стоит работа; «развилку соотносить с итогом» — выгоду варианта давать долей
+      целого, малое без риска решать по умолчанию одной строкой (кандидаты: правило о развилке, шаг 4
+      `vdm:brainstorm`). Итог агенту — имена правил, в которые они легли (`intercom send` с `--reply-to` на его письмо)
 
 ## References
 
