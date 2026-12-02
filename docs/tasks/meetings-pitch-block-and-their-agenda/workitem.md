@@ -9,6 +9,7 @@ last-updated: 2026-11-19
 relates-to:
   - "[[meetings-parse-section/workitem|meetings-parse-section]]"
   - "[[meetings-speaker-not-participant/workitem|meetings-speaker-not-participant]]"
+  - "[[meetings-agenda-stage/workitem|meetings-agenda-stage]]"
 ---
 
 # vdm-comms:meetings — свёрнутый блок «Обновление» вверху питча и повестка встречи, которую ведёт не владелец

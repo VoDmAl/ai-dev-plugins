@@ -1584,6 +1584,106 @@ expect_says "…but the promise is still named" "$OUT" "dated promise"
 rm -f "$FX/.claude/vdm-plugins.json"
 
 echo ""
+echo "== promises made at a meeting: the record lists them, each linked to its track item =="
+# Crystal `meetings-promise-section`. Field case (command-center, 2026-12-02):
+# of ten promises left hanging, three had no line in any track — the record
+# was written and the promise stayed in its text; a promise with no date was
+# seen by nothing. Off until the project names its section.
+mkdir -p "$FX/gaps/beta" "$FX/notes"
+printf -- '# beta\n\n- [ ] **Мы** пришлём список ^p1\n- [x] **Мы** отправили ^p2\n- просто строка ^p3\n' \
+  > "$FX/gaps/beta/index.md"
+printf -- '- [ ] вне сводки ^p4\n' > "$FX/notes/side.md"
+pr_cfg() { # pr_cfg [<since>] [<extra keys of the rule>]
+  printf '{"comms": {"pending-paths": ["gaps/*/index.md"], "meeting-rules": {"promises": {"heading": "Обещания", "since": "%s"%s}}}}\n' \
+    "${1:-$PAST}" "${2-, \"none\": \"Обещаний нет\"}" > "$FX/.claude/vdm-plugins.json"
+}
+pr_rec() { # pr_rec <date> <extra frontmatter lines> <body>
+  mkdir -p "$FX/meetings/$1-pr"
+  printf -- '---\ntype: meeting\ndate: %s\ntracks: [gaps/beta]\n%s---\n\n# Встреча\n\n%s\n' "$1" "$2" "$3" \
+    > "$FX/meetings/$1-pr/index.md"
+  PR="$FX/meetings/$1-pr/index.md"
+}
+PR_SEC=$'## Тема 1. x\n\nтекст\n\n## Обещания\n\n<!-- шаблон:\nв две строки -->\n'
+
+pr_rec "$PAST" $'transcript: transcript.txt\n' "$PR_SEC"
+run_skip "$PR"; rc=$?
+expect_says "GREEN: the rule not named — an empty section is nobody's business" "$OUT" "index.md: ok"
+
+pr_cfg
+pr_rec "$PAST" $'transcript: transcript.txt\n' $'## Тема 1. x\n\nтекст'
+run_skip "$PR"; rc=$?
+expect_says "RED: a record with a transcript and no section ⇒ named" "$OUT" "no «Обещания» section"
+expect_exit "…as a warning: the run still passes" 0 "$rc"
+pr_rec "$PAST" "" $'## Тема 1. x\n\nтекст'
+touch "$FX/meetings/$PAST-pr/transcript-raw.txt"
+run_skip "$PR"
+expect_says "RED: a transcript FILE beside the record counts the same as the key" "$OUT" "no «Обещания» section"
+rm -f "$FX/meetings/$PAST-pr/transcript-raw.txt"
+run_skip "$PR"
+expect_says "GREEN: no transcript ⇒ the section is not asked for" "$OUT" "index.md: ok"
+pr_rec 2026-08-20 $'transcript: transcript.txt\n' $'## Тема 1. x\n\nтекст'
+run_skip "$PR"
+expect_says "GREEN: a record held before \`since\` is not looked at" "$OUT" "index.md: ok"
+
+pr_rec "$PAST" $'transcript: transcript.txt\n' "$PR_SEC"
+run_skip "$PR"
+expect_says "RED: a section holding only the template's comment is empty" "$OUT" "section is empty"
+pr_rec "$PAST" $'transcript: transcript.txt\n' "$PR_SEC"$'\nОбещаний нет.'
+run_skip "$PR"
+expect_says "GREEN: «Обещаний нет.» is a legal value" "$OUT" "index.md: ok"
+pr_rec "$PAST" $'transcript: transcript.txt\n' "$PR_SEC"$'\n- обещаний нет'
+run_skip "$PR"
+expect_says "GREEN: …as a list line too, case-blind" "$OUT" "index.md: ok"
+
+pr_rec "$PAST" $'transcript: transcript.txt\n' "$PR_SEC"$'
+- Владелец: «пришлём список» 12:30 → [[../../gaps/beta/index#^p1]]
+  продолжение пункта выше
+- Владелец: «отправили» → [[../../gaps/beta/index#^p2|сделано]]
+- Владелец: «то же ссылкой markdown» → [список](../../gaps/beta/index.md#^p1)
+- Владелец: «имя без пути» → [[index#^p1]]
+- Владелец: «путь от корня проекта» → [[gaps/beta/index#^p2]]
+
+## Наши действия
+
+- текст без ссылки здесь не проверяется'
+run_skip "$PR"
+expect_says "GREEN: open and closed items, wiki, alias, markdown and a bare name all lead to an item" \
+  "$OUT" "index.md: ok"
+
+pr_rec "$PAST" $'transcript: transcript.txt\n' "$PR_SEC"$'
+- Владелец: «без ссылки» 14:00
+- Владелец: «не чекбокс» → [[../../gaps/beta/index#^p3]]
+- Владелец: «нет id» → [[../../gaps/beta/index#^zz]]
+- Владелец: «вне сводки» → [[../../notes/side#^p4]]
+- Владелец: «в самом протоколе» → [[#^p9]]
+Владелец обещал прозой'
+run_skip "$PR"; rc=$?
+expect_says "RED: a promise with no link" "$OUT" "line 19: a promise with no link to its track item"
+expect_says "RED: a link to a line that is not a checkbox" "$OUT" "^p3 in gaps/beta/index.md is not a checkbox item"
+expect_says "RED: a link to an id that is not there, named by the resolved path" "$OUT" \
+  "^zz is not found in gaps/beta/index.md"
+expect_says "RED: an item the pending summary does not read fires nowhere" "$OUT" \
+  "notes/side.md is not read by the pending summary"
+expect_says "RED: a link into the record itself is not a track" "$OUT" "^p9 points into this record"
+expect_says "RED: a promise written as prose is named" "$OUT" "line 24: text in «Обещания» that is neither"
+expect_exit "…all warnings: the run passes" 0 "$rc"
+
+sed -i.bak 's/^tracks: \[gaps\/beta\]$/tracks: [gaps\/beta]\nmigrated_from: old-notes/' "$PR" && rm -f "$PR.bak"
+run_skip "$PR"
+expect_says "GREEN: an imported record (migrated_from) is left alone" "$OUT" "index.md: ok"
+
+pr_cfg "$PAST" ""
+pr_rec "$PAST" $'transcript: transcript.txt\n' "$PR_SEC"$'\nNo promises were made.'
+run_skip "$PR"
+expect_says "GREEN: without \`none\` the phrase is «No promises»" "$OUT" "index.md: ok"
+pr_cfg "3 декабря"
+run_skip "$PR"
+expect_says "RED: a \`since\` that is not a date is named, not taken for «always»" "$OUT" \
+  "promises.since is '3 декабря', not a date"
+rm -rf "$FX/meetings/$PAST-pr" "$FX/meetings/2026-08-20-pr" "$FX/gaps/beta" "$FX/notes"
+rm -f "$FX/.claude/vdm-plugins.json"
+
+echo ""
 echo "== a series names its next meeting =="
 printf -- '---\ntype: meeting-series\nnext: soon\n---\n\n# s\n' > "$FX/meetings/nxbad.md"
 run_lint "$FX/meetings/nxbad.md"; rc=$?

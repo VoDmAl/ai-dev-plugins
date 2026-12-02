@@ -63,6 +63,9 @@ only when the project names them — `comms.meeting-rules`:
     internal-markers  [marks]  pitch.md carries none of them, and no topic name
                                does: the pitch is read to the counterpart as it
                                stands, a topic's name is the record's heading
+    promises          {heading, since, none}
+                               a record with a transcript holds the section;
+                               each line in it links to its track item (warnings)
 
 A file carrying `migrated_from` is a record imported as it was: the authoring
 rules (topic-owner, max-must, topic-track-line) skip it, and the reference
@@ -606,6 +609,7 @@ def _lint_meeting(rep, data, body, path, rel, kind, dir_name, leaf, cfg, project
         _lint_pitch_screen(rep, data, body, path, leaf)
     _lint_meeting_rules(rep, data, body, leaf, cfg, project_root, path)
     _lint_hidden_promises(rep, data, path, cfg, project_root)
+    _lint_promise_section(rep, data, body, path, leaf, dir_date, cfg, project_root)
 
     # A pitch's headings are the topics as the counterpart knows them, not their
     # names: demanding `## Topic N. <name>` there would put the internal anchor
@@ -672,6 +676,206 @@ def _lint_hidden_promises(rep, data, path, cfg, project_root):
         soft("line %d: a dated promise in a meeting record, and the pending summary does not "
              "read meeting records — it fires nowhere. Move it to %s and leave a link here "
              "(or add this file to comms.pending-paths)" % (it["line_no"], where))
+
+
+PROMISE_DEFAULT_NONE = "No promises"
+HEADING_LEVEL_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+TOP_ITEM_RE = re.compile(r"^(?:[-*+]|\d+[.)])\s+\S")
+LIST_MARK_RE = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
+CHECKBOX_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[.\]")
+# A link to a block: `[[path#^id]]`, `[[path#^id|alias]]`, `[text](path#^id)`.
+BLOCK_WIKI_RE = re.compile(r"\[\[([^\]|#]*)#\^([A-Za-z0-9-]+)(?:\|[^\]]*)?\]\]")
+BLOCK_MD_RE = re.compile(r"\]\(\s*<?([^)#>]*?)#\^([A-Za-z0-9-]+)>?\s*\)")
+
+
+def promise_rule(cfg):
+    """`comms.meeting-rules.promises` → (heading, since, none, problem). The
+    rule is off (heading None) until the project names its section."""
+    raw = rules_of(cfg).get("promises")
+    if not isinstance(raw, dict):
+        return None, None, None, None
+    heading = str(raw.get("heading") or "").strip()
+    if not heading:
+        return None, None, None, None
+    since, problem = None, None
+    if raw.get("since") not in (None, ""):
+        s = str(raw["since"]).strip()
+        try:
+            since = datetime.date.fromisoformat(s) if DATE_RE.match(s) else None
+        except ValueError:
+            since = None
+        if since is None:
+            problem = ("comms.meeting-rules.promises.since is %r, not a date (YYYY-MM-DD) — the "
+                       "promise rule is not applied until it is" % s)
+    none = str(raw.get("none") or PROMISE_DEFAULT_NONE).strip()
+    return heading, since, none, problem
+
+
+def _section_lines(body, heading):
+    """(index, line) of every line under the `#… <heading>` heading, up to the
+    next heading of its level or higher, comments blanked out with their line
+    count kept; None when the body has no such heading. Fenced code is not a
+    heading."""
+    lines = (body or "").split("\n")
+    want = heading.casefold()
+    fence, start, level = False, None, 0
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith(("```", "~~~")):
+            fence = not fence
+            continue
+        if fence:
+            continue
+        m = HEADING_LEVEL_RE.match(line)
+        if not m:
+            continue
+        if start is None:
+            if m.group(2).strip().casefold() == want:
+                start, level = i + 1, len(m.group(1))
+        elif len(m.group(1)) <= level:
+            return _uncommented(lines, start, i)
+    return None if start is None else _uncommented(lines, start, len(lines))
+
+
+def _uncommented(lines, start, end):
+    text = COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), "\n".join(lines[start:end]))
+    return list(enumerate(text.split("\n"), start))
+
+
+def _block_target(project_root, record_dir, target, homes):
+    """The files a block link may land in. A path is tried from the record and
+    then from the project root — Obsidian writes either, by a setting — with
+    `.md` added when written without. A bare name is how Obsidian links when
+    the name is unique in the vault, and a record is itself an `index.md`, so it
+    is matched against the files the pending summary reads by their name — not
+    from the record's folder, where `index` is the record. What resolves
+    nowhere falls back to every file the summary reads."""
+    target = urllib.parse.unquote(target.strip())
+    if not target:
+        return list(homes)
+    if "/" not in target:
+        named = [h for h in homes if os.path.basename(h) in (target, target + ".md")]
+        return named or list(homes)
+    for base in (os.path.join(record_dir, target), os.path.join(project_root, target)):
+        base = os.path.normpath(base)
+        for cand in (base, base + ".md"):
+            if os.path.isfile(cand):
+                return [cand]
+    return list(homes)
+
+
+def _find_block(files, block_id):
+    """→ (file, line) carrying ` ^<block_id>` at its end, or (None, None)."""
+    for f in files:
+        try:
+            with open(f, encoding="utf-8") as fh:
+                for line in fh:
+                    m = _pending().BLOCK_ID_RE.search(line.rstrip("\n"))
+                    if m and m.group(1) == block_id:
+                        return f, line.rstrip("\n")
+        except (OSError, UnicodeDecodeError):
+            continue
+    return None, None
+
+
+def _lint_promise_section(rep, data, body, path, leaf, dir_date, cfg, project_root):
+    """The promises made at a meeting, listed in the record — each line linked
+    to the open item of its track (crystal `meetings-promise-section`).
+
+    Field case (command-center, 2026-12-02): of ten promises the owner made at
+    meetings since 1 October and left hanging, three had no line in any track —
+    the record was written, and the promise stayed in its text. Finding them took
+    a pass through 44 records. A dated promise in a record is already refused
+    (`_lint_hidden_promises`); a promise with no date was seen by nothing.
+
+    Off until the project names its section (`comms.meeting-rules.promises`).
+    A record dated before `since` is not looked at: the section did not exist
+    when it was written. Everything here is a warning — the sender asked for
+    warnings, and the hook hands them to the assistant with the tool result."""
+    heading, since, none, problem = promise_rule(cfg)
+    if heading is None or leaf != "index.md" or data.get("migrated_from") or not path:
+        return
+    if problem:
+        rep.warn(problem)
+        return
+    try:
+        held = datetime.date.fromisoformat(dir_date)
+    except (TypeError, ValueError):
+        return
+    if since is not None and held < since:
+        return
+    record_dir = os.path.dirname(os.path.abspath(path))
+    try:
+        with open(path, encoding="utf-8") as fh:
+            before = fh.read().count("\n") - (body or "").count("\n")
+    except (OSError, UnicodeDecodeError):
+        before = 0
+    section = _section_lines(body, heading)
+    if section is None:
+        try:
+            transcribed = _pending().has_transcript(record_dir)
+        except Exception:  # noqa: BLE001
+            transcribed = False
+        if transcribed:
+            rep.warn("no «%s» section — the meeting has a transcript, and a promise made there "
+                     "lives only in its text; list each with a link to its track item, or write "
+                     "«%s»" % (heading, none))
+        return
+    filled = [(i, line) for i, line in section if line.strip()]
+    if not filled:
+        rep.warn("the «%s» section is empty — list each promise with a link to its track item, "
+                 "or write «%s»" % (heading, none))
+        return
+    try:
+        pm = _pending()
+        homes = [os.path.abspath(p) for p in pm.pending_files(project_root, cfg)]
+    except Exception as exc:  # noqa: BLE001
+        rep.warn("could not read the pending summary's files (%s)" % exc)
+        return
+    # Only a project whose summary is on has "a file the summary reads"; the
+    # series files alone are not a summary of tracks.
+    in_summary = set(homes) if cfg.get("pending-paths") else set()
+    for i, line in filled:
+        n = i + before + 1
+        if line[0] in " \t":
+            continue  # a continuation of the item above
+        words = LIST_MARK_RE.sub("", line.strip()).lstrip(">*_ ").casefold()
+        if words.startswith(none.casefold()):
+            continue
+        if not TOP_ITEM_RE.match(line):
+            rep.warn("line %d: text in «%s» that is neither a promise line nor «%s» — a promise "
+                     "is a list line with a link to its track item" % (n, heading, none))
+            continue
+        links = [(m.group(1), m.group(2)) for m in BLOCK_WIKI_RE.finditer(line)]
+        links += [(m.group(1), m.group(2)) for m in BLOCK_MD_RE.finditer(line)]
+        if not links:
+            rep.warn("line %d: a promise with no link to its track item (`#^<id>`) — the pending "
+                     "summary does not read meeting records, so it fires nowhere; write it in the "
+                     "track as a checkbox with a block id and link it here" % n)
+            continue
+        verdicts = []
+        for target, block_id in links:
+            if not target.strip():
+                verdicts.append("^%s points into this record, not at a track" % block_id)
+                continue
+            files = _block_target(project_root, record_dir, target, homes)
+            found, item = _find_block(files, block_id)
+            if found is None:
+                where = (os.path.relpath(files[0], project_root) if len(files) == 1
+                         else "%s or any file the pending summary reads" % target.strip())
+                verdicts.append("^%s is not found in %s" % (block_id, where))
+            elif not CHECKBOX_RE.match(item):
+                verdicts.append("^%s in %s is not a checkbox item"
+                                % (block_id, os.path.relpath(found, project_root)))
+            elif in_summary and os.path.abspath(found) not in in_summary:
+                verdicts.append("%s is not read by the pending summary (comms.pending-paths)"
+                                % os.path.relpath(found, project_root))
+            else:
+                verdicts = None
+                break
+        if verdicts:
+            rep.warn("line %d: the promise's link leads to no track item — %s"
+                     % (n, "; ".join(verdicts)))
 
 
 def _topic_names(data):
@@ -1010,6 +1214,10 @@ def print_contract():
     print("rule\ttopic-track-line \"> …\"\terror: a topic section not opening with that line + a link or tail")
     print("rule\tseries-slug true\terror: a series file without `slug:`")
     print("rule\tcovered-bool true\twarning: `covered:` in index.md neither true nor false")
+    print("rule\tpromises {heading, since, none}\twarning: index.md of a meeting held on or after `since` "
+          "with a transcript and no `heading` section; an empty section; a line in it that is neither "
+          "a list item nor starts with `none` (default «%s»); an item with no `#^id` link to a checkbox "
+          "in a file the pending summary reads — open or closed" % PROMISE_DEFAULT_NONE)
     print("rule\tunique-topics true\twarning: a topic name that repeats")
     print("rule\trequired-keys [keys]\terror: a key absent from a meeting file (null and [] allowed); never asked of a pitch")
     print("rule\tspeech-markers [marks]\terror: a line of agenda.md holding one — speech lives in pitch.md")

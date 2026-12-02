@@ -9,6 +9,7 @@ files. One home for a tool three repositories had each copied and drifted.
 |-------|------|------|
 | meeting contract linter | `PostToolUse` hook + CLI | after any write into the meetings tree |
 | a project's own meeting rules | same linter, `comms.meeting-rules` | only the rules the project named |
+| promises made at a meeting | same linter, `comms.meeting-rules.promises` | after a write to a record held on or after the project's date: a record with a transcript lists the promises in its own section (or says there were none), and each line links to the checkbox of its track item — warnings (v0.45.0) |
 | who reads which meeting file | same linter | a pitch names the agenda's topics by `name`, and an agenda topic with `pitch: true` has a pitch that lists it; a pitch of a meeting not yet held is shown on the screen whole — no `tracks:` value and no link into the project (v0.38.0); with `comms.meeting-rules`, no speech marker in the agenda and no internal marker in the pitch or a topic name |
 | meeting templates | `templates/meeting/` | agenda, prep, pitch and index, split by who reads them — copied when a meeting file is started |
 | attachment checklist of a letter | same linter | after a write to an unsent `*/comms/*-out.md` that attaches something |

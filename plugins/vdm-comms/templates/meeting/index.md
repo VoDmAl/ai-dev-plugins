@@ -22,3 +22,11 @@ topics:
 
 What happened, what was decided, whose words. A commitment goes to its track at once; the record keeps the
 link. The record may be shared with the people who were there — write it so.
+
+## Promises
+
+<!-- Every promise made at the meeting, ours and theirs, one line each, linked to the checkbox of its track
+item by block id. No ⏰ or (due:) here: the date lives in the track. None made — "No promises." Checked when
+the project names this section in comms.meeting-rules.promises. -->
+
+- <who>: «<quote or gist>» <timecode> → [[../../<track>/index#^<id>]]

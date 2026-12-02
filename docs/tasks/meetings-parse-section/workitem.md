@@ -7,6 +7,7 @@ session-type: prd-prep
 created: 2026-11-04
 last-updated: 2026-11-04
 relates-to:
+  - "[[meetings-promise-section/workitem|meetings-promise-section]]"
   - "[[letters-hq-lessons/workitem|letters-hq-lessons]]"
   - "[[hq-lessons-core/workitem|hq-lessons-core]]"
 ---
@@ -71,6 +72,9 @@ relates-to:
 - [ ] Сверить пп. 4–8 с `vdm-comms:meetings` и `letters`: по каждому — уже был (где) или ложится
 - [ ] Раздел «Разбор встречи» в `meetings` SKILL и шаблон промпта субагента: контракт п. 4 плюс
       наш список из § 2 `parse-practice-home-outcome` (письмо в ящике echelon, `_done/`)
+- [ ] Раздел «Разбор встречи»: шаг «обещания из расшифровки — пунктом в трек с block id, строкой со ссылкой в
+      раздел обещаний протокола или «обещаний нет»». Правило линтера уже есть, vdm-comms 0.45.0
+      ([[meetings-promise-section/workitem|meetings-promise-section]] DL #3); разбор его заполняет
 - [ ] Решение по механике пп. 12–13: по каждому кандидату — общий механизм в плагине или политика
       проекта. Записать в Decision Log
 - [ ] Версия vdm-comms, marketplace, changelog

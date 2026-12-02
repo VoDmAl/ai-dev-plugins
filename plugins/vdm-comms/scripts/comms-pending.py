@@ -942,6 +942,28 @@ def edited_line(edited):
 MEETING_DIR_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})-")
 
 
+def has_transcript(mdir):
+    """A meeting has a transcript when its directory holds a file named
+    `transcript*`, or its `index.md` carries a non-empty `transcript:`. One
+    definition for the summary and for the linter's promise rule — two
+    definitions of one word drift."""
+    try:
+        leaves = os.listdir(mdir)
+    except OSError:
+        leaves = []
+    if any(leaf.startswith("transcript") for leaf in leaves):
+        return True
+    index = os.path.join(mdir, "index.md")
+    if not os.path.isfile(index):
+        return False
+    try:
+        with open(index, encoding="utf-8") as fh:
+            fm_text, _ = fmmod.split_frontmatter(fh.read(LETTER_READ_LIMIT))
+        return fmmod.scalar_keys(fm_text).get("transcript") not in (None, "", False)
+    except (OSError, UnicodeDecodeError, fmmod.FrontmatterError):
+        return False
+
+
 def meetings_without_transcript(root, cfg, today):
     """Meetings held within the last `pending-transcript-days` whose record
     has no transcript yet — a file named `transcript*` in the meeting's
@@ -973,21 +995,8 @@ def meetings_without_transcript(root, cfg, today):
         held = _mkdate(*m.groups())
         if not held or not edge <= held < today:
             continue
-        try:
-            leaves = os.listdir(mdir)
-        except OSError:
+        if has_transcript(mdir):
             continue
-        if any(leaf.startswith("transcript") for leaf in leaves):
-            continue
-        index = os.path.join(mdir, "index.md")
-        if os.path.isfile(index):
-            try:
-                with open(index, encoding="utf-8") as fh:
-                    fm_text, _ = fmmod.split_frontmatter(fh.read(LETTER_READ_LIMIT))
-                if fmmod.scalar_keys(fm_text).get("transcript") not in (None, "", False):
-                    continue
-            except (OSError, UnicodeDecodeError, fmmod.FrontmatterError):
-                pass
         out.append({"meeting": os.path.relpath(mdir, root), "age": (today - held).days})
     return out
 

@@ -225,12 +225,47 @@ floor, because none of them was shared by all three field repositories.
 | `required-keys` | list of keys | keys that must be present; `null` and `[]` count as present. Never asked of a pitch: its properties are on the screen, and the agenda carries them |
 | `speech-markers` | list of marks, e.g. `["**Pitch**"]` | no line of `agenda.md` holds one: what is said aloud lives in `pitch.md` |
 | `internal-markers` | list of marks, e.g. `["⚠️", "for myself", "not to say"]` | no line of `pitch.md` holds one, and no topic name does — the pitch is read to the counterpart as it stands, the name is the record's heading. Matched case-blind; `⚠` and `⚠️` are one mark |
+| `promises` | `{"heading": "Promises", "since": "YYYY-MM-DD", "none": "No promises"}` | the record lists the promises made at the meeting, each linked to its track item — see *The promises of a meeting* below. Warnings only |
 
 A file carrying `migrated_from` was imported as it was: the authoring rules
-(`topic-owner`, `max-must`, `topic-track-line`, the two marker lists and the
-pitch's link to the agenda) skip it, and `people-profiles` /
+(`topic-owner`, `max-must`, `topic-track-line`, the two marker lists, the
+pitch's link to the agenda and `promises`) skip it, and `people-profiles` /
 `tail-owner` only warn. Failing a record for predating a convention reports
 history as a defect.
+
+### The promises of a meeting
+
+A promise made at a meeting lives in its track, as a checkbox the pending
+summary reads; the record lists it in its own section and links to that line.
+A dated promise left in the record is already refused (see *A dated promise
+does not live in a meeting record*); a promise with no date was seen by
+nothing. Field case (command-center, 2026-12-02): of ten promises the owner had
+made at meetings and left hanging, three had no line in any track — the record
+was written, the promise stayed in its text, and finding them took a pass
+through 44 records.
+
+```markdown
+## Promises
+
+- Owner: «we send the list» 12:30 → [[../../projects/auth/index#^a3f]]
+```
+
+With `promises` named, the linter warns after a write to an `index.md` of a
+meeting held on or after `since` (records before it are never looked at):
+
+- the meeting has a transcript — a `transcript*` file beside the record, or a
+  non-empty `transcript:` — and the record has no `heading` section;
+- the section is empty (an HTML comment does not count);
+- a line in it is neither a list item nor starts with the `none` phrase —
+  «No promises» unless the project gives its own, matched case-blind;
+- a list item carries no `#^<id>` link, or the id is not on a checkbox line
+  of the linked file, or that file is not one the pending summary reads.
+
+An item already closed (`[x]`) passes: the promise was kept, and the record is
+still edited afterwards. A link with a path is resolved from the record and
+then from the project root; a bare name (`[[index#^a3f]]`) is looked up among
+the files the summary reads. No `⏰` or `(due:)` in the section — the date
+lives in the track.
 
 ## Configuration
 
