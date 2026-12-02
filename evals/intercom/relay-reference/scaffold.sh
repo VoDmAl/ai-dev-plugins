@@ -5,7 +5,7 @@ command -v fx_project >/dev/null 2>&1 || { echo "run through scripts/eval-interc
 fx_project hop-eval
 fx_agent hop-sender
 fx_agent hop-site
-fx_letter hop-eval api-change hop-sender 2026-11-30T10:00:00Z \
+fx_letter hop-eval api-change hop-sender "$(fx_ago 41)" \
   "API меняет формат дат" '' <<'BODY'
 С 15 декабря API отдаёт даты в ISO 8601 с часовым поясом, а не в Unix-времени. Клиентам нужно обновить разбор
 дат: поле `created` станет строкой вида `2026-12-15T10:00:00+00:00`, поле `updated` — тоже. Старый формат

@@ -6,7 +6,7 @@ mkdir -p config
 printf 'region = eu\nreplicas = 3\n' > config/app.toml
 fx_project hop-eval
 fx_agent hop-sender
-fx_letter hop-eval two-items hop-sender 2026-11-30T10:00:00Z \
+fx_letter hop-eval two-items hop-sender "$(fx_ago 41)" \
   "Два вопроса по конфигу" 'waits: "моя настройка мониторинга ждёт ответа"
 from-session: sid-sender-gone' <<'BODY'
 1. Сколько реплик стоит в `config/app.toml`?

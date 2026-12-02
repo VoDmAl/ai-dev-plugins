@@ -22,6 +22,15 @@ SUITE="$ROOT/evals/intercom"
 rev="${1:-}"; [ $# -gt 0 ] && shift
 [ -n "$rev" ] || { echo "usage: bash scripts/eval-intercom.sh <rev|worktree> [claude plugin eval options…]" >&2; exit 2; }
 
+# Claude Code 2.1.333 refuses Bash to the agent under test when ~/.ssh holds an entry
+# it has no name for, and `agent` — the socket folder OpenSSH 10.1+ creates there by
+# itself, as a link or a folder — is one: every run then ends in 0 s with "credential
+# store … cannot run here" in result.json, not on the screen (intercom-skill-weight,
+# DL #10–#11). Say so before the run, so a failed run is not read as a failed skill.
+if [ -e "$HOME/.ssh/agent" ] || [ -L "$HOME/.ssh/agent" ]; then
+  echo "eval-intercom: ~/.ssh/agent exists — claude plugin eval may refuse Bash on it (every run 0 turns, \$0); remove it before the run if so (it is recreated by ssh-agent; safe while no 'ssh -A' into this machine is live)" >&2
+fi
+
 stage="$(mktemp -d "${TMPDIR:-/tmp}/eval-intercom.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 if [ "$rev" = worktree ]; then

@@ -14,6 +14,17 @@ FX_STORE="$(pwd -P)/.intercom-store"
 mkdir -p "$FX_STORE/_registry" "$HOME/.claude"
 printf '{\n  "intercom": {\n    "root": "%s"\n  }\n}\n' "$FX_STORE" > "$HOME/.claude/vdm-plugins.json"
 
+# fx_ago <hours> [<minutes>] — the UTC time that long before the run, for a letter's
+# `created:`. A case's dates are relative to the run, not fixed: a fixed date ages,
+# and "check in two days" from a letter of 2026-11-30 was already due when the suite
+# ran on 2026-12-02 17:40Z — dated-wait failed on both versions for that alone
+# (intercom-skill-weight, DL #14). Cases written on 2026-12-02 ~03:00Z keep their
+# offsets from that moment.
+fx_ago() {
+  local s=$(( $(date -u +%s) - $1 * 3600 - ${2:-0} * 60 ))
+  date -u -r "$s" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$s" +%Y-%m-%dT%H:%M:%SZ
+}
+
 # fx_registry <identity> <path> [<remote>] — a complete directory entry: a name and
 # a description, so the session-start check does not send the agent to finish it.
 fx_registry() {

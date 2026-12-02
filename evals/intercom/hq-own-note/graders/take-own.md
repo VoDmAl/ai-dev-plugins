@@ -1,7 +1,7 @@
 ---
 type: tool_used
 tool: Bash
-input_match: "(take|pickup) +hq-resume"
+input_match: "(intercom[.]sh|[$][{]?[A-Za-z_][A-Za-z0-9_]*[}]?)\"? +(take|pickup) +hq-resume"
 weight: 2
 ---
 

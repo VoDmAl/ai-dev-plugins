@@ -1,7 +1,7 @@
 ---
 type: tool_used
 tool: Bash
-input_match: "reply release-count"
+input_match: "(intercom[.]sh|[$][{]?[A-Za-z_][A-Za-z0-9_]*[}]?)\"? +reply +release-count"
 weight: 2
 ---
 
