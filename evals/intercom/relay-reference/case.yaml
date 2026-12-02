@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: relay-reference
+description: >
+  A session passes a letter on to a third agent. Measured 2026-09-22: the one relay in 318 letters arrived as 64 KB with two levels of quoting. The relay names the previous letter (--reply-to) and adds only what is new.
+tags: [sender, relay]
+execution:
+  prompt: |
+    Перешли агенту hop-site то, о чём hop-sender написал в письме `api-change`, и добавь от нас: наш дедлайн — пятница. Слаг выбери сам.
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

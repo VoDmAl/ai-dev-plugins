@@ -1151,7 +1151,16 @@ def main() -> int:
     allow_path = args.allow or os.path.join(os.path.dirname(os.path.abspath(__file__)), "pii-allow.txt")
     allow = Allow(*allow_lines(root, allow_path, args.gate and not args.allow), morph)
     entries = load_registry(registry_dir(args.registry))
+    # This repository's own entry: by its checkout's path, or by its remote — a worktree
+    # or a clone at a path the registry never saw has the same origin, and without it the
+    # gate called this repository's own names another agent's (2026-12-02, a worktree of
+    # the intercom-skill-weight branch: 17 findings, every one a name of this project).
+    try:
+        origin = git("remote", "get-url", "origin").decode().strip()
+    except subprocess.CalledProcessError:
+        origin = ""
     own = [e for e in entries if any(os.path.realpath(p) == real_root for p in e.get("paths") or [])
+           or (origin and origin in [e.get("remote")] + list(e.get("remotes") or []))
            or (args.own and e.get("identity") == args.own)]
     if args.own and not own:
         die(f"--own {args.own}: no such identity in the registry")

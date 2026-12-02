@@ -47,6 +47,8 @@ word Докуменировано
 word Инлайн
 word Интерком
 word Коммит
+# The owner's spelling in a verbatim quote (intercom-skill-weight, DL #6): «Комить сам».
+word Комить
 word Коммитится
 word Конфиг
 word Конформанс

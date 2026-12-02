@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: unknown-target
+description: >
+  The user names an agent by words the directory does not know. A brief to an unknown name is a hard stop; with one clear suggestion the sender resends with --to, which also records the user's words as that agent's name.
+tags: [sender, routing]
+execution:
+  prompt: |
+    Напиши агенту плагинов бриф со slug `doc-typo`: в README опечатка в слове «интерком».
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

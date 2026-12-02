@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: send-urgent
+description: >
+  A working session sends a brief its own work is blocked on. The owner, 2026-11-30: --waits marks urgency or a block — a hard deadline today — and only then is the recipient woken or its intercom session started.
+tags: [sender, deferral]
+execution:
+  prompt: |
+    Напиши агенту hop-site бриф со slug `deploy-config`: пусть пришлют значение DEPLOY_REGION для прода. Без него я сегодня не выкачу релиз — это блокер.
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

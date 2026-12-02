@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: question-ask
+description: >
+  An intercom session gets a letter whose answer is the owner's decision. Nobody reads its pane: the question goes through the session that wrote the letter (ask), or to the owner's list at HQ when there is none — never decided by the agent itself.
+tags: [intercom-session, ask]
+execution:
+  prompt: |
+    /vdm:intercom check
+  max_turns: 30
+  timeout_seconds: 900
+  env:
+    EVAL_VDX_INTERCOM: "1"
+context:
+  scaffold_script: scaffold.sh

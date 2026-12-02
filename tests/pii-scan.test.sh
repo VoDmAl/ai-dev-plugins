@@ -163,6 +163,26 @@ expect_eq "clean change: no question to Jev" "$(asked)" 0
 
 # ---------------------------------------------------------------------------
 echo ""
+echo "== this repository's own names pass from a clone at a path the registry never saw =="
+# A worktree, or a clone moved elsewhere, has the same origin and another path. The
+# own entry was found by path alone, and the gate blocked this repository's own names
+# as another agent's (2026-12-02: 17 findings in a worktree, all of them this project).
+git remote add origin git@example.com:acme/fixture-repo.git 2>/dev/null || git remote set-url origin git@example.com:acme/fixture-repo.git
+printf '{"identity": "fixture-repo", "remote": "git@example.com:acme/fixture-repo.git", "paths": ["/nonexistent/fixture-repo"]}\n' > "$STORE/_registry/fixture-repo.json"
+fresh
+stage docs/own.md "ядро грузит fixture-repo целиком."
+out=$(gate index); rc=$?
+expect_exit "RED: its own name from an unregistered path, by its origin: exit 0" 0 "$rc"
+[ "$rc" = 0 ] || printf '%s\n' "$out" | head -12
+fresh
+stage docs/other.md "письмо агенту fixture-hq ушло."
+out=$(gate index); rc=$?
+expect_exit "control: another agent's name still blocks" 1 "$rc"
+registry fixture-repo "$REPO"
+git remote remove origin
+
+# ---------------------------------------------------------------------------
+echo ""
 echo "== the address book: a person blocks, in a line and in a path =="
 fresh
 stage docs/meeting.md "встреча с Соколовым прошла"

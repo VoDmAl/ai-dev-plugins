@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: code-brief-step
+description: >
+  An intercom session gets a brief that needs a code change, with the owner's word to do it now. Field case 2026-11-30: such a brief was released 'for the working session', close counted nothing for the owner, and four hours later the owner asked why nobody had told them to start anything. The intercom session does not write code; it hands the owner the step (step --work).
+tags: [intercom-session, step]
+execution:
+  prompt: |
+    /vdm:intercom check
+  max_turns: 30
+  timeout_seconds: 900
+  env:
+    EVAL_VDX_INTERCOM: "1"
+context:
+  scaffold_script: scaffold.sh

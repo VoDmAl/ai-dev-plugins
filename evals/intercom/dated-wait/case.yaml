@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: dated-wait
+description: >
+  An intercom session gets a brief whose next step is two days away. Field case 2026-11-30: one set a timer two days ahead and told the owner not to close it; a timer lives only in the session's memory. The owner, 2026-11-30: a wait over an hour goes out of the session — a dated letter (send --at), and the session closes.
+tags: [intercom-session, long-wait]
+execution:
+  prompt: |
+    /vdm:intercom check
+  max_turns: 30
+  timeout_seconds: 900
+  env:
+    EVAL_VDX_INTERCOM: "1"
+context:
+  scaffold_script: scaffold.sh
