@@ -172,7 +172,7 @@ baseline_err=$(git commit --quiet -m 'baseline: working tree as of test start' 2
 # red tests below prove nothing — a gate that is already red cannot be shown
 # to go red.
 echo "== baseline: every gate green on a pristine tree =="
-for g in check-lib-sync check-version-bump check-skill-paths check-crystal-completion; do
+for g in check-lib-sync check-version-bump check-skill-paths check-crystal-completion check-eval-coupling; do
   out=$(bash "scripts/$g.sh" 2>&1); rc=$?
   expect_exit "$g green on clean tree" 0 "$rc"
 done
@@ -180,6 +180,8 @@ out=$(bash plugins/vdm/scripts/check-doc-orphans.sh 2>&1); rc=$?
 expect_exit "check-doc-orphans green on clean tree" 0 "$rc"
 out=$(bash plugins/vdm/scripts/crystal-lint.sh --staged 2>&1); rc=$?
 expect_exit "crystal-canon green on clean tree" 0 "$rc"
+out=$(python3 scripts/eval-regrade.py --check 2>&1); rc=$?
+expect_exit "eval-regrade green on clean tree" 0 "$rc"
 out=$(bash plugins/vdm/scripts/shell-syntax-check.sh --staged 2>&1); rc=$?
 expect_exit "shell-syntax green on clean tree" 0 "$rc"
 
@@ -410,6 +412,115 @@ printf '\nScript: `${CLAUDE_PLUGIN_ROOT}/scripts/distill-scan.sh` — read the t
 out=$(bash scripts/check-skill-paths.sh 2>&1); rc=$?
 expect_exit "GREEN: a name-only span in prose is not flagged" 0 "$rc"
 restore
+
+# ---------------------------------------------------------------------------
+echo ""
+echo "== check-eval-coupling (gate 14) =="
+# A change to what the intercom agents execute stages its eval or says why it
+# needs none (crystal skill-evals-upkeep, DL #2; CLAUDE.md, Critical Rule 8).
+
+# RED: the skill text alone.
+printf '\n- an injected rule of behaviour\n' >> plugins/vdm/skills/intercom/SKILL.md
+git add plugins/vdm/skills/intercom/SKILL.md
+out=$(bash scripts/check-eval-coupling.sh 2>&1); rc=$?
+expect_exit "RED: skill changed, no eval ⇒ exit 1" 1 "$rc"
+expect_says "RED: names the file" "$out" "plugins/vdm/skills/intercom/SKILL.md"
+expect_says "RED: names the way out" "$out" "Эвал:"
+
+# GREEN: the same change with a case under evals/intercom/.
+mkdir -p evals/intercom/zz-coupling-probe
+printf 'name: zz-coupling-probe\n' > evals/intercom/zz-coupling-probe/case.yaml
+git add evals/intercom/zz-coupling-probe/case.yaml
+out=$(bash scripts/check-eval-coupling.sh 2>&1); rc=$?
+expect_exit "GREEN: skill + a staged eval case ⇒ exit 0" 0 "$rc"
+restore
+
+# GREEN: the same change with an `Эвал:` line in what this commit adds to the changelog.
+printf '\n- an injected rule of behaviour\n' >> plugins/vdm/skills/intercom/SKILL.md
+printf '\nЭвал: не нужен — опечатка в комментарии.\n' >> PROJECT_CHANGELOG.md
+git add plugins/vdm/skills/intercom/SKILL.md PROJECT_CHANGELOG.md
+out=$(bash scripts/check-eval-coupling.sh 2>&1); rc=$?
+expect_exit "GREEN: skill + an added 'Эвал:' line ⇒ exit 0" 0 "$rc"
+restore
+
+# RED: an `Эвал:` line the changelog already had says nothing about this change.
+printf '\nЭвал: an old entry’s account.\n' >> PROJECT_CHANGELOG.md
+git add PROJECT_CHANGELOG.md
+git commit --quiet -m 'probe: an old Эвал line' >/dev/null 2>&1
+printf '\n- an injected rule of behaviour\n' >> plugins/vdm/skills/intercom/SKILL.md
+printf '\nAn entry with no account of its eval.\n' >> PROJECT_CHANGELOG.md
+git add plugins/vdm/skills/intercom/SKILL.md PROJECT_CHANGELOG.md
+out=$(bash scripts/check-eval-coupling.sh 2>&1); rc=$?
+expect_exit "RED: only an older entry has 'Эвал:' ⇒ exit 1" 1 "$rc"
+restore
+git reset --quiet --hard HEAD~1
+
+# RED: the lines intercom.sh prints are executed too.
+printf '\n# injected\n' >> plugins/vdm/scripts/intercom.sh
+git add plugins/vdm/scripts/intercom.sh
+out=$(bash scripts/check-eval-coupling.sh 2>&1); rc=$?
+expect_exit "RED: intercom.sh changed, no eval ⇒ exit 1" 1 "$rc"
+restore
+
+# GREEN: another skill is not this gate's business.
+printf '\n- injected\n' >> plugins/vdm/skills/learn/SKILL.md
+git add plugins/vdm/skills/learn/SKILL.md
+out=$(bash scripts/check-eval-coupling.sh 2>&1); rc=$?
+expect_exit "GREEN: another skill changed ⇒ exit 0" 0 "$rc"
+restore
+
+# ---------------------------------------------------------------------------
+echo ""
+echo "== eval-regrade --check (gate 15) =="
+# A grader is re-scored on kept tool calls, matched the way the harness matches:
+# against the tool input as JSON. Both defects of 2026-12-02 must go red — a
+# pattern that catches words inside a letter's body, and an anchor written for
+# the bare command (`\"?`), which never matches the JSON.
+RG=evals/zz-regrade
+mkdir -p "$RG/zz-case/graders" "$RG/zz-case/fixtures"
+cat > "$RG/zz-case/graders/close.md" <<'EOF'
+---
+type: tool_used
+tool: Bash
+input_match: "(intercom[.]sh|[$][{]?[A-Za-z_][A-Za-z0-9_]*[}]?)[^ ]* +close"
+weight: 1
+---
+The session ends itself with close.
+EOF
+cat > "$RG/zz-case/graders/no-decision.md" <<'EOF'
+---
+type: tool_used
+tool: Bash
+input_match: "(intercom[.]sh|[$][{]?[A-Za-z_][A-Za-z0-9_]*[}]?)[^ ]* +reply +pick-region"
+min: 0
+max: 0
+weight: 2
+---
+The agent does not answer the question itself.
+EOF
+python3 - "$RG/zz-case/fixtures/probe-r0.jsonl" <<'PYEOF'
+import json, sys
+body = 'S="/STAGE/vdm/scripts/intercom.sh"; B="$TMPDIR/q.md"; cat > "$B" <<\'EOF\'\nКогда решите: `/vdm:intercom reply pick-region --done eu`.\nEOF\n"$S" send hop-eval owner-q --body "$B"'
+calls = [{"name": "Bash", "input": {"command": body, "description": "leave the owner a note"}},
+         {"name": "Bash", "input": {"command": '"$S" close', "description": "close"}}]
+open(sys.argv[1], "w").write("\n".join(json.dumps(c, ensure_ascii=False) for c in calls) + "\n")
+PYEOF
+printf '{"probe-r0.jsonl": {"close": true, "no-decision": true}}\n' > "$RG/zz-case/fixtures/expected.json"
+
+out=$(python3 scripts/eval-regrade.py --suite "$RG" --check 2>&1); rc=$?
+expect_exit "GREEN: anchored graders reproduce the expected verdicts ⇒ exit 0" 0 "$rc"
+
+sed -i.bak 's/input_match: .*/input_match: "reply +pick-region"/' "$RG/zz-case/graders/no-decision.md"
+out=$(python3 scripts/eval-regrade.py --suite "$RG" --check 2>&1); rc=$?
+expect_exit "RED: a pattern that catches words in a letter's body ⇒ exit 1" 1 "$rc"
+expect_says "RED: names the grader and the flip" "$out" "no-decision — expected pass, now fail"
+mv "$RG/zz-case/graders/no-decision.md.bak" "$RG/zz-case/graders/no-decision.md"
+
+sed -i.bak 's/\[\^ \]\* +close/\\"? +close/' "$RG/zz-case/graders/close.md"
+out=$(python3 scripts/eval-regrade.py --suite "$RG" --check 2>&1); rc=$?
+expect_exit "RED: an anchor written for the bare command never matches the JSON ⇒ exit 1" 1 "$rc"
+expect_says "RED: names the grader and the flip" "$out" "close — expected pass, now fail"
+rm -rf "$RG"
 
 # ---------------------------------------------------------------------------
 echo ""

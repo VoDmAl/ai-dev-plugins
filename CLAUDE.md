@@ -107,6 +107,12 @@ Each rule is paired with a deterministic gate — see `docs/llm/soft-guidance-vs
 
    Enforced by Gate 13 of `.githooks/pre-commit` (what the commit adds) and by `.githooks/commit-msg` (the message, the author, the committer), both through `scripts/pii-gate.sh`. A word that names no one passes by a line in `scripts/pii-allow.txt` staged in the same commit. The gate does not know machine names, other repositories' crystal slugs or their paths: those stay out by attention. Check a file before staging it: `uv run scripts/pii-scan.py files <path>`.
 
+8. **A change to what the intercom agents execute comes with its eval.** The skill text (`plugins/vdm/skills/intercom/**`) and the lines `intercom.sh` prints are both executed: an agent follows a printed remedy as readily as a rule. A new rule of behaviour comes in the same commit as its case under `evals/intercom/` — red on the old text, green on the new — and the field case it was born from moves into that case's `case.yaml` instead of into the skill text; field cases already in the text move when their section is next edited. A change no agent can tell apart (a refactor, a typo) says so instead: `Эвал: не нужен — <причина>` in its `PROJECT_CHANGELOG.md` entry. Run the cases you touched on the new revision: `bash scripts/eval-intercom.sh <rev> --case <name> --runs 3` (~$0.2–0.6 a run). A full run (~$8) is the owner's word, and it is what `evals/intercom/stamp.json` records; the session-start line from `scripts/eval-stamp-check.sh` says when one is due — another model, another Claude Code minor version, a restructured core.
+
+   Graders are claims too. The harness matches a `tool_used` grader's `input_match` against the tool input **as JSON**: anchor on the call — `(intercom[.]sh|[$][{]?NAME[}]?)[^ ]* +<subcommand>` — never on the words alone, which a letter's body carries as well. A changed grader is re-scored on the kept fixtures before any paid run: `python3 scripts/eval-regrade.py --check`; fixtures come from a run kept with `--keep-temp` (`--from-result <results/dir>`).
+
+   Enforced by Gate 14 (`scripts/check-eval-coupling.sh`: the skill or `intercom.sh` staged ⇒ `evals/intercom/` staged or an added `Эвал:` line) and Gate 15 (`scripts/eval-regrade.py --check` when a grader or a fixture is staged) of `.githooks/pre-commit`; red tests in `tests/gates.test.sh`. Crystal `skill-evals-upkeep`.
+
 ## Authoring standard: agent-agnostic skill text
 
 When writing prompts, hook output, or instructions inside `plugins/**/skills/**/SKILL.md` and `plugins/**/scripts/**`:

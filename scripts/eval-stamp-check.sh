@@ -1,0 +1,67 @@
+#!/bin/bash
+# eval-stamp-check.sh — SessionStart (dev, this repo only): say when the last full
+# run of the intercom evals no longer describes what the agents would meet.
+#
+# A full run costs ~$8 of the owner's weekly limit, so it is never started here: the
+# line names the reason and the command, and the run is the owner's word (crystal
+# skill-evals-upkeep, DL #2). Day-to-day edits of the skill are not a reason — gate 14
+# (scripts/check-eval-coupling.sh) ties each of them to its own case. The reasons are
+# the ones a case-by-case run cannot see:
+#
+#   - no full run is stamped yet (evals/intercom/stamp.json);
+#   - the model in scripts/eval-intercom.sh is not the stamped one;
+#   - Claude Code moved to another minor version (2.1 → 2.2) — patch releases come
+#     daily and would make the line noise, which is read as noise;
+#   - the core SKILL.md is more than 15 % off the stamped size — a restructure.
+#
+# Every operand is on disk or one `claude --version` away (~0.1 s); nothing is kept.
+# Silent when nothing applies, or outside this repo.
+
+set -u
+
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
+root=$(git rev-parse --show-toplevel)
+stamp="$root/evals/intercom/stamp.json"
+runner="$root/scripts/eval-intercom.sh"
+skill="$root/plugins/vdm/skills/intercom/SKILL.md"
+[ -f "$runner" ] && [ -f "$skill" ] || exit 0
+command -v jq >/dev/null 2>&1 || exit 0
+
+reasons=""
+add() { reasons="${reasons:+$reasons; }$1"; }
+
+if [ ! -f "$stamp" ]; then
+  add "no full run is stamped yet"
+else
+  s_model=$(jq -r '.model // ""' "$stamp")
+  s_cc=$(jq -r '.claude_version // ""' "$stamp")
+  s_bytes=$(jq -r '.skill_bytes // 0' "$stamp")
+  s_date=$(jq -r '.date // ""' "$stamp" | cut -c1-10)
+  s_rev=$(jq -r '.rev // ""' "$stamp")
+
+  model=$(sed -n 's/^MODEL=//p' "$runner" | head -1)
+  [ -z "$model" ] || [ "$model" = "$s_model" ] || add "model $s_model → $model"
+
+  cc=$(claude --version 2>/dev/null | awk '{print $1}')
+  minor() { printf '%s\n' "$1" | awk -F. '{print $1"."$2}'; }
+  if [ -n "$cc" ] && [ -n "$s_cc" ] && [ "$(minor "$cc")" != "$(minor "$s_cc")" ]; then
+    add "Claude Code $s_cc → $cc"
+  fi
+
+  bytes=$(wc -c < "$skill" | tr -d ' ')
+  if [ "${s_bytes:-0}" -gt 0 ]; then
+    d=$(( bytes > s_bytes ? bytes - s_bytes : s_bytes - bytes ))
+    [ $(( d * 100 / s_bytes )) -le 15 ] || add "the core SKILL.md is $bytes bytes, stamped at $s_bytes"
+  fi
+fi
+
+[ -n "$reasons" ] || exit 0
+
+since=""
+if [ -f "$stamp" ] && git cat-file -e "${s_rev}^{commit}" 2>/dev/null; then
+  n=$(git rev-list --count "$s_rev"..HEAD -- plugins/vdm/skills/intercom plugins/vdm/scripts/intercom.sh plugins/vdm/scripts/intercom-common.sh 2>/dev/null || echo "?")
+  since=" Last full run: $s_date, $n commit(s) to the skill or intercom.sh since."
+fi
+
+msg="[vdm-dev] intercom evals: a full run is due — $reasons.$since It costs ~\$8 of the owner's weekly limit and runs only on their word: bash scripts/eval-intercom.sh HEAD --runs 3 -j 2 --keep-temp, then commit evals/intercom/stamp.json (CLAUDE.md, Critical Rule 8)."
+jq -n --arg m "$msg" '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $m}}'

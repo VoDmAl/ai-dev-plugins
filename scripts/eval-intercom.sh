@@ -22,11 +22,23 @@
 # reproduced that way, 57 off against the bare command). Anchor on the call itself —
 # `(intercom[.]sh|[$][{]?NAME[}]?)[^ ]* +<subcommand>` — never on the words alone: a
 # letter's body written by a heredoc in the same command carries them too, and a
-# `\"?` after the path never matches (intercom-skill-weight, DL #15, #17).
+# `\"?` after the path never matches (intercom-skill-weight, DL #15, #17). A changed
+# grader is re-scored on the kept fixtures first, at $0: python3 scripts/eval-regrade.py
+# --check (fixtures from a run kept with --keep-temp: --from-result <results/dir>).
+#
+# When to run what (CLAUDE.md, Critical Rule 8; crystal skill-evals-upkeep): the cases a
+# commit touches, on its revision, before the commit (gate 14 asks for the case or an
+# `Эвал:` line); a full run — every case, 3 runs — only on the owner's word, which the
+# session-start line from scripts/eval-stamp-check.sh asks for when the model, Claude
+# Code's minor version or the core's size moved. A full run of a revision writes
+# evals/intercom/stamp.json; commit it.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SUITE="$ROOT/evals/intercom"
+# The model of the intercom sessions. scripts/eval-stamp-check.sh reads this line
+# and compares it with the last stamped full run.
+MODEL=claude-opus-5-5
 rev="${1:-}"; [ $# -gt 0 ] && shift
 [ -n "$rev" ] || { echo "usage: bash scripts/eval-intercom.sh <rev|worktree> [claude plugin eval options…]" >&2; exit 2; }
 
@@ -59,6 +71,8 @@ for d in "$SUITE"/*/; do
   case "$(basename "$d")" in results|_lib) continue ;; esac
   cp -R "$d" "$stage/vdm/evals/"
   c="$stage/vdm/evals/$(basename "$d")"
+  # Fixtures are for scripts/eval-regrade.py, at $0; the harness has no use for them.
+  rm -rf "$c/fixtures"
   if [ -f "$c/scaffold.sh" ]; then
     { cat "$SUITE/_lib/fixture.sh"; cat "$d/scaffold.sh"; } > "$c/scaffold.sh"
     chmod +x "$c/scaffold.sh"
@@ -71,9 +85,36 @@ skill_bytes="$(wc -c < "$stage/vdm/skills/intercom/SKILL.md" | tr -d ' ')"
 printf 'plugin %s (%s), intercom SKILL.md %s bytes → %s\n' "$label" "$(jq -r .version "$stage/vdm/.claude-plugin/plugin.json")" "$skill_bytes" "$out"
 printf '%s\n' "$skill_bytes" > "$out/skill-bytes"
 
+# A full run — every case, of a committed revision — is stamped into the suite:
+# evals/intercom/stamp.json, committed by whoever ran it. It is what a later run of
+# one version is compared with, and what scripts/eval-stamp-check.sh compares HEAD,
+# the model and Claude Code with at session start (crystal skill-evals-upkeep, DL #2).
+full=yes
+for a in "$@"; do case "$a" in --case|--case=*|--tag|--tag=*) full=no ;; esac; done
+[ "$rev" != worktree ] || full=no
+
 cd "$stage"
+rc=0
 claude plugin eval ./vdm --eval-dir evals \
-  --model claude-opus-5-5 --ablation none --allow-tools Bash \
+  --model "$MODEL" --ablation none --allow-tools Bash \
   --scaffold --trust-plugin --no-publish \
   --output-dir "$out" --json "$out/result.json" --report "$out/report.html" \
-  "$@"
+  "$@" || rc=$?
+
+if [ "$full" = yes ] && [ -f "$out/result.json" ] && [ "$(jq -r .partial "$out/result.json")" = false ]; then
+  sha="$(git -C "$ROOT" rev-parse "$rev")"
+  jq --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg rev "$sha" --arg model "$MODEL" \
+     --arg tree "$(git -C "$ROOT" rev-parse "$sha:plugins/vdm/skills/intercom")" \
+     --arg ish "$(git -C "$ROOT" rev-parse "$sha:plugins/vdm/scripts/intercom.sh")" \
+     --arg ich "$(git -C "$ROOT" rev-parse "$sha:plugins/vdm/scripts/intercom-common.sh")" \
+     --arg version "$(jq -r .version "$stage/vdm/.claude-plugin/plugin.json")" \
+     --argjson bytes "$skill_bytes" --arg result "${out#"$ROOT"/}" '
+    { date: $date, rev: $rev, plugin_version: $version, model: $model,
+      claude_version: .claudeVersion, skill_tree: $tree, skill_bytes: $bytes,
+      scripts: { "intercom.sh": $ish, "intercom-common.sh": $ich },
+      runs_per_case: (.cases[0].runsPerCase), cost_usd: .costUsd, result: $result,
+      cases: (.cases | map({ key: .name, value: [ .arms.with[].score ] }) | from_entries) }' \
+    "$out/result.json" > "$SUITE/stamp.json"
+  echo "eval-intercom: full run stamped → evals/intercom/stamp.json (commit it with the run's account)"
+fi
+exit "$rc"

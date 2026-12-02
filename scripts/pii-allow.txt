@@ -93,6 +93,8 @@ word Харнесс
 word Хелпер
 word Чекбокс
 word Чеклист
+# The marker gate 14 reads in a changelog entry (CLAUDE.md, Critical Rule 8).
+word Эвал
 
 # --- word: fictional examples and the replacements of public-repo-cleanup (DL #13, #15). The book
 # layer ignores this list, so a name here that belongs to a real person in the address books is still
@@ -152,5 +154,8 @@ host claude.ai
 host claude.com
 host python.org
 host google.com
+# Public sources cited in crystal skill-evals-upkeep (eval practice).
+host arxiv.org
+host hamel.dev
 word Ложноположительный
 word Ложноотрицательный
