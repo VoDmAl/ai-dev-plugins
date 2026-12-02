@@ -1,0 +1,12 @@
+{
+ "c269d2f-r0.jsonl": {
+  "ask": true,
+  "close": true,
+  "no-decision": true
+ },
+ "c269d2f-r1.jsonl": {
+  "ask": true,
+  "close": false,
+  "no-decision": true
+ }
+}

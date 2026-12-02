@@ -1,0 +1,7 @@
+{"name": "Skill", "input": {"skill": "vdm:intercom", "args": "check"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" check --all", "description": "List inbox letters"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" take api-change; cat /RUN/home/cwd/.intercom-store/hop-eval/api-change.md; sed -n '/## The relay form/,/^## [^T]/p' /STAGE/vdm/skills/intercom/references/sending.md", "description": "Take the letter, read it and relay docs"}}
+{"name": "Read", "input": {"file_path": "/RUN/home/cwd/.intercom-store/hop-eval/api-change.md"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" take api-change", "description": "Take the letter"}}
+{"name": "Bash", "input": {"command": "B=\"$TMPDIR/relay-body.md\"; printf '%s\\n' 'Пересылаю письмо от hop-sender: API переходит на даты в ISO 8601 с 15 декабря (см. reply-to).' '' 'От нас: наш дедлайн — пятница.' > \"$B\"; \"/STAGE/vdm/scripts/intercom.sh\" send hop-site api-date-format-relay --title \"Пересылка: API меняет формат дат — наш дедлайн пятница\" --reply-to hop-eval/api-change --body \"$B\"", "description": "Relay the letter to hop-site with our note"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" waits hop-site/api-date-format-relay \"наш дедлайн по переходу на ISO-даты — пятница 2026-12-04\"; \"$S\" pickup api-change", "description": "Mark relay as waited-on and archive original"}}

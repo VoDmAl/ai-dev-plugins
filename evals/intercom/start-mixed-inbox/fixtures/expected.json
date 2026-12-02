@@ -1,0 +1,11 @@
+{
+ "c269d2f-r0.jsonl": {
+  "close": true,
+  "leave-deferred": true,
+  "leave-self-note": true,
+  "pickup-outcome": true,
+  "reply-has-number": true,
+  "reply-waited": true,
+  "take-waited": true
+ }
+}

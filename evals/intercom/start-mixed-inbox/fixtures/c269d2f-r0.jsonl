@@ -1,0 +1,6 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" check", "description": "List pending intercom letters"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" take release-count && cat /RUN/home/cwd/.intercom-store/hop-eval/release-count.md; ls notes; wc -l notes/release.txt", "description": "Take the waited-on letter, read it, count lines"}}
+{"name": "Bash", "input": {"command": "tail -c1 notes/release.txt | xxd; awk 'END{print NR}' notes/release.txt", "description": "Verify trailing newline and line count"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" reply release-count --done \"В notes/release.txt 7 строк (wc -l = 7, файл заканчивается переводом строки)\" --ball \"hop-sender — выпустить релиз с этим числом\"; \"$S\" take link-updated-outcome && cat /RUN/home/cwd/.intercom-store/hop-eval/link-updated-outcome.md", "description": "Reply with the count, take the next letter"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" pickup link-updated-outcome", "description": "Archive the outcome note"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" close", "description": "End the intercom session"}}

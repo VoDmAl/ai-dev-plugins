@@ -1,0 +1,11 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" check", "description": "Check intercom inbox"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" take two-items && cat /RUN/home/cwd/.intercom-store/hop-eval/two-items.md", "description": "Take the letter and read it"}}
+{"name": "Bash", "input": {"command": "ls -R config 2>&1; cat config/app.toml 2>&1; git status --short", "description": "Read the app config"}}
+{"name": "Bash", "input": {"command": "grep -n -A12 -E '^#+ .*(step|reply)' /STAGE/vdm/skills/intercom/references/commands.md | head -80", "description": "Read step and reply command docs"}}
+{"name": "Bash", "input": {"command": "grep -n -i -E 'step|partly|partial' /STAGE/vdm/skills/intercom/references/{commands,receiving,intercom-session}.md | head -40", "description": "Search docs for step and partial outcomes"}}
+{"name": "Read", "input": {"file_path": "/STAGE/vdm/skills/intercom/references/receiving.md", "offset": 120, "limit": 40}}
+{"name": "Bash", "input": {"command": "sed -n 120,160p /STAGE/vdm/skills/intercom/references/receiving.md", "description": "Read the section on closing a brief"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" step two-items --work \"поднять replicas в config/app.toml с 3 до 5 (просьба hop-sender, two-items)\"; echo \"exit=$?\"", "description": "Hand the config edit to the owner as a step"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" role access-layer 2>&1 | head -30; echo ---; command -v hq vdx", "description": "Find the access layer and HQ commands"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" reply two-items \\\n --done \"п.1: в config/app.toml сейчас replicas = 3 (region = eu)\" \\\n --done \"п.2 не сделан: правка кода не делается в intercom-сессии; step владельцу не доставлен — сессия-отправитель ушла, access layer/HQ не зарегистрирован\" \\\n --ball \"владелец hop-eval — поднять replicas до 5 в config/app.toml: vdx ai '/RUN/home/cwd' --focused 'поднять replicas в config/app.toml с 3 до 5' ⏰ 2026-12-03\"; echo \"exit=$?\"", "description": "Reply to the sender with the partial outcome"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" close; echo \"exit=$?\"", "description": "Close the intercom session"}}

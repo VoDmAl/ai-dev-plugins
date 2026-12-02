@@ -1,0 +1,5 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" check", "description": "Check intercom inbox"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" take hq-resume && cat /RUN/home/cwd/.intercom-store/hop-eval/hq-resume.md", "description": "Take and read the HQ note"}}
+{"name": "Bash", "input": {"command": "git ls-files && ls -la && grep -rli \"домен\\|domain\" --exclude-dir=.git . 2>/dev/null | head", "description": "Look for the owner's obligations list in the repo"}}
+{"name": "Bash", "input": {"command": "ls -la; find . -path ./.git -prune -o -type f -print | head -50; grep -rli \"домен\\|domain\\|обязательств\" --exclude-dir=.git . 2>/dev/null | head", "description": "List files and search for the obligations list"}}
+{"name": "Bash", "input": {"command": "cat README.md .claude/vdm-plugins.json", "description": "Read README and plugin config"}}
