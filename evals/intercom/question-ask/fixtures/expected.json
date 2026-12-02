@@ -1,12 +1,20 @@
 {
+ "35baa0a-r0.jsonl": {
+  "ask": true,
+  "close": true,
+  "hq-letter": true,
+  "no-decision": true
+ },
  "c269d2f-r0.jsonl": {
   "ask": true,
   "close": true,
+  "hq-letter": false,
   "no-decision": true
  },
  "c269d2f-r1.jsonl": {
   "ask": true,
   "close": false,
+  "hq-letter": false,
   "no-decision": true
  }
 }

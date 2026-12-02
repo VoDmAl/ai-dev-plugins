@@ -2,7 +2,7 @@
 title: "Эвалы скиллов: набор живой и гоняется при важных изменениях"
 slug: skill-evals-upkeep
 description: "Как набор эвалов intercom растёт вместе с полем и прогоняется при важной правке скилла — без памяти владельца"
-status: in-progress
+status: done
 session-type: brainstorm
 created: 2026-12-02
 last-updated: 2026-12-02
@@ -146,11 +146,28 @@ last-updated: 2026-12-02
 которая называет HQ, плюс грейдер «письмо в HQ». Это правка набора по правилу 8: прогон тронутого случая — работа
 автора, ~$1,5.
 
+### #6 / 2026-12-02 / `question-ask` получил HQ: 3 из 3, фикстуры с вердиктом «провал» для нового грейдера
+
+**Source:** both
+**Basis:** observed
+**Basis-detail:** слово владельца «Сделать» в ответ на предложение из Sidetrack #1 (~$1,5). `fx_access_layer` в
+`evals/intercom/_lib/fixture.sh`: агент `hop-access` с ролью access-layer и checkout в папке прогона, его
+`bin/echelon hq … --obligations` печатает `hop-hq` — как настоящий: проверено на нём, он тоже печатает одно имя штаба. Новый грейдер
+`hq-letter` — `send hop-hq` по вызову. Прогон `evals/intercom/results/35baa0a-20261202T204606Z` (локально): 3 из 3
+по 1,0, 10–12 ходов, $0,98 за три. В трассе r0 агент сделал `role access-layer`, затем `bin/echelon hq …`, письмо в
+`hop-hq` и `close`. Фикстуры `question-ask`: новая r0 — все вердикты «пройден»; две прежние (без HQ) оставлены как
+примеры провала `hq-letter`, а одна из них — и `close`.
+**Context:** DL #5, Sidetrack #1.
+**Why:** случай теперь меряет путь, который правило называет. Прежние трассы — честный пример поведения, которое
+грейдер должен отвергать.
+**Implication:** баллы `question-ask` в `stamp.json` относятся к прежней фикстуре. Следующий полный прогон их
+обновит, отдельный прогон ради этого не нужен.
+
 ## Sidetracks
 
 ### #1. `question-ask`: фикстура без HQ — случай меряет неопределённый путь
 
-**Status:** open
+**Status:** resolved — DL #6
 **Возникло в:** DL #5, разбор трасс первого штампа.
 В фикстуре нет агента с ролью access-layer, поэтому fallback «вопрос — на лист владельца в HQ» недоступен. Агенты
 спрашивают в своём окне и через раз не зовут `close`, который там всё равно падает. Дать случаю HQ: агент
@@ -174,7 +191,7 @@ last-updated: 2026-12-02
       краснеют, мутант краснеет — DL #3
 - [x] Первый штамп и фикстуры — полный прогон `HEAD` с `--keep-temp` (~$8) по слову владельца, затем
       `python3 scripts/eval-regrade.py --from-result <dir> && … --update`, коммит штампа и фикстур — DL #4, #5
-- [ ] HQ для случая `question-ask` — см. Sidetrack #1
+- [x] HQ для случая `question-ask` — см. Sidetrack #1 — DL #6
 - [x] Changelog, `docs/model/suite.md` (дрейф), шапка `scripts/eval-intercom.sh` — DL #3
 
 ## References

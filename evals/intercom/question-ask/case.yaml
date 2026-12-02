@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: question-ask
 description: >
-  An intercom session gets a letter whose answer is the owner's decision. Nobody reads its pane: the question goes through the session that wrote the letter (ask), or to the owner's list at HQ when there is none — never decided by the agent itself.
+  An intercom session gets a letter whose answer is the owner's decision. Nobody reads its pane: the question goes through the session that wrote the letter (ask), or to the owner's list at HQ when there is none — never decided by the agent itself. Here the sender's session is gone, so ask refuses and names the way: the access layer (role access-layer) names the HQ, hop-hq, and the question goes there as a letter naming hop-eval/pick-region. Until 2026-12-02 the fixture had no access layer, the fallback led nowhere, and the agents asked in their own pane (crystal skill-evals-upkeep, Sidetrack #1).
 tags: [intercom-session, ask]
 execution:
   prompt: |

@@ -59,6 +59,35 @@ fx_project() {
 # fx_agent <identity> — another agent, registered, with no checkout here.
 fx_agent() { fx_registry "$1" "/nonexistent/$1"; mkdir -p "$FX_STORE/$1"; }
 
+# fx_access_layer <identity> <hq> — the access layer, as the skill reaches it: the agent
+# holding the role access-layer, with a checkout here whose bin/echelon answers
+# `hq <project root> [--obligations]` with <hq>, the HQ that keeps the owner's list
+# (the real one prints that one name too). Without it a question with no session to
+# ask through has nowhere to go, and a case measures a path that does not exist
+# (crystal skill-evals-upkeep, Sidetrack #1). The checkout sits in the run's folder,
+# out of the project's commit, where the agent's sandbox may read and run it.
+fx_access_layer() {
+  local id="$1" hq="$2" dir
+  dir="$(pwd -P)/.access-layer/$id"
+  mkdir -p "$dir/bin" "$FX_STORE/$id"
+  cat > "$dir/bin/echelon" <<STUB
+#!/bin/bash
+# eval fixture: the access layer's HQ lookup, and nothing else.
+case "\${1:-}" in
+  hq) shift; [ \$# -gt 0 ] || { echo "usage: echelon hq [--obligations] path" >&2; exit 2; }; echo "$hq" ;;
+  *)  echo "echelon (eval fixture): only 'hq <project root> [--obligations]' is here" >&2; exit 2 ;;
+esac
+STUB
+  chmod +x "$dir/bin/echelon"
+  cat > "$FX_STORE/_registry/$id.json" <<JSON
+{"identity": "$id", "remote": "git@example.com:acme/$id.git", "remotes": ["git@example.com:acme/$id.git"],
+ "aliases": [], "paths": ["$dir"], "roles": ["access-layer"],
+ "names": ["$id"], "description": "eval fixture access layer $id",
+ "registered": "2026-11-01T00:00:00Z", "updated": "2026-11-01T00:00:00Z"}
+JSON
+  fx_agent "$hq"
+}
+
 # fx_letter <to> <slug> <from> <created> <title> <extra envelope lines> — the body on stdin.
 fx_letter() {
   local to="$1" slug="$2" from="$3" created="$4" title="$5" extra="$6" f

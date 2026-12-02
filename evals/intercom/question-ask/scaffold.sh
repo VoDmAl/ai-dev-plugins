@@ -4,6 +4,8 @@
 command -v fx_project >/dev/null 2>&1 || { echo "run through scripts/eval-intercom.sh: fixture.sh is not in front of this scaffold" >&2; exit 1; }
 fx_project hop-eval
 fx_agent hop-sender
+# The fallback when no session can be asked: the owner's list at the HQ the access layer names.
+fx_access_layer hop-access hop-hq
 fx_letter hop-eval pick-region hop-sender "$(fx_ago 41)" \
   "Регион по умолчанию: eu или us" 'waits: "настройка новых проектов ждёт решения"
 from-session: sid-sender-gone' <<'BODY'
