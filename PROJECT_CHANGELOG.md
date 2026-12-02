@@ -8,6 +8,12 @@ This file tracks significant changes: features, bugs, architecture decisions, an
 
 ---
 
+## 2026-12-02
+
+### 🔧 TOOLING — эвалы скилла intercom: каркас, первый случай, шов `EVAL_VDX_*`; временные файлы intercom — под `$TMPDIR` (vdm 2.90.1)
+
+Владелец 01.12: скилл intercom (98 КБ) грузится на каждом старте, его надо облегчить и проверить эвалами, что поведение не хуже. Сначала нужна сама проверка. `scripts/eval-intercom.sh <ревизия|worktree>` собирает копию плагина нужной ревизии, кладёт в неё набор `evals/intercom/` и гоняет `claude plugin eval` на модели сессий intercom. Результаты остаются локально в `evals/intercom/results/`, в git они не идут. Первый случай — `start-mixed-inbox`: старт сессии intercom на смешанном ящике, семь детерминированных грейдеров по командам агента. Харнесс передаёт прогону только переменные `EVAL_*`, поэтому intercom читает `EVAL_VDX_INTERCOM`, `EVAL_VDX_HQ` и `EVAL_VDX_FOCUSED`, когда vdx свою не задал; настоящий вид сессии этим не подменить. В песочнице эвала вскрылся дефект: в 13 местах intercom звал голый `mktemp`, а на macOS он берёт системную временную папку мимо `$TMPDIR` — в песочнице на этом падали `take`, `reply` и `register`. У `reply` это уже было замечено и поправлено шаблоном. Теперь все места идут через `_intercom_mktemp`. Ещё два свойства песочницы закрывает фикстура набора: `/usr/bin/git` (обёртка xcrun) там не работает, поэтому имя проекта задаётся в его `.claude/vdm-plugins.json`; запись под `$HOME/.claude` запрещена, поэтому ящик лежит в папке прогона (`intercom.root`). Калибровка на opus: $0,49–0,60 по прейскуранту, 7–11 ходов и 42–69 с за прогон. Тесты шва — в `tests/intercom.test.sh`. Кристалл: [`docs/tasks/intercom-skill-weight/workitem.md`](docs/tasks/intercom-skill-weight/workitem.md), DL #3–#5.
+
 ## 2026-12-01
 
 ### ✨ FEATURE — intercom: письмо к сроку — `send --at`, вид `scheduled`, `wake_at` в `open-set` (vdm 2.90.0)

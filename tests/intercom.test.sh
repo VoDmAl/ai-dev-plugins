@@ -26,7 +26,8 @@ unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY \
       GIT_PREFIX GIT_CEILING_DIRECTORIES GIT_INDEX_VERSION \
       GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE \
       GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE GIT_EDITOR \
-      VDX_FOCUSED VDX_INTERCOM VDX_HQ VDX_HOST CLAUDE_CODE_SESSION_ID TMUX TMUX_PANE 2>/dev/null || true
+      VDX_FOCUSED VDX_INTERCOM VDX_HQ VDX_HOST CLAUDE_CODE_SESSION_ID TMUX TMUX_PANE \
+      EVAL_VDX_FOCUSED EVAL_VDX_INTERCOM EVAL_VDX_HQ 2>/dev/null || true
 
 # Nor the machine's git config: git 2.54 runs a hook declared there
 # (`hook.<name>.command`) on every commit, a fixture's included — the case is
@@ -3626,6 +3627,25 @@ eq "before its time close does not wait for it" "$rc" "0"
 out="$(dmail "$LATER_EPOCH" close)"; rc=$?
 eq "RED: from its time close refuses while it is untaken" "$rc" "1"
 rm -f "$DI"/dd-*.md
+
+echo "== the eval harness names a session's kind as EVAL_VDX_* (intercom-skill-weight, DL #3) =="
+# `claude plugin eval` passes a run only EVAL_* variables, so a case cannot say
+# VDX_INTERCOM=1. The kind it names stands in for vdx's own only where vdx set none.
+mkrepo "$TMP/hop-e" "git@example.com:acme/hop-e.git"
+( cd "$TMP/hop-e" && bash "$IC" register --name "hop-e" --describe "eval seam fixture" >/dev/null 2>&1 )
+mkdir -p "$VDM_INTERCOM_ROOT/hop-e"
+printf -- '---\nintercom: v1\nfrom: hop-a\nto: hop-e\ncreated: 2026-10-04T10:00:00Z\nslug: ev-one\nstatus: pending\n---\n\n# One\n' > "$VDM_INTERCOM_ROOT/hop-e/ev-one.md"
+out="$( cd "$TMP/hop-e" && EVAL_VDX_INTERCOM=1 bash "$IC" check 2>&1 )"
+says "RED: EVAL_VDX_INTERCOM=1 makes an intercom session — its check is the work list" "$out" "the work list of this intercom session"
+out="$( cd "$TMP/hop-e" && VDX_INTERCOM=0 EVAL_VDX_INTERCOM=1 bash "$IC" check 2>&1 )"
+says_not "…but never over a kind vdx set" "$out" "the work list"
+out="$( cd "$TMP/hop-e" && printf '{}' | EVAL_VDX_FOCUSED=1 bash "$HOOK" 2>&1 )"
+says "RED: EVAL_VDX_FOCUSED=1 makes a focused session at the start line" "$out" "🔇 Focused session"
+out="$( cd "$TMP/hop-e" && printf '{}' | VDX_FOCUSED= EVAL_VDX_FOCUSED=1 bash "$HOOK" 2>&1 )"
+says_not "…not when vdx set it empty" "$out" "🔇 Focused session"
+out="$( cd "$TMP/hop-e" && PATH="$VX:$PATH" EVAL_VDX_HQ=1 CLAUDE_CODE_SESSION_ID=sid-ev-hq bash "$IC" send hop-e ev-note --body "$B/live.md" 2>&1 )"
+eq "RED: EVAL_VDX_HQ=1 makes an HQ session — its note to itself is marked" "$(grep '^session:' "$VDM_INTERCOM_ROOT/hop-e/ev-note.md")" "session: hq"
+rm -f "$VDM_INTERCOM_ROOT"/hop-e/ev-*.md
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

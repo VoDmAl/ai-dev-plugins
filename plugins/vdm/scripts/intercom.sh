@@ -2088,7 +2088,7 @@ cmd_claim() {
     base="$(basename "$f")"
     dest="$dst/$base"
     [ -e "$dest" ] && dest="$dst/${base%.md}.$(date +%s).md"
-    tmp="$(mktemp 2>/dev/null || true)"
+    tmp="$(_intercom_mktemp 2>/dev/null || true)"
     if [ -n "$tmp" ] && awk -v old="to: $inbox" -v new="to: $id" 'NR<=20 && $0==old { print new; next } { print }' "$f" > "$tmp" 2>/dev/null; then
       mv "$tmp" "$dest" 2>/dev/null && rm -f "$f" 2>/dev/null
     else
@@ -2125,7 +2125,7 @@ _ic_archive() {
   slug="$(basename "$msg" .md)"
   donedir="$inbox/_done"
   mkdir -p "$donedir" 2>/dev/null || _ic_die "cannot create $donedir"
-  tmp="$(mktemp 2>/dev/null || true)"
+  tmp="$(_intercom_mktemp 2>/dev/null || true)"
   if [ -n "$tmp" ]; then
     if sed 's/^status: pending$/status: done/' "$msg" > "$tmp" 2>/dev/null; then
       mv "$tmp" "$msg" 2>/dev/null || rm -f "$tmp" 2>/dev/null
@@ -2339,7 +2339,7 @@ cmd_pickup() {
   if [ -n "$sender" ] && [ "$sender" != "$id" ] && grep -q '^- \[ \] ' "$dest" 2>/dev/null; then
     local balls
     local hf
-    hf="$(mktemp 2>/dev/null)" && _intercom_home_lines > "$hf"
+    hf="$(_intercom_mktemp 2>/dev/null)" && _intercom_home_lines > "$hf"
     balls="$(intercom_letter_balls "$dest" "$id" "${hf:-/dev/null}" "$(_intercom_my_names "$id")")"
     rm -f "${hf:-}"
     if [ -n "$balls" ]; then

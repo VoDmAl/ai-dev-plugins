@@ -30,6 +30,25 @@ _INTERCOM_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 . "$_INTERCOM_LIB_DIR/../lib/hq-session.sh" 2>/dev/null || true
 
+# The kind of a session — intercom, HQ, focused — is vdx's to say, in VDX_*. The
+# plugin's eval harness (`claude plugin eval`) passes a run only variables named
+# EVAL_*, so a case names the kind as EVAL_VDX_*, and it stands in for vdx's own
+# only where vdx set none: a real session's kind is never overridden. Nothing
+# outside that harness sets EVAL_* (intercom-skill-weight, DL #3). Shell variables,
+# not exported: everything sourced here, hq-session.sh included, reads them.
+[ -n "${VDX_INTERCOM+x}" ] || [ -z "${EVAL_VDX_INTERCOM:-}" ] || VDX_INTERCOM="$EVAL_VDX_INTERCOM"
+[ -n "${VDX_HQ+x}" ]       || [ -z "${EVAL_VDX_HQ:-}" ]       || VDX_HQ="$EVAL_VDX_HQ"
+[ -n "${VDX_FOCUSED+x}" ]  || [ -z "${EVAL_VDX_FOCUSED:-}" ]  || VDX_FOCUSED="$EVAL_VDX_FOCUSED"
+
+# _intercom_mktemp [-d] — a temporary file (or folder) under $TMPDIR. A bare `mktemp`
+# on macOS ignores $TMPDIR and asks the system for the user's temp folder, which a
+# sandbox may close: under `claude plugin eval` every write of intercom — take,
+# reply, register — failed there with "Operation not permitted" (2026-12-02,
+# intercom-skill-weight). Some call sites already passed a template; now all do.
+_intercom_mktemp() {
+  if [ "${1:-}" = -d ]; then mktemp -d "${TMPDIR:-/tmp}/intercom.XXXXXX"; else mktemp "${TMPDIR:-/tmp}/intercom.XXXXXX"; fi
+}
+
 # ---------------------------------------------------------------------------
 # Store root resolution (DL #3): env → global config → namespaced default.
 # ---------------------------------------------------------------------------
@@ -612,7 +631,7 @@ intercom_register() {
   fi
 
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
-  tmp="$(mktemp 2>/dev/null)" || return 0
+  tmp="$(_intercom_mktemp 2>/dev/null)" || return 0
   base='{}'
   [ -f "$regfile" ] && base="$(cat "$regfile" 2>/dev/null || echo '{}')"
   # An entry that would change in nothing but its stamp is left alone: the jq
@@ -689,7 +708,7 @@ intercom_names_edit() {
   local namesjson tmp now
   namesjson="$(printf '%s\n' "${names[@]}" | jq -R . | jq -s . 2>/dev/null || echo '[]')"
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
-  tmp="$(mktemp 2>/dev/null)" || return 1
+  tmp="$(_intercom_mktemp 2>/dev/null)" || return 1
   local prog
   case "$op" in
     add) prog="$_INTERCOM_JQ_UNIQ"'.names = (((.names // []) + $n) | uniq_ord) | .updated = $now' ;;
@@ -801,7 +820,7 @@ intercom_describe_edit() {
 
   local tmp now
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
-  tmp="$(mktemp 2>/dev/null)" || return 1
+  tmp="$(_intercom_mktemp 2>/dev/null)" || return 1
   if jq --arg d "$desc" --arg now "$now" '.description = $d | .updated = $now' "$rf" > "$tmp" 2>/dev/null; then
     mv "$tmp" "$rf" 2>/dev/null || { rm -f "$tmp"; return 1; }
   else
@@ -916,7 +935,7 @@ intercom_roles_edit() {
     rm)  prog='.roles = ((.roles // []) | map(select(. as $x | ($r | index($x)) == null)))
                | if (.roles | length) == 0 then del(.roles) else . end' ;;
   esac
-  tmp="$(mktemp 2>/dev/null)" || return 1
+  tmp="$(_intercom_mktemp 2>/dev/null)" || return 1
   # Same rule as intercom_register: an entry that would not change is not written.
   if jq --argjson r "$rolesjson" --arg now "$now" '. as $old | '"$prog"' | if . == $old then empty else .updated = $now end' "$rf" > "$tmp" 2>/dev/null; then
     if [ -s "$tmp" ]; then
@@ -2300,7 +2319,7 @@ intercom_mark_state() {
 _intercom_mark() {
   local f="$1" taken="$2" deferred="$3" tmp
   [ -f "$f" ] || return 1
-  tmp="$(mktemp 2>/dev/null)" || return 1
+  tmp="$(_intercom_mktemp 2>/dev/null)" || return 1
   awk -v taken="$taken" -v deferred="$deferred" '
     NR == 1 && $0 == "---" { infm = 1; print; next }
     infm && $0 == "---"    {
@@ -2764,7 +2783,7 @@ intercom_questions_here() {
 _intercom_fm_put() {
   local f="$1" key="$2" value="$3" mode="${4:-}" tmp
   [ -f "$f" ] || return 1
-  tmp="$(mktemp 2>/dev/null)" || return 1
+  tmp="$(_intercom_mktemp 2>/dev/null)" || return 1
   # The value through the environment: `-v` would turn a backslash in a topic
   # into an escape sequence.
   _IC_FM_VALUE="$value" awk -v key="$key" -v append="$mode" '
@@ -2802,7 +2821,7 @@ intercom_outcome_sent() {
   re="$(printf '%s' "$slug" | sed 's/\./\\./g')"
   re="(^|[^A-Za-z0-9._-])${re}([^A-Za-z0-9._-]|\$)"
   if [ -z "$mine" ]; then
-    mine="$(mktemp 2>/dev/null)" || return 1
+    mine="$(_intercom_mktemp 2>/dev/null)" || return 1
     _intercom_mine_in "$me" "$sender" > "$mine"
     tr '\n' '\0' < "$mine" | xargs -0 grep -lE -- "$re" 2>/dev/null | grep -q .
     local rc=$?
@@ -2904,7 +2923,7 @@ _intercom_own_items() {
 _intercom_balls_left() {
   local id="$1" home="$2" names="$3"; shift 3
   local f from rto what slug cur="" curfrom="" currto="" left="" cache mine
-  cache="$(mktemp -d 2>/dev/null)" || return 0
+  cache="$(_intercom_mktemp -d 2>/dev/null)" || return 0
   _ic_flush_letter() {
     [ -n "$cur" ] && [ -n "$left" ] || return 0
     slug="$(basename "$cur" .md)"
@@ -2967,7 +2986,7 @@ intercom_held_balls() {
   # matched by bytes (LC_ALL=C: an exact substring is the same either way): piped
   # as a string per letter it cost 13 s of 15 on this repository's archive, and
   # a UTF-8 grep per item most of the rest (1.3 MB of crystals; 2026-11-01).
-  home="$(mktemp 2>/dev/null)" || return 0
+  home="$(_intercom_mktemp 2>/dev/null)" || return 0
   _intercom_home_lines > "$home"
   names="$(_intercom_my_names "$id")"
   root="$(intercom_store_root)"

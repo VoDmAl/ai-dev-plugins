@@ -19,3 +19,6 @@ __pycache__/
 # its own updates; they are a tool's local state, not this repository's
 # (crystal public-repo-cleanup, Sidetrack #6).
 .serena/
+
+# Eval runs (scripts/eval-intercom.sh): reports and traces stay local
+evals/*/results/

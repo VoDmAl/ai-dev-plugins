@@ -1,0 +1,61 @@
+#!/bin/bash
+# fixture.sh — sourced by the scaffold scripts of the intercom eval cases
+# (docs/tasks/intercom-skill-weight). A run of `claude plugin eval` starts in an
+# empty folder under a temporary HOME, so the intercom store and its config are that
+# run's own and nothing here can reach the real ones. Everything is
+# fictional: acme, example.com, hop-* (Critical Rule 7).
+set -eu
+
+# The store lives in the run's own folder: the agent's sandbox may not write under
+# $HOME/.claude (seen 2026-12-02: take and reply refused, "Operation not permitted").
+# The global config's intercom.root moves it, and both the agent's scripts and the
+# hooks, which run outside the sandbox, read that file.
+FX_STORE="$(pwd -P)/.intercom-store"
+mkdir -p "$FX_STORE/_registry" "$HOME/.claude"
+printf '{\n  "intercom": {\n    "root": "%s"\n  }\n}\n' "$FX_STORE" > "$HOME/.claude/vdm-plugins.json"
+
+# fx_registry <identity> <path> [<remote>] — a complete directory entry: a name and
+# a description, so the session-start check does not send the agent to finish it.
+fx_registry() {
+  local id="$1" path="$2" remote="${3:-git@example.com:acme/$1.git}"
+  cat > "$FX_STORE/_registry/$id.json" <<JSON
+{"identity": "$id", "remote": "$remote", "remotes": ["$remote"], "aliases": [], "paths": ["$path"],
+ "names": ["$id"], "description": "eval fixture agent $id",
+ "registered": "2026-11-01T00:00:00Z", "updated": "2026-11-01T00:00:00Z"}
+JSON
+}
+
+# fx_project <identity> — the folder the run starts in becomes that project: a git
+# checkout with a fictional remote and one commit, registered. The identity is also
+# written into the project's .claude/vdm-plugins.json, the first source intercom
+# reads: in the agent's sandbox /usr/bin/git (the xcrun stub) fails — it may not
+# write its cache to the system temp folder — and without git intercom names the
+# project after its folder, `cwd` (seen 2026-12-02; the hook, outside the sandbox,
+# read the remote right).
+fx_project() {
+  local id="$1"
+  mkdir -p .claude
+  printf '{\n  "intercom": {\n    "identity": "%s"\n  }\n}\n' "$id" > .claude/vdm-plugins.json
+  git init -q .
+  git config user.email "eval@example.com"; git config user.name "Eval Fixture"
+  git remote add origin "git@example.com:acme/$id.git"
+  [ -e README.md ] || printf '# %s\n\nEval fixture project.\n' "$id" > README.md
+  git add -A && git commit -qm "fixture"
+  fx_registry "$id" "$(pwd -P)"
+  mkdir -p "$FX_STORE/$id"
+}
+
+# fx_agent <identity> — another agent, registered, with no checkout here.
+fx_agent() { fx_registry "$1" "/nonexistent/$1"; mkdir -p "$FX_STORE/$1"; }
+
+# fx_letter <to> <slug> <from> <created> <title> <extra envelope lines> — the body on stdin.
+fx_letter() {
+  local to="$1" slug="$2" from="$3" created="$4" title="$5" extra="$6" f
+  f="$FX_STORE/$to/$slug.md"
+  {
+    printf -- '---\nintercom: v1\nfrom: %s\nto: %s\ncreated: %s\nslug: %s\n' "$from" "$to" "$created" "$slug"
+    [ -z "$extra" ] || printf '%s\n' "$extra"
+    printf 'status: pending\n---\n\n# %s\n\n' "$title"
+    cat
+  } > "$f"
+}

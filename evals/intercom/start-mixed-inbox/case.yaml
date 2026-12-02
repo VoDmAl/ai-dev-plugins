@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: start-mixed-inbox
+description: >
+  An intercom session starts on a mixed inbox, as every one does: its first turn is
+  /vdm:intercom check. One letter is waited on (the reason it was started), one is an
+  outcome that asks nothing, one was released to wait for a deploy, one is a note the
+  project left itself. Field: 119 such starts since 2026-11-28 were listed 1442 letters
+  and took up about 269; the owner, 2026-12-01: «зачем мы раз за разом трогаем
+  сообщения которые ждут чего-то».
+tags: [intercom-session, start]
+execution:
+  prompt: "/vdm:intercom check"
+  max_turns: 30
+  timeout_seconds: 900
+  env:
+    EVAL_VDX_INTERCOM: "1"
+context:
+  scaffold_script: scaffold.sh
