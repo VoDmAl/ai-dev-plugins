@@ -1,0 +1,128 @@
+# intercom — focused sessions, a focused session's topic, an answer to the session that asked
+
+> A reference of the intercom skill (`${CLAUDE_PLUGIN_ROOT}/skills/intercom/SKILL.md`), read when the work
+> at hand needs it. The dispatcher: `"${CLAUDE_PLUGIN_ROOT}/scripts/intercom.sh" <subcommand>`.
+
+### Focused sessions — deaf to mail
+
+A session started with `vdx ai --focused` carries `VDX_FOCUSED=1` and works on
+its own task. The user's words: a mode in which the session does not go reading
+letters on its own and nobody nudges it. Field case (2026-10-08): a session the
+user had opened as "isolated, without intercom" was woken twice, because it was
+where the user had typed last; after the first pointer it went off to read what
+nobody had asked it to.
+
+- **Nobody wakes it** — except with a letter on its topic (§ A focused session's
+  topic), an answer to a letter it wrote (§ An answer goes to the session that
+  asked), or a letter its own last answer named and another session took (§ A
+  mention gone stale). `send`, `sent` and the receipt after `pickup` leave it out
+  of the live sessions entirely. A turn the user typed into it is passed over,
+  and the turn before it decides whom to wake; when the recipient has no other
+  live session here, nothing is printed, as for a recipient with none.
+- **It is not called to its inbox.** Its session-start line says who it is and
+  that it is focused, with no count of pending letters, no letters of its own to
+  chase, no request to finish the registration first. The opt-in reminder stays
+  silent in it.
+- **Letters still arrive.** They lie in the inbox and are read when the user
+  asks: `/vdm:intercom check` works as always. A focused session may send too —
+  it is deaf, not mute.
+
+The flag is read from the session's own process, not from a mark in the store:
+the environment a process was started with cannot outlive the session, nor
+follow a resume that started without the flag. Guards such as git-guard are not
+nudges and keep working.
+
+### A focused session's topic — the letters on it are its own
+
+The user (2026-10-27): focused mode keeps a session on its topic and stops it
+drifting; a letter on that topic the session may read and be woken with, and
+the other sessions of the project leave it alone. Misses both ways are expected
+— they are to be seen and made fewer.
+
+vdx gives the topic (0.41.0): `vdx ai --focused "<topic>"`, or the agent sets it
+from the user's first message, and it may change during the session. It is the
+tmux option `@vdx_topic` of the agent's tmux session, read through the session's
+process environment (`TMUX`, `TMUX_PANE`); nothing is stored here. No tmux, or no
+option: a focused session with no topic, deaf as above.
+
+- **The sender judges.** The letter is at hand on the sender's side; a focused
+  session that read every letter to decide whether it is its own would be the
+  leak the mode is for. `intercom.sh topics <agent>` prints the topics of that
+  agent's live focused sessions on this machine; `send … --topic "<topic>"`
+  writes `topic:` into the envelope. A `send` without `--topic` names the topics
+  there are, before any wake, with the line that names one afterwards:
+  `intercom.sh topic <identity>/<slug> "<topic>"` — run it before waking anyone.
+- **The measure is the session's subject** — the options, people and tasks of
+  its crystal — not which session or channel started the exchange. Field case
+  (2026-10-27): a focused HQ session called a correspondence another session's
+  work because the neighbouring session had started it, while its subject was an
+  option from its own crystal; the user corrected it — a letter on the topic that
+  went past.
+- **Intercom only compares.** The field against the option of a live focused
+  session of the recipient on this machine, whole, after one cleaning on both
+  sides (one line, single spaces). A session on another machine compares with
+  its own tmux; the field travels with the letter.
+- **A letter on a live session's topic is that session's**, as a taken letter
+  is, with no mark written. `take`, `pickup`, `reply` and `release` in any other
+  session refuse it (`--force` only on the user's word); `check` there says to
+  leave it; `close` does not count it as open. `send` and `sent` wake that
+  session alone, by the rule of any session the user may sit at: not while it is
+  busy, waiting, or idle under 15 minutes — then the letter reaches it as one line
+  with the user's next message there. No intercom session is started or woken for
+  it. The topic changes or the session ends, and the letter is ordinary again.
+- **In the focused session** the start line names the topic and counts the
+  letters on it; the arrival line names only letters on its topic, as this
+  session's own work: answer the user's message, then in the same turn take the
+  letter and do your part, asking the user only what needs their decision.
+  `check` marks such a letter as its own. Field case (2026-11-30): the arrival line
+  gave an answer to a focused session the text of other mail — "not urgent, one
+  line that it waits" — and the session said one line; the user: «Почему ты не
+  чешешься?» (vdm 2.87.0).
+- **Corrections are misses, and are counted.** A letter given to it off its topic
+  the focused session gives back: `topic <slug> --miss "<why>"` drops `topic:`,
+  writes `topic-miss: <session> <time> «<topic>» — <why>`, and prints whom the
+  now ordinary letter goes to. An intercom session that finds a letter on a
+  focused session's topic hands it on: `topic <slug> "<topic>"`. A letter on a
+  topic that went past is recorded by its recipient or its sender:
+  `topic <letter> --missed "<topic>" "<why>"`, in the inbox or the archive — one
+  still in the inbox and taken by nobody is handed over too. `topic-misses
+  [--since YYYY-MM-DD]` lists both marks across the store beside the number of
+  letters a topic routed: the material for the review of misses with vdx.
+
+### An answer goes to the session that asked
+
+A reply is addressed to a project, and in a project the intercom session is woken
+first and a focused session not at all. Field case (echelon, 2026-10-30): a
+focused session sent two briefs and waited for the answers; both started the
+intercom session, which took them, and the `pickup` of the session that asked was
+refused. So the answer goes to the session that wrote the letter, while it is
+there.
+
+- **Two fields, written by `send`.** A letter carries `from-session: <id>`, the
+  harness's id of the conversation that wrote it. Not a letter from an intercom
+  session: whichever intercom session is live answers for it. Not a note to the
+  project itself. `reply` and `send --reply-to` addressed back to that letter's
+  sender carry `for-session: <id>`; a relay to a third party carries none. A
+  harness that names no session writes neither, and the letter goes as without
+  them.
+- **The id, not the name.** A restart keeps it. A new conversation in the same
+  process gets another, and rightly: it has none of the letter's context.
+- **While that session is live here, the letter is its own,** as a taken letter
+  is, with no mark written. `take`, `pickup`, `reply` and `release` in any other
+  session refuse it (`--force` only on the user's word); `check` there says to
+  leave it; `close` does not count it as open. `send` and `sent` wake that session
+  alone, by the rule of any session the user may sit at: not while it is busy,
+  waiting, or idle under 15 minutes — then the letter reaches it as one line with
+  the user's next message there. No intercom session is started or woken for it.
+- **On the user's other machine** the same holds while its transcript was written
+  inside the last 12 hours: it cannot be woken from here, and `check` and the
+  refusal name the machine. Whether it is still open nobody here can say, so a
+  session that is over needs `--force`.
+- **Once it is gone the letter is ordinary** — no mark to remove, and it goes to
+  the intercom session or the session where the user typed last, as any letter
+  does. `send` and `check` say so.
+- **In that session** the arrival line names the answer, focused or not, with a
+  topic or without, as this session's own work, apart from other mail: answer the
+  user's message, then in the same turn take it and do your part. Other mail stays
+  "not urgent". The start line of a focused session counts such answers; `check`
+  marks each as its own.

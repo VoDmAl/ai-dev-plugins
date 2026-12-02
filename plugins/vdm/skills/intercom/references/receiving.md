@@ -1,0 +1,197 @@
+# intercom — taking letters and closing a brief with its outcome
+
+> A reference of the intercom skill (`${CLAUDE_PLUGIN_ROOT}/skills/intercom/SKILL.md`), read when the work
+> at hand needs it. The dispatcher: `"${CLAUDE_PLUGIN_ROOT}/scripts/intercom.sh" <subcommand>`.
+
+### Receiving / picking up
+
+When the session-start line (or the opt-in reminder, or the user) reports
+pending messages:
+
+1. `intercom.sh check` → list what's waiting.
+2. Read the message file(s). A letter `check` shows as **taken by** another
+   session is that session's — leave it. Unless `check` says *that session is
+   gone*: the mark names a session of this machine, and the session with the id
+   it carries is not live here — its pid answers nothing, or its socket is gone.
+   Nobody removes the mark when a session ends, so the letter waits for no one:
+   take it over with `intercom.sh take <slug> --force`. The session is told
+   apart by its id, not its name: the harness derives the name, two live
+   sessions of one project may share it, and `--resume` gives the same session
+   a new one. A mark from the user's other machine is not checked from here,
+   and `check` says so; it stays that session's unless the user says that
+   session is over. A mark written before marks carried an id, whose name no
+   live session here has, is *not checked* either — a session resumed since
+   goes by another name: look at its transcript, and `--force` only once it
+   shows that session ended.
+3. Before you start on a letter, take it: `intercom.sh take <slug>` — the first
+   step, before you read it in depth or touch anything; `check` prints the
+   command beside every letter nobody has taken. The mark
+   (`taken: <machine>/<session name> session:<id> <time>`) reaches the user's other machine within
+   about a minute, so the list you read may already be stale: `take` refuses a
+   letter taken elsewhere, and that refusal is the check that holds — leave the
+   letter and tell the user. `pickup`, `reply` and the wake leave a letter taken
+   elsewhere alone too, but by then the work is done twice (field case, echelon,
+   2026-10-21: two works, six Syncthing conflicts). `--force` takes over from a
+   session that is gone; `check`, `sent` and the refusal of `take` name it when
+   that session is of this machine. A note you only archive needs no `take`:
+   `pickup` writes the mark on its way to the archive.
+   A letter you took that waits for something outside the inbox — another
+   agent's move, a deploy, the user's word — goes back with its reason:
+   `intercom.sh release <slug> --note "<what it waits for>"`. The mark goes,
+   `deferred: <time> <note>` takes its place, `check` shows the note and the
+   `take` that picks it up again, and `close` counts it as handled. The note
+   names what the letter waits for — an answer, a deploy, a date — not a
+   session: a session ends, and a note waiting for it then says nothing (hq,
+   2026-10-29: three letters released "for session X", X closed). Without
+   `--note` the letter is simply given back. Field case (a demo project's agent, 2026-10-24): a
+   letter asked for a change only after another agent's move, which had not
+   happened; with no way back the mark of a closed session would have stayed on
+   it and refused the next one, and it was removed by hand with `sed`.
+   A note to yourself is read against the clock: `pickup` prints the local time
+   beside it. A move the note binds to a later time («с утра», «завтра») is named
+   deferred, not proposed — the note may have been written for the morning and
+   picked up the same evening (field case, 2026-10-21). Two things are not a
+   later time. A due date (`due:`, «по сроку», ⏰) is a deadline, not a start:
+   the item can be done now. A move bound to an event («после сбора») is due once
+   the event happened — check whether it has before calling it deferred. Field
+   case (echelon, 2026-10-24): every dated item of a note was read as deferred
+   and the owner was told «сегодня ничего»; one waited on an event two hours
+   past, the others carried `due:`.
+4. Then either:
+   - **Act now** → do the work, then `intercom.sh reply <slug> --done … --ball …`:
+     the outcome goes to the sender and the letter is archived in the same step.
+     A letter that asks for nothing — a note, an answer to yours — is archived
+     with `intercom.sh pickup <slug>` (status flips to `done`).
+   - **Promote** → `intercom.sh pickup <slug> --grow`, then run
+     `/vdm:crystal-grow <slug>`, seed the workitem from the message body, add the
+     Next action it prints (the outcome owed to the sender), and archive with
+     `intercom.sh pickup <slug>` once grown. Use this for a brief that defines
+     real ongoing work.
+
+     Seeding is retelling, not pasting: the workitem belongs to your repository,
+     and the brief is another agent's text, addressed to you rather than to
+     whoever reads your repository. Its address goes into `Basis-detail`. In a
+     published repository, the retelling names people and other agents by role
+     (crystal-grow → the provenance rule), and so does the printed
+     `Outcome to <sender>` line. `reply` reads the recipient from the letter's
+     envelope, so the name in that checkbox is only a label.
+
+**The user's pending steps come first.** Three exceptions, all of them this
+session's own: a question or a step for the user on a letter of this session is
+put to them in the same turn (§ A question for the user goes through the session
+that asked); a letter on this session's topic or an answer to its letter is its
+work, taken in the same turn after the user's message is answered (§ A focused
+session's topic, § An answer goes to the session that asked). Other mail that arrives
+mid-session — a wake, the opt-in reminder, a receipt — is almost never urgent, and the user may
+be in the middle of steps you handed them: a commit to run, a push, a decision
+to make. Then, in that turn:
+
+- do only what needs no user: read the letter, `pickup`, a one-line receipt or
+  reply;
+- leave the full review — memory, docs, answers, new work — until the user has
+  closed their steps or tells you to switch;
+- **mail that comes in while the user is in the conversation gets one line**, at
+  the end: "letter X is waiting". That holds for the arrival line on the user's
+  message (§ Delivery is not receipt) and for a wake that started a turn anyway.
+  No retelling of the open steps or questions: they stand on the screen right
+  above, and a table of them only pushes the user's own text away;
+- repeat the user's open steps, as ready commands, only when the turn went
+  into the mail and the steps scrolled out of sight. A step that scrolled out of
+  sight is a step the user has to go and find.
+
+Field case (product, 2026-09-25): the user had been handed a commit, a push,
+an MR and a Jira comment; a mail reminder arrived, the session switched to the
+mail, and the steps ended up far up the screen. The owner: *"if something
+important is expected from the user — don't grab it; or do, but briefly, and
+only what needs no human."* That is why every wake pointer and the opt-in
+reminder end with "not urgent: the user's pending steps come first".
+
+The second field case runs the other way (echelon, 2026-10-01): the user was
+answering a round of questions, a wake made a turn, and the turn ended with a
+table of the open questions — the very ones the user was answering, already on
+the screen. The user: *"you are busy with me, you can't answer automatically
+anyway — you just keep me from focusing."* Retelling the steps is for steps that
+are out of sight, not for a conversation in progress.
+
+### Closing a brief with its outcome
+
+A brief is closed by its **outcome** reaching the sender, not by being picked
+up. Field case (product, 2026-09-29): a brief said "return nothing if you close
+it in the tickets"; the item was closed by a comment in the ticket, posted
+through the external-access tool, and the sender was told nothing. The sender's
+track kept the obligation on the owner, who had done their part. A collector
+that gathers ticket comments would have brought it in hours later, and not tied
+to the obligation it closed.
+
+So:
+
+- **An action here that closes an item of a brief** — a comment, a merge, a
+  deploy, an answer to a person — sends the outcome back **in the same turn**,
+  even when the brief asked for nothing back. A collector is the fallback, not
+  the channel.
+- **Partly done is still an outcome**: what is done, what remains, and whose
+  ball the rest is.
+- The outcome states three things: **what was done, where** (the link), and
+  **whose ball it is now, by when**. The last one is the one that gets forgotten,
+  and it is the one the sender's track needs.
+
+```bash
+intercom.sh reply <slug> --done "<what was done>" --link <url> \
+  --ball "<who holds the ball — what ⏰ YYYY-MM-DD>"
+intercom.sh reply <slug> --body <file>          # an outcome you wrote out in full
+```
+
+The recipient and the `reply-to` link come from the letter's own envelope, so
+there is nothing to look up. The letter may still be in the inbox (then it is
+archived in the same step) or already in `_done/` (the crystal path). `--done`
+and `--ball` repeat, one per item. Each `--ball` is rendered as an open item,
+`- [ ] <who — what ⏰ date>`, the shape of a pending line, so the sender can
+move it into its track as it stands. When nothing is left: `--ball "nobody —
+closed"`. A second outcome of the same brief gets a slug of its own.
+
+The outcome is named `<slug>-outcome`, and `<slug>-outcome-<your identity>` when
+the same brief also lies in another agent's inbox or archive — one brief sent to
+several agents. Whether a name is free is checked on this machine only; two
+agents answering one brief from two machines got one name, and Syncthing kept
+the second answer as `<slug>-outcome.sync-conflict-…` (2026-10-09). `check`
+lists such a copy as the second letter it is and offers its `pickup` by the
+copy's own file name.
+
+**One answer closing several briefs** names each of them in its text. `reply-to`
+holds one link, and intercom counts a brief as answered when **a letter from you
+to its sender names its slug** — measured on the store 2026-09-29, a third of the
+briefs that no `reply-to` pointed at had been answered in exactly that way.
+
+Where intercom sees a brief taken without its outcome, it says so:
+
+- **`pickup`** of a letter from someone else that is not itself an answer, and
+  that no letter of yours back to its sender names, prints the `reply` that closes
+  it.
+- **`pickup --grow`** prints the outcome as a Next action for the new crystal:
+  the work starts after the letter is archived, and a named checkbox is held by
+  the crystal's completion gate, not by memory.
+- **`reply`** whose ball you hold yourself — an item `<you> — <what>`, under any
+  name the directory knows you by — prints that item to write into your
+  crystal's Next actions, unless an open item of a crystal here already holds
+  it. The letter goes to the sender's store and nothing in your repository
+  reminds you. Field case (2026-10-23): a promise made in a reply was found
+  undone two weeks later, when the fault it was about came back.
+- **A ball a letter leaves with you** — an item `<you> — <what>` in a letter
+  you pick up — is named the same way: `pickup` prints it, and the start line
+  of each later session lists it ("Balls you hold…") while your home does not
+  hold it. The home is every crystal here, whatever its status, and the files
+  `comms.pending-paths` declares. A ball counts as held when the home has the
+  item's text (the date after ⏰ does not matter), when it names the letter by
+  its slug — a crystal grown from it or citing it — or, for a brief, when its
+  outcome went back. Only letters picked up in the last 14 days are read. A
+  ball that lives somewhere this does not read (an HQ's track, another
+  project's file): `ball-home <letter> "<where>"` says so in the letter's own
+  envelope, and it is named no more. Field case (HQ, 2026-10-27): of 19
+  picked-up letters with the ball on the HQ, two had no item at home; an answer
+  another agent needed for its next step reached it only when the owner asked.
+
+`reply` answers **your own inbox** only. Continuing someone else's letter is a
+relay: `send <to> <slug> --reply-to <ref>` (§ The relay form). A letter whose
+envelope names a sender no agent answers to is refused with its own message,
+nothing archived: find out who wrote it, then answer with `send <identity> …
+--reply-to <you>/<slug>`.
