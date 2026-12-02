@@ -2,6 +2,7 @@
 type: meeting
 date: YYYY-MM-DD
 series: null            # the series slug, or null for a one-off meeting
+prepared: skeleton      # skeleton → draft → approved; who gathered it and when, in a comment here
 people: []              # who is expected
 tracks: []
 topics:

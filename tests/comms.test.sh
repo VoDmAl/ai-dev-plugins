@@ -1684,6 +1684,33 @@ rm -rf "$FX/meetings/$PAST-pr" "$FX/meetings/2026-08-20-pr" "$FX/gaps/beta" "$FX
 rm -f "$FX/.claude/vdm-plugins.json"
 
 echo ""
+echo "== the agenda's stage: prepared: skeleton | draft | approved =="
+# Crystal `meetings-agenda-stage`, DL #5: the field the field sample grew; the
+# pending summary compares it with the ladder, so a value outside the three
+# compares with nothing.
+mk_meeting "$FUTURE-stage" "type: meeting
+date: $FUTURE
+prepared: almost" agenda.md
+run_skip "$FX/meetings/$FUTURE-stage/agenda.md"; rc=$?
+expect_exit "RED: a stage outside the three ⇒ exit 1" 1 "$rc"
+expect_says "…and names the three" "$OUT" "\`prepared: almost\` is not a stage — skeleton, draft or approved"
+mk_meeting "$FUTURE-stage" "type: meeting
+date: $FUTURE
+prepared: draft   # gathered on Monday, not approved" agenda.md
+run_skip "$FX/meetings/$FUTURE-stage/agenda.md"; rc=$?
+expect_exit "GREEN: a stage with the comment the field writes beside it" 0 "$rc"
+mk_meeting "$FUTURE-stage" "type: meeting
+date: $FUTURE" agenda.md
+run_skip "$FX/meetings/$FUTURE-stage/agenda.md"
+expect_says "GREEN: no stage at all — nothing is asked" "$OUT" "agenda.md: ok"
+mk_meeting "$FUTURE-stage" "type: meeting
+date: $FUTURE
+prepared: almost" prep.md
+run_skip "$FX/meetings/$FUTURE-stage/prep.md"
+expect_says "GREEN: the field is the agenda's — another role file's is not read" "$OUT" "prep.md: ok"
+rm -rf "$FX/meetings/$FUTURE-stage"
+
+echo ""
 echo "== a series names its next meeting =="
 printf -- '---\ntype: meeting-series\nnext: soon\n---\n\n# s\n' > "$FX/meetings/nxbad.md"
 run_lint "$FX/meetings/nxbad.md"; rc=$?

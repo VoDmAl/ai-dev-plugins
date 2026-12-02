@@ -142,6 +142,45 @@ meeting, written by a person. The summary then shows:
 Nothing is computed from `cadence`: "as questions arise" was once read as "no more regulars",
 and that is exactly the promise this field exists to make explicit.
 
+## The agenda's ladder
+
+An agenda grows: a **skeleton** of the lines to touch a week ahead, the meat — a **draft** —
+two working days ahead, and **approved** if the owner had the time to read it (the owner,
+2026-11-24). The stage is `prepared:` in the meeting's `agenda.md` (`/vdm-comms:meetings`).
+For every meeting directory dated today or later and not yet held (no `index.md`), the summary
+counts the working days to it and compares the stage with what the ladder owes:
+
+| Working days to the meeting | Owed |
+|---|---|
+| 8 or more | nothing yet |
+| 7 to 3 | `skeleton` |
+| 2 or fewer | `draft` |
+
+`approved` is never owed: a meeting goes by the draft when there was no time. An agenda that
+writes no `prepared:` is never behind — the field is soft until the agenda names it. A meeting
+with neither an agenda nor a prep is behind once a skeleton is owed.
+
+**Working days are Monday to Friday.** Holidays are not known here yet, so after a long break
+the count says more days than there are, and the signal comes late — before a meeting on
+9 January it fires on the 7th, not on 30 December. Holidays come with the shared date layer.
+
+The session-start line names a meeting **two working days or less** ahead whose agenda is
+behind, or that has a spoken topic (`pitch: true`) and no `pitch*.md` beside it:
+`agenda not ready, 2 working days or less: 2026-12-04-sb (skeleton, no pitch)`. A series
+meeting already named as having no agenda is not named twice.
+
+**A thread knows its meeting; the agenda does not list threads.** An open line knotted on a
+meeting ahead — `[at:: meetings/<date>-<slug>]`, `[plan:: meetings/<date>-<slug>#<id>]` — is
+checked against that meeting's files:
+
+- a `plan::` id that no file of the meeting declares (` ^<id>` closing a line, or
+  `id: <id>`) points at nothing; one that is declared is the thread's place in the plan;
+- otherwise the thread is in the agenda when its track — its `[track::]`, else the file it
+  lives in — is one of the agenda's tracks (`tracks:` and `topics[].track`). A thread in a file
+  at the project's root with no `[track::]` has nothing to compare and is left alone.
+
+`--lint` names each such thread; the session-start line counts them.
+
 ## Counterparty items first
 
 In a file that carries both, the section where **the ball is with them** comes
@@ -243,20 +282,28 @@ a session.
 threads from it — so a key is added freely, while a key renamed, dropped or
 given another meaning is announced to its readers first. Read it by key and
 skip the keys you do not know. Top level: `today`, `items`, `drafts`,
-`meetings_without_transcript`, `series_upcoming`. Every item, a table row
+`meetings_without_transcript`, `series_upcoming`, `meetings_upcoming`. Every item, a table row
 included, carries the same keys, `null` where the line has none: `file`,
 `line_no`, `section`, `strict`, `full`, `owner`, `owner_kind`, `owner_key`,
 `due`, `date_kind`, `state`, `nudges`, `track`, `at`, `plan`, `knot`, `text`,
 `line`. `due` is the review date; `date_kind` is the form it was written in
 (`iso`, `dmy`, `loose`, `event`, `broken`, `none`), not whether it is a
 deadline — that is `knot`, the knot's date in ISO, or `null`. `at` and `plan`
-are the values as written. The key sets are held by the plugin's tests.
+are the values as written. A series meeting ahead carries `series`, `date`,
+`days`, `passed`, `prepared` — the path of its agenda or prep, as before — `stage`
+— its agenda's `prepared:` — and `file`. A meeting ahead (`meetings_upcoming`)
+carries `meeting`, `date`, `series`, `workdays`, `stage`, `owed`, `behind`,
+`agenda`, `pitch`, `pitch_owed` and `not_in_agenda` — the `file:line` of each
+thread knotted on it whose track its agenda is not on (see *The agenda's
+ladder*). The key sets are held by the plugin's tests.
 
 ## The two hooks
 
 **Session start** prints one line when something is overdue, falls due within a
-week, was written and never sent, or was held without a transcript (when that
-window is on) — and nothing at all otherwise. A dated item
+week, was written and never sent, was held without a transcript (when that
+window is on), has an agenda behind its ladder two working days ahead, or is a
+thread knotted on a meeting its agenda or plan does not cover — and nothing at
+all otherwise. A dated item
 becomes overdue by the calendar turning, not by anyone writing a file, so there
 is no tool call to hang it on; session start is the only moment available and
 also the right one. An ordinary or focused session with a live HQ session of its

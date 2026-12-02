@@ -2,7 +2,7 @@
 title: "vdm-comms:meetings — раздел «Обещания» в протоколе встречи: строка ссылается на открытый пункт трека"
 slug: meetings-promise-section
 description: "Правило meeting-rules: раздел обещаний в index.md, строка без ссылки на открытый пункт трека — предупреждение, протокол с расшифровкой без раздела — предупреждение"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-12-02
 last-updated: 2026-12-02
@@ -144,8 +144,10 @@ SKILL, шаблон `index.md`, red-тесты в `tests/comms.test.sh`.
 - [x] `meetings/SKILL.md`, `templates/meeting/index.md`, README; согласовать с
       [[meetings-parse-section/workitem|meetings-parse-section]], кто заполняет раздел
 - [x] Версия vdm-comms, marketplace, `PROJECT_CHANGELOG.md` — 0.45.0
-- [ ] Outcome to command-center: intercom reply promise-section-in-protocol --done "<что сделано, версия vdm-comms>"
-      --link <коммит> --ball "<кто дальше — что ⏰ дата>"
+- [x] Итог command-center по пп. 1–3 — ответом на `promise-section-name-date` 2026-12-02, письмо
+      `promise-section-name-date-outcome`: ключ для их конфига, что ловит линтер, коммит 9d74eef; мяч у них — ключ в
+      конфиг. Итог по исходному письму `promise-section-in-protocol` идёт с п. 4 и перенесён в
+      [[meetings-agenda-stage/workitem|meetings-agenda-stage]], Next actions
 
 ## References
 

@@ -605,6 +605,7 @@ def _lint_meeting(rep, data, body, path, rel, kind, dir_name, leaf, cfg, project
                 rep.warn("topic %d has no track and is not marked `tail: true`" % idx)
 
     _lint_pitch_link(rep, data, path, leaf)
+    _lint_agenda_stage(rep, data, leaf)
     if upcoming:
         _lint_pitch_screen(rep, data, body, path, leaf)
     _lint_meeting_rules(rep, data, body, leaf, cfg, project_root, path)
@@ -676,6 +677,23 @@ def _lint_hidden_promises(rep, data, path, cfg, project_root):
         soft("line %d: a dated promise in a meeting record, and the pending summary does not "
              "read meeting records — it fires nowhere. Move it to %s and leave a link here "
              "(or add this file to comms.pending-paths)" % (it["line_no"], where))
+
+
+AGENDA_STAGES = ("skeleton", "draft", "approved")
+
+
+def _lint_agenda_stage(rep, data, leaf):
+    """`prepared:` in agenda.md is the agenda's stage on the ladder — skeleton,
+    draft, approved (crystal `meetings-agenda-stage`, DL #5). Absent, it says
+    nothing and nothing is asked; written, it is compared against the ladder by
+    the pending summary, and a value outside the three compares with nothing —
+    the same class as a `next:` that is not a date."""
+    if leaf != "agenda.md" or "prepared" not in data:
+        return
+    value = data.get("prepared")
+    if str(value).strip() not in AGENDA_STAGES:
+        rep.error("`prepared: %s` is not a stage — skeleton, draft or approved; the ladder "
+                  "of the agenda compares nothing else" % value)
 
 
 PROMISE_DEFAULT_NONE = "No promises"
@@ -1200,6 +1218,7 @@ def print_contract():
     print("warning\tunknown type")
     print("warning\tseries file missing")
     print("warning\ttopic without track and without tail")
+    print("error\t`prepared:` in agenda.md, when present, is not skeleton | draft | approved")
     print("error\ta pitch of a meeting not yet held with a `tracks:` value, or a link into the project (an embedded image, an outside URL and an anchor are fine)")
     print("error\ta pitch's `topics:` name that no other role file of the meeting declares")
     print("error\tan agenda topic with `pitch: true` that no pitch*.md lists in `topics:`")

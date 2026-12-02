@@ -1018,6 +1018,240 @@ def _series_of_dir(dirpath):
     return None
 
 
+# The agenda grows by a ladder (crystal `meetings-agenda-stage`): a skeleton of
+# the lines to touch a week ahead, the meat two days ahead, and — if the owner
+# had the time — approved. The owner, 2026-11-24: "first just the lines to
+# touch … then they take shape … great if I had time to approve them; if not,
+# it grows the meat by itself". The stage is `prepared:` in agenda.md, the field
+# the field sample grew (DL #5). `approved` is never owed: a meeting goes by the
+# draft when there was no time.
+STAGES = ("skeleton", "draft", "approved")
+LADDER = ((2, "draft"), (7, "skeleton"))
+# The session-start line speaks this close to a meeting (command-center,
+# 2026-12-02: "a series meeting in two working days, and the agenda is a
+# skeleton or there is no pitch").
+READY_WORKDAYS = 2
+
+
+def workdays_until(today, day):
+    """Working days after today up to and including `day` — the eve of a
+    meeting is 1, its own day 0. Monday to Friday: holidays are not known here,
+    so after a long break the count says more days than there are (DL #3; the
+    holidays come with crystal `date-check`)."""
+    n, d = 0, today
+    while d < day:
+        d += datetime.timedelta(days=1)
+        if d.weekday() < 5:
+            n += 1
+    return n
+
+
+def owed_stage(workdays):
+    """The stage the ladder owes this many working days before the meeting."""
+    for limit, stage in LADDER:
+        if workdays <= limit:
+            return stage
+    return None
+
+
+def meeting_prep(mdir):
+    """What a meeting directory holds before the meeting, read from its files:
+    the agenda and its stage, the prep, the pitch, whether a topic is spoken
+    (`pitch: true` — then a pitch is owed), the topics' tracks, the series."""
+    out = {"agenda": None, "stage": None, "prep": None, "pitch": None, "pitch_owed": False,
+           "tracks": [], "series": None, "held": False}
+    try:
+        leaves = sorted(os.listdir(mdir))
+    except OSError:
+        return out
+    out["held"] = "index.md" in leaves
+    out["prep"] = "prep.md" if "prep.md" in leaves else None
+    out["pitch"] = next((f for f in leaves if re.match(r"^pitch(-v\d+)?\.md$", f)), None)
+    if "agenda.md" in leaves:
+        out["agenda"] = "agenda.md"
+        try:
+            data, _ = fmmod.read(os.path.join(mdir, "agenda.md"))
+        except (OSError, UnicodeDecodeError, fmmod.FrontmatterError):
+            data = {}
+        data = data if isinstance(data, dict) else {}
+        stage = str(data.get("prepared") or "").strip()
+        out["stage"] = stage if stage in STAGES else None
+        out["series"] = str(data["series"]).strip() if data.get("series") else None
+        topics = data.get("topics") if isinstance(data.get("topics"), list) else []
+        out["pitch_owed"] = any(isinstance(t, dict) and t.get("pitch") is True for t in topics)
+        # The agenda's tracks: what `tracks:` names and what its topics name —
+        # an agenda written as prose under its tracks has no `topics:` at all
+        # (the program HQ's, measured 2026-12-02).
+        declared = data.get("tracks")
+        declared = [declared] if isinstance(declared, str) else (declared or [])
+        out["tracks"] = sorted({_track_key(t) for t in declared if t} |
+                               {_track_key(t.get("track")) for t in topics
+                                if isinstance(t, dict) and t.get("track")})
+    if out["series"] is None:
+        out["series"] = _series_of_dir(mdir)
+    return out
+
+
+def _no_md(path):
+    return path[:-3] if path.endswith(".md") else path
+
+
+def _track_key(value):
+    return _no_md(str(value or "").strip().strip("/"))
+
+
+def knot_meetings(root, cfg, value):
+    """→ [(meeting dir relative to root, plan id or None)] that a knot value
+    names: `meetings/<date>-<slug>[/<file>][#<id>]`, several separated by
+    commas, or a bare date when exactly one meeting directory carries it."""
+    meetings_dir = str(cfg.get("meetings-dir") or "meetings").strip("/")
+    out = []
+    for part in str(value or "").split(","):
+        path, _, anchor = part.strip().partition("#")
+        path = path.strip().strip("/")
+        anchor = anchor.strip() or None
+        if DATE_ONLY_RE.match(path):
+            hits = [d for d in glob.glob(os.path.join(root, meetings_dir, path + "-*"))
+                    if os.path.isdir(d)]
+            if len(hits) == 1:
+                out.append((os.path.relpath(hits[0], root), anchor))
+            continue
+        if not path.startswith(meetings_dir + "/"):
+            continue
+        full = os.path.join(root, path)
+        if os.path.isfile(full) or os.path.isfile(full + ".md"):
+            full = os.path.dirname(full)
+        if os.path.isdir(full):
+            out.append((os.path.relpath(full, root), anchor))
+    return out
+
+
+DATE_ONLY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def plan_id_declared(mdir, plan_id):
+    """A plan item's id is declared in a file of its meeting: as a block id
+    (` ^<id>` closing a line) or as `id: <id>` — the form a plan file's
+    frontmatter list writes (`- id: <id>`)."""
+    pat = re.compile(r"(\s\^%s\s*$)|(^\s*(-\s+)?id:\s*[\"']?%s[\"']?\s*$)"
+                     % (re.escape(plan_id), re.escape(plan_id)), re.M)
+    for f in glob.glob(os.path.join(mdir, "*.md")):
+        try:
+            with open(f, encoding="utf-8") as fh:
+                if pat.search(fh.read()):
+                    return True
+        except (OSError, UnicodeDecodeError):
+            continue
+    return False
+
+
+def thread_on_agenda(item, tracks):
+    """Is a thread's track one of the agenda topics' tracks? The thread's track
+    is its `[track::]`, else the file it lives in — as a track that is a file
+    (`org/roles.md`) or inside a track's folder (`gaps/alpha/index.md`). None
+    when a thread in a file at the project's root names no track: nothing to
+    compare."""
+    own = _track_key(item.get("track"))
+    if own:
+        paths = [own]
+    else:
+        f = item["file"].replace(os.sep, "/")
+        if "/" not in f:
+            return None
+        paths = [_no_md(f), os.path.dirname(f)]
+    return any(p == t or p.startswith(t + "/") for p in paths for t in tracks if t)
+
+
+def knot_findings(root, cfg, items, today):
+    """→ {item id: [finding]} for open threads knotted on a meeting ahead
+    (crystal `meetings-agenda-stage` DL #4): the thread knows its meeting, the
+    agenda does not list threads. A `plan::` id that a file of the meeting
+    declares is the thread's place in the plan; one that none declares points
+    at nothing. A thread knotted otherwise is in the agenda when its track is
+    one of the agenda's tracks."""
+    out = {}
+    cache = {}
+    for it in items:
+        found = []
+        for name in ("at", "plan"):
+            for mrel, plan_id in knot_meetings(root, cfg, it.get(name)):
+                m = MEETING_DIR_RE.match(os.path.basename(mrel))
+                held = _mkdate(*m.groups()) if m else None
+                if held is None or held < today:
+                    continue
+                if mrel not in cache:
+                    cache[mrel] = meeting_prep(os.path.join(root, mrel))
+                prep = cache[mrel]
+                if name == "plan" and plan_id:
+                    if plan_id_declared(os.path.join(root, mrel), plan_id):
+                        continue
+                    found.append({"meeting": mrel, "kind": "plan-id",
+                                  "text": "`plan::` names #%s, and no file of %s declares it"
+                                          % (plan_id, mrel)})
+                    continue
+                if prep["agenda"] and thread_on_agenda(it, prep["tracks"]) is False:
+                    found.append({"meeting": mrel, "kind": "not-in-agenda",
+                                  "text": "knotted on %s, and its agenda is not on this thread's "
+                                          "track — add a topic there, or move the knot" % mrel})
+        if found:
+            out[(it["file"], it["line_no"])] = found
+    return out
+
+
+def meetings_upcoming(root, cfg, today, items=()):
+    """Every meeting directory dated today or later and not yet held (no
+    `index.md`): its date, working days to it, the agenda's stage against the
+    one the ladder owes, the pitch, and the open threads knotted on it that its
+    agenda does not cover. A meeting with an agenda that names no stage is not
+    behind: the field is soft until the agenda writes it. One with neither an
+    agenda nor a prep is behind once a skeleton is owed."""
+    base = os.path.join(root, str(cfg.get("meetings-dir") or "meetings"))
+    if not os.path.isdir(base):
+        return []
+    findings = knot_findings(root, cfg, items, today) if items else {}
+    missing = {}
+    for (f, n), found in findings.items():
+        for x in found:
+            if x["kind"] == "not-in-agenda":
+                missing.setdefault(x["meeting"], []).append("%s:%d" % (f, n))
+    rank = {s: i for i, s in enumerate(STAGES)}
+    out = []
+    for name in sorted(os.listdir(base)):
+        m = MEETING_DIR_RE.match(name)
+        mdir = os.path.join(base, name)
+        if not m or not os.path.isdir(mdir):
+            continue
+        day = _mkdate(*m.groups())
+        if day is None or day < today:
+            continue
+        prep = meeting_prep(mdir)
+        if prep["held"]:
+            continue
+        rel = os.path.relpath(mdir, root)
+        workdays = workdays_until(today, day)
+        owed = owed_stage(workdays)
+        if owed is None:
+            behind = False
+        elif prep["agenda"]:
+            behind = prep["stage"] is not None and rank[prep["stage"]] < rank[owed]
+        else:
+            behind = prep["prep"] is None
+        out.append({
+            "meeting": rel,
+            "date": day.isoformat(),
+            "series": prep["series"],
+            "workdays": workdays,
+            "stage": prep["stage"],
+            "owed": owed,
+            "behind": behind,
+            "agenda": os.path.join(rel, prep["agenda"]) if prep["agenda"] else None,
+            "pitch": os.path.join(rel, prep["pitch"]) if prep["pitch"] else None,
+            "pitch_owed": prep["pitch_owed"],
+            "not_in_agenda": missing.get(rel, []),
+        })
+    return out
+
+
 def series_upcoming(root, cfg, today):
     """The next meeting of each declared series, from its `next:` — a date a
     person writes, never computed from `cadence`.
@@ -1051,7 +1285,7 @@ def series_upcoming(root, cfg, today):
         days = (d - today).days
         if days > SOON_DAYS:
             continue
-        prepared = None
+        prepared, stage = None, None
         for dirpath in sorted(glob.glob(os.path.join(root, meetings_dir, "%s-*" % d.isoformat()))):
             if not os.path.isdir(dirpath):
                 continue
@@ -1063,9 +1297,12 @@ def series_upcoming(root, cfg, today):
                         prepared = os.path.relpath(os.path.join(dirpath, leaf), root)
                         break
                 if prepared:
+                    stage = meeting_prep(dirpath)["stage"]
                     break
+        # `prepared` is the file, as it always was; the agenda's own field of
+        # that name is `stage` here — one name, two meanings, would be a rename.
         out.append({"series": series, "date": d.isoformat(), "days": days,
-                    "passed": days < 0, "prepared": prepared,
+                    "passed": days < 0, "prepared": prepared, "stage": stage,
                     "file": os.path.relpath(path, root)})
     return sorted(out, key=lambda x: x["date"])
 
@@ -1215,6 +1452,19 @@ def report(root, cfg, items, today, by_owner=False, show_all=False):
             prep = "prepared: %s" % u["prepared"] if u["prepared"] else "🔴 no agenda yet"
             print("  %s · %s · %s · %s" % (u["date"], u["series"], when, prep))
         print()
+    ladder = [u for u in meetings_upcoming(root, cfg, today, items) if u["owed"]]
+    if ladder:
+        print("## 📋 Meetings ahead — the agenda by the ladder (%d)" % len(ladder))
+        for u in ladder:
+            stage = u["stage"] or ("no stage" if u["agenda"] else "no agenda")
+            flags = [("🔴 behind: %s owed" % u["owed"]) if u["behind"] else None,
+                     "🔴 no pitch" if u["pitch_owed"] and not u["pitch"] else None,
+                     ("%d thread(s) not in the agenda" % len(u["not_in_agenda"]))
+                     if u["not_in_agenda"] else None]
+            print("  %s · %s · %d working day(s) · %s%s" % (
+                u["date"], os.path.basename(u["meeting"]), u["workdays"], stage,
+                "".join(" · " + f for f in flags if f)))
+        print()
     passed = [u for u in upcoming if u["passed"]]
     if passed:
         print("## ⚠ `next:` has passed — write the following meeting's date (%d)" % len(passed))
@@ -1261,6 +1511,16 @@ def brief(root, cfg, items, today, edited=()):
     upcoming = series_upcoming(root, cfg, today)
     unprepared = [u for u in upcoming if not u["passed"] and not u["prepared"]]
     passed = [u for u in upcoming if u["passed"]]
+    named = {(u["date"], u["series"]) for u in unprepared}
+    not_ready = []
+    for u in meetings_upcoming(root, cfg, today):
+        if u["workdays"] > READY_WORKDAYS or (u["date"], u["series"]) in named:
+            continue
+        why = ([u["stage"] or "no agenda"] if u["behind"] else []) + \
+              (["no pitch"] if u["pitch_owed"] and not u["pitch"] else [])
+        if why:
+            not_ready.append("%s (%s)" % (os.path.basename(u["meeting"]), ", ".join(why)))
+    off_agenda = knot_findings(root, cfg, items, today)
     parts = []
     if b["overdue"]:
         parts.append("%d overdue%s" % (len(b["overdue"]), whose(b["overdue"])))
@@ -1277,6 +1537,14 @@ def brief(root, cfg, items, today, edited=()):
             "%s %s" % (u["series"], u["date"]) for u in unprepared[:3]))
     if passed:
         parts.append("%d series with a past `next:`" % len(passed))
+    if not_ready:
+        # The ladder owes a draft two working days ahead; a skeleton then, or a
+        # spoken topic with no pitch, is the meeting arriving unprepared.
+        parts.append("agenda not ready, %d working days or less: %s"
+                     % (READY_WORKDAYS, ", ".join(not_ready[:3])))
+    if off_agenda:
+        parts.append("%d thread(s) knotted on a meeting ahead miss its agenda or plan (--lint names them)"
+                     % len(off_agenda))
     if parts:
         if b["event"]:
             parts.append("%d waiting on an event" % len(b["event"]))
@@ -1299,7 +1567,7 @@ def head_lines(root, path):
 LINT_CAP = 20
 
 
-def lint(root, cfg, items, changed_only=False, cap=None):
+def lint(root, cfg, items, changed_only=False, cap=None, today=None):
     """Violations. `changed_only` keeps the lines absent from HEAD — a file that
     is new or untracked has no HEAD form, so every line counts as new, which is
     true and can still be a flood. Hence the cap: a hook that returns eighty
@@ -1320,6 +1588,7 @@ def lint(root, cfg, items, changed_only=False, cap=None):
     # line. Only there: elsewhere an id is nobody's business.
     wants_ids = isinstance(cfg.get("now"), dict)
     ids = block_ids(root, cfg) if wants_ids else {}
+    knots = knot_findings(root, cfg, items, today or cfgmod.today())
 
     problems, printed, suppressed = 0, 0, 0
     for it in items:
@@ -1337,6 +1606,7 @@ def lint(root, cfg, items, changed_only=False, cap=None):
                                  % (m.group(1), ", ".join(elsewhere)))
         if it["date_kind"] == "broken":
             warns.append("broken date marker — invisible to every detector, so it promises nothing")
+        warns.extend(x["text"] for x in knots.get((it["file"], it["line_no"]), []))
         if it.get("full"):
             state = (it.get("state") or "").lower()
             if not state:
@@ -1392,6 +1662,14 @@ def print_contract():
     print("json\tknot: the date at the start of at:: (else plan::), or opening the last folder of its path before #; "
           "null otherwise")
     print("json\tevery item carries the same keys; new keys are added, a rename or a new meaning is announced first")
+    print("json\tmeetings_upcoming: every meeting directory dated today or later with no index.md — date, workdays "
+          "(Monday to Friday, holidays not known), stage (agenda's prepared:), owed (the ladder: skeleton at 7, draft at 2), "
+          "behind, agenda, pitch, pitch_owed, not_in_agenda")
+    print("ladder\tagenda.md prepared: skeleton | draft | approved; an agenda without it is never behind; no agenda and "
+          "no prep is behind once a skeleton is owed; approved is never owed")
+    print("knot\ta thread knotted on a meeting ahead whose agenda (tracks: and topics[].track) is not on its track, "
+          "or a plan:: #id no file of the meeting declares (^id or id: <id>) — a --lint warning; a declared plan id "
+          "is the thread's place in the plan")
     print("form\tthe old form below is read during the transition and gives an item with no state")
     print("marker\t[due:: YYYY-MM-DD]\tthe full form's date; (due:: YYYY-MM-DD), Dataview's round brackets, is the same field")
     print("marker\t⏰ YYYY-MM-DD")
@@ -1476,13 +1754,14 @@ def run(args, root, cfg, today):
     items = collect(root, cfg, today, files=targets)
 
     if args.lint:
-        return lint(root, cfg, items, changed_only=args.changed, cap=args.cap)
+        return lint(root, cfg, items, changed_only=args.changed, cap=args.cap, today=today)
     if args.json:
         print(json.dumps({"today": today.isoformat(), "items": items,
                           "drafts": unsent_drafts(root, cfg, today),
                           "meetings_without_transcript":
                               meetings_without_transcript(root, cfg, today),
-                          "series_upcoming": series_upcoming(root, cfg, today)},
+                          "series_upcoming": series_upcoming(root, cfg, today),
+                          "meetings_upcoming": meetings_upcoming(root, cfg, today, items)},
                          ensure_ascii=False, indent=1))
         return 0
     if args.brief:

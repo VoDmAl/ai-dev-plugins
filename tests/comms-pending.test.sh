@@ -946,7 +946,7 @@ kn "the fields are not part of the text" \
 # The contract. A key added: add it here. A key renamed, dropped or given
 # another meaning: echelon is told first, by a letter (п. 6 of the crystal).
 kn "RED: the top-level keys" \
-  "set(doc) == {'today', 'items', 'drafts', 'meetings_without_transcript', 'series_upcoming'}"
+  "set(doc) == {'today', 'items', 'drafts', 'meetings_without_transcript', 'series_upcoming', 'meetings_upcoming'}"
 why=$(printf '%s' "$OUT" | python3 -c "
 import json, sys
 want = {'file', 'line_no', 'section', 'strict', 'full', 'owner', 'owner_kind', 'owner_key',
@@ -966,8 +966,98 @@ kn "RED: the keys of an unsent draft" \
 kn "RED: the keys of a meeting without a transcript" \
   "doc['meetings_without_transcript'] and all(set(m) == {'meeting', 'age'} for m in doc['meetings_without_transcript'])"
 kn "RED: the keys of a series meeting ahead" \
-  "doc['series_upcoming'] and all(set(s) == {'series', 'date', 'days', 'passed', 'prepared', 'file'}
+  "doc['series_upcoming'] and all(set(s) == {'series', 'date', 'days', 'passed', 'prepared', 'stage', 'file'}
    for s in doc['series_upcoming'])"
+
+echo ""
+echo "== the agenda's ladder: skeleton a week ahead, draft two working days ahead =="
+# Crystal `meetings-agenda-stage`. The owner, 2026-11-24: the agenda grows from
+# the lines to touch to the meat, approved if there was time; echelon asked for
+# the stage and the date in --json, command-center for a session-start line two
+# working days ahead when the agenda is a skeleton or a spoken topic has no
+# pitch. Today is Tuesday 2026-09-22: Thu 09-24 is 2 working days, Mon 09-28 is
+# 4 (the weekend does not count), Thu 10-01 is 7, Fri 10-02 is 8.
+LD="$TMP/ladder"; M="$LD/meetings"
+mkdir -p "$LD/.claude" "$LD/tracks/a" "$LD/tracks/b"
+( cd "$LD" && git init -q . ) >/dev/null 2>&1
+cat > "$LD/.claude/vdm-plugins.json" <<'JSON'
+{ "comms": { "pending-paths": ["tracks/*/index.md"], "series": ["sb"] } }
+JSON
+mkdir -p "$M"; printf -- '---\ntype: meeting-series\nnext: 2026-09-24\n---\n# sb\n' > "$M/sb.md"
+ld_agenda() { # ld_agenda <dir> <frontmatter lines> [<body>]
+  mkdir -p "$M/$1"
+  printf -- '---\ntype: meeting\ndate: %s\n%s---\n\n# agenda\n%s\n' "${1:0:10}" "$2" "${3:-}" > "$M/$1/agenda.md"
+}
+ld_agenda 2026-09-24-sb $'series: sb\nprepared: skeleton\ntracks: [tracks/a]\ntopics:\n  - name: one\n    track: tracks/a\n    pitch: true\n'
+ld_agenda 2026-09-24-legal $'prepared: draft\ntracks: [tracks/a]\ntopics:\n  - name: one\n    track: tracks/a\n    pitch: true\n' $'\n- the plan item ^p1'
+printf -- '---\ntype: meeting\ndate: 2026-09-24\ntopics: ["one"]\n---\n\nspeech\n' > "$M/2026-09-24-legal/pitch.md"
+ld_agenda 2026-09-23-plain $'tracks: [tracks/a]\n'
+mkdir -p "$M/2026-09-24-empty"; printf 'raw notes\n' > "$M/2026-09-24-empty/notes.md"
+ld_agenda 2026-10-01-far $'prepared: skeleton\n'
+mkdir -p "$M/2026-10-02-later"; printf 'raw\n' > "$M/2026-10-02-later/notes.md"
+ld_agenda 2026-09-28-weekend $'prepared: skeleton\n'
+ld_agenda 2026-09-21-past $'prepared: skeleton\n'
+ld_agenda 2026-09-23-held $'prepared: skeleton\n'
+printf -- '---\ntype: meeting\ndate: 2026-09-23\n---\n# record\n' > "$M/2026-09-23-held/index.md"
+cat > "$LD/tracks/a/index.md" <<'MD'
+# a
+
+- [ ] **On its track** — [who:: we] [state:: ask] [at:: meetings/2026-09-24-legal] [due:: 2026-09-30]
+- [ ] **Past meeting** — [who:: we] [state:: ask] [at:: meetings/2026-09-21-past] [due:: 2026-09-30]
+MD
+cat > "$LD/tracks/b/index.md" <<'MD'
+# b
+
+- [ ] **Off the agenda** — [who:: we] [state:: ask] [at:: meetings/2026-09-24-legal] [due:: 2026-09-30]
+- [ ] **In the plan** — [who:: we] [state:: ask] [plan:: meetings/2026-09-24-legal#p1] [due:: 2026-09-30]
+- [ ] **Plan item gone** — [who:: we] [state:: ask] [plan:: meetings/2026-09-24-legal#zz] [due:: 2026-09-30]
+- [ ] **Named track** — [who:: we] [state:: ask] [track:: tracks/a] [at:: meetings/2026-09-24-legal] [due:: 2026-09-30]
+- [ ] **No agenda there** — [who:: we] [state:: ask] [at:: meetings/2026-09-24-empty] [due:: 2026-09-30]
+MD
+
+OUT=$(cd "$LD" && COMMS_TODAY="$TODAY" python3 "$PEND" --json --project-root "$LD" 2>&1)
+mu() { kn "$1" "(lambda m: $2)({u['meeting'].split('/')[-1]: u for u in doc['meetings_upcoming']})"; }
+kn "RED: the keys of a meeting ahead" \
+  "doc['meetings_upcoming'] and all(set(u) == {'meeting', 'date', 'series', 'workdays', 'stage', 'owed', 'behind',
+   'agenda', 'pitch', 'pitch_owed', 'not_in_agenda'} for u in doc['meetings_upcoming'])"
+mu "RED: two working days ahead a skeleton is behind — a draft is owed" \
+  "m['2026-09-24-sb']['workdays'] == 2 and m['2026-09-24-sb']['stage'] == 'skeleton' and m['2026-09-24-sb']['owed'] == 'draft' and m['2026-09-24-sb']['behind'] is True"
+mu "RED: a spoken topic with no pitch beside it" \
+  "m['2026-09-24-sb']['pitch_owed'] is True and m['2026-09-24-sb']['pitch'] is None"
+mu "GREEN: a draft two days ahead is on time, its pitch found" \
+  "m['2026-09-24-legal']['behind'] is False and m['2026-09-24-legal']['pitch'] == 'meetings/2026-09-24-legal/pitch.md'"
+mu "GREEN: an agenda that writes no stage is never behind — soft until named" \
+  "m['2026-09-23-plain']['stage'] is None and m['2026-09-23-plain']['behind'] is False and m['2026-09-23-plain']['workdays'] == 1"
+mu "RED: neither agenda nor prep once a skeleton is owed" \
+  "m['2026-09-24-empty']['agenda'] is None and m['2026-09-24-empty']['behind'] is True"
+mu "GREEN: seven working days ahead a skeleton is what is owed" \
+  "m['2026-10-01-far']['workdays'] == 7 and m['2026-10-01-far']['owed'] == 'skeleton' and m['2026-10-01-far']['behind'] is False"
+mu "GREEN: eight working days ahead nothing is owed yet" \
+  "m['2026-10-02-later']['workdays'] == 8 and m['2026-10-02-later']['owed'] is None and m['2026-10-02-later']['behind'] is False"
+mu "RED: the weekend is not a working day — Monday is 4 ahead, not 6" \
+  "m['2026-09-28-weekend']['workdays'] == 4"
+mu "GREEN: a meeting already past or already held is not ahead" \
+  "'2026-09-21-past' not in m and '2026-09-23-held' not in m"
+mu "RED: a thread knotted on the meeting, its track not on the agenda, is named" \
+  "len(m['2026-09-24-legal']['not_in_agenda']) == 1 and m['2026-09-24-legal']['not_in_agenda'][0].startswith('tracks/b/index.md:')"
+kn "RED: the series meeting carries the agenda's stage, the file still under \`prepared\`" \
+  "[s for s in doc['series_upcoming'] if s['series'] == 'sb'][0]['stage'] == 'skeleton' and [s for s in doc['series_upcoming'] if s['series'] == 'sb'][0]['prepared'] == 'meetings/2026-09-24-sb/agenda.md'"
+
+OUT=$(cd "$LD" && COMMS_TODAY="$TODAY" python3 "$PEND" --brief --project-root "$LD" 2>&1)
+expect_says "RED: the session-start line names the meeting two days ahead with a skeleton and no pitch" "$OUT" \
+  "agenda not ready, 2 working days or less: 2026-09-24-empty (no agenda), 2026-09-24-sb (skeleton, no pitch)"
+expect_not_says "…not the one on time" "$OUT" "2026-09-24-legal ("
+expect_says "RED: …and counts the threads that miss their meeting's agenda or plan" "$OUT" \
+  "2 thread(s) knotted on a meeting ahead miss its agenda or plan"
+OUT=$(cd "$LD" && COMMS_TODAY="$TODAY" python3 "$PEND" --lint --project-root "$LD" 2>&1)
+expect_says "RED: --lint names the thread whose track the agenda is not on" "$OUT" \
+  "knotted on meetings/2026-09-24-legal, and its agenda is not on this thread's track"
+expect_says "RED: --lint names the plan id no file of the meeting declares" "$OUT" \
+  "\`plan::\` names #zz, and no file of meetings/2026-09-24-legal declares it"
+n=$(printf '%s\n' "$OUT" | grep -c 'knotted on\|names #')
+expect_exit "…and nothing else: on its track, in the plan, a named track, a past meeting, no agenda" 2 "$n"
+OUT=$(cd "$LD" && COMMS_TODAY="$TODAY" python3 "$PEND" --project-root "$LD" 2>&1)
+expect_says "RED: the full view shows the ladder" "$OUT" "2026-09-24 · 2026-09-24-sb · 2 working day(s) · skeleton · 🔴 behind: draft owed · 🔴 no pitch"
 
 printf '\ncomms-pending: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
