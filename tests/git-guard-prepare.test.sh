@@ -1429,6 +1429,15 @@ out=$("$PREP" --supersede "[-] drop old_option" 2>&1); rc=$?
 expect_exit "the document fixed in the same commit…" 0 "$rc"
 expect_not_says "…is not named again" "$out" "leave behind"
 git reset -q -- docs/setup.md; git checkout -q -- docs/setup.md
+# The search has a deadline (docs/tasks/docs-pairs-runaway): a commit of one
+# rewritten journal line waited minutes on it. Past it the commit is prepared,
+# and the silence is not left to read as "no pairs".
+out=$(GIT_GUARD_DOCS_PAIRS_TIMEOUT=0.000001 "$PREP" --supersede "[-] drop old_option" -- src/app.py 2>&1); rc=$?
+expect_exit "a search for pairs past its deadline still prepares the commit" 0 "$rc"
+expect_says "RED: …and says the documents were not checked" "$out" "documents not checked"
+expect_not_says "…naming no pair it did not finish looking for" "$out" "docs/setup.md — "
+out=$("$PREP" --supersede "[-] drop old_option" -- src/app.py 2>&1); rc=$?
+expect_says "…control: under the default deadline the pair is named" "$out" "docs/setup.md — \`old_option\`"
 mkdir -p .claude; printf '{"docs-sync": {"enabled": false}}\n' > .claude/vdm-plugins.json
 out=$("$PREP" --supersede "[-] drop old_option" -- src/app.py 2>&1); rc=$?
 expect_exit "docs-sync switched off in the project…" 0 "$rc"

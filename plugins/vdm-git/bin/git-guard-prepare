@@ -1833,9 +1833,17 @@ if [ -f "$docs_pairs" ] && command -v python3 >/dev/null 2>&1 \
   # A look lists them all: "read each" cannot be done behind "+5 more".
   pairs_max=()
   [ "$check" -eq 1 ] && pairs_max=(--max-docs 1000 --max-ids 1000)
+  # The search has a deadline, and past it docs-pairs exits 3 with nothing
+  # printed. Here that is said: silence on a commit reads as "no pairs"
+  # (docs/tasks/docs-pairs-runaway — a commit of one rewritten journal line
+  # waited minutes on this search).
+  pairs_timeout="${GIT_GUARD_DOCS_PAIRS_TIMEOUT:-10}"
+  pairs_rc=0
   pairs=$(cd "$path_base" && PYTHONIOENCODING=utf-8 GIT_OPTIONAL_LOCKS=0 \
-            python3 "$docs_pairs" --staged ${pairs_max[@]+"${pairs_max[@]}"} -- "${paths[@]}" 2>/dev/null || true)
-  if [ -n "$pairs" ]; then
+            python3 "$docs_pairs" --staged --timeout "$pairs_timeout" ${pairs_max[@]+"${pairs_max[@]}"} -- "${paths[@]}" 2>/dev/null) || pairs_rc=$?
+  if [ "$pairs_rc" -eq 3 ]; then
+    echo "git-guard-prepare: documents not checked — the search for what this commit may leave behind ran past ${pairs_timeout} s." >&2
+  elif [ -n "$pairs" ]; then
     {
       echo "git-guard-prepare: documents this commit may leave behind — they name what its code removed or"
       echo "                   rewrote, and are not in it:"

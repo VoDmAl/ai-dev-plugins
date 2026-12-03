@@ -63,6 +63,9 @@ TMP=$(mktemp -d 2>/dev/null || mktemp -d -t dispatch)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 export TMPDIR="$TMP/state"; mkdir -p "$TMPDIR"
+# The deadline's journal goes to the user's ~/.claude by default; a test's
+# stragglers are not theirs.
+export VDM_HOOK_JOURNAL_DIR="$TMP/journal"
 
 PROJ="$TMP/proj"; mkdir -p "$PROJ"
 
@@ -148,6 +151,33 @@ says_not "…and is itself dropped" "$CTX" "SLOW-FULL"
 python3 -c "import sys; sys.exit(0 if float('$ELAPSED') < 3.5 else 1)" \
   && ok "…and the dispatcher returned on the deadline (${ELAPSED}s), not on the straggler" \
   || bad "…and the dispatcher returned on the deadline, not on the straggler" "took ${ELAPSED}s"
+
+# A child is rarely one process: the docs-sync reminder is a `$(…)` subshell,
+# python and `git grep`. Killed by pid, only the child died, and the rest ran on
+# for minutes under launchd (docs/tasks/docs-pairs-runaway, DL #3). The marker
+# is in every process of the tree, so one pgrep counts them all.
+K="$TMP/k4b"; mkdir -p "$K"
+marker="vdm-dispatch-straggler-$$"
+cat > "$K/docs-sync-reminder.sh" <<KID
+#!/bin/bash
+pairs=\$(python3 -c 'import subprocess, sys; subprocess.run(["sleep", "29"]); print(sys.argv[1])' "$marker" 2>/dev/null) || exit 0
+KID
+kid "$K" learn 2 0 "learn-SHORT" '[learn] LEARN-FULL'
+[ "$(pgrep -f "$marker" | wc -l | tr -d ' ')" = 0 ] || bad "no straggler of an earlier run is live" "$(pgrep -fl "$marker")"
+rm -rf "$VDM_HOOK_JOURNAL_DIR"
+dispatch "$K" 1
+sleep 1
+left=$(pgrep -f "$marker" | wc -l | tr -d ' ')
+eq "RED: past the deadline no process of the child is left — subshell, python, its child" "$left" "0"
+[ "$left" = 0 ] || pkill -f "$marker" 2>/dev/null
+says "…and the others are delivered" "$CTX" "LEARN-FULL"
+j=$(cat "$VDM_HOOK_JOURNAL_DIR"/*.log 2>/dev/null)
+says "RED: the deadline writes a journal line naming the child it stopped" "$j" "UserPromptSubmit reminders.sh	docs-sync	"
+eq "…one line, for that child alone" "$(printf '%s\n' "$j" | grep -c .)" "1"
+rm -rf "$VDM_HOOK_JOURNAL_DIR"
+dispatch "$TMP/k2"
+[ -e "$VDM_HOOK_JOURNAL_DIR" ] && bad "a turn within its deadline writes no journal" "$(ls -R "$VDM_HOOK_JOURNAL_DIR")" \
+  || ok "a turn within its deadline writes no journal — not even its folder"
 
 K="$TMP/k5"
 kid "$K" crystal-capture 1 0 "x" '[crystal] CRASH-FULL' crash

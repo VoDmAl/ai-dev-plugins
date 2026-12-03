@@ -677,7 +677,10 @@ each; one that is now wrong is fixed, `git add`-ed and prepared again with `--su
 goes into the same commit. When all are still right, the line stands as printed. The full list —
 past `+N more` — is `git-guard-prepare --check`, which writes nothing and keeps the waiting line. Off together with
 the vdm reminder: `docs-sync.enabled: false` in `.claude/vdm-plugins.json`. The pairs come from
-`"${CLAUDE_PLUGIN_ROOT}/lib/docs-pairs.py"`, the same function as the vdm docs-sync reminder's.
+`"${CLAUDE_PLUGIN_ROOT}/lib/docs-pairs.py"`, the same function as the vdm docs-sync reminder's. The
+search has a deadline (10 s, `GIT_GUARD_DOCS_PAIRS_TIMEOUT`); past it the line is still prepared, and
+`documents not checked — the search … ran past 10 s` says that no pairs were looked for, not that
+there are none.
 
 ### Recovery: if the assistant ran `git commit` directly
 

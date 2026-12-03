@@ -86,13 +86,47 @@ mkdir -p "$work/out"
 # to stop — no subshell in between whose children have to be hunted down.
 printf '%s' "$payload" > "$work/payload"
 
+# Each child in a process group of its own (`set -m`), so the deadline stops
+# the whole of it. A child is rarely one process: the docs-sync reminder is a
+# `$(…)` subshell, python and `git grep`. Killed by pid, only the child died —
+# the rest went on for minutes under launchd, and all of it sat in the caller's
+# group, which a kill of the group as it was would have taken the harness with
+# (docs/tasks/docs-pairs-runaway, DL #3). macOS has no `setsid`; `set -m` is in
+# bash 3.2. The price: a child outlives this script if the harness kills it
+# first — the hook's timeout sits above DEADLINE for that, and TERM, INT and HUP
+# here pass the kill on to every group.
+set -m
 pids=""
+kids=""
+t0=$SECONDS
 for name in $TIER1_ORDER $TIER2_ORDER; do
   child="$CHILD_DIR/$name-reminder.sh"
   [ -f "$child" ] || continue
   VDM_REMINDER_FRAGMENT="$work/out" bash "$child" <"$work/payload" >/dev/null 2>&1 &
   pids="$pids $!"
+  kids="$kids $!:$name"
 done
+_stop_groups() { local p; for p in "$@"; do kill -TERM -- "-$p" 2>/dev/null || kill "$p" 2>/dev/null; done; }
+# shellcheck disable=SC2086
+trap '_stop_groups $pids; exit 0' TERM INT HUP
+
+# _journal_timeout <child> <seconds> — one line per child the deadline stopped.
+# The harness writes nothing of its own timeouts into the transcript, so without
+# this there is nothing to count them by (the infrastructure HQ, 2026-12-02).
+# Written only on this path: a turn that met its deadline costs nothing. One
+# file per machine, because ~/.claude is synced between the user's machines and
+# two writers of one file make conflict copies.
+_journal_timeout() {
+  local dir m
+  dir="${VDM_HOOK_JOURNAL_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/vdm/hook-timeouts}"
+  mkdir -p "$dir" 2>/dev/null || return 0
+  m=""
+  command -v scutil >/dev/null 2>&1 && m="$(scutil --get LocalHostName 2>/dev/null || true)"
+  [ -n "$m" ] || m="$(hostname -s 2>/dev/null || true)"
+  m="$(printf '%s' "${m:-localhost}" | LC_ALL=C tr '[:upper:]' '[:lower:]' | sed 's|[^a-z0-9._-]|-|g')"
+  printf '%s\tUserPromptSubmit reminders.sh\t%s\t%ss\t%s\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$project" >> "$dir/$m.log" 2>/dev/null || true
+}
 
 # Wait for the children, not for the clock. This used to poll — `$(jobs -rp)`
 # and a `sleep 0.1` every tick — so a slow child cost the dispatcher a process
@@ -118,9 +152,15 @@ if [ -n "$pids" ]; then
   wait $pids 2>/dev/null
   kill "$watchdog" 2>/dev/null
   if [ "$timed_out" = 1 ]; then
-    for pid in $(jobs -rp); do kill "$pid" 2>/dev/null; done
+    for pid in $(jobs -rp); do
+      _stop_groups "$pid"
+      for kv in $kids; do
+        [ "${kv%%:*}" = "$pid" ] && _journal_timeout "${kv#*:}" "$((SECONDS - t0))"
+      done
+    done
   fi
 fi
+trap - TERM INT HUP
 
 # Compose.
 n=0

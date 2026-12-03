@@ -155,6 +155,36 @@ says "…canary: the same line in code does" "$(pairs "$R" --diff "$TMP/t2.diff"
 diff_of src/y.sh 'cat README.md' > "$TMP/t3.diff"
 eq "a document's file name in code is not an identifier" "" "$(pairs "$R" --diff "$TMP/t3.diff")"
 
+# Names come from code, not data (docs/tasks/docs-pairs-runaway, DL #2). Field
+# case (an HQ project of notes, 2026-12-01): a rewritten line of a `.jsonl`
+# journal gave 741 names and a `.json` state file 533 — ticket keys, slugs,
+# domains — and the search over 1194 documents ran for minutes past its hook.
+for ext in jsonl ndjson csv tsv txt log; do
+  diff_of "data/journal.$ext" '{"key": "sample_value"}' > "$TMP/data.diff"
+  eq "RED: a .$ext file is data — its line pairs with nothing" "" "$(pairs "$R" --diff "$TMP/data.diff")"
+done
+diff_of data/STATE.JSONL '{"key": "sample_value"}' > "$TMP/data.diff"
+eq "…by its extension in any case" "" "$(pairs "$R" --diff "$TMP/data.diff")"
+diff_of data/state.json '{"key": "sample_value"}' > "$TMP/data.diff"
+says "…canary: a .json file that gave a few names is still read as code" "$(pairs "$R" --diff "$TMP/data.diff")" "a.md — \`sample_value\`"
+many=(); for i in $(seq 1 30); do many+=("{\"k\": \"key_$i\"}"); done
+diff_of data/state.json "${many[@]}" '{"key": "sample_value"}' > "$TMP/many.diff"
+eq "RED: a file that gave more than 30 names in one change is data or a mass rewrite — none taken" "" "$(pairs "$R" --diff "$TMP/many.diff")"
+diff_of data/state.json "${many[@]:1}" '{"key": "sample_value"}' > "$TMP/many30.diff"
+says "…canary: 30 names from one file are taken" "$(pairs "$R" --diff "$TMP/many30.diff")" "a.md — \`sample_value\`"
+{ cat "$TMP/many.diff"; diff_of src/x.sh 'check sample_value'; } > "$TMP/many2.diff"
+says "…and the cap is per file: code beside it still pairs" "$(pairs "$R" --diff "$TMP/many2.diff")" "a.md — \`sample_value\`"
+
+# The search has a deadline: past it nothing is printed and the exit says so,
+# because silence would read as "no pairs".
+out=$( cd "$R" && python3 "$DP" --diff "$TMP/t2.diff" --timeout 0.000001 2>&1 ); rc=$?
+eq "RED: a search past --timeout exits 3" "3" "$rc"
+says "…saying the documents were not checked" "$out" "not checked"
+says_not "…and printing no pairs" "$out" "a.md — "
+out=$( cd "$R" && python3 "$DP" --diff "$TMP/t2.diff" 2>/dev/null ); rc=$?
+eq "…control: under the default deadline it runs and exits 0" "0" "$rc"
+says "…with its pairs" "$out" "a.md — \`sample_value\`"
+
 # ---------------------------------------------------------------------------
 printf '\nwhich documents are candidates\n'
 # ---------------------------------------------------------------------------

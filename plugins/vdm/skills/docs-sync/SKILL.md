@@ -52,7 +52,10 @@ rewrote**, or that the changed code points at with `@see`. Identifiers are `--fl
 `kebab-case`, `dotted.names`, `camelCase`, `ENV_VARS` from the old side of the diff, outside comments
 and test files (their lines are fixture data); a
 name that more than a fifth of the documents use (the project's own name) links nothing. Crystals,
-their `references/` and changelogs are records, never candidates.
+their `references/` and changelogs are records, never candidates. Names come from code, not data
+(vdm 2.93.0): a `.jsonl`, `.ndjson`, `.csv`, `.tsv`, `.txt` or `.log` file gives none, nor does a
+file that gave more than 30 in one change — on a project of notes they were ticket keys and slugs,
+and the search ran for minutes. The search has a 10 s deadline; past it the hook is silent.
 
 **At the commit (vdm-git 2.19.0+):** `git-guard-prepare` prints the same pairs for the paths it
 prepares. That is where "before completing" becomes an act: a document fixed now goes into the same

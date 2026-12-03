@@ -25,10 +25,22 @@ Usage:
   docs-pairs.py --commit <rev>            a commit against its first parent
   docs-pairs.py --diff <file|->           a unified diff as git prints it, against
                                           the work tree's documents
-Options: --max-docs N (3), --max-ids N (3).
+Options: --max-docs N (3), --max-ids N (3), --timeout S (10): the search over
+the documents stops after S seconds.
 
 Output: one line per document, ranked, then `+N more` when more qualified.
-Nothing at all when there is no pair. Exit 0 whenever it ran; 2 on usage.
+Nothing at all when there is no pair. Exit 0 whenever it ran; 2 on usage; 3
+when the search ran past --timeout — nothing printed, and silence then means
+"not checked", not "no pairs", so a caller that speaks says so.
+
+Names come from code, not data (docs/tasks/docs-pairs-runaway, DL #2). On a
+project of notes and records the "code" of a change was a rewritten line of a
+`.jsonl` journal (741 names) and a `.json` state file (533): of the 1143
+names, 2 came from the one script, the rest were ticket keys, slugs and
+domains; the search over 1194 documents ran for minutes past its hook, and the
+pairs it found were the one list that never moves with the change. So a data file by its extension gives no names, and neither does a
+file that gave more than MAX_FILE_IDS in one change: that is data or a mass
+rewrite, not a rename a document could have described.
 
 Shipped in the lib/ of both plugins that call it (the docs-sync reminder and
 git-guard-prepare), byte for byte the same.
@@ -63,6 +75,12 @@ DOC_SPEC = [":(icase)*.md"]
 TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|specs?|fixtures)/|(^|/)test_[^/]*$|_test\.[^/.]+$|\.(test|spec)\.[^/.]+$")
 # Code files whose diff is data, not code.
 SKIP_CODE = re.compile(r"(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|[^/]*\.lock|[^/]*\.min\.js|[^/]*\.map)$")
+# Data by its extension: records, logs, tables. Its lines are values, never names.
+DATA = re.compile(r"\.(jsonl|ndjson|csv|tsv|txt|log)$", re.IGNORECASE)
+# More names than this from one file in one change: data or a mass rewrite
+# (a `.json` state file gave 533). A rename touches a handful.
+MAX_FILE_IDS = 30
+TIMEOUT_DEFAULT = 10
 
 
 def is_doc(path):
@@ -197,13 +215,13 @@ def see_targets(text):
 
 def main(argv):
     mode, rev, diff_src, paths = None, None, None, []
-    max_docs, max_ids = 3, 3
+    max_docs, max_ids, timeout = 3, 3, TIMEOUT_DEFAULT
     i = 0
     while i < len(argv):
         a = argv[i]
         if a in ("--staged", "--worktree"):
             mode = a[2:]
-        elif a in ("--commit", "--diff", "--max-docs", "--max-ids"):
+        elif a in ("--commit", "--diff", "--max-docs", "--max-ids", "--timeout"):
             if i + 1 >= len(argv):
                 print(f"docs-pairs: {a} needs a value", file=sys.stderr)
                 return 2
@@ -215,6 +233,8 @@ def main(argv):
                 mode, diff_src = "diff", v
             elif a == "--max-docs":
                 max_docs = int(v)
+            elif a == "--timeout":
+                timeout = float(v)
             else:
                 max_ids = int(v)
         elif a == "--":
@@ -270,12 +290,14 @@ def main(argv):
     # not thereby describing the lines that changed in it, and every version bump
     # would pair the manifest with every document that mentions manifests.
     code = {p for p in touched
-            if not is_doc(p) and not SKIP_CODE.search(p)
+            if not is_doc(p) and not SKIP_CODE.search(p) and not DATA.search(p)
             and not any(d in SKIP_DIRS for d in p.split("/")[:-1])}
     ids = set()
     for p in code:
         if not TEST_PATH.search(p):
-            ids |= identifiers(removed.get(p, []))
+            got = identifiers(removed.get(p, []))
+            if len(got) <= MAX_FILE_IDS:
+                ids |= got
 
     # The documents, and their text as this change will meet them.
     if mode == "commit":
@@ -313,11 +335,18 @@ def main(argv):
     if ids:
         pat = "\n".join(sorted(ids)) + "\n"
         where = [rev] if mode == "commit" else (["--cached"] if mode == "staged" else ["--untracked"])
+        # `-o` costs about hits × patterns (25 names 0.1 s, 200 names 17 s on
+        # one HQ project), so the search has a deadline; past it nothing is
+        # printed and the exit says why.
         try:
             r = subprocess.run(
                 ["git", "grep", "-z", "-o", "-I", "-F", "-w", "-f", "-", *where, "--", *DOC_SPEC],
-                cwd=top, input=pat.encode("utf-8"), capture_output=True)
+                cwd=top, input=pat.encode("utf-8"), capture_output=True, timeout=timeout)
             out = r.stdout.decode("utf-8", "replace") if r.returncode in (0, 1) else ""
+        except subprocess.TimeoutExpired:
+            print(f"docs-pairs: the search over the documents ran past {timeout:g} s — not checked",
+                  file=sys.stderr)
+            return 3
         except OSError:
             out = ""
         for line in out.split("\n"):

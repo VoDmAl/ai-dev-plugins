@@ -251,6 +251,7 @@ sender's side reads deferred:». На HEAD 506a485 падают 9 проверо
 - [ ] Итог автору брифа DL #4: `intercom reply intercom-pending-hides-filed --slug intercom-pending-hides-filed-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог ушёл 21.11 (разбор, DL #4)
 - [ ] Итог автору брифа DL #5: `intercom reply sent-counts-deferred-as-unpicked --slug sent-counts-deferred-as-unpicked-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог ушёл 25.11 (разбор, DL #5)
 - [ ] Итог автору замера DL #7: `intercom reply sent-deferred-cost-2026-11-27 --slug sent-deferred-cost-2026-11-27-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог ушёл 27.11 (замер записан, DL #7)
+- [ ] Итог echelon на дополнение DL #3: `intercom reply sent-deferred-start-cost --slug sent-deferred-start-cost-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог 21.11 оставил мяч у нас («правка sent и строки 📤»); пункт добавлен 02.12, при правке
 - [ ] Итог штабу на слово владельца «брать раньше» (DL #6, письмо `vdm-sent-deferred-order-word-1125`): `intercom reply vdm-sent-deferred-order-word-1125 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — письмо уже в архиве, `reply` работает из `_done/` (due: 2026-12-02)
 
 ## References
