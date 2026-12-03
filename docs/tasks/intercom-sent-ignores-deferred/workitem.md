@@ -2,7 +2,7 @@
 title: "intercom: отправитель не будит получателя по письму, которое тот отложил с причиной"
 slug: intercom-sent-ignores-deferred
 description: "sent и строка 📤 читают deferred: — отложенное письмо видно с заметкой, без пробуждения"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-06
 last-updated: 2026-12-02
@@ -55,7 +55,8 @@ last-updated: 2026-12-02
   `deferred:`; `cmd_sent` печатает такое письмо как «read, and deferred by the recipient» с
   заметкой и без указателя; `📤` его не считает; `waits` на нём отказывает. Поле `woken:`
   (DL #2) не понадобилось, Sidetrack #1 снят тем же.
-- **Открыто:** итоги пяти авторам писем — после коммита, со ссылкой на него.
+- **Закрыто 02.12:** коммит 282ece3; итоги ушли всем семи письмам — четырём отправителям, echelon и
+  штабу (на слово владельца и на его бриф от 29.11).
 
 ## Decision Log
 
@@ -247,12 +248,13 @@ sender's side reads deferred:». На HEAD 506a485 падают 9 проверо
       узнаёт отложенное письмо по `deferred:`, не по `status:`; письмо, разобранное в кристалл,
       отложено с заметкой, которая называет кристалл (DL #4); changelog, версия — плюс эвал `sent-deferred-read`
 - [x] Sidetrack #1: замер по транскриптам отправителей, какая строка дала пробуждения; итог в DL #2 — снят правкой, DL #8
-- [ ] Итог автору брифа: `intercom reply intercom-sent-ignores-deferred --slug intercom-sent-ignores-deferred-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог уже ушёл (частичный, DL #1), второму нужен свой slug
-- [ ] Итог автору брифа DL #4: `intercom reply intercom-pending-hides-filed --slug intercom-pending-hides-filed-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог ушёл 21.11 (разбор, DL #4)
-- [ ] Итог автору брифа DL #5: `intercom reply sent-counts-deferred-as-unpicked --slug sent-counts-deferred-as-unpicked-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог ушёл 25.11 (разбор, DL #5)
-- [ ] Итог автору замера DL #7: `intercom reply sent-deferred-cost-2026-11-27 --slug sent-deferred-cost-2026-11-27-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог ушёл 27.11 (замер записан, DL #7)
-- [ ] Итог echelon на дополнение DL #3: `intercom reply sent-deferred-start-cost --slug sent-deferred-start-cost-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог 21.11 оставил мяч у нас («правка sent и строки 📤»); пункт добавлен 02.12, при правке
-- [ ] Итог штабу на слово владельца «брать раньше» (DL #6, письмо `vdm-sent-deferred-order-word-1125`): `intercom reply vdm-sent-deferred-order-word-1125 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — письмо уже в архиве, `reply` работает из `_done/` (due: 2026-12-02)
+- [x] Итог автору брифа: `intercom reply intercom-sent-ignores-deferred --slug intercom-sent-ignores-deferred-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог уже ушёл (частичный, DL #1), второму нужен свой slug — ушёл 02.12, ссылка 282ece3
+- [x] Итог автору брифа DL #4: `intercom reply intercom-pending-hides-filed --slug intercom-pending-hides-filed-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог ушёл 21.11 (разбор, DL #4) — ушёл 02.12, ссылка 282ece3
+- [x] Итог автору брифа DL #5: `intercom reply sent-counts-deferred-as-unpicked --slug sent-counts-deferred-as-unpicked-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог ушёл 25.11 (разбор, DL #5) — ушёл 02.12, ссылка 282ece3
+- [x] Итог автору замера DL #7: `intercom reply sent-deferred-cost-2026-11-27 --slug sent-deferred-cost-2026-11-27-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог ушёл 27.11 (замер записан, DL #7) — ушёл 02.12, ссылка 282ece3
+- [x] Итог echelon на дополнение DL #3: `intercom reply sent-deferred-start-cost --slug sent-deferred-start-cost-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог 21.11 оставил мяч у нас («правка sent и строки 📤»); пункт добавлен 02.12, при правке — ушёл 02.12, ссылка 282ece3
+- [x] Итог штабу на слово владельца «брать раньше» (DL #6, письмо `vdm-sent-deferred-order-word-1125`): `intercom reply vdm-sent-deferred-order-word-1125 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — письмо уже в архиве, `reply` работает из `_done/` (due: 2026-12-02) — ушёл 02.12, ссылка 282ece3
+- [x] Итог штабу на его бриф `sent-recipient-deferred-start` (29.11, отложен до рабочей сессии; найден в ящике при правке) — ушёл 02.12, ссылка 282ece3
 
 ## References
 
