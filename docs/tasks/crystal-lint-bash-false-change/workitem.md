@@ -5,10 +5,11 @@ description: "Убрать ложную тревогу хука на коман�
 status: ready
 session-type: short-bug
 created: 2026-11-03
-last-updated: 2026-11-04
+last-updated: 2026-11-28
 relates-to:
   - "[[late-grow/workitem|late-grow]]"
   - "[[outgoing-ladder/workitem|outgoing-ladder]]"
+  - "[[crystal-lint-orphans-unversioned-workitem/workitem|crystal-lint-orphans-unversioned-workitem]]"
 ---
 
 # crystal-lint --bash-hook называет изменённым файл, который команда не трогала
@@ -114,6 +115,28 @@ exit 0. Счёт: все `~/.claude/projects/**/*.jsonl` этой машины, 
 пропускает (DL #2); назовёт ли кто-то ещё, не проверено. Достаточно ли этого и какой у кристалла приоритет, решает
 сессия, которая его возьмёт. Окончательный итог отвечает на оба письма.
 
+### #4 / 2026-11-28 / Третье письмо того же отправителя: на 2.85.0 дефект прежний, 314 тревог за три недели
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** Письмо `crystal-lint-bash-hook-untracked-false-alarm` — intercom-ящик ai-dev-plugins, `_done/`; не
+скопировано (DL #1). Прогон установленной 2.85.0 на дереве отправителя, синтетические payload'ы, только чтение, mtime и
+размер всех трёх workitem'ов до и после совпали: слово только в выводе → exit 2, слово в `cat` → exit 2, `git status`
+без слова → exit 0; названы все три файла. Счёт способом DL #3, по полю `type: hook_blocking_error`, одна запись — одна
+тревога, с 2026-11-05 00:00 местного по утро 28.11: 314 из 999 блокирующих ошибок всех хуков, 27 проектов, 177
+транскриптов, до 22 в одном, 6 на дереве отправителя, 4 в этом репозитории. Окно начинается после окна DL #3. На чтение
+и запись не разбиты.
+**Context:** Отправитель пишет в третий раз (03.11, 04.11, 28.11), кристалл с 03.11 в `ready`. Новое в письме: тот же
+класс у `--hook` на Edit — правка, добавившая в неотслеживаемый workitem одну пустую секцию, назвала пять побегов,
+открытых с июля, «Open sidetracks this change introduced». Предложения письма: снимок хешей в PreToolUse(Bash) или
+mtime новее начала команды; для Edit по неотслеживаемому файлу — база с диска до правки.
+**Why:** Хеши в PreToolUse — вариант C, отвергнутый в DL #2; mtime новее начала команды — вариант A. Рекомендация DL #2
+не меняется. Часть про `--hook` — дефект кристалла
+[[crystal-lint-orphans-unversioned-workitem/workitem|crystal-lint-orphans-unversioned-workitem]], второй его случай в
+поле: чинится там, здесь только ссылка.
+**Implication:** Цена ожидания теперь измерена: в среднем 13 тревог в день, почти треть всех блокирующих ошибок хуков.
+Приоритет по-прежнему решает сессия, которая возьмёт кристалл. Окончательный итог отвечает на три письма.
+
 ## Sidetracks
 
 ### #1. Сосед comms-sent-check устроен так же, но текст у него честный
@@ -156,12 +179,14 @@ this session did not mark sent: tell the owner». Счёт тем же спос�
 - [ ] Sidetrack #2: свежая запись через Write плюс команда только для чтения — учесть при выборе варианта и в RED
 - [ ] Outcome отправителю, окончательный: `intercom reply crystal-lint-bash-hook-false-change --done "<что сделано>"
       --link <url> --ball "<у кого мяч — что>"` (промежуточный ушёл 2026-11-03); в тексте назвать и второе письмо,
-      `crystal-lint-bash-hook-untouched-workitem` (промежуточный итог ему ушёл 2026-11-04)
+      `crystal-lint-bash-hook-untouched-workitem` (промежуточный итог ему ушёл 2026-11-04), и третье,
+      `crystal-lint-bash-hook-untracked-false-alarm` (промежуточный ушёл 2026-11-28, DL #4)
 
 ## References
 
 - Письмо `crystal-lint-bash-hook-false-change` — intercom-ящик ai-dev-plugins, `_done/`; не скопировано (DL #1)
 - Письмо `crystal-lint-bash-hook-untouched-workitem` — там же, не скопировано (DL #3)
+- Письмо `crystal-lint-bash-hook-untracked-false-alarm` — там же, не скопировано (DL #4)
 - [[late-grow/workitem|late-grow]] — откуда взялся хук: Sidetrack #3, DL #7, #8
 - `tests/crystal-lint-bash.test.sh` — его тесты, без коммита в фикстурах
 - Воспроизведение: `--bash-hook` в корне дерева с незакоммиченным workitem'ом, где есть побег без чекбокса, на stdin

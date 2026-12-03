@@ -5,10 +5,11 @@ description: "Каждый пункт «ждёт твоего слова» не�
 status: ready
 session-type: prd-prep
 created: 2026-11-19
-last-updated: 2026-11-19
+last-updated: 2026-11-22
 relates-to:
   - "[[learn-install-and-deep-pass/workitem|learn-install-and-deep-pass]]"
   - "[[promise-watcher/workitem|promise-watcher]]"
+  - "[[bare-ticket-number-in-reply/workitem|bare-ticket-number-in-reply]]"
 ---
 
 # Просьба о слове владельца — пунктами с тем, что они делают, и ссылкой: правило слоя и проверка в конце хода
@@ -57,7 +58,9 @@ link», а владелец просит ссылки.
   владельцу.
 - **Проверка** — не начата. Ближайший родственник по механике — Stop-хук `crystal-grow-nudge.sh` (считает вопросы
   владельцу в ответе) и кристалл [[promise-watcher/workitem|promise-watcher]] (сторож обещаний в разговоре): признак
-  «ответ просит слова владельца» и счёт вопросов, вероятно, общие — не сверял.
+  «ответ просит слова владельца» и счёт вопросов, вероятно, общие — не сверял. С 2026-11-22 у той же Stop-точки и
+  того же правила слоя второй кристалл — [[bare-ticket-number-in-reply/workitem|bare-ticket-number-in-reply]]
+  (голый номер задачи, когда ключ уже назван); один хук на оба признака или два — решить при реализации первого.
 
 ## Decision Log
 

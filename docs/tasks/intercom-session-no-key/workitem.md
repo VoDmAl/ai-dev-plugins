@@ -2,7 +2,7 @@
 title: "Сессия intercom без ключа проекта: письмо идёт по своему роду, тормоз — лимит vdx на машину"
 slug: intercom-session-no-key
 description: "Снять ключ intercom.session и предложения его включить; письма агентов везде берёт сессия intercom"
-status: in-progress
+status: done
 session-type: prd-work
 created: 2026-11-19
 last-updated: 2026-11-20
@@ -162,7 +162,7 @@ intercom по-прежнему «берёт» письма, и строка пр
 - [x] SKILL.md intercom: § Intercom sessions, умолчания (`session: false`), «The key is off by default…»; README, если
       там есть ключ (2.83.0)
 - [x] Sidetrack #1 (vdm 2.85.0, DL #5): замершая сессия intercom — в этом кристалле или своим; обещано штабу в итоге 19.11 (due: 2026-11-26)
-- [ ] Итог штабу о второй половине (HQ и замершая сессия) — `send` с `--reply-to <штаб>/intercom-session-no-key-outcome`,
+- [x] (20.11, `intercom-session-no-key-outcome-2`, `3c20ce9` и `d09a52f`) Итог штабу о второй половине (HQ и замершая сессия) — `send` с `--reply-to <штаб>/intercom-session-no-key-outcome`,
       и штабу-пилоту — с `--reply-to <штаб-пилот>/intercom-hq-live-letters-to-hq-outcome` (due: 2026-11-26)
 - [x] Версия vdm, `PROJECT_CHANGELOG.md`, синтез `docs/model/suite.md` — 2.82.0 и 2.83.0 (19.11)
 - [x] Итоги 19.11 (`75071c1`, `711b1cb`): `intercom-session-no-key` — частично, мяч у нас (HQ, замершая сессия) до 26.11;

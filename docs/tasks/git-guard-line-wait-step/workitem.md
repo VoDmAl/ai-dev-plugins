@@ -5,7 +5,7 @@ description: "Встроить в строку git-guard шаг ожидания
 status: in-progress
 session-type: other
 created: 2026-11-08
-last-updated: 2026-11-16
+last-updated: 2026-11-21
 ---
 
 # Строка коммита ждёт вершину другой машины: шаг `echelon guard wait` перед `git commit`
@@ -287,10 +287,17 @@ pre-commit-line`, команду назначает профиль vdx; пути
       общий `git hook run … pre-commit-line`, команду назначает профиль vdx
 - [x] Sidetrack #3: место шага в трёх формах строки и в коротком вызове; что делает форма «весь
       индекс» после того, как шаг сменил индекс — решено, DL #2
-- [ ] Живой прогон шага на этом репозитории: код, stderr, время; шаг может переписать индекс, коммита
+- [x] Живой прогон шага на этом репозитории: код, stderr, время; шаг может переписать индекс, коммита
       нет. До кода прочитать `refrace.wait` в checkout echelon — when: vdx записал событие в профиль
       и `vdx doctor --fix` прошёл на этой машине; check: `git hook list --allow-unknown-hook-name
-      pre-commit-line` в корне этого репозитория даёт код 0 и имя хука
+      pre-commit-line` в корне этого репозитория даёт код 0 и имя хука — прогнан сессией intercom
+      21.11 на этой машине (письмо vdx `commit-line-wait-hook-assigned`): `git hook list` — 0 и
+      `echelon-commit-wait`; `git hook run --allow-unknown-hook-name --ignore-missing pre-commit-line`
+      — код 0 за 1 с, stdout и stderr пустые, `git ls-files -s` и `HEAD` до и после одинаковы. По
+      шапке обёртки echelon, которую хук зовёт, 0 — коммитить, «не сверено» и падение
+      echelon печатают строку в stderr; тишина — ждать было нечего. Хелпер на PATH — vdm-git 2.30.0,
+      шаг в нём есть. НЕ прогнано: ветка другой машины доезжает во время ожидания — этот путь
+      вживую не устроить без коммита со второй машины
 - [x] Red-тесты в `tests/git-guard-prepare.test.sh`: хук на `pre-commit-line` назначен в конфиге
       фикстуры → шаг `git hook run --allow-unknown-hook-name --ignore-missing pre-commit-line &&`
       в строке раньше сверки и `git commit` (DL #2, #3), во всех трёх формах и в коротком вызове;

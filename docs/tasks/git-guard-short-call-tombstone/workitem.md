@@ -5,7 +5,7 @@ description: "Короткий вызов на выходе оставляет �
 status: in-progress
 session-type: short-bug
 created: 2026-11-10
-last-updated: 2026-11-19
+last-updated: 2026-11-27
 ---
 
 # git-guard: короткий вызов после коммита пропадает без заглушки, повторный запуск даёт голое «No such file»
@@ -102,6 +102,31 @@ call», `rm_trio`, цикл с `consumed` → `rm_trio … "already committed as
 
 **Status:** open
 
+### #2. Заглушка «already committed as <HEAD подготовки>» без коммита: ловушка видит `$?`=0 на сигнале
+
+**Возникло в:** письмо HQ-сессии одного проекта, 2026-11-27 (адрес — в References)
+**Описание:** случай. Строку подготовили в 00:39 EST. Сессия до 11:30 трижды заново делала `git add` двух путей из
+списка, каждый раз сверяя index = worktree. В 11:30 владелец запустил короткий вызов и получил только
+`git-guard: this line is void — already committed as 26d032c; ask for a new one`. Коммита не было: `git log -1` и
+`ls-remote` дают тот же 26d032c, это HEAD из `.meta`. `.txt` подготовки на месте, `--pending` показывал строку ждущей,
+`--supersede` прошёл.
+Кто писал заглушку. `rm_trio` удаляет `.txt`, а `.txt` лежал, значит не он. Остаётся ловушка выхода самого скрипта
+(`git_guard_ran` в блоке «The short call»): `rc=$?` равен 0, и заглушка берёт sha из `git rev-parse HEAD`. Гипотеза
+отправителя («`.blobs` разошёлся с индексом после повторного `git add`») к этому не ведёт: расхождение ловит проверка
+дрейфа, и строка выходит с 1.
+Проверено 2026-11-27 копией ловушки в scratchpad, без git. `sh` машины (`/bin/sh`, macOS) получает сигнал прямо,
+пока тело ещё идёт. Для `INT` код выхода 0, для `HUP` 129, `TERM` 143, `PIPE` 141. Во всех четырёх случаях `$?` в
+начале ловушки равен 0, и заглушка записана. Ctrl-C всей группе процессов (как в терминале) заглушку не записал.
+Так короткий вызов, оборванный сигналом (закрыли панель, оборвался `!`, timeout), объявляет себя закоммиченным,
+хотя коммита нет. Что оборвало вызов у отправителя, не установлено.
+Правка, видимо, такая. (1) Подготовка вписывает в скрипт свой HEAD, и ловушка пишет заглушку, только если `rc` равен
+0 и HEAD сдвинулся. Иначе выход 1, скрипт цел. (2) Явные `trap 'exit 129' HUP` и т. п., чтобы `$?` был правдой.
+(3) `short_call` (`--pending`, напоминание) не называет заглушку ждущим вызовом. Это уже записано как «Учесть» в
+«Текущей модели» и не сделано: отправитель видел именно это. Четвёртую просьбу письма («если обезвредило расхождение
+индекса, так и сказать») снимает (1): расхождение заглушку не пишет.
+
+**Status:** open
+
 ## Next actions
 
 - [x] Выбрать форму заглушки после успеха и поведение на отказе (вопросы 1 и 2 в «Текущей модели»), записать в DL — DL #2
@@ -111,6 +136,9 @@ call», `rm_trio`, цикл с `consumed` → `rm_trio … "already committed as
       бамп vdm-git (`plugin.json` + `marketplace.json`), запись в `PROJECT_CHANGELOG.md`
 - [ ] Sidetrack #1: решить вместе с правкой или отдельным коммитом (правило: соседний дефект того же класса — в той же
       сессии, своим коммитом)
+- [ ] Sidetrack #2: красный тест без коммита — короткий вызов, оборванный `HUP`/`TERM` в теле, оставляет скрипт целым
+      и не пишет «already committed»; затем правка (1)–(3) из побега, бамп vdm-git, changelog
+- [ ] Second outcome to the HQ of the project that reported Sidetrack #2 (разбор ушёл 27.11, `git-guard-short-call-false-committed-outcome`): правка git-guard (vdm-git) и второй ответ с версией — intercom reply git-guard-short-call-false-committed --slug git-guard-short-call-false-committed-fixed --done "<версия vdm-git, что теперь пишет оборванный вызов>" --ball "nobody — closed"
 - [x] (19.11, после закрытия замершей сессии; пункт о напоминании не подтвердился по транскрипту) Итог отправителю второго случая: `reply git-guard-short-call-vanishes-after-failed-check` — письмо держит
       сессия intercom, замершая на недельном лимите; взять после того, как владелец её закроет
 - [x] (19.11, `vdm-git-short-call-tombstone-outcome`, `e588bbf`) Outcome to `echelon`: intercom reply vdm-git-short-call-tombstone --done "<версия vdm-git и что печатает второй запуск>" --ball "nobody — closed"
@@ -121,3 +149,5 @@ call», `rm_trio`, цикл с `consumed` → `rm_trio … "already committed as
   самом inbox). Не скопирован: письмо живёт в хранилище intercom, его суть пересказана выше.
 - `[[git-guard-line-lifetime/workitem|git-guard-line-lifetime]]`: откуда `.gone`, заглушки и `housekeep` (DL #2, #3).
 - `[[git-guard-commit-off-branch/workitem|git-guard-commit-off-branch]]`: ложное «no short call» после запуска.
+- Письмо к Sidetrack #2: `~/.claude/vdm/intercom/ai-dev-plugins/_done/git-guard-short-call-false-committed.md`
+  (intercom, вне репозитория, 2026-11-27). Пересказано, не скопировано.

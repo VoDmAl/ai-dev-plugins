@@ -5,7 +5,7 @@ description: "Черновик, который видел владелец, и �
 status: in-progress
 session-type: prd-work
 created: 2026-10-27
-last-updated: 2026-10-28
+last-updated: 2026-11-19
 ---
 
 # Версии исходящих писем переживают отправку и чистку транскриптов
@@ -269,6 +269,23 @@ vdm-comms 0.37.2.
 - [x] Sidetrack #3 — решить по каждому предложению: letters, журнал вычерков проекта или ничего — (1) § 5, (2) § 7,
       (3) ничего; vdm-comms 0.37.2
 
+### #4. Что считает `edited` у ушедшего письма: цитата Gmail — нет, выделение владельца — тоже нет
+
+**Возникло в:** письмо echelon `mail-draft-body-versions-followup`, 2026-11-18 (сессия intercom 2026-11-19; пересказ,
+письмо в `_done/` intercom-ящика ai-dev-plugins), вдогонку к `mail-draft-body-versions-edited`
+**Описание:** echelon напоминает открытый пункт про ссылку из `comms-versions.py` (на 18.11 скрипт `echelon` не
+называет, черновик без файла читается только командой echelon) и уточняет поле `edited` у строки `sent`. С 09.11
+(коммит echelon `2fb8c07`) историю переписки, которую Gmail дописывает под ответом, `edited` правкой владельца не
+считает: слова сравниваются только в своей части письма — до этого ответ в ветку мог выйти «правленым» из-за одной
+цитаты. Граница, которая остаётся: выделение, добавленное владельцем в Gmail перед отправкой (`*…*`), `edited` не
+видит — звёздочки стираются вместе с переносами строк (два письма одного проекта 11.11). Правка — в очереди echelon,
+срока нет. Для нас: правку **разметки** по `edited` не брать, пока она не легла; правку слов — брать.
+
+**Status:** open
+
+- [ ] Sidetrack #4: в ссылке на `echelon drafts versions` (пункт ниже) и в letters § 9 сказать, что `edited` не видит
+      выделения владельца в Gmail — правку разметки по нему не брать, пока echelon не закроет свой побег
+
 ## Next actions
 
 - [x] Решение владельца: как не потерять транскрипты до сбора — DL #2, `cleanupPeriodDays: 45` поставлен
@@ -299,7 +316,9 @@ vdm-comms 0.37.2.
       «Текущей модели»
 - [ ] Сослаться на `echelon drafts versions <проект> --json` из `comms-versions.py` (и из letters § 9, где читают
       вычерки): черновик без файла теперь читается там; правку владельца брать по `edited`, не построчным diff.
-      Мяч из `mail-draft-body-versions-outcome-2`, уточнения — `mail-draft-body-versions-edited`
+      Мяч из `mail-draft-body-versions-outcome-2`, уточнения — `mail-draft-body-versions-edited` и
+      `mail-draft-body-versions-followup` (Sidetrack #4)
+- [ ] Outcome to echelon after the link: intercom reply mail-draft-body-versions-followup --done "<где ссылка, с какой версии vdm-comms>" --link <commit> --ball "nobody — closed"
 - [ ] Решить, просить ли echelon перенести прошлое: тела черновиков 27.09–27.10 из `_drafts/trace.jsonl` к нему и связать
       их id с «Отправленными» (по нашему слову, срока нет). Это и есть Sidetrack #1, только руками echelon
 - [x] Последний прогон сборщика — сделан 2026-11-19: `old_sessions.py` дал `alive before: 0` на обеих машинах (код 0).

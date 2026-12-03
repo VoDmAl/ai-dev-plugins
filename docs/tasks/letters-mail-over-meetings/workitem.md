@@ -5,7 +5,7 @@ description: "Письмо — основной канал; встреча — �
 status: in-progress
 session-type: prd-prep
 created: 2026-10-28
-last-updated: 2026-10-29
+last-updated: 2026-11-23
 ---
 
 # vdm-comms:letters — шаг после письма: письмо — основной канал, встреча — с тем, кто ответил
@@ -65,9 +65,13 @@ last-updated: 2026-10-29
   `meeting-windows`, на 2026-10-29 status `ready`, не построен). § 4 ссылается «by the calendar,
   through the access layer» и называет класс сдвигаемых: регулярные встречи, где организатор
   владелец, остальное — по слову владельца (DL #4, #5). Имя инструмента — после итога echelon.
+  Класс в § 4 шире, чем надо: серия владельца без других участников — занятость, а не фоновый
+  блок, как echelon писал в замере DL #4; поправка echelon 2026-11-20 — Sidetrack #1.
+  2026-11-23 инструмент построен — `meeting_windows` (коммит echelon `d2da5a35`); итог — Sidetrack #2.
 - Соседний кристалл [[letters-premature-ask/workitem|letters-premature-ask]] вышел тем же бампом
   0.39.0 и закрыт 2026-10-29.
-- Открыт один пункт — ждём хода echelon без срока: имя инструмента окон итогом `meeting-windows`.
+- Открыты два пункта, оба — ход основной сессии, решать вместе (одна строка § 4): правка класса
+  сдвигаемых в § 4 (Sidetrack #1) и называть ли в § 4 инструмент окон `meeting_windows` (Sidetrack #2).
 
 ## Decision Log
 
@@ -181,6 +185,49 @@ last-updated: 2026-10-29
 
 ## Sidetracks
 
+### #1. § 4: блоки владельца без других участников — занятость, их не сдвигать
+
+**Возникло в:** письмо echelon `letters-owner-blocks-not-movable` (2026-11-20) в хранилище intercom,
+продолжает `echelon/meeting-windows-owner-series-is-busy`; к DL #4, #5 и пункту § 4 «The step after
+goes by letter…». Пересказано, не скопировано: письмо называет серию и личное дело владельца.
+**Описание:** echelon поправляет свой замер из DL #4. Единственная регулярная серия владельца без
+других участников — не фоновый блок, а занятость: по слову владельца (20.11, передано echelon) ею он
+заранее закрывает время, когда не может, — край своего рабочего дня в своём часовом поясе и разовые
+личные дела. В § 4 (`plugins/vdm-comms/skills/letters/SKILL.md`, строки 234–235, vdm-comms 0.43.0)
+сдвигаемое — «the owner's recurring meetings they organise»; эта серия под него попадает, и на
+срочном треке правило дало бы её сдвинуть и предложить окно глубокой ночью у владельца. Замер
+echelon (11 серий, 28 встреч) брал только серии с участниками, а в § 4 это условие не попало.
+Предложение echelon: «what can move is the owner's recurring meetings they organise with other
+attendees; the owner's own blocks with no one else in them are busy and do not move; anything else
+only by the owner's word». Второе, на усмотрение основной сессии: окно для повторяющейся встречи —
+пересечение свободного времени каждого участника на каждом повторе, время — из ответа календаря без
+округления (полевой случай: окно округлили до часа, и через неделю оно приходилось на занятое время
+владельца). Это скорее правило инструмента окон echelon (`meeting-windows`, его DL #3), чем § 4.
+
+**Status:** open
+
+### #2. Итог echelon: инструмент окон `meeting_windows` построен — называть ли его в § 4
+
+**Возникло в:** Next actions, пункт «Решить, называть ли имя инструмента окон в § 4…» — его событие
+наступило: итог echelon `letters-mail-over-meetings-refined-outcome-outcome` (2026-11-23) в хранилище
+intercom, продолжает наш `letters-mail-over-meetings-refined-outcome`. Коммит `d2da5a35` в checkout
+echelon есть (`git log`, 2026-11-23); сам инструмент я не вызывал. Пересказано, не скопировано:
+письмо называет календарь работы владельца и проекты штабов.
+**Описание:** по письму echelon, инструмент чтения его MCP `meeting_windows {who, days?, minutes?,
+hours?}` по почте собеседника и горизонту даёт окна, где тот свободен по календарю, и при каждом —
+встречи владельца в это время с пометкой: «подвинуть» (регулярная, организатор владелец, есть другие
+участники), «по слову владельца» (разовая или чужая), «свободно у обоих», «неизвестно» с причиной.
+Серия владельца без других участников — занятость, окна до её конца не предлагаются: поправка
+Sidetrack #1 в инструменте уже есть. Открыт только проектам, которым echelon раскладывает календарь
+работы (сейчас двум штабам); остальные видят его в строке «есть, проекту закрыто» с путём
+`request_access`. Предложение echelon для § 4: вместо «by the calendar, through the access layer» —
+«the access layer's meeting_windows». За имя: сессия зовёт инструмент без поиска. Против: § 4 читают
+все проекты, а инструмент открыт двум, и имя чужого инструмента в публичном скилле устареет при его
+переименовании. Решить вместе с Sidetrack #1 — та же строка § 4, и класс сдвигаемых инструмент уже
+несёт. Мяч echelon, без срока: календари штабов в окнах и помощник планирования (его Sidetracks #3, #4).
+
+**Status:** open
+
 ## Next actions
 
 - [x] § 4 `plugins/vdm-comms/skills/letters/SKILL.md`, пункт «End the request with what happens once
@@ -211,9 +258,17 @@ last-updated: 2026-10-29
       vdm-comms 0.39.0, коммит `cbe77c3` (ещё не запушен); мячи — echelon: передать штабу; имя
       инструмента окон итогом `meeting-windows`
 - [ ] Решить, называть ли имя инструмента окон в § 4 или оставить «by the calendar, through the access layer»
-      (DL #4, #5) — when: echelon прислал итог своего `meeting-windows`; check: `/vdm:intercom check` (письмо
-      echelon о `meeting-windows`) или статус `docs/tasks/meeting-windows/workitem.md` в checkout echelon
-      (`intercom role access-layer --path`). Ждём хода echelon, срока нет
+      (DL #4, #5) — итог echelon пришёл 2026-11-23, инструмент `meeting_windows` построен: см. Sidetrack #2.
+      Решать вместе с правкой класса сдвигаемых (пункт ниже) — та же строка § 4. Затем ответа echelon не
+      нужно: мяч в его итоге наш, срока нет
+
+### Pending sidetracks
+
+- [ ] см. Sidetrack #1 — § 4: условие «with other attendees» и строка о блоках владельца без
+      участников; бамп `vdm-comms`, `marketplace.json`, запись в `PROJECT_CHANGELOG.md`. Затем
+      Outcome to `echelon`: intercom reply letters-owner-blocks-not-movable --done "<что легло в
+      § 4, версия vdm-comms>" --ball "echelon — инструмент окон meeting-windows, срока нет"
+      (письмо в `_done/`, `reply` найдёт его там)
 
 ## References
 

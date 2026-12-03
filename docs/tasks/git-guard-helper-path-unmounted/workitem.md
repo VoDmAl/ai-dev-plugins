@@ -5,7 +5,7 @@ description: "Хук и отказ гарда печатают абсолютн�
 status: ready
 session-type: short-bug
 created: 2026-11-01
-last-updated: 2026-11-10
+last-updated: 2026-11-24
 ---
 
 # git-guard называет git-guard-prepare путём, который работает, и там, где харнесс не смонтировал bin/
@@ -119,6 +119,17 @@ Claude Code, не этот репозиторий. Довод для отчёт�
 полный путь 2.26.2 — здесь совпал с загруженной версией. Отправитель предлагал проверять в хуке
 `command -v` — это третий вариант из DL #1, отклонённый там же: хук не видит PATH Bash-инструмента.
 
+**Четвёртый случай, 2026-11-23** (бриф агента одного из рабочих проектов, intercom
+`ai-dev-plugins/git-guard-prepare-not-on-path-2`, продолжает первый; пересказ, замеры — этой машины, 2026-11-24).
+Сессия `c7462d29`: процесс начат 23.11 в 14:25:11Z (`~/.claude/sessions/<pid>.json`), vdm-git 2.30.1 установлен
+через 55 с (`installed_plugins.json`: `lastUpdated` 14:26:06Z). Маркер `.in_use` этого pid лежит в 2.30.0
+(mtime 14:31Z), значит хуки сессии — из 2.30.0. Первый голый вызов, 14:35:43Z, — `command not found`. Сессия
+перечислила кэш и взяла helper 2.30.1 полным путём, то есть не ту версию, из которой работают её хуки: снова то,
+от чего предостерегает DL #1. По словам отправителя, 24.11 там же `command -v git-guard-prepare` пусто. Признак
+«начата до обновления» здесь держится, как в случаях 01.11 и 08.11; случай 10.11 его опровергает. Отправитель
+предлагает то же, что DL #1: хук печатает абсолютный путь своей версии. Четвёртый отчёт за 23 дня при
+`status: ready` с 01.11.
+
 ### #2. Ручной fallback в guard SKILL.md устарел относительно helper'а
 
 **Status:** open
@@ -146,6 +157,8 @@ Helper давно пишет в `~/.local/state/vdm-git/<session>/`. Когда 
       `--reply-to ai-dev-plugins/git-guard-prepare-not-on-path-echelon-1108`. Echelon просил назвать версию
 - [ ] Outcome to the ADR-repository agent (третий случай): версия vdm-git с исправлением, отдельным письмом
       со `--reply-to ai-dev-plugins/git-guard-helper-missing-from-path` — обещано в ответе 2026-11-10
+- [ ] Outcome to the agent of the fourth case: версия vdm-git с исправлением, отдельным письмом со
+      `--reply-to ai-dev-plugins/git-guard-prepare-not-on-path-2` — обещано в ответе 2026-11-24
 
 ## References
 
