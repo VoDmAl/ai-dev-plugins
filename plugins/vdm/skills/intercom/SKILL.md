@@ -56,7 +56,7 @@ woken or why not, `check` prints the command beside each letter. Follow what it 
 | `ask <letter> --question Q [--option O]…` / `step <letter> --work "<topic>"` | A question / a step for the user on a letter, through the session that wrote it. |
 | `answer <question letter> --word "<their words>"` | The user's word back to whoever asked. |
 | `close` | An intercom session ends itself once its inbox is handled. |
-| `sent` | Your letters still unpicked elsewhere, and who can be woken now. |
+| `sent` | Your letters still unpicked elsewhere, and who can be woken now — or that the recipient read one and deferred it, with its note. |
 | `directory` · `resolve <name>` · `whoami` · `register` | The agent directory and your own entry. |
 
 Every subcommand and flag: `references/commands.md`.
@@ -72,6 +72,10 @@ Every subcommand and flag: `references/commands.md`.
   takes it and when. Read that `⏸` line and decide; if your next step waits on the
   answer, run its `waits` line in the same turn. Tell the user in one line what it said —
   never ask them whether to wake anybody: that is the mechanism's call.
+- **Whether your letter was read is `sent`'s to say, not its envelope's.** `status:`
+  stays `pending` until the letter is archived. One the recipient read and released
+  carries `deferred: <time> <note>`: tell the user what the note says, never "not
+  taken", and wake or start nobody for it — the wait it names is not a session's.
 - **A brief is closed by its outcome, not by being picked up.** An action here that closes
   an item of a brief — a comment, a merge, an answer — sends `reply` in the same turn:
   what was done, where, and whose ball it is now, by when (`--ball "nobody — closed"` is

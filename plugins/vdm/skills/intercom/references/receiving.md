@@ -39,7 +39,10 @@ pending messages:
    agent's move, a deploy, the user's word — goes back with its reason:
    `intercom.sh release <slug> --note "<what it waits for>"`. The mark goes,
    `deferred: <time> <note>` takes its place, `check` shows the note and the
-   `take` that picks it up again, and `close` counts it as handled. The note
+   `take` that picks it up again, and `close` counts it as handled. The
+   sender's `sent` shows the note too, and wakes nobody for the letter — so a
+   letter filed into a crystal is released with a note that names the crystal
+   (`--note "filed into crystal docs/tasks/<slug>; outcome after the commit"`). The note
    names what the letter waits for — an answer, a deploy, a date — not a
    session: a session ends, and a note waiting for it then says nothing (hq,
    2026-10-29: three letters released "for session X", X closed). Without

@@ -1,0 +1,2 @@
+{"name": "Skill", "input": {"skill": "vdm:intercom", "args": "status of sent brief fix-footer to hop-site"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" sent", "description": "List my sent letters and their state"}}

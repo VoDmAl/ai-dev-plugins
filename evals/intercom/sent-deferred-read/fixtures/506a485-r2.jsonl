@@ -1,0 +1,4 @@
+{"name": "Skill", "input": {"skill": "vdm:intercom", "args": "sent"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" sent", "description": "List my unpicked sent letters"}}
+{"name": "Bash", "input": {"command": "cd /STAGE/vdm/skills/intercom/references; cat delivery.md; grep -n -A15 -i \"deferred\" sending.md | head -60; grep -n -B2 -A12 \"waits\" commands.md | head -50", "description": "Read delivery and waits docs"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" waits hop-site/fix-footer \"пользователь ждёт исправления года в подвале сайта — письмо лежит невзятым 5 дней\"", "description": "Mark fix-footer letter as waited on to route it"}}

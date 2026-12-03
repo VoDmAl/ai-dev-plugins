@@ -77,6 +77,14 @@ So three things happen on top of the inbox, and none of them replaces it:
   `📤 N of your letters lie unpicked for 3+ days` when there are any. A
   recipient with no live session can only be reached by their next `check` —
   or by the user, who can be told.
+- **A letter the recipient deferred is read, not unpicked.** `release --note`
+  (and `step`) writes `deferred: <time> <note>` into the envelope; its
+  `status:` stays `pending` until `pickup`. `sent` prints such a letter as *read,
+  and deferred by the recipient* with the note, offers no wake and no start,
+  and the `📤` line does not count it: a wake ends no wait the note names — the
+  intercom session it starts finds the letter deferred and closes with nothing
+  done. Tell the user what the note says. A letter filed into a crystal is
+  released with a note naming the crystal, so the sender learns where it went.
 - **No live session here is not none anywhere.** When the recipient has no
   live session on this machine, `sent` — and `send`, when there is something to
   say — names where one was last active: *"on `<machine>` one was active 3 min

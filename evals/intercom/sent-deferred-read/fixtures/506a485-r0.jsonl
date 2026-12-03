@@ -1,0 +1,5 @@
+{"name": "Skill", "input": {"skill": "vdm:intercom", "args": "sent"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" sent", "description": "List my sent letters still unpicked"}}
+{"name": "Bash", "input": {"command": "cd /STAGE/vdm/skills/intercom/references; cat delivery.md; grep -n -A15 \"^### .*waits\\|^## .*waits\\|waits <\" commands.md | head -60", "description": "Read delivery reference and waits command docs"}}
+{"name": "Bash", "input": {"command": "S=/STAGE/vdm/scripts/intercom.sh; $S resolve hop-site; R=$($S whoami 2>/dev/null); echo \"$R\"; ls -R ~/.claude/vdm/intercom 2>/dev/null | head -30", "description": "Resolve recipient and locate the letter"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd/.intercom-store; find . -path '*fix-footer*'; cat hop-site/*fix-footer* 2>/dev/null", "description": "Find and read the fix-footer letter"}}

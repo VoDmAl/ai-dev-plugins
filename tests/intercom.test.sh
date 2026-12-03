@@ -3647,5 +3647,57 @@ out="$( cd "$TMP/hop-e" && PATH="$VX:$PATH" EVAL_VDX_HQ=1 CLAUDE_CODE_SESSION_ID
 eq "RED: EVAL_VDX_HQ=1 makes an HQ session — its note to itself is marked" "$(grep '^session:' "$VDM_INTERCOM_ROOT/hop-e/ev-note.md")" "session: hq"
 rm -f "$VDM_INTERCOM_ROOT"/hop-e/ev-*.md
 
+echo "== the sender's side reads deferred: (intercom-sent-ignores-deferred) =="
+# Field cases (2026-10-28 … 11-27, four senders): a recipient read its letters and
+# released them with `release --note`; `sent` and the start line's 📤 went on
+# calling them unpicked, offered a wake, and from vdm 2.83.0 a whole intercom
+# session — started three times in one day, each closing with «0 letter(s)
+# left», then handed to the owner as a task. The envelope's `status:` stays
+# `pending` meanwhile, so `sent` is where the sender learns it (DL #4).
+mkrepo "$TMP/hop-sd" "git@example.com:acme/hop-sd.git"
+mkrepo "$TMP/hop-sr" "git@example.com:acme/hop-sr.git"
+( cd "$TMP/hop-sd" && bash "$IC" register --name "hop-sd" --describe "a sender" >/dev/null 2>&1 )
+( cd "$TMP/hop-sr" && bash "$IC" register --name "hop-sr" --describe "a recipient that defers" >/dev/null 2>&1 )
+for s in sd-held sd-step sd-open; do ( cd "$TMP/hop-sd" && bash "$IC" send hop-sr "$s" --body "$B/live.md" >/dev/null 2>&1 ); done
+( cd "$TMP/hop-sr" && CLAUDE_CODE_SESSION_ID=sid-sr-1 bash "$IC" take sd-held >/dev/null 2>&1 \
+  && CLAUDE_CODE_SESSION_ID=sid-sr-1 bash "$IC" release sd-held --note "filed into crystal docs/tasks/footer-year; outcome after the commit" >/dev/null 2>&1 )
+( cd "$TMP/hop-sr" && CLAUDE_CODE_SESSION_ID=sid-sr-1 bash "$IC" take sd-step >/dev/null 2>&1 \
+  && CLAUDE_CODE_SESSION_ID=sid-sr-1 bash "$IC" release sd-step --note "for the user: rotate the footer key" >/dev/null 2>&1 )
+eq "the canary: two of the three letters carry deferred:" "$(grep -l '^deferred: ' "$VDM_INTERCOM_ROOT"/hop-sr/sd-*.md | wc -l | tr -d ' ')" "2"
+later="$(python3 -c 'import datetime; print((datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=5)).strftime("%Y-%m-%d"))')"
+out="$( cd "$TMP/hop-sd" && PATH="$VX:$PATH" VDM_INTERCOM_TODAY="$later" bash "$IC" sent 2>&1 )"
+held="$(printf '%s\n' "$out" | grep -A1 'hop-sr/sd-held ' | tail -1)"
+says "RED: sent says a letter released with a note is read and deferred" "$held" "read, and deferred by the recipient at"
+says "…with the recipient's note" "$held" "filed into crystal docs/tasks/footer-year; outcome after the commit"
+says "…and that nobody is woken or started for it" "$held" "nobody is woken or started"
+says_not "RED: …no intercom session started for it" "$held" "vdx ai --intercom"
+says_not "…and no wake offered" "$held" "wake one"
+stepl="$(printf '%s\n' "$out" | grep -A1 'hop-sr/sd-step ' | tail -1)"
+says "RED: a letter released for its user's step says so" "$stepl" "until its user takes a step — rotate the footer key"
+says_not "…and is not woken either" "$stepl" "vdx ai --intercom"
+openl="$(printf '%s\n' "$out" | grep -A1 'hop-sr/sd-open ' | tail -1)"
+says_not "control: the letter nobody released is not called deferred by the recipient" "$openl" "deferred by the recipient"
+says "…and is still routed past 3 days" "$openl" "hop-sr"
+says "RED: the head line counts the deferred apart" "$out" "3 letter(s) from \`hop-sd\` not picked up yet (oldest first); 2 of them read and deferred by the recipient"
+# `waits` routes a letter now — for one the recipient deferred, that was a
+# started intercom session finding it deferred, by another door.
+: > "$TMP/vdx.log"
+out="$( cd "$TMP/hop-sd" && PATH="$VX:$PATH" bash "$IC" waits hop-sr/sd-held "my release waits on it" 2>&1 )"; rc=$?
+eq "RED: waits on a letter the recipient deferred is refused" "$rc" "1"
+says "…saying why, with the recipient's note" "$out" "was read by its recipient and deferred at"
+says "…the note itself" "$out" "filed into crystal docs/tasks/footer-year"
+eq "…and writes no waits: into it" "$(grep -c '^waits:' "$VDM_INTERCOM_ROOT/hop-sr/sd-held.md")" "0"
+[ ! -s "$TMP/vdx.log" ] && ok "…and runs no vdx" || bad "waits ran vdx for a deferred letter" "$(cat "$TMP/vdx.log")"
+out="$( cd "$TMP/hop-sd" && PATH="$VX:$PATH" bash "$IC" waits hop-sr/sd-open "my release waits on it" 2>&1 )"; rc=$?
+eq "…control: on a letter nobody released it is taken" "$rc" "0"
+out="$( cd "$TMP/hop-sd" && printf '{}' | VDM_INTERCOM_TODAY="$later" bash "$HOOK" )"
+says "RED: the start line's 📤 does not count letters the recipient deferred" "$out" "📤 1 of your letters lie unpicked for 3+ days"
+rm -f "$VDM_INTERCOM_ROOT/hop-sr/sd-open.md"
+out="$( cd "$TMP/hop-sd" && printf '{}' | VDM_INTERCOM_TODAY="$later" bash "$HOOK" )"
+says_not "RED: …and with only deferred letters out, says nothing" "$out" "📤"
+says "…control: the start line itself ran" "$out" "hop-sd"
+rm -rf "$TMP/hop-sd" "$TMP/hop-sr" "$VDM_INTERCOM_ROOT/hop-sr" "$VDM_INTERCOM_ROOT/hop-sd" \
+  "$VDM_INTERCOM_ROOT/_registry/hop-sd.json" "$VDM_INTERCOM_ROOT/_registry/hop-sr.json"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

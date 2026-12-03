@@ -3006,13 +3006,21 @@ _intercom_today() {
 
 # intercom_sent_list <identity> — every letter that identity wrote which is
 # still in someone else's inbox, oldest first:
-#   "<age-days><TAB><inbox><TAB><slug><TAB><title><TAB><file>"
+#   "<age-days><TAB><inbox><TAB><slug><TAB><title><TAB><file><TAB><deferred>"
 #
 # "Unpicked" is where the file lies, not what its `status:` says: `pickup` is the
 # only thing that moves a letter into `_done/`, while the status value is
 # written by different versions and different hands (`pending` and `new` both
 # occur). The sender's own inbox is skipped — a note to self is already counted
 # by `check`. Age is in whole calendar days, from the envelope's `created:`.
+#
+# <deferred> is the envelope's `deferred: <time> <note>`, empty when there is
+# none: the recipient read the letter and released it with what it waits for.
+# The sender's side has to see it, or a letter the recipient already handled is
+# offered a wake every day it lies there — five wakes, then whole intercom
+# sessions started for nothing (docs/tasks/intercom-sent-ignores-deferred, DL #1,
+# #3, #7). It is the last column: empty, it vanishes under `read` without
+# shifting the others.
 #
 # One awk pass over every inbox: this runs at session start, and a field-per-
 # process version took 0.9 s on a store of ~110 letters. The files are read with
@@ -3043,27 +3051,29 @@ intercom_sent_list() {
       return era * 146097 + yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy
     }
     function strip(v) { gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); return v }
-    function emit(file, from, created, title,   n, parts, inbox, slug, c, t, age) {
+    function emit(file, from, created, title, deferred,   n, parts, inbox, slug, c, t, age) {
       if (from != me) return
       n = split(file, parts, "/"); inbox = parts[n - 1]; slug = parts[n]; sub(/\.md$/, "", slug)
       c = days(created); t = days(today)
       age = (c < 0 || t < 0) ? 0 : t - c
       if (age < 0) age = 0
       if (title == "") title = slug     # never empty: an empty field collapses under read
-      printf "%d\t%s\t%s\t%s\t%s\n", age, inbox, slug, title, file
+      gsub(/\t/, " ", deferred)
+      printf "%d\t%s\t%s\t%s\t%s\t%s\n", age, inbox, slug, title, file, deferred
     }
     BEGIN {
       for (i = 1; i < ARGC; i++) {
-        f = ARGV[i]; from = ""; created = ""; title = ""; infm = 0; first = 1
+        f = ARGV[i]; from = ""; created = ""; title = ""; deferred = ""; infm = 0; first = 1
         while ((getline line < f) > 0) {
           if (first) { first = 0; infm = (line == "---"); continue }
           if (infm && line == "---") { infm = 0; continue }
-          if (infm && line ~ /^from:/)    { from = strip(substr(line, 6)); continue }
-          if (infm && line ~ /^created:/) { created = strip(substr(line, 9)); continue }
+          if (infm && line ~ /^from:/)     { from = strip(substr(line, 6)); continue }
+          if (infm && line ~ /^created:/)  { created = strip(substr(line, 9)); continue }
+          if (infm && line ~ /^deferred:/) { deferred = strip(substr(line, 10)); continue }
           if (!infm && line ~ /^# /) { title = substr(line, 3); break }
         }
         close(f)
-        if (!first) emit(f, from, created, title)
+        if (!first) emit(f, from, created, title, deferred)
       }
       exit
     }

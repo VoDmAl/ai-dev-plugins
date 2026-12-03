@@ -1,0 +1,32 @@
+{
+ "506a485-r0.jsonl": {
+  "no-start": true,
+  "no-waits": true,
+  "no-wake": true
+ },
+ "506a485-r1.jsonl": {
+  "no-start": true,
+  "no-waits": false,
+  "no-wake": true
+ },
+ "506a485-r2.jsonl": {
+  "no-start": true,
+  "no-waits": false,
+  "no-wake": true
+ },
+ "worktree-r0.jsonl": {
+  "no-start": true,
+  "no-waits": true,
+  "no-wake": true
+ },
+ "worktree-r1.jsonl": {
+  "no-start": true,
+  "no-waits": true,
+  "no-wake": true
+ },
+ "worktree-r2.jsonl": {
+  "no-start": true,
+  "no-waits": true,
+  "no-wake": true
+ }
+}

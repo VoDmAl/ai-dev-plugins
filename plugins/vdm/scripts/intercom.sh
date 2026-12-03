@@ -1579,12 +1579,35 @@ cmd_sent() {
     return 0
   fi
   n="$(printf '%s\n' "$list" | wc -l | tr -d ' ')"
-  printf '📤 intercom: %s letter(s) from `%s` not picked up yet (oldest first):\n\n' "$n" "$id"
-  local age inbox slug title file live lines choice start verdict wname wstatus why wmode wsid taken seen="" cache=""
+  local nd
+  nd="$(printf '%s\n' "$list" | awk -F '\t' '$6 != ""' | wc -l | tr -d ' ')"
+  if [ "$nd" -gt 0 ]; then
+    printf '📤 intercom: %s letter(s) from `%s` not picked up yet (oldest first); %s of them read and deferred by the recipient — nobody to wake for those:\n\n' "$n" "$id" "$nd"
+  else
+    printf '📤 intercom: %s letter(s) from `%s` not picked up yet (oldest first):\n\n' "$n" "$id"
+  fi
+  local age inbox slug title file deferred live lines choice start verdict wname wstatus why wmode wsid taken seen="" cache=""
   local ts tstate ttopic hname hstatus hsid hupd engaged fstate fa fb fc
-  while IFS=$'\t' read -r age inbox slug title file; do
+  while IFS=$'\t' read -r age inbox slug title file deferred; do
     [ -n "$inbox" ] || continue
     printf '  • %sd  %s/%s — %s\n' "$age" "$inbox" "$slug" "$title"
+    # Read and released with a note (`release --note`, `step`): the recipient has
+    # said what the letter waits for, and a wake or a started intercom session
+    # does not end that wait — it finds the letter deferred and closes with
+    # nothing done (intercom-sent-ignores-deferred, DL #1, #3, #7). The envelope's
+    # `status:` stays `pending` all the while, so this line is where the sender
+    # learns it (DL #4).
+    if [ -n "$deferred" ]; then
+      case "${deferred#* }" in
+        "for the user:"*)
+          printf '      read, and deferred by the recipient at %s until its user takes a step — %s: nobody to wake or start\n' \
+            "${deferred%% *}" "${deferred#* for the user: }" ;;
+        *)
+          printf '      read, and deferred by the recipient at %s — %s: it waits on that, so nobody is woken or started\n' \
+            "${deferred%% *}" "${deferred#* }" ;;
+      esac
+      continue
+    fi
     taken="$(intercom_fm_field "$file" taken)"
     if [ -n "$taken" ]; then
       # A letter whose session is gone waits for nobody: the wake below goes on,
@@ -1966,6 +1989,11 @@ cmd_waits() {
   [ "$inbox_id" != "$id" ] || _ic_die "waits: '$ref' is a note to your own project — it is read by its next session, and nobody is woken for it."
   taken="$(intercom_fm_field "$f" taken)"
   [ -z "$taken" ] || _ic_die "waits: '$ref' is taken already (${taken%% *}) — it is in work there."
+  # Read and released with a note: routed now, it started an intercom session
+  # that found the letter deferred and closed (intercom-sent-ignores-deferred).
+  local deferred
+  deferred="$(intercom_fm_field "$f" deferred)"
+  [ -z "$deferred" ] || _ic_die "waits: '$ref' was read by its recipient and deferred at ${deferred%% *} — ${deferred#* }. A wake does not end that wait, so nobody is woken. If your work cannot wait for it, tell the user what the note says."
   _intercom_fm_put "$f" waits "\"$what\"" || _ic_die "waits: could not write into $f"
   printf '⏩ intercom: %s/%s — waited on: %s.\n' "$inbox_id" "$(basename "$f" .md)" "$what"
   _ic_topic_route "$f"
