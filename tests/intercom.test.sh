@@ -981,7 +981,11 @@ unset CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR 2>/dev/null || true
 SESS="$HOME/.claude/sessions"; mkdir -p "$SESS"
 # Unix socket paths are capped near 104 bytes on macOS — keep them short.
 SOCKS="$(mktemp -d /tmp/icsock.XXXXXX)"
-sleep 300 & LIVE_PID=$!; disown "$LIVE_PID" 2>/dev/null || true   # no "Terminated" line at exit
+# The live session of the fixtures below lives until the EXIT trap kills it, not for
+# a time: the sections that read it come some 800 lines on, and under load (about 30,
+# 2026-12-05) they came after 300 s — twelve checks of live sessions then read it as
+# gone, on the old code as on the new, and the pre-commit refused a commit for it.
+sleep 3600 & LIVE_PID=$!; disown "$LIVE_PID" 2>/dev/null || true   # no "Terminated" line at exit
 sh -c 'exit 0' & DEAD_PID=$!; wait "$DEAD_PID" 2>/dev/null
 trap 'kill "$LIVE_PID" 2>/dev/null; rm -rf "$TMP" "$SOCKS"' EXIT
 mksock() { python3 -c 'import socket,sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$1"; }
