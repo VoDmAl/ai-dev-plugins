@@ -98,10 +98,21 @@ _ic_arrivals() {
     fresh+=("$f")
   done < <(intercom_inbox_list "$id")
   [ ${#fresh[@]} -gt 0 ] || return 0
-  local taken created from topic forsid ask sess title ts kind mt=""
-  while IFS=$'\037' read -r f taken created from topic forsid ask sess title; do
+  local taken created from topic forsid ask sess title wake ts kind mt="" now
+  now="$(_intercom_iso_utc "$(_intercom_now)")"
+  while IFS=$'\037' read -r f taken created from topic forsid ask sess title wake; do
     [ -n "$f" ] || continue
     base="${f##*/}"; base="${base%.md}"
+    # A letter for a time arrives at its time (intercom-work-list-and-deferral,
+    # DL #10). Field case 2026-12-04, the vault's HQ: a letter for six days ahead
+    # was named as this turn's work, and taken literally it would have spent the
+    # weekly quota before the owner decided. Not come yet: passed over and not
+    # marked seen, so the first message after its time names it; a time that came
+    # before the session started, the start line counted.
+    if [ -n "$wake" ]; then
+      ! intercom_not_yet "$wake" "$now" || continue
+      created="$wake"
+    fi
     # A question or a step for the owner is a kind of its own: the caller says of
     # it what it says of no other letter.
     case "$ask" in
@@ -159,7 +170,7 @@ _ic_arrivals() {
     function val(line, n) { v = substr(line, n); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); return v }
     BEGIN {
       for (i = 1; i < ARGC; i++) {
-        f = ARGV[i]; first = 1; infm = 0; taken = created = from = topic = forsid = ask = sess = title = ""
+        f = ARGV[i]; first = 1; infm = 0; taken = created = from = topic = forsid = ask = sess = title = wake = ""
         while ((getline line < f) > 0) {
           if (first) { first = 0; infm = (line == "---"); if (infm) continue }
           if (infm && line == "---") { infm = 0; continue }
@@ -171,12 +182,13 @@ _ic_arrivals() {
             if (line ~ /^for-session:/) forsid = val(line, 13)
             if (line ~ /^ask:/)     ask = val(line, 5)
             if (line ~ /^session:/) sess = val(line, 9)
+            if (line ~ /^wake-at:/) wake = val(line, 9)
             continue
           }
           if (line ~ /^# /) { title = substr(line, 3); break }
         }
         close(f)
-        if (!first) printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, taken, created, from, topic, forsid, ask, sess, title
+        if (!first) printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, taken, created, from, topic, forsid, ask, sess, title, wake
       }
       exit
     }' "${fresh[@]}")

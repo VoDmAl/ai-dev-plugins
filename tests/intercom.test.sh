@@ -3117,6 +3117,23 @@ says "the canary: the question beside it is named" "$out" "ha-ask-live"
 says_not "RED: …nor while an intercom session lives here, vdx or not" "$out" "ha-agent-live"
 rm -f "$SESS/ha-mail.json"
 
+# A letter for a time arrives at its time (intercom-work-list-and-deferral, DL #10).
+# Field case 2026-12-04, the vault's HQ: a note to itself for six days ahead was named
+# by the arrival line as this turn's work, while the start line and open-set passed
+# it over — two copies of one rule that had parted.
+w_before="$(hq_waits)"
+at_iso="$(python3 -c 'import datetime; print((datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%MZ"))')"
+due_epoch="$(python3 -c 'import time; print(int(time.time()) + 2 * 86400)')"
+( cd "$TMP/hop-b" && VDX_HQ=1 CLAUDE_CODE_SESSION_ID=sid-hq bash "$IC" send hop-b ha-dated --at "$at_iso" --body "$B/live.md" >/dev/null 2>&1 )
+eq "the canary: the HQ session's letter for a time is there" "$(grep -c '^wake-at: ' "$VDM_INTERCOM_ROOT/hop-b/ha-dated.md" 2>/dev/null)" "1"
+eq "…and the start line does not count it" "$(hq_waits)" "$w_before"
+eq "RED: before its time the HQ arrival line is silent — nothing else came" "$(hq_arrive_hq)" ""
+out="$(VDM_INTERCOM_NOW="$due_epoch" hq_arrive_hq)"
+says "RED: …from its time it does, as this session's work" "$out" "ha-dated"
+says "…in the HQ block" "$out" "letters are this HQ session's work"
+eq "…once" "$(VDM_INTERCOM_NOW="$due_epoch" hq_arrive_hq)" ""
+rm -f "$VDM_INTERCOM_ROOT/hop-b/ha-dated.md"
+
 # `ask` with nobody to ask through: the owner sits here.
 ( cd "$TMP/hop-a" && env -u CLAUDE_CODE_SESSION_ID bash "$IC" send hop-b ha-orphan --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 out="$( cd "$TMP/hop-b" && VDX_HQ=1 CLAUDE_CODE_SESSION_ID=sid-hq bash "$IC" ask ha-orphan --question "What now?" 2>&1 )"; rc=$?

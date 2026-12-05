@@ -1333,24 +1333,31 @@ intercom_mail_takes() {
 # No process, like _intercom_note_fields.
 _intercom_mail_letter() { [ "$1" != "$3" ] && [ -z "$2" ]; }
 
+# intercom_not_yet <wake-at> <now, YYYY-MM-DDTHH:MM:SSZ> — true for a letter for a
+# time not come yet (intercom-work-list-and-deferral, DL #10): nobody's until then.
+# One answer for every place that asks it — the HQ start line, the arrival line,
+# the kind of a letter — since two copies of it parted once: the arrival line named
+# a letter six days early as the HQ session's work for this turn (field case
+# 2026-12-04, the vault's HQ). Both times in the one form `send` writes, so they
+# compare as strings: the arrival line asks this per letter on every message of
+# the owner's, and a process per letter would be its cost.
+intercom_not_yet() { [ -n "$1" ] && [[ "$1" > "$2" ]]; }
+
 # intercom_hq_work <identity> — how many letters wait for the HQ session: no note,
 # none released to wait for something else, none another session holds by its mark,
 # its topic or the letter it answers, none the intercom session takes. One pass
 # over the inbox; a holder is looked up only for a letter that names one, and the
 # intercom session once, for the first letter of its kind.
 intercom_hq_work() {
-  local id="$1" f files=() from sess ask taken topic forsid wake n=0 state mt= now e
+  local id="$1" f files=() from sess ask taken topic forsid wake n=0 state mt= now
   while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(intercom_inbox_list "$id")
   [ ${#files[@]} -gt 0 ] || { printf '0'; return 0; }
-  now="$(_intercom_now)"
+  now="$(_intercom_iso_utc "$(_intercom_now)")"
   while IFS=$'\037' read -r f from sess ask taken topic forsid wake; do
     [ -n "$f" ] || continue
     ! _intercom_note_fields "$from" "$sess" "$ask" "$id" || continue
     # For a time not come yet: nobody's (intercom-work-list-and-deferral, DL #10).
-    if [ -n "$wake" ]; then
-      e="$(_intercom_epoch_utc "$wake")"
-      [ -z "$e" ] || [ "$e" -le "$now" ] || continue
-    fi
+    ! intercom_not_yet "$wake" "$now" || continue
     if [ -n "$taken" ]; then
       case "$(intercom_mark_state "$taken")" in self|gone) ;; *) continue ;; esac
     fi
@@ -2647,8 +2654,7 @@ intercom_letter_kind() {
   fi
   v="$(intercom_fm_field "$f" wake-at)"
   if [ -n "$v" ]; then
-    v="$(_intercom_epoch_utc "$v")"
-    if [ -n "$v" ] && [ "$v" -gt "$(_intercom_now)" ]; then printf 'scheduled'; else printf 'urgent'; fi
+    if intercom_not_yet "$v" "$(_intercom_iso_utc "$(_intercom_now)")"; then printf 'scheduled'; else printf 'urgent'; fi
     return 0
   fi
   case "$(intercom_letter_for "$f")" in live*|away*) printf 'answer'; return 0 ;; esac
