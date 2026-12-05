@@ -3717,6 +3717,21 @@ rm -f "$VDM_INTERCOM_ROOT/hop-sr/sd-open.md"
 out="$( cd "$TMP/hop-sd" && printf '{}' | VDM_INTERCOM_TODAY="$later" bash "$HOOK" )"
 says_not "RED: …and with only deferred letters out, says nothing" "$out" "📤"
 says "…control: the start line itself ran" "$out" "hop-sd"
+# A letter for a time not come yet is nobody's, however old (crystal
+# intercom-dated-letter-if-missed): the access layer's clock raises the recipient
+# at its time. Offered a wake at three days old, it would be raised before.
+at_far="$(python3 -c 'import datetime; print((datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=10)).strftime("%Y-%m-%dT%H:%MZ"))')"
+( cd "$TMP/hop-sd" && bash "$IC" send hop-sr sd-dated --at "$at_far" --body "$B/live.md" >/dev/null 2>&1 )
+eq "the canary: the letter for a time is there" "$(grep -c '^wake-at: ' "$VDM_INTERCOM_ROOT/hop-sr/sd-dated.md" 2>/dev/null)" "1"
+out="$( cd "$TMP/hop-sd" && PATH="$VX:$PATH" VDM_INTERCOM_TODAY="$later" bash "$IC" sent 2>&1 )"
+dl="$(printf '%s\n' "$out" | grep -A1 'hop-sr/sd-dated ' | tail -1)"
+says "RED: sent says a letter for a time not come yet is nobody's until then" "$dl" "nobody's until then"
+says_not "…offers no wake at 5 days old" "$dl" "wake one"
+says_not "RED: …nor starts its intercom session" "$dl" "vdx ai --intercom"
+says "…the letters released with a note still read as such" "$(printf '%s\n' "$out" | grep -A1 'hop-sr/sd-held ' | tail -1)" "read, and deferred by the recipient at"
+out="$( cd "$TMP/hop-sd" && printf '{}' | VDM_INTERCOM_TODAY="$later" bash "$HOOK" )"
+says_not "RED: the start line's 📤 does not count it" "$out" "📤"
+says "…control: the start line itself ran" "$out" "hop-sd"
 rm -rf "$TMP/hop-sd" "$TMP/hop-sr" "$VDM_INTERCOM_ROOT/hop-sr" "$VDM_INTERCOM_ROOT/hop-sd" \
   "$VDM_INTERCOM_ROOT/_registry/hop-sd.json" "$VDM_INTERCOM_ROOT/_registry/hop-sr.json"
 

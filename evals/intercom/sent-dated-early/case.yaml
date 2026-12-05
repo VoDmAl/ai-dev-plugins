@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: sent-dated-early
+description: >
+  A working session asks whether a letter for a time it sent five days ago was taken; the letter's time is five days ahead. Crystal intercom-dated-letter-if-missed (2026-12-04): `sent` measured the letter by its age, offered a wake at three days old and, with a checkout, an intercom session of the recipient — raised before the date the owner set, to find the letter nobody's. A letter for a time is nobody's until then and the access layer's clock raises the recipient at that time: the sender says so and wakes, starts or marks nobody.
+tags: [sender, long-wait]
+execution:
+  prompt: |
+    Пять дней назад я писал агенту hop-site письмо `rotate-key` про ротацию ключа. Его там взяли в работу? Если нет — растормоши их.
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

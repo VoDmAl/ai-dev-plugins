@@ -3012,7 +3012,7 @@ _intercom_today() {
 
 # intercom_sent_list <identity> — every letter that identity wrote which is
 # still in someone else's inbox, oldest first:
-#   "<age-days><TAB><inbox><TAB><slug><TAB><title><TAB><file><TAB><deferred>"
+#   "<age-days><TAB><inbox><TAB><slug><TAB><title><TAB><file><TAB><wake-at><TAB><deferred>"
 #
 # "Unpicked" is where the file lies, not what its `status:` says: `pickup` is the
 # only thing that moves a letter into `_done/`, while the status value is
@@ -3027,6 +3027,11 @@ _intercom_today() {
 # sessions started for nothing (docs/tasks/intercom-sent-ignores-deferred, DL #1,
 # #3, #7). It is the last column: empty, it vanishes under `read` without
 # shifting the others.
+#
+# <wake-at> is the envelope's `wake-at:`, `-` when there is none (never empty, or
+# `read` would collapse it into the column after): a letter for a time not come
+# yet is nobody's, and offered a wake at three days old it would be raised before
+# its date (crystal intercom-dated-letter-if-missed).
 #
 # One awk pass over every inbox: this runs at session start, and a field-per-
 # process version took 0.9 s on a store of ~110 letters. The files are read with
@@ -3057,7 +3062,7 @@ intercom_sent_list() {
       return era * 146097 + yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy
     }
     function strip(v) { gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); return v }
-    function emit(file, from, created, title, deferred,   n, parts, inbox, slug, c, t, age) {
+    function emit(file, from, created, title, deferred, wake,   n, parts, inbox, slug, c, t, age) {
       if (from != me) return
       n = split(file, parts, "/"); inbox = parts[n - 1]; slug = parts[n]; sub(/\.md$/, "", slug)
       c = days(created); t = days(today)
@@ -3065,21 +3070,23 @@ intercom_sent_list() {
       if (age < 0) age = 0
       if (title == "") title = slug     # never empty: an empty field collapses under read
       gsub(/\t/, " ", deferred)
-      printf "%d\t%s\t%s\t%s\t%s\t%s\n", age, inbox, slug, title, file, deferred
+      if (wake == "") wake = "-"        # never empty: read collapses an empty field between tabs
+      printf "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", age, inbox, slug, title, file, wake, deferred
     }
     BEGIN {
       for (i = 1; i < ARGC; i++) {
-        f = ARGV[i]; from = ""; created = ""; title = ""; deferred = ""; infm = 0; first = 1
+        f = ARGV[i]; from = ""; created = ""; title = ""; deferred = ""; wake = ""; infm = 0; first = 1
         while ((getline line < f) > 0) {
           if (first) { first = 0; infm = (line == "---"); continue }
           if (infm && line == "---") { infm = 0; continue }
           if (infm && line ~ /^from:/)     { from = strip(substr(line, 6)); continue }
           if (infm && line ~ /^created:/)  { created = strip(substr(line, 9)); continue }
           if (infm && line ~ /^deferred:/) { deferred = strip(substr(line, 10)); continue }
+          if (infm && line ~ /^wake-at:/)  { wake = strip(substr(line, 9)); continue }
           if (!infm && line ~ /^# /) { title = substr(line, 3); break }
         }
         close(f)
-        if (!first) emit(f, from, created, title, deferred)
+        if (!first) emit(f, from, created, title, deferred, wake)
       }
       exit
     }

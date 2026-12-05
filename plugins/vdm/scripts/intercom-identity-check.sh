@@ -279,7 +279,10 @@ fi
 # not a promise nobody keeps but one waiting on what the note names, and counted
 # here it sent the sender to `sent` and on to start an intercom session that
 # found nothing to do (docs/tasks/intercom-sent-ignores-deferred, DL #5, #7).
-old_sent="$(intercom_sent_list "$id" 2>/dev/null | awk -F '\t' '$1 >= 3 && $6 == ""')"
+# Nor a letter for a time not come yet: it is nobody's until then, and the access
+# layer's clock raises its recipient at that time (crystal intercom-dated-letter-if-missed).
+old_sent="$(intercom_sent_list "$id" 2>/dev/null \
+  | awk -F '\t' -v now="$(_intercom_iso_utc "$(_intercom_now)")" '$1 >= 3 && $7 == "" && ($6 == "-" || $6 <= now)')"
 if [ -n "$old_sent" ]; then
   n_old="$(printf '%s\n' "$old_sent" | wc -l | tr -d ' ')"
   oldest="$(printf '%s\n' "$old_sent" | head -1 | awk -F '\t' '{ printf "%sd, %s/%s", $1, $2, $3 }')"

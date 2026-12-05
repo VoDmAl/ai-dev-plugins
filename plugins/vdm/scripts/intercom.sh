@@ -1580,15 +1580,16 @@ cmd_sent() {
   fi
   n="$(printf '%s\n' "$list" | wc -l | tr -d ' ')"
   local nd
-  nd="$(printf '%s\n' "$list" | awk -F '\t' '$6 != ""' | wc -l | tr -d ' ')"
+  nd="$(printf '%s\n' "$list" | awk -F '\t' '$7 != ""' | wc -l | tr -d ' ')"
   if [ "$nd" -gt 0 ]; then
     printf '📤 intercom: %s letter(s) from `%s` not picked up yet (oldest first); %s of them read and deferred by the recipient — nobody to wake for those:\n\n' "$n" "$id" "$nd"
   else
     printf '📤 intercom: %s letter(s) from `%s` not picked up yet (oldest first):\n\n' "$n" "$id"
   fi
   local age inbox slug title file deferred live lines choice start verdict wname wstatus why wmode wsid taken seen="" cache=""
-  local ts tstate ttopic hname hstatus hsid hupd engaged fstate fa fb fc
-  while IFS=$'\t' read -r age inbox slug title file deferred; do
+  local ts tstate ttopic hname hstatus hsid hupd engaged fstate fa fb fc wake now
+  now="$(_intercom_iso_utc "$(_intercom_now)")"
+  while IFS=$'\t' read -r age inbox slug title file wake deferred; do
     [ -n "$inbox" ] || continue
     printf '  • %sd  %s/%s — %s\n' "$age" "$inbox" "$slug" "$title"
     # Read and released with a note (`release --note`, `step`): the recipient has
@@ -1606,6 +1607,14 @@ cmd_sent() {
           printf '      read, and deferred by the recipient at %s — %s: it waits on that, so nobody is woken or started\n' \
             "${deferred%% *}" "${deferred#* }" ;;
       esac
+      continue
+    fi
+    # A letter for a time not come yet is nobody's, however old: the access layer's
+    # clock raises the recipient's intercom session at its time, and a wake offered
+    # at three days old would raise it before (crystal intercom-dated-letter-if-missed).
+    [ "$wake" != "-" ] || wake=""
+    if intercom_not_yet "$wake" "$now"; then
+      printf '      ⏰ for %s: nobody'"'"'s until then — the access layer'"'"'s clock raises its intercom session at that time; nobody to wake or start now\n' "$wake"
       continue
     fi
     taken="$(intercom_fm_field "$file" taken)"
