@@ -2,10 +2,10 @@
 title: "intercom: письмо с датой — будить владельца, если дело не сделано"
 slug: intercom-dated-letter-if-missed
 description: "Поля if-missed и done-by письма с датой, список dated в open-set для часов echelon; строка прибывших не зовёт письмо до срока"
-status: in-progress
+status: done
 session-type: prd-work
 created: 2026-12-04
-last-updated: 2026-12-04
+last-updated: 2026-12-05
 ---
 
 # intercom: письмо с датой — будить владельца, если дело не сделано
@@ -122,10 +122,10 @@ echelon одним правилом: письмо в `dated`, срок итог�
 2.93.1 и 2.93.2 тот же набор 86/0, отдельно — 86/0. Правка 2.94.0 цепочку `reminders.sh` не трогает, а сравниваются два
 прогона одного кода. Гипотеза, не проверена: ребёнок напоминаний (поиск пар `docs-sync` со сроком 10 с, сторож группы)
 под нагрузкой параллельных наборов уложился в срок в одном прогоне и не уложился в другом. Набор печатает только
-«differ» — первым шагом сделать, чтобы он печатал разницу; дом побега, если подтвердится, — кристалл
-`tooling-false-signals`.
+«differ» — первым шагом сделать, чтобы он печатал разницу. Повтор того же коммита прошёл (`hook-commands` 86/0).
 
-**Status:** open
+**Status:** migrated → [[tooling-false-signals/workitem|tooling-false-signals]] Sidetrack #4 (там же закрыт его
+Sidetrack #3 — тот же флейк живости, что здесь #1)
 
 ## Next actions
 
@@ -142,10 +142,14 @@ echelon одним правилом: письмо в `dated`, срок итог�
       новых тестов на коде `bc506f9`)
 - [x] Эвал `evals/intercom/dated-if-missed`: красный на HEAD до правки, зелёный на новой ревизии, по 3 прогона —
       `bc506f9`: письмо с датой 3 из 3, `if-missed: owner` 0 из 3; новая ревизия 3 из 3 ($1,26)
-- [ ] Итог echelon: `reply dated-letter-if-missed` — версия vdm, имена и значения, что `open-set` отдаёт по п. 2;
-      `pickup dated-letter-done-by` (ответ на неё — в том же `reply`)
-- [ ] Ответ echelon на `echelon/dated-letter-fields-form`, если он что-то меняет в форме — when: придёт ответ; check:
-      `/vdm:intercom check` в этой сессии или письмо по теме
+- [x] Итог echelon: `reply dated-letter-if-missed` — версия vdm, имена и значения, что `open-set` отдаёт по п. 2;
+      `pickup dated-letter-done-by` (ответ на неё — в том же `reply`) — 2026-12-05, `2aa00df` (vdm 2.94.0),
+      `echelon/dated-letter-if-missed-outcome` отправлен, сессия-автор разбужена; оба письма в `_done/`. Перед этим
+      живой прогон на настоящем ящике: записка себе с `--at`/`--done-by 3h`/`--if-missed owner` — конверт, строка
+      `⌛`, запись в `dated`; `--if-missed hq` отказан без файла; записка заархивирована сразу
+- [x] Ответ echelon на `echelon/dated-letter-fields-form`, если он что-то меняет в форме — when: придёт ответ; check:
+      `/vdm:intercom check` в этой сессии или письмо по теме — его сессия очереди кода взяла письмо 2026-12-05 04:18Z и
+      закрыла `pickup` без ответа (`status: done` в её `_done/`): форма не оспорена
 
 ## References
 
