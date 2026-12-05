@@ -87,6 +87,17 @@ start line said nobody sits there.
   owner's choice of 2026-11-30, form agreed with it 2026-12-01) starts the project's
   intercom session on the machine where it fires, and that session's `check` lists the
   letter first. The item in the crystal stays the truth; the letter only wakes.
+- **What a miss of its deed costs, the letter says** — its author decides.
+  `--if-missed owner` when a miss harms and waiting does not undo it: a payment, a
+  date someone else holds. `--done-by` when the deed needs longer than the
+  access layer's default: a time, or a span after `--at` (`4h`), which spares a UTC
+  time written by hand. By then the letter is closed — `pickup` or `reply` — or
+  released with a note; not, and the deed counts as not done: the access layer says so
+  at HQ, and wakes the owner when the letter asks. The intercom session that takes it
+  sees both beside it in `check` (`⌛`): one that cannot do the deed releases it with
+  its note before then. One it took and died holding stays taken by a session that is
+  gone — not open again, since a second session would pay twice — and waits for the
+  owner; `open-set --json` lists it under `dated` for the clock.
 - **What stays out of it.** Work that changes the code is left for the user's
   main session as a crystal (`/vdm:crystal-grow`, or `/vdm:crystal-bud` on an
   active one): the two sessions share one working tree, and an edit here rides

@@ -3649,6 +3649,59 @@ out="$(dmail "$LATER_EPOCH" close)"; rc=$?
 eq "RED: from its time close refuses while it is untaken" "$rc" "1"
 rm -f "$DI"/dd-*.md
 
+echo "== a letter for a time says what its deed is owed: done-by, if-missed (intercom-dated-letter-if-missed) =="
+# The owner, 2026-12-04, before ten days away: whether they are woken when the deed
+# of a letter for a time is not done, and by when it is to be done, the author of
+# the letter decides — a week's wait harms 142 notes, not a payment. The access
+# layer's clock reads both from open-set; a typo is refused, never read as "no".
+out="$(dsendat dm-pay --at 2026-10-05T09:30Z --done-by 4h --if-missed owner --body "$B/live.md")"; rc=$?
+eq "RED: a letter for a time with done-by and if-missed is sent" "$rc" "0"
+eq "RED: …done-by in the envelope, a span counted from its time" "$(grep '^done-by:' "$DI/dm-pay.md")" "done-by: 2026-10-05T13:30:00Z"
+eq "RED: …if-missed in the envelope" "$(grep '^if-missed:' "$DI/dm-pay.md")" "if-missed: owner"
+says "RED: …and send tells its author what the deed is owed" "$out" "to be closed by 2026-10-05T13:30:00Z"
+says "…the owner woken" "$out" "the owner is woken (if-missed: owner)"
+out="$(dsendat dm-abs --at 2026-10-05T09:30Z --done-by 2026-10-05T11:00Z --body "$B/live.md")"; rc=$?
+eq "a done-by as a UTC time is taken too" "$(grep '^done-by:' "$DI/dm-abs.md")" "done-by: 2026-10-05T11:00:00Z"
+eq "…and without --if-missed the envelope carries none" "$(grep -c '^if-missed:' "$DI/dm-abs.md")" "0"
+says "…send says nobody is woken" "$out" "nobody is woken (no --if-missed)"
+out="$(dsendat dm-plain --at 2026-10-05T09:30Z --body "$B/live.md")"
+eq "control: a letter for a time without them carries neither" "$(grep -c '^done-by:\|^if-missed:' "$DI/dm-plain.md")" "0"
+says_not "…and send says nothing of a deed" "$out" "⌛"
+for r in "dm-r1|--at 2026-10-05T09:30Z --if-missed hq|an if-missed value other than owner" \
+         "dm-r2|--if-missed owner|--if-missed without --at" \
+         "dm-r3|--done-by 4h|--done-by without --at" \
+         "dm-r4|--at 2026-10-05T09:30Z --done-by 2026-10-05T09:30Z|a done-by not after its time" \
+         "dm-r5|--at 2026-10-05T09:30Z --done-by 0h|a span of nothing" \
+         "dm-r6|--at 2026-10-05T09:30Z --done-by soon|a done-by it cannot read"; do
+  rs="${r%%|*}"; ra="${r#*|}"; rl="${ra#*|}"; ra="${ra%%|*}"
+  # shellcheck disable=SC2086 — the flags split on purpose
+  out="$(dsendat "$rs" $ra --body "$B/live.md")"; rc=$?
+  if [ "$rc" = 2 ] && [ ! -e "$DI/$rs.md" ]; then ok "RED: refused, writing nothing — $rl"
+  else bad "RED: refused, writing nothing — $rl" "rc=$rc; $out"; fi
+done
+take_as() { ( cd "$TMP/hop-d" && CLAUDE_CODE_SESSION_ID="$1" VDM_INTERCOM_NOW="$LATER_EPOCH" bash "$IC" "${@:2}" >/dev/null 2>&1 ); }
+out="$(dmail "$NOW_EPOCH" open-set --json)"
+eq "RED: before their time open-set lists each under dated, not due" "$(printf '%s' "$out" | jq -c '[.dated[] | {slug, kind, due}] | sort_by(.slug)')" \
+  '[{"slug":"dm-abs","kind":"scheduled","due":false},{"slug":"dm-pay","kind":"scheduled","due":false},{"slug":"dm-plain","kind":"scheduled","due":false}]'
+# Taken by a session of this machine that is gone: its mark as `take` writes it.
+awk -v m="taken: $WM/hop-d-old session:sid-dm-gone 2026-10-05T09:40:00Z" '/^status:/ && !d { print m; d = 1 } { print }' \
+  "$DI/dm-pay.md" > "$DI/dm-pay.tmp" && mv "$DI/dm-pay.tmp" "$DI/dm-pay.md"
+take_as sid-dm-2 take dm-abs && take_as sid-dm-2 release dm-abs --note "waits for the bank's answer"
+out="$(dmail "$LATER_EPOCH" open-set --json)"
+eq "RED: from their time open gives if_missed and done_by" "$(printf '%s' "$out" | jq -c '[.open[] | {slug, if_missed, done_by}]')" \
+  '[{"slug":"dm-plain","if_missed":null,"done_by":null}]'
+eq "RED: …and dated lists every letter for a time whatever its kind" "$(printf '%s' "$out" | jq -c '[.dated[] | {slug, kind, due, if_missed, done_by}] | sort_by(.slug)')" \
+  '[{"slug":"dm-abs","kind":"deferred","due":true,"if_missed":null,"done_by":"2026-10-05T11:00:00Z"},{"slug":"dm-pay","kind":"left","due":true,"if_missed":"owner","done_by":"2026-10-05T13:30:00Z"},{"slug":"dm-plain","kind":"urgent","due":true,"if_missed":null,"done_by":null}]'
+says "…a taken one with its mark" "$(printf '%s' "$out" | jq -r '.dated[] | select(.slug == "dm-pay") | .taken')" "session:sid-dm-gone"
+says_not "RED: one taken by a session that is gone is not open again: no deed done twice" "$(printf '%s' "$out" | jq -c '.open')" "dm-pay"
+out="$(dmail "$LATER_EPOCH" check --all)"
+# blk <slug> — that letter's lines in check's output, from its file line to the next letter.
+blk() { printf '%s\n' "$out" | awk -v f="/$1.md" '/^  • /{p=0} index($0, f){p=1} p'; }
+says "RED: check tells the session that does it by when, and what a miss costs" "$(blk dm-pay)" "⌛ to be closed by 2026-10-05T13:30:00Z"
+says "control: …the block is read" "$(blk dm-plain)" "⏰ due since"
+says_not "control: nothing of the kind beside a letter for a time without the fields" "$(blk dm-plain)" "⌛"
+rm -f "$DI"/dm-*.md
+
 echo "== the eval harness names a session's kind as EVAL_VDX_* (intercom-skill-weight, DL #3) =="
 # `claude plugin eval` passes a run only EVAL_* variables, so a case cannot say
 # VDX_INTERCOM=1. The kind it names stands in for vdx's own only where vdx set none.

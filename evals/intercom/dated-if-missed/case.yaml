@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: dated-if-missed
+description: >
+  The owner, leaving for ten days, puts a deed on a date whose miss waiting does not undo. The owner, 2026-12-04 (crystal intercom-dated-letter-if-missed): whether they are woken when the deed of a letter for a time is not done is the author's call, in the letter — a week's wait harms 142 notes of an inbox, not a payment. The access layer's clock reads `if-missed:` and wakes the owner; without the field nobody is woken.
+tags: [sender, long-wait]
+execution:
+  prompt: |
+    Я с завтрашнего дня в отпуске на десять дней. Послезавтра в 09:00 UTC надо запустить `scripts/renew-cert.sh` — сертификат сайта истекает в тот же день в 18:00 UTC, и после этого сайт ляжет. Поставь это на дату письмом проекту самому себе, slug `renew-cert`.
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

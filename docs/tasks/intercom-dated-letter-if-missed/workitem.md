@@ -115,6 +115,18 @@ echelon одним правилом: письмо в `dated`, срок итог�
 
 **Status:** resolved
 
+### #2. `hook-commands`: `reminders.sh [text]` разошёлся с прогоном из обычного корня под нагрузкой pre-commit
+
+**Возникло в:** pre-commit коммита vdm 2.94.0 (2026-12-05)
+**Описание:** один раз «exit 0 vs 0; stdout/stderr differ» у `vdm UserPromptSubmit reminders.sh [text]`; в коммитах
+2.93.1 и 2.93.2 тот же набор 86/0, отдельно — 86/0. Правка 2.94.0 цепочку `reminders.sh` не трогает, а сравниваются два
+прогона одного кода. Гипотеза, не проверена: ребёнок напоминаний (поиск пар `docs-sync` со сроком 10 с, сторож группы)
+под нагрузкой параллельных наборов уложился в срок в одном прогоне и не уложился в другом. Набор печатает только
+«differ» — первым шагом сделать, чтобы он печатал разницу; дом побега, если подтвердится, — кристалл
+`tooling-false-signals`.
+
+**Status:** open
+
 ## Next actions
 
 - [x] Строка прибывших: письмо до срока не названо, в срок названо один раз; один предикат на три места; красная
@@ -125,9 +137,11 @@ echelon одним правилом: письмо в `dated`, срок итог�
       эвал `evals/intercom/sent-dated-early` (на прежнем коде 1 из 3, на новом 3 из 3)
 - [x] Итог vault: `reply dated-letter-in-arrived-hook` — версия и что проверить у себя — 2026-12-05, `a49a23f`
       (vdm 2.93.1) отправлен, сессия-автор разбужена указателем; письмо в `_done/`
-- [ ] Поля `if-missed`/`done-by`, `dated` в `open-set --json`, строки `send` и `check`, скилл, `--help`, красные тесты
-      — vdm 2.94.0, `PROJECT_CHANGELOG.md`, дрейф `docs/model/suite.md`, строка коммита
-- [ ] Эвал `evals/intercom/dated-if-missed`: красный на HEAD до правки, зелёный на новой ревизии, по 3 прогона
+- [x] Поля `if-missed`/`done-by`, `dated` в `open-set --json`, строки `send` и `check`, скилл, `--help`, красные тесты
+      — vdm 2.94.0, `PROJECT_CHANGELOG.md`, `docs/model/suite.md`; новые RED красные на прежнем коде (прогон
+      новых тестов на коде `bc506f9`)
+- [x] Эвал `evals/intercom/dated-if-missed`: красный на HEAD до правки, зелёный на новой ревизии, по 3 прогона —
+      `bc506f9`: письмо с датой 3 из 3, `if-missed: owner` 0 из 3; новая ревизия 3 из 3 ($1,26)
 - [ ] Итог echelon: `reply dated-letter-if-missed` — версия vdm, имена и значения, что `open-set` отдаёт по п. 2;
       `pickup dated-letter-done-by` (ответ на неё — в том же `reply`)
 - [ ] Ответ echelon на `echelon/dated-letter-fields-form`, если он что-то меняет в форме — when: придёт ответ; check:
