@@ -187,12 +187,13 @@ within 15 — you are likely at it». Сессию не разбудил ник�
 - [ ] Итог отправителю (пилотный проект, адрес — в DL #1) после выпуска: `intercom.sh reply hq-handoff-wake --slug
       hq-handoff-wake-fixed --done "<что сделано, версия>" --ball "<чей мяч>"` — письмо в `_done/`, первый итог
       (кристалл заведён) ушёл 04.11
-- [ ] см. Sidetrack #3 — ответ на письмо с `waits:` будит `for-session` без окна в 15 минут; красный тест; итог штабу
-      — `send <from: письма> <slug> --reply-to ai-dev-plugins/reply-waits-wake`, версия vdm — правка и тест в 2.95.0,
-      остался итог
-- [ ] см. Sidetrack #4 — сессия, запущенная агентом (`@vdx_by` = agent, не подключена, без `@vdx_stays`): окно в 15
+- [x] см. Sidetrack #3 — ответ на письмо с `waits:` будит `for-session` без окна в 15 минут; красный тест; итог штабу
+      — `send <from: письма> <slug> --reply-to ai-dev-plugins/reply-waits-wake`, версия vdm — правка и тест в 2.95.0
+      (`3ffc555`), итог ушёл 17.12: `reply reply-waits-wake --slug reply-waits-wake-fixed`
+- [x] см. Sidetrack #4 — сессия, запущенная агентом (`@vdx_by` = agent, не подключена, без `@vdx_stays`): окно в 15
       минут не держит; красный тест на подставном tmux; итог echelon — `send echelon <slug> --reply-to
-      ai-dev-plugins/answer-many-words-and-topic-detached` (п. 2) — правка и тест в 2.95.0, остался итог
+      ai-dev-plugins/answer-many-words-and-topic-detached` (п. 2) — правка и тест в 2.95.0 (`3ffc555`), итог ушёл
+      17.12: `reply answer-many-words-and-topic-detached --slug answer-many-words-and-topic-detached-p2-fixed`
 - [ ] Sidetrack #5: эвал исключений окна — когда агент под эвалом сможет видеть живую сессию снаружи песочницы
       (варианты — в побеге); поднять при правке `_intercom_hold` или жалобе из поля
 

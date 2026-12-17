@@ -109,7 +109,7 @@ last-updated: 2026-12-17
 - [x] Правка выбора; проверить тем же тестом `send`, `sent` и квитанцию после `pickup` — vdm 2.95.0; тестом
       проверен `send`, `sent` и квитанция зовут ту же `intercom_wake_choice`
 - [ ] Разобрать Sidetrack #1 и Sidetrack #2
-- [ ] Итог отправителю: `intercom reply intercom-session-start-counts-as-user-turn --done "<что сделано>" --link <url> --ball "<у кого мяч — что ⏰ дата>"`
+- [x] Итог отправителю: `intercom reply intercom-session-start-counts-as-user-turn --done "<что сделано>" --link <url> --ball "<у кого мяч — что ⏰ дата>"` — ушёл 17.12: `--slug intercom-session-start-counts-as-user-turn-fixed`, vdm 2.95.0 (`3ffc555`); побеги #1–#2 открыты
 
 ## References
 

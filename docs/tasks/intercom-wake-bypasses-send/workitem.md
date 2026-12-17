@@ -170,13 +170,16 @@ from/to, побудку и пояснение про коды выхода 4 и 
 - [ ] Sidetrack #1: решить, печатает ли `send` готовый текст побудки, — вместе с выводом, устойчивым к фильтру
 - [ ] Итог отправителю письма (адрес — в DL #1): `intercom.sh reply focused-session-woken-by-hand --done "<что
       выпущено>" --link <changelog> --ball "<чей мяч — что ⏰ дата>"` после выпуска
-- [ ] см. Sidetrack #3 — строка `staged message` последней строкой `send` (и `reply`); красный тест `send … | tail
+- [x] см. Sidetrack #3 — строка `staged message` последней строкой `send` (и `reply`); красный тест `send … | tail
       -1`; итог каждому из трёх отправителей — `send <from: письма> <slug> --reply-to ai-dev-plugins/<письмо>` на
       `intercom-send-staged-line-last`, `intercom-send-staged-line-last-case-0812`,
-      `intercom-send-staged-line-last-case-1712`, версия vdm — правка и тест в 2.95.0, остались итоги
-- [ ] см. Sidetrack #4 — `answer` с `📮`: запуск сессии intercom получателя самим `answer` или команда на строке метки
+      `intercom-send-staged-line-last-case-1712`, версия vdm — правка и тест в 2.95.0 (`3ffc555`), итоги ушли 17.12:
+      `reply <письмо> --slug <письмо>-fixed` каждому из трёх
+- [x] см. Sidetrack #4 — `answer` с `📮`: запуск сессии intercom получателя самим `answer` или команда на строке метки
       первой/последней строкой; красный тест под `| tail -4` и `| head -6`; итог echelon — `send echelon <slug>
-      --reply-to ai-dev-plugins/intercom-answer-start-line-filtered` — правка и тест в 2.95.0, остался итог
+      --reply-to ai-dev-plugins/intercom-answer-start-line-filtered` — правка и тест в 2.95.0 (`3ffc555`): команда на
+      строке метки, второй и предпоследней строкой, `answer` сессию не поднимает; итог ушёл 17.12:
+      `reply intercom-answer-start-line-filtered --slug intercom-answer-start-line-filtered-fixed`
 
 ## References
 
