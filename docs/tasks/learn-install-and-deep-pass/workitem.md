@@ -61,7 +61,8 @@ relates-to:
 - **Шаги 3, 4 и 6 `/vdm:learn` переписаны** (vdm 2.96.0, DL #3): ставится без вопроса, отчёт после; вопрос — только о
   поведении, которое уходит. Снятый заголовок держит гейт: `rules-write.py` без слова владельца не пишет (exit 6).
 - **Размер решён 17.12:** «да» владельца на два вывода и бюджет 12 000 (DL #4, #5); хук — vdm 2.97.0. Кандидат
-  ставится, когда 2.97.0 стоит на обеих машинах.
+  установлен 17.12 после обновления обеих машин: 10 059 из 12 000 байт, 8 631 + 1 428; отпечаток `ab36aae1…`. Следующий
+  проход — с 10 800.
 
 ## Decision Log
 
@@ -167,7 +168,7 @@ Obsidian (лист, заметка), файл — wiki-ссылкой `[[path|na
 против абзацев — уже в первом пункте Next actions. По штабу (17.12) проход — шаг 4 очереди, 22.12, вместе с «двумя
 случаями» `hq-lessons-core`.
 
-**Status:** open
+**Status:** done — все три в слое 17.12 (бюджет — DL #4, #5); итоги — письма `rules-layer-rebuilt-1217`
 
 ### #2. Восемь ждущих записей `conduct`: что вошло в кандидата, что нет
 
@@ -179,7 +180,7 @@ Obsidian (лист, заметка), файл — wiki-ссылкой `[[path|na
 не поведение; пересборка текста от принципа владельца — он сказал «пока нет» (11.11), и того же требует § 10 навыка
 `letters`. После установки — письмо каждому проекту: адрес для `shared:` или почему записи в слое нет.
 
-**Status:** open
+**Status:** done — письма `rules-layer-rebuilt-1217` пяти проектам, 17.12
 
 ### #3. `--owner-word` принимал любые слова
 
@@ -193,41 +194,34 @@ Obsidian (лист, заметка), файл — wiki-ссылкой `[[path|na
 
 ## Next actions
 
-- [ ] Sidetrack #2: адреса для `shared:` или причина отказа — письмами пяти проектам, после установки
-- [ ] Глубокий проход (кандидат готов 17.12, не установлен — DL #4): `fold-lesson.md` в режиме `deep` по всему слою и по ждущим записям `conduct` всех проектов;
-      ждущий текст из `owner-ask-items-named` — в нём. Урок письма `lists-vs-paragraphs-shared-rule` тоже в проход
-      (письмо закрыто 17.12 ответом «лёг сюда», итог — по Sidetrack #1). Кандидат читать против живого файла правило за правилом; отпечаток
-      — прямо перед установкой; установка — `rules-write.py --base … --session …`
+- [x] Sidetrack #2: адреса для `shared:` или причина отказа — письмами пяти проектам, 17.12 (`rules-layer-rebuilt-1217`)
+- [x] Глубокий проход: кандидат 17.12 установлен (10 059 байт, 17 правил, 11 уроков), сверен по утверждениям; текст
+      `owner-ask-items-named` и урок `lists-vs-paragraphs-shared-rule` в нём
 - [x] Решить, где вопрос остаётся: снятый заголовок и поведение, которое уходит, — DL #2, #3
 - [x] `/vdm:learn` шаг 3: exit 1 — ставить сразу, отчёт после установки; шаг 6: проход — процедура без вопроса;
       `fold-lesson.md`, `retro`, `rules-write.py` — тоже (DL #3)
 - [x] Версия vdm, marketplace, `PROJECT_CHANGELOG.md` — 2.96.0
 - [x] Размер слоя — слово владельца 17.12: два вывода, 12 000 (DL #4, #5); хук — vdm 2.97.0
-- [ ] vdm 2.97.0 на lft и m3 (`installed_plugins.json`), затем установка кандидата 17.12 поверх живого отпечатка,
-      перечитав свежие фолды, если они были поверх живого отпечатка, перечитав
-      свежие фолды, если они были
-- [ ] Outcome to the HQ on step 3: intercom reply learn-install-without-asking --done "<что в шагах 3 и 6, версия vdm>" --link <коммит> --ball "<кто — что ⏰ дата>" (due: 2026-11-25)
-- [ ] Outcome to the same HQ, the measure: intercom reply rules-deep-pass-due-2026-11-18 --done "<замер после прохода>" --ball "nobody — closed"
-- [ ] Outcome to the second HQ, the measure: intercom reply rules-deep-pass-due-1119 --done "<замер после прохода>" --ball "nobody — closed"
-- [ ] Outcome to program (третий сигнал, 29.11; слой 8995 из 9000 на 01.12): intercom reply rules-deep-pass-due-2026-11-29 --done "<замер после прохода>" --ball "nobody — closed"
-- [ ] Outcome to the third HQ, the measure (четвёртый сигнал, 02.12): intercom reply rules-deep-pass-due-2026-12-02 --done "<замер после прохода, учтены ли записи conduct>" --ball "nobody — closed"
-- [ ] Outcome to the same third HQ on step 3 (DL #2): intercom reply learn-light-fold-no-question --done "<текст шага 3, версия vdm>" --link <коммит> --ball "<кто — что ⏰ дата>"
-- [ ] В проход — два урока поведения контент-агента (письмо 30.11, в архиве ящика с 01.12): «сегодня, а не в
-      следующий раз» — перед «осталось / ждём» проверить, нельзя ли пробой без последствий сейчас, и стоит ли
-      `waits` у письма, на котором стоит работа; «развилку соотносить с итогом» — выгоду варианта давать долей
-      целого, малое без риска решать по умолчанию одной строкой (кандидаты: правило о развилке, шаг 4
-      `vdm:brainstorm`). Итог агенту — имена правил, в которые они легли (`intercom send` с `--reply-to` на его письмо)
-- [ ] В проход — урок HQ через echelon (письмо `hq-lesson-owner-words-latest-date`, 01.12, в архиве ящика): слова
-      владельца по предмету — все, с датами, позднее весит больше, расхождение — назвать оба и спросить (к «Read what
-      is at hand»); его принцип на новом предмете — своё предложение «по аналогии», не его слово (к «A fact needs a
-      source»); «срочно» меняет порядок, не объём — назвать непрочитанное (к «Calibrate the conclusion»). Часть «дом
-      пункта — поиском по ключу задачи во всех треках и встречах» — строкой в `vdm-comms:meetings`, в той же рабочей
-      сессии. Итог echelon с версиями: `intercom send echelon <slug> --reply-to ai-dev-plugins/hq-lesson-owner-words-latest-date`
-- [ ] см. Sidetrack #1 — итоги прохода по письмам 17.12 — каждому отправителю `send <from: письма> <slug> --reply-to
-      ai-dev-plugins/<письмо>`: замер после прохода (`rules-deep-pass-due-2026-12-04`,
-      `rules-deep-pass-due-2026-12-05`), место правила о файле в Obsidian (echelon, `rules-file-link-in-obsidian`),
-      строка о несобранном входе (штаб, `rules-uncollected-first-line`), дом правила о списках и что убрать из частных
-      мест (агент хранилища заметок, `lists-vs-paragraphs-shared-rule`)
+- [x] vdm 2.97.0 на lft и m3, затем установка поверх живого отпечатка `14a5ee86…` (фолдов после 05.12 не было); живой
+      старт сессии получил обе части целиком (8 629 + 1 426 знаков, 14 + 3 правила)
+- [x] Итог штабу о шаге 3 — письмо `ai-dev-plugins-step-4-done` 17.12
+- [x] Замер тому же штабу (`rules-deep-pass-due-2026-11-18`, `-2026-12-04`, `rules-uncollected-first-line`) — письмо
+      `rules-layer-rebuilt-1217`
+- [x] Замер второму штабу (`rules-deep-pass-due-1119`) — то же письмо
+- [x] Замер штабу программы (`rules-deep-pass-due-2026-11-29`) — то же письмо
+- [x] Замер третьему штабу (`rules-deep-pass-due-2026-12-02`) и адреса двух его записей — то же письмо
+- [x] Итог третьему штабу о шаге 3 (`learn-light-fold-no-question`) — письмо `learn-light-fold-no-question-outcome` 17.12
+- [x] Два урока контент-агента — в «Make the moves…», «Calibrate…» и «A fork…»; `/vdm:brainstorm` не правили; итог —
+      письмо `rules-layer-rebuilt-1217`
+- [x] Урок HQ через echelon (`hq-lesson-owner-words-latest-date`) — в «Read what is at hand…» и «A fact needs a source…»;
+      итог — письмо `rules-layer-rebuilt-1217`
+- [ ] Часть урока echelon «дом пункта — поиском по ключу задачи во всех треках и встречах» — строкой в
+      `vdm-comms:meetings`; итог echelon `send echelon <slug> --reply-to echelon/rules-layer-rebuilt-1217`
+- [x] Sidetrack #1 — итоги прохода по письмам 17.12: замер (`rules-deep-pass-due-2026-12-04`, `-2026-12-05`), файл в
+      Obsidian (echelon), несобранный вход (штаб), списки (агент хранилища заметок) — письма `rules-layer-rebuilt-1217`
+- [ ] Посмотреть, дошёл ли новый слой до двух других пиров Syncthing (NAS и `vodmal-work-nyc`) и какая там версия vdm —
+      when: следующая сессия на этой машине; check: `syncthing-caught-up ~/.claude/vdm/rules.md` — у пиров ✓; на машине
+      со старым хуком три последних правила приходят только заголовками
 
 ## References
 
