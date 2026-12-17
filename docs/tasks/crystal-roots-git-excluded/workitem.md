@@ -2,7 +2,7 @@
 title: "Кристаллы не видны, когда каталог tasks/ исключён из git (.git/info/exclude, .gitignore)"
 slug: crystal-roots-git-excluded
 description: "Находить корни кристаллов на диске, даже если репозиторий исключил их из git"
-status: ready
+status: done
 session-type: short-bug
 created: 2026-11-16
 last-updated: 2026-12-17
@@ -122,9 +122,9 @@ relates-to:
 - [x] Замер (a) и выбор — DL #3
 - [x] Починка в `plugins/vdm/lib/crystal-path.sh` и зеркале; Sidetrack #1 — `crystal-lint.sh --bash-hook`, красные
       проверки в `tests/crystal-lint-bash.test.sh`
-- [ ] Итог агенту рабочего проекта: `intercom reply crystals-blind-local-exclude-and-guard-stale` — первый пункт письма;
+- [x] Итог агенту рабочего проекта (ушёл 17.12): `intercom reply crystals-blind-local-exclude-and-guard-stale` — первый пункт письма;
       второй держит `git-guard-line-consumed-on-other-branch`
-- [ ] Итоги трём проектам 17.12 с версией: `crystal-lint-bash-hook-ignored-workitem`,
+- [x] Итоги трём проектам 17.12 с версией (второму — без письма, он просил не отвечать): `crystal-lint-bash-hook-ignored-workitem`,
       `crystal-lint-exclude-second-case`, `crystal-roots-blind-to-excluded-tasks`
 
 ## References

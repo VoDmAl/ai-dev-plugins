@@ -94,6 +94,31 @@ eq "…untouched" "$(cat "$RULES")" "$ORIG"
 rm -f "$HOME/.claude/vdm/rules.sync-conflict-"*
 [ -d "$HIST" ] && bad "…and no refusal wrote history" "$(ls "$HIST")" || ok "…and no refusal wrote history"
 
+echo "== a heading is the owner's to remove =="
+# Memory records in every project point at rules by heading; a session installs
+# the rest on its own (crystal learn-install-and-deep-pass, DL #2, #3).
+printf '## Rule one\n\nBoth rules, said once.\n' > "$TMP/merged.md"
+w --diff "$TMP/merged.md"
+eq "a removed heading is a changed layer ⇒ exit 1" "$rc" "1"
+says "RED: …and the diff names the heading" "$OUT" "a heading goes: Rule two"
+w --base "$H0" "$TMP/merged.md"
+eq "RED: …and no word of the owner's ⇒ not written, exit 6" "$rc" "6"
+says "…naming the rule" "$OUT" "no rule under: Rule two"
+eq "…untouched" "$(cat "$RULES")" "$ORIG"
+w --base "$H0" "$TMP/merged.md" --owner-word "  "
+eq "RED: …blank is not a word" "$rc" "6"
+w --base "$H0" "$TMP/merged.md" --owner-word "да, сливай"
+eq "…with their word ⇒ written" "$rc" "0"
+eq "…the file is the candidate" "$(cat "$RULES")" "$(cat "$TMP/merged.md")"
+undo=$(printf '%s\n' "$OUT" | sed -n 's/^rules-write: to put it back: //p')
+OUT=$(bash -c "python3 $undo --owner-word back" 2>&1); rc=$?
+eq "RED: the printed line puts the previous version back" "$(cat "$RULES")" "$ORIG"
+printf '%s\n\n## Rule three\n\nA new one.\n' "$ORIG" > "$TMP/third.md"
+w --base "$(python3 "$WRITER" --hash)" "$TMP/third.md"
+says "RED: …and asks for the word when going back drops a heading" "$OUT" '--owner-word "<verbatim>"'
+printf '%s\n' "$ORIG" > "$RULES"
+rm -rf "$HIST"; chmod 640 "$RULES"
+
 echo "== a write keeps what it replaced =="
 VDM_RULES_SYNC_CHECK="$TMP/unknown" w --base "$H0" "$TMP/para.md" --session abcdef1234
 eq "RED: the right fingerprint ⇒ written, exit 0" "$rc" "0"
@@ -107,7 +132,7 @@ says "…and the report names it" "$OUT" "history/rules-"
 
 echo "== history keeps the last N =="
 for i in 1 2 3 4; do
-  printf '## Rule one\n\nVersion %s.\n' "$i" > "$TMP/v$i.md"
+  printf '## Rule one\n\nVersion %s.\n\n## Rule two\n\nThe second rule.\n' "$i" > "$TMP/v$i.md"
   h=$(python3 "$WRITER" --hash)
   VDM_RULES_HISTORY_KEEP=3 python3 "$WRITER" --base "$h" "$TMP/v$i.md" --session s$i >/dev/null 2>&1
 done

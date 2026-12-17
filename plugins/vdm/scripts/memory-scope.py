@@ -22,7 +22,12 @@ layer's collection catches what was missed. A `conduct` lesson is folded into
 the shared rules by /vdm:learn then and there (crystal rules-dream, DL #1): a
 record marked `conduct` with no `shared:` is reminded at the write, since a
 reminder only for a missing `scope` left it to wait for collection — twelve
-corrections in four projects, five after this module shipped.
+corrections in four projects, five after this module shipped. An `hq` lesson
+had the same hole and waited for a collection that ran once: 158 lessons of six
+HQs by 2026-12-17, and one was added to a record whose home, a skill, had
+carried its neighbours for six weeks. Since the owner's word of that day a
+lesson that has an owning skill or tool is handed to it in the same turn, and
+the collection takes the rest (crystal hq-lessons-core, Sidetrack #2).
 
 "Next to `type`" means wherever `type` is: at the top of the frontmatter, or
 under `metadata:` as the harness writes it. Measured 2026-10-07 on this
@@ -31,8 +36,9 @@ machine: 463 records with `type` on top, 782 under `metadata:`. Both are read.
 Modes:
     memory-scope.py hook             PostToolUse payload on stdin → one reminder
                                      (JSON additionalContext) for a record
-                                     written without a valid `scope`, or a
-                                     `conduct` record not folded yet; else nothing
+                                     written without a valid `scope`, or an
+                                     `hq` or `conduct` record with no home yet;
+                                     else nothing
     memory-scope.py check <project>  one session-start line naming `hq` and
                                      `conduct` records not lifted yet, and one for
                                      pointers to a rule the layer no longer has;
@@ -120,6 +126,15 @@ def hook():
              "home is a skill goes to the agent that ships it (`/vdm:intercom send vdm <slug>`), then "
              "`shared: <skill> §<section>`." % name)
         return 0
+    if scope == "hq" and not field(fm, "shared"):
+        emit("[memory-scope] %s: an hq lesson with no home named. Whose step was missed — which skill or tool "
+             "owns it (a section of vdm-comms:letters or :meetings, /vdm:intercom, a command of the access "
+             "layer)? Read that place first: the lesson may be there already, and then it is corrected there. "
+             "It has an owner → brief the agent that ships it in this turn (`/vdm:intercom send <agent> <slug>`: "
+             "the case, the missed step, the line you propose), then `shared: <skill> §<section> (brief <slug>)` "
+             "and keep this record as a pointer. No owner to name → leave it without `shared:`: the access "
+             "layer's collection takes it." % name)
+        return 0
     if scope in SCOPES:
         return 0
     if scope:
@@ -131,7 +146,8 @@ def hook():
         "`metadata:` where `type` is): project — about this project's subject; hq — how an HQ works "
         "(letters, meetings, the ball, questions to the owner); conduct — how the assistant works in any "
         "project. A conduct lesson is folded into the shared rules in this turn (/vdm:learn → Cross-project "
-        "rules); an hq lesson is collected for every project by the access layer. Once it has a home, add "
+        "rules); an hq lesson goes to the skill or tool that owns the missed step, in this turn too — the "
+        "access layer collects only those with no owner to name. Once it has a home, add "
         "`shared: <address>` (a rule in ~/.claude/vdm/rules.md, a skill section) and keep this record as a "
         "pointer." % (name, what))
     emit(msg)
@@ -221,8 +237,9 @@ def check(project):
         return 0
     shown = ", ".join(waiting[:3]) + (" and %d more" % (len(waiting) - 3) if len(waiting) > 3 else "")
     print("[vdm] memory: %d lesson(s) marked hq or conduct are not lifted yet (no `shared:`): %s. A "
-          "conduct one is folded into the shared rules now — /vdm:learn → Cross-project rules; the access "
-          "layer collects the hq ones for every project. Once a lesson has its home, set "
+          "conduct one is folded into the shared rules now — /vdm:learn → Cross-project rules; an hq one "
+          "goes to the skill or tool that owns the missed step, by a brief to the agent that ships it; the "
+          "access layer collects those with no owner to name. Once a lesson has its home, set "
           "`shared: <address>` and keep the record as a pointer." % (len(waiting), shown))
     return 0
 

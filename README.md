@@ -113,7 +113,7 @@ Systematically captures and preserves project knowledge. Auto-detects scenario t
 - **Problems** → root-cause analysis in the session (timeline from sources → cause with evidence → verification → fix at the mechanism) → knowledge integration
 - **Discoveries** → Technical documentation → `docs/llm/` patterns
 - **Standards** → Systematic documentation across CLAUDE.md and `docs/llm/`
-- **Lessons about the assistant itself** (true in any project) → `~/.claude/vdm/rules.md`, a machine-wide layer the plugin loads into every session at start — written once, not re-learned per project; a new lesson is folded into the whole layer by a subagent rather than appended, and installed by `rules-write.py`, which refuses over a newer file
+- **Lessons about the assistant itself** (true in any project) → `~/.claude/vdm/rules.md`, a machine-wide layer the plugin loads into every session at start — written once, not re-learned per project; a new lesson is folded into the whole layer by a subagent rather than appended, and installed by `rules-write.py`, which refuses over a newer file, and over a lost heading without your word
 
 **Auto-activation**: Claude will proactively invoke this skill when:
 - Finding solutions after struggling with issues

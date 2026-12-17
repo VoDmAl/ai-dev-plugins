@@ -109,9 +109,9 @@ projects. Every number carries its scope: "in N of the owner's turns from
 ## Step 5 — what to change in the layer
 
 The findings go to the deep pass of `/vdm:learn` → "Cross-project rules", as
-lessons to fold: the fold may rewrite, widen or merge rules, and it shows the
-owner any change to what sessions receive before it is installed. For each
-finding give the fold its evidence from the report:
+lessons to fold: the fold may rewrite, widen or merge rules, and it installs
+without a question unless a behaviour or a heading goes away — that one is the
+owner's. For each finding give the fold its evidence from the report:
 
 | Finding | What the fold is asked |
 |---|---|

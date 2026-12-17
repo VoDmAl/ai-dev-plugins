@@ -203,10 +203,16 @@ what comes back.
 
        "${CLAUDE_PLUGIN_ROOT}/scripts/rules-write.py" --diff <candidate>
 
-   Exit 0 — headings and first paragraphs are as they were: install at once.
-   Exit 1 — the layer changes: show the owner the diff with the subagent's
-   reason, and ask one question, "install?". A merged, rewritten or removed
-   rule is a layer change.
+   Exit 0 — headings and first paragraphs are as they were. Exit 1 — the layer
+   changes. Either way read the diff yourself: every clause on a `-` line has
+   to be found on a `+` line. A subagent's "nothing dropped" has hidden four
+   cut meanings. Then install, with no question to the owner: their word is
+   that a session works on its own within the gates, and the gates are step 4.
+
+   One thing is theirs: a behaviour that goes away — a heading removed or
+   renamed, or a clause that has no place in the new text. Put back what can
+   be put back; for the rest ask one question that names what goes and what it
+   was for, and hold the install until they answer.
 4. Install — never by editing the file:
 
        "${CLAUDE_PLUGIN_ROOT}/scripts/rules-write.py" --base <fingerprint> <candidate> --session <session id>
@@ -215,8 +221,16 @@ what comes back.
    changed since the fingerprint (another session or machine wrote it): start
    again from step 1; exit 4 — Syncthing has changes on the way, or a conflict
    copy lies beside the file: wait, or merge the copy, then start again; exit 5
-   — the candidate does not fit the layer: the subagent folds tighter. The
-   version it replaces goes to `~/.claude/vdm/history/`.
+   — the candidate does not fit the layer: the subagent folds tighter, and
+   when it cannot without dropping a behaviour, the lesson waits in its memory
+   record for the deep pass (step 6) — a full layer is that step's business,
+   not a question to the owner; exit 6 — a heading would go: step 3, and their
+   answer goes in as `--owner-word "<verbatim>"`. The version it replaces goes
+   to `~/.claude/vdm/history/`.
+
+   Then tell the owner, in the same answer: which rule now says what it did
+   not say before, what it cost the neighbours, and the line that puts the
+   previous version back — the writer prints it.
 5. The memory record the lesson came from, if any, becomes a pointer:
    `shared: rules.md → <rule heading>`.
 6. **Near the budget, the deep pass.** When the installed layer carries 8 100
@@ -225,6 +239,10 @@ what comes back.
    ships vdm: `/vdm:intercom send vdm rules-deep-pass-due`. There the same
    prompt runs in `deep` mode over the whole layer and the `conduct` records
    still waiting in every project; `/vdm:retro` hands its proposals there too.
+   The pass is a procedure, not a question: it runs when it is due and installs
+   by steps 3 and 4. It ends with the measure sent to every project that asked
+   for it. A layer that cannot come down to the threshold with every behaviour
+   kept goes to the owner with the sizes: what to drop, or a larger budget.
 
 **The form of a rule**: the heading states the behaviour to follow; the
 paragraph — two to four sentences — says it generally enough to be recognised
@@ -254,7 +272,7 @@ next to its `type`, whose lesson it is:
 | `scope` | The lesson is about | Where it ends up |
 |---|---|---|
 | `project` | this project's subject, people, tools | here |
-| `hq` | how an HQ works: letters, meetings, the ball, questions to the owner | collected for every HQ by the access layer; the owner picks the home |
+| `hq` | how an HQ works: letters, meetings, the ball, questions to the owner | the skill or tool that owns the missed step, in the same turn: read that place first (the lesson may be there), then brief the agent that ships it — the case, the step, the line you propose; one with no owner to name waits for the access layer's collection |
 | `conduct` | how the assistant works, in any project | folded into `~/.claude/vdm/rules.md` in the same turn — "→ Cross-project rules" above; a skill's lesson goes to the agent that ships it |
 
 "Next to `type`" means wherever `type` is — at the top of the frontmatter, or
@@ -268,8 +286,8 @@ Why: an HQ kept its procedural lessons in its own memory, and the owner
 может быть твой только.» Writing to memory directly, past this skill, is the
 usual path — so the question is asked by hooks, in every project: a record
 written without a valid `scope` gets one reminder, and session start names the
-`hq` and `conduct` records not lifted yet, and a `conduct` record written
-with no `shared:` is reminded to be folded then and there. Old records are not
+`hq` and `conduct` records not lifted yet, and an `hq` or `conduct` record written
+with no `shared:` is reminded of its home then and there. Old records are not
 touched until they are edited. The contract was agreed with the access layer:
 a lesson leaves the project in its turn, and the collection catches what was
 missed.

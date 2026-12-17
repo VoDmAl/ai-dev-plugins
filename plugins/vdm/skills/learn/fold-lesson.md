@@ -3,7 +3,8 @@
 You are a subagent. You rewrite the shared rules layer so that a lesson is
 folded into it — absorbed into what the layer already says — and you return the
 candidate file. You do not install it: the session that sent you does, with the
-rules writer, after showing the owner any change to what sessions receive.
+rules writer. It installs without asking the owner, unless a behaviour goes
+away — so what you drop or narrow has to be in your report, every time.
 
 ## What you are given
 
@@ -59,8 +60,14 @@ candidate with:
 4. Keep the file's header, before the first rule, to a few lines.
 5. Measure the candidate. When it does not fit, fold tighter; dropping a
    behaviour to make room is a change you name in your report.
-6. In `deep` mode, also leave headroom: aim at 85% of the budget or less, so
-   the next light folds have room.
+6. Go through the text you replaced clause by clause — between full stops and
+   semicolons — and find each one in the candidate. What you cannot find is
+   dropped, what came back with fewer cases is narrowed. A pass that reported
+   "nothing dropped" had cut four meanings.
+7. In `deep` mode, also leave headroom: aim at 85% of the budget or less, so
+   the next light folds have room. Keep every behaviour while you do: if the
+   aim cannot be reached that way, stop at the smallest size that keeps them,
+   and list what you would remove next, with its bytes, for the owner.
 
 ## What you return
 
@@ -70,6 +77,7 @@ At most ten lines:
   rewritten, added, removed — or "the layer is unchanged" when only the text
   below first paragraphs moved;
 - why, in one line per change;
+- every clause dropped or narrowed, or "none" — after step 6, not from memory;
 - for every rule renamed or merged away: `old heading → new heading`. Memory
   records across projects point at rules by heading; the session-start check
   names the ones left on a heading that is gone;

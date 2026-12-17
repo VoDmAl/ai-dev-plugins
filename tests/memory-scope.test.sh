@@ -69,7 +69,7 @@ says "the harness's own memory directory is covered too" "$(hook "$HMEM/home-no-
 echo "== scope is read where type is =="
 rec "$PROJ/.claude/memory/top.md" $'name: top\ntype: project\nscope: project'
 silent "scope at the top ⇒ silent" "$(hook "$PROJ/.claude/memory/top.md")"
-rec "$PROJ/.claude/memory/nested.md" $'name: nested\nmetadata:\n  type: feedback\n  scope: hq'
+rec "$PROJ/.claude/memory/nested.md" $'name: nested\nmetadata:\n  type: feedback\n  scope: project'
 silent "RED: scope under metadata: ⇒ silent" "$(hook "$PROJ/.claude/memory/nested.md")"
 rec "$PROJ/.claude/memory/odd.md" $'name: odd\ntype: feedback\nscope: everyone'
 says "a value outside the three is named" "$(hook "$PROJ/.claude/memory/odd.md")" "\`scope: everyone\` is not one of"
@@ -85,7 +85,12 @@ says "RED: …read under metadata: too" "$(hook "$HMEM/conduct-nested.md")" "Fol
 rec "$PROJ/.claude/memory/conduct-up.md" $'name: conduct-up\ntype: feedback\nscope: conduct\nshared: rules.md → Disagree with the user out loud'
 silent "RED: a folded conduct lesson (shared: set) ⇒ silent" "$(hook "$PROJ/.claude/memory/conduct-up.md")"
 rec "$PROJ/.claude/memory/hq-new.md" $'name: hq-new\ntype: feedback\nscope: hq'
-silent "an hq lesson is left to the access layer's collection ⇒ silent" "$(hook "$PROJ/.claude/memory/hq-new.md")"
+out="$(hook "$PROJ/.claude/memory/hq-new.md")"
+says "RED: an hq lesson with no home ⇒ asked which skill owns the missed step" "$out" "which skill or tool owns it"
+says "…to be handed over in the same turn" "$out" "brief the agent that ships it in this turn"
+says "…and one with no owner is left to the collection" "$out" "collection takes it"
+rec "$PROJ/.claude/memory/hq-new.md" $'name: hq-new\ntype: feedback\nscope: hq\nshared: vdm-comms:letters §2 (brief x)'
+silent "RED: …with its home named ⇒ silent" "$(hook "$PROJ/.claude/memory/hq-new.md")"
 
 echo "== what is not a record is left alone =="
 printf '# index\n- [x](x.md)\n' > "$PROJ/.claude/memory/MEMORY.md"

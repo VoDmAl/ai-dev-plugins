@@ -26,6 +26,7 @@
 | 6 | `intercom-continuation-seen` | Продолжение письма видно при `take` и посреди хода сессии intercom | `hq` (2 письма: два черновика одного письма 17.11, шаг 17.12 запущен до продолжения) — без даты | 1–2 | нет |
 | 7 | `intercom-topic-other-machine` | Письмо на теме focused-сессии другой машины — её, а не сессии intercom этой | никто извне | 1 | нет |
 | 8 | `letter-back-after-archive` | Письмо из `_done/`, вернувшееся синхронизацией, не выглядит новым; мяч — по настоящему слагу | echelon — без даты | 1 | нет |
+| 8а | `bash-kill-guard` | Отказ `pkill`/`killall` с ключом после шаблона: на macOS это второй шаблон, 17.12 он погасил около 30 вкладок и трёх живых агентов | агент машин — без даты | 1–2 | нет |
 
 ## (б) Ждут с датой
 
@@ -47,8 +48,8 @@
 | 17 | `letters-hq-lessons` | Уроки штабов о письмах, этикете чужого трекера и брифах агентам — в `letters` | echelon; шаг 2, 18.12 | 1 (вместе с № 18) | да — что решить по урокам |
 | 18 | `intercom-hq-lessons` | Уроки штабов об intercom — в SKILL intercom, с эвалом | echelon; шаг 2, 18.12 | см. № 17 | да — что решить по урокам |
 | 19 | `meetings-parse-section` | Раздел «Разбор встречи» в `meetings`: контракт делегирования субагенту | echelon; шаг 3, 21.12 | 1 | по урокам, если спорные |
-| 20 | `learn-install-and-deep-pass` | `learn` ставит без «ставить?»; глубокий проход слоя правил (9130 из 9000 байт) с пятью письмами 17.12 | `hq` ⏰ 25.11 — просрочено; ещё три штаба, `program`, echelon — замер после прохода; шаг 4, 22.12 | 1–2 | да — «install?», где остаётся вопрос, бюджет 9000 |
-| 21 | `hq-lessons-core` | Файл фактов о владельце, два случая к слою, проход по старой памяти, дата ретро | echelon; шаги 4–5, 22–23.12 | 2 | да — «install?» |
+| 20 | `learn-install-and-deep-pass` | **17.12, vdm 2.96.0:** `learn` ставит без «ставить?», снятый заголовок держит гейт. Глубокий проход собран и не установлен: 9957 байт из 9000 (сам слой — 8996; 9130 — размер файла) | `hq` ⏰ 25.11 — просрочено; ещё три штаба, `program`, echelon — замер после установки | 1 после слова | да — размер слоя (DL #4) |
+| 21 | `hq-lessons-core` | **17.12, vdm 2.96.0:** урок штаба с навыком-хозяином — хозяину в тот же ход. Осталось: файл фактов о владельце, два случая к слою, проход по старой памяти, дата ретро | echelon; шаги 4–5, 22–23.12 | 2 | да — «install?» |
 
 ## (г) Остальное
 
@@ -183,4 +184,9 @@
 - сняты без кристалла: `after-send-week-20261207`, `after-send-week-20261214` (сводки echelon),
   `docs-pairs-analysis-outcome-outcome-outcome` (мяч у штаба), `echelon-keylink-hook-markdown-channels-body` (правила
   линтера, которое рассчитывает на пару хука, нет: `markdown-channels` читает только проверка переносов)
-- не взято: `hq-lessons-in-turn-2026-12-17` — по нему echelon спрашивает владельца о порядке уроков
+- `hq-lessons-in-turn-2026-12-17` взято второй сессией 17.12: → `hq-lessons-core` (Sidetrack #2) и `letters-hq-lessons`
+  (Sidetrack #4); порядок уроков — слово владельца на вопрос echelon
+- вторая сессия 17.12: `crystal-roots-git-excluded` ← `crystal-lint-bash-hook-ignored-workitem`,
+  `crystal-lint-exclude-second-case`, `crystal-roots-blind-to-excluded-tasks` (сделано); `intercom-take-race` ←
+  `take-race-double-work-1217`, `intercom-two-machines-one-inbox`; `git-guard-stop-relayed-line` ←
+  `guard-stop-foreign-line-false-alarm`; новый `bash-kill-guard` ← `pkill-flag-after-pattern-guard`
