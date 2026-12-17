@@ -225,8 +225,9 @@ what comes back.
    when it cannot without dropping a behaviour, the lesson waits in its memory
    record for the deep pass (step 6) — a full layer is that step's business,
    not a question to the owner; exit 6 — a heading would go: step 3, and their
-   answer goes in as `--owner-word "<verbatim>"`. The version it replaces goes
-   to `~/.claude/vdm/history/`.
+   answer goes in as `--owner-word "<verbatim>"` — an exact run of what they
+   typed in this session, looked up in its transcript. The version it replaces
+   goes to `~/.claude/vdm/history/`.
 
    Then tell the owner, in the same answer: which rule now says what it did
    not say before, what it cost the neighbours, and the line that puts the

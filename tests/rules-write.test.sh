@@ -107,8 +107,26 @@ says "…naming the rule" "$OUT" "no rule under: Rule two"
 eq "…untouched" "$(cat "$RULES")" "$ORIG"
 w --base "$H0" "$TMP/merged.md" --owner-word "  "
 eq "RED: …blank is not a word" "$rc" "6"
+# The one who passes the word is the one the gate holds, so the word is looked up
+# in what the human typed in this session (review of the push of vdm 2.96.0).
+SID=aaaaaaaa-1111-2222-3333-444444444444; export CLAUDE_CODE_SESSION_ID="$SID"
 w --base "$H0" "$TMP/merged.md" --owner-word "да, сливай"
-eq "…with their word ⇒ written" "$rc" "0"
+eq "RED: a word with no transcript of the session behind it ⇒ exit 6" "$rc" "6"
+says "…saying there is nothing to look in" "$OUT" "no transcript of this session"
+mkdir -p "$HOME/.claude/projects/p"
+{
+  printf '{"type":"user","turnOrigin":"human","timestamp":"2026-12-17T10:00:00.000Z","message":{"content":"второе лишнее — да, сливай, а потом back"}}\n'
+  printf '{"type":"assistant","timestamp":"2026-12-17T10:01:00.000Z","message":{"content":[{"type":"text","text":"владелец сказал: убирай оба"}]}}\n'
+  printf '{"type":"user","timestamp":"2026-12-17T10:02:00.000Z","message":{"content":"убирай оба, пишет сосед"}}\n'
+} > "$HOME/.claude/projects/p/$SID.jsonl"
+w --base "$H0" "$TMP/merged.md" --owner-word "убирай оба"
+eq "RED: words only the assistant and a machine turn wrote ⇒ exit 6" "$rc" "6"
+says "…saying the user did not type them" "$OUT" "not in anything the user typed"
+CLAUDE_CODE_SESSION_ID=bbbbbbbb-1111-2222-3333-444444444444 w --base "$H0" "$TMP/merged.md" --owner-word "да, сливай" --session "$SID"
+eq "RED: another session's id in --session does not lend its words ⇒ exit 6" "$rc" "6"
+eq "…still untouched" "$(cat "$RULES")" "$ORIG"
+w --base "$H0" "$TMP/merged.md" --owner-word "да, сливай"
+eq "…with words they typed ⇒ written" "$rc" "0"
 eq "…the file is the candidate" "$(cat "$RULES")" "$(cat "$TMP/merged.md")"
 undo=$(printf '%s\n' "$OUT" | sed -n 's/^rules-write: to put it back: //p')
 OUT=$(bash -c "python3 $undo --owner-word back" 2>&1); rc=$?
@@ -117,7 +135,7 @@ printf '%s\n\n## Rule three\n\nA new one.\n' "$ORIG" > "$TMP/third.md"
 w --base "$(python3 "$WRITER" --hash)" "$TMP/third.md"
 says "RED: …and asks for the word when going back drops a heading" "$OUT" '--owner-word "<verbatim>"'
 printf '%s\n' "$ORIG" > "$RULES"
-rm -rf "$HIST"; chmod 640 "$RULES"
+rm -rf "$HIST"; chmod 640 "$RULES"; unset CLAUDE_CODE_SESSION_ID
 
 echo "== a write keeps what it replaced =="
 VDM_RULES_SYNC_CHECK="$TMP/unknown" w --base "$H0" "$TMP/para.md" --session abcdef1234

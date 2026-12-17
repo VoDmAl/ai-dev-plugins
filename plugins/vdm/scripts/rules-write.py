@@ -19,7 +19,10 @@ rewrite is installed by this script and never by an edit:
   * a heading the candidate no longer has is the owner's to remove: memory
     records in every project point at rules by heading (`shared: rules.md →
     <heading>`). Without their words in `--owner-word` nothing is written
-    (exit 6). Everything else a session installs on its own — the owner's word
+    (exit 6), and the words are looked up in what the human typed in this
+    session's transcript: the one who passes them is the one the gate holds.
+    What it cannot see is whether the words were about this heading — a bare
+    "yes" to something else passes. Everything else a session installs on its own — the owner's word
     of 2026-12-02: autonomy within the gates, and this is the gate (crystal
     learn-install-and-deep-pass, DL #2, #3);
   * the version it replaces goes to `~/.claude/vdm/history/`, the last 50 kept,
@@ -37,7 +40,8 @@ Usage:
 Exit: 0 written / layer unchanged · 1 layer differs (--diff) · 2 usage or a
 candidate with no rules · 3 the file changed since HASH · 4 Syncthing has
 changes on the way, or a conflict copy lies beside the file · 5 the candidate
-does not fit the layer · 6 a heading would go, and no word of the owner's says so.
+does not fit the layer · 6 a heading would go, and no word of the owner's in
+this session says so.
 
 Environment: VDM_RULES_SYNC_CHECK — `off`, or the command to ask instead of
 `syncthing-caught-up`; VDM_RULES_HISTORY_KEEP — versions kept (default 50).
@@ -57,6 +61,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHARED_RULES = os.path.join(HERE, "shared-rules.sh")
+INTERCOM_COMMON = os.path.join(HERE, "intercom-common.sh")
 RULE_RE = re.compile(r"(?m)^## \S")
 HEADING_RE = re.compile(r"(?m)^## (.+?)[ \t]*$")
 
@@ -88,6 +93,23 @@ def headings_gone(path, text):
         return []
     kept = set(HEADING_RE.findall(text))
     return [h for h in live if h not in kept]
+
+
+def word_refusal(word):
+    """A reason the owner's word does not count, or None. The session is the
+    harness's own id, not `--session`: that one the caller writes."""
+    if not word.strip():
+        return "ask them and pass their answer: --owner-word \"<verbatim>\""
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    rc = subprocess.run(["bash", "-c", '. "$1"; intercom_word_said "$2" "$3"', "_",
+                         INTERCOM_COMMON, sid, word], capture_output=True).returncode
+    if rc == 0:
+        return None
+    if rc == 1:
+        return ("the words passed are not in anything the user typed in this session — quote a run of their "
+                "message exactly, or ask them")
+    return ("there is no transcript of this session to find the words in — install from the session "
+            "the owner answered in")
 
 
 def sync_refusal(path):
@@ -156,7 +178,7 @@ def main(argv):
     ap.add_argument("--hash", action="store_true")
     ap.add_argument("--diff", metavar="CANDIDATE")
     ap.add_argument("--base", metavar="HASH")
-    ap.add_argument("--session", default=os.environ.get("CLAUDE_SESSION_ID", ""))
+    ap.add_argument("--session", default=os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
     ap.add_argument("--owner-word", default="", metavar="VERBATIM")
     ap.add_argument("candidate", nargs="?")
     args = ap.parse_args(argv)
@@ -210,10 +232,11 @@ def main(argv):
         print("rules-write: the candidate does not fit the layer — nothing written", file=sys.stderr)
         return 5
     gone = headings_gone(path, text)
-    if gone and not args.owner_word.strip():
+    why = word_refusal(args.owner_word) if gone else None
+    if why:
         print("rules-write: the candidate has no rule under: %s — memory records in other projects point at it "
-              "by that heading, so removing or renaming it is the owner's word. Keep the heading, or ask them "
-              "and pass their answer: --owner-word \"<verbatim>\"" % "; ".join(gone), file=sys.stderr)
+              "by that heading, so removing or renaming it is the owner's word. Keep the heading, or: %s"
+              % ("; ".join(gone), why), file=sys.stderr)
         return 6
     keep = int(os.environ.get("VDM_RULES_HISTORY_KEEP", "50") or 50)
     saved = keep_history(path, args.session, keep) if now != "absent" else None
