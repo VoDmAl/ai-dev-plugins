@@ -68,8 +68,11 @@ option: a focused session with no topic, deaf as above.
   leave it; `close` does not count it as open. `send` and `sent` wake that
   session alone, by the rule of any session the user may sit at: not while it is
   busy, waiting, or idle under 15 minutes — then the letter reaches it as one line
-  with the user's next message there. No intercom session is started or woken for
-  it. The topic changes or the session ends, and the letter is ordinary again.
+  with the user's next message there. The 15 minutes do not hold an idle session
+  an agent started that the user has not joined (vdx's `@vdx_by` on its pane, no
+  `@vdx_stays`): nobody sits there, and the wake line says so. No intercom session
+  is started or woken for it. The topic changes or the session ends, and the
+  letter is ordinary again.
 - **In the focused session** the start line names the topic and counts the
   letters on it; the arrival line names only letters on its topic, as this
   session's own work: answer the user's message, then in the same turn take the
@@ -113,7 +116,10 @@ there.
   leave it; `close` does not count it as open. `send` and `sent` wake that session
   alone, by the rule of any session the user may sit at: not while it is busy,
   waiting, or idle under 15 minutes — then the letter reaches it as one line with
-  the user's next message there. No intercom session is started or woken for it.
+  the user's next message there. The 15 minutes do not hold it when the letter
+  answered carries `waits:` — that session ended its turn on the wait, and the
+  next move is its own — nor when an agent started it and the user has not joined
+  it. The wake line names which. No intercom session is started or woken for it.
 - **On the user's other machine** the same holds while its transcript was written
   inside the last 12 hours: it cannot be woken from here, and `check` and the
   refusal name the machine. Whether it is still open nobody here can say, so a

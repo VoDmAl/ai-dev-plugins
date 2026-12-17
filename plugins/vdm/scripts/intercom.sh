@@ -74,17 +74,51 @@ _ic_emit_file() {
   while IFS= read -r l || [ -n "$l" ]; do printf '%s\n' "$l"; done < "$1"
 }
 
+# The lines a filter must not cut (intercom-wake-bypasses-send, DL #2). Senders cut
+# the output — `| tail -N`, `| head -N`, `| grep <labels> | head -N`: 344 calls of
+# send and reply with a pipe in two projects' transcripts (17.12) — and lost the
+# two lines they act on: `staged message`, by which the access layer confirms a
+# letter carrying the owner's word went, and the command that starts the
+# recipient's intercom session (03.12: two answers with the owner's word lay 7½ h
+# and the word expired). So the start, when there is one, is also the second line
+# of the output and the one above the last, and `staged message` is the last line
+# of the whole command — reply, ask, step and answer print their own lines after
+# send's. Set where send prints them; written out by _ic_cleanup.
+_IC_STAGED_LINE=""
+_IC_START_LINE=""
+
+# _ic_emit_out <buffered stdout> — the file, with the start line after the staged one.
+_ic_emit_out() {
+  local l top=""
+  while IFS= read -r l || [ -n "$l" ]; do
+    printf '%s\n' "$l"
+    if [ -z "$top" ] && [ -n "$_IC_START_LINE" ] && [ "$l" = "$_IC_STAGED_LINE" ]; then
+      printf '%s\n' "$_IC_START_LINE"; top=1
+    fi
+  done < "$1"
+}
+
+# _ic_last_lines — the start line and the staged line, last of everything.
+_ic_last_lines() {
+  [ -z "$_IC_START_LINE" ] || printf '%s\n' "$_IC_START_LINE"
+  [ -z "$_IC_STAGED_LINE" ] || printf '%s\n' "$_IC_STAGED_LINE"
+}
+
 # Temporary files of one run — reply's rendered body, send's copy of --body —
 # and the buffered output. One EXIT trap handles all of them: reply calls send
 # in the same process, and a second `trap … EXIT` would replace the first.
+# The last lines come after stderr too: under `2>&1 | tail -1` the staged line is
+# the one left.
 _ic_cleanup() {
   if [ -n "${_IC_OUT:-}" ]; then
     exec 1>&8 2>&9
     trap '' PIPE   # the reader may be gone; the work is done
-    _ic_emit_file "$_IC_OUT" 2>/dev/null
+    _ic_emit_out "$_IC_OUT" 2>/dev/null
     _ic_emit_file "$_IC_OUT.err" >&2 2>/dev/null
+    _ic_last_lines 2>/dev/null
     rm -f "${_IC_REPLY_BODY:-}" "${_IC_BODY_COPY:-}" "$_IC_OUT" "$_IC_OUT.err"
   else
+    _ic_last_lines 2>/dev/null
     rm -f "${_IC_REPLY_BODY:-}" "${_IC_BODY_COPY:-}"
   fi
 }
@@ -1226,7 +1260,8 @@ cmd_send() {
 
   intercom_register --implicit 2>/dev/null   # so the recipient (or a reply) can resolve us by alias
 
-  printf '✉️  intercom: staged message → %s\n' "$outfile"
+  _IC_STAGED_LINE="✉️  intercom: staged message → $outfile"
+  printf '%s\n' "$_IC_STAGED_LINE"
   if [ "$to" != "$canon" ]; then
     printf '    from: %s   to: %s (resolved from "%s")\n' "$from" "$canon" "$to"
   else
@@ -1294,10 +1329,12 @@ cmd_send() {
     case "$fstate" in
       live)
         printf '    ↩ the answer to a letter of the session %s of `%s` — the letter is that session'"'"'s alone.\n' "$fa" "$canon"
-        if fengaged="$(_intercom_engaged "$fb" "$fc")"; then
+        # The letter answered waits on this one, or nobody sits at that session: the
+        # quiet window does not hold it (intercom-hq-wakes-focused, DL #2).
+        if fengaged="$(_intercom_hold "$fb" "$fc" "$for_session" "$(intercom_fm_field "$reply_path" waits)")"; then
           printf '       → do not wake here: %s is %s — you are likely at it; the letter reaches it as one line with your next message there.\n' "$fa" "$fengaged"
         else
-          _ic_wake_lines "$(_ic_addr "$fa" "$for_session")" "the session that wrote the letter this answers" "$slug" "$from" "$title" "${_IC_ASK:-reply}" "$body_set"
+          _ic_wake_lines "$(_ic_addr "$fa" "$for_session")" "the session that wrote the letter this answers${fengaged:+ — $fengaged}" "$slug" "$from" "$title" "${_IC_ASK:-reply}" "$body_set"
         fi
         return 0 ;;
       away)
@@ -1320,10 +1357,10 @@ cmd_send() {
     if [ -n "$holder" ]; then
       IFS=$'\037' read -r hname hstatus hsid hupd <<<"$holder"
       printf '    🎯 on the topic of the focused session %s of `%s`, «%s» — the letter is that session'"'"'s alone.\n' "$hname" "$canon" "$topic"
-      if engaged="$(_intercom_engaged "$hstatus" "$hupd")"; then
+      if engaged="$(_intercom_hold "$hstatus" "$hupd" "$hsid")"; then
         printf '       → do not wake here: %s is %s — you are likely at it; the letter reaches it as one line with your next message there.\n' "$hname" "$engaged"
       else
-        _ic_wake_lines "$(_ic_addr "$hname" "$hsid")" "the focused session on «${topic}»" "$slug" "$from" "$title" topic "$body_set" "$topic"
+        _ic_wake_lines "$(_ic_addr "$hname" "$hsid")" "the focused session on «${topic}»${engaged:+ — $engaged}" "$slug" "$from" "$title" topic "$body_set" "$topic"
       fi
       return 0
     fi
@@ -1356,13 +1393,17 @@ cmd_send() {
     # takes the letter on its first turn — so nobody else is woken
     # (intercom-session-wake, DL #11). After a scaffold the start waits for the
     # body, as a wake does.
-    printf '    📮 no intercom session of `%s` is live here — start it with your shell tool' "$canon"
+    # The command on the line of the 📮 label, which a filter by the label keeps
+    # (DL #2 of intercom-wake-bypasses-send), and again second and last but one.
+    local scmd
+    scmd="$(intercom_mail_start_cmd "${start#start$'\037'}")"
     if [ "$body_set" -eq 1 ]; then
-      printf ' now:\n'
+      printf '    📮 no intercom session of `%s` is live here — start it with your shell tool now: %s\n' "$canon" "$scmd"
+      _IC_START_LINE="📮 start the intercom session of \`$canon\` now, with your shell tool, and wake no session (exit 5: queued, no error): $scmd"
     else
-      printf ',\n       once the body is written — not before, or it reads a placeholder:\n'
+      printf '    📮 no intercom session of `%s` is live here — start it with your shell tool once the body is written — not before, or it reads a placeholder: %s\n' "$canon" "$scmd"
+      _IC_START_LINE="📮 once the body is written, start the intercom session of \`$canon\` with your shell tool, and wake no session: $scmd"
     fi
-    printf '         %s\n' "$(intercom_mail_start_cmd "${start#start$'\037'}")"
     printf '       One intercom session per project and machine, so a second start does nothing; its first turn is\n'
     printf '       /vdm:intercom check, so no wake follows the start'
     if [ -n "$live" ]; then printf ', and no other session is woken.\n'; else printf '.\n'; fi
@@ -1715,7 +1756,10 @@ cmd_sent() {
     IFS=$'\037' read -r fstate fa fb fc <<<"$(intercom_letter_for "$file")"
     case "$fstate" in
       live)
-        if engaged="$(_intercom_engaged "$fb" "$fc")"; then
+        local fref fwaited=""
+        fref="$(intercom_fm_field "$file" reply-to)"
+        [ -z "$fref" ] || fwaited="$(intercom_fm_field "$(intercom_find_letter "$fref" | head -1)" waits)"
+        if engaged="$(_intercom_hold "$fb" "$fc" "$(intercom_fm_field "$file" for-session)" "$fwaited")"; then
           printf '      the answer to a letter of the session %s — do not wake here: it is %s\n' "$fa" "$engaged"
         else
           local fmode=reply
@@ -1724,8 +1768,8 @@ cmd_sent() {
             step) fmode=step ;;
             *)    fmode=ask ;;
           esac
-          printf '      the answer to a letter of the session %s → wake it with SendMessage: %s\n' \
-            "$(_ic_addr "$fa" "$(intercom_fm_field "$file" for-session)")" "$(_ic_pointer "$slug" "$id" "$title" "$fmode")"
+          printf '      the answer to a letter of the session %s%s → wake it with SendMessage: %s\n' \
+            "$(_ic_addr "$fa" "$(intercom_fm_field "$file" for-session)")" "${engaged:+ ($engaged)}" "$(_ic_pointer "$slug" "$id" "$title" "$fmode")"
         fi
         continue ;;
       away)
@@ -1738,11 +1782,11 @@ cmd_sent() {
     case "${ts%%$'\037'*}" in
       held)
         IFS=$'\037' read -r tstate ttopic hname hstatus hsid hupd <<<"$ts"
-        if engaged="$(_intercom_engaged "$hstatus" "$hupd")"; then
+        if engaged="$(_intercom_hold "$hstatus" "$hupd" "$hsid")"; then
           printf '      on the topic «%s» of the focused session %s — do not wake here: it is %s\n' "$ttopic" "$hname" "$engaged"
         else
-          printf '      on the topic «%s» of the focused session %s → wake it with SendMessage: %s\n' \
-            "$ttopic" "$(_ic_addr "$hname" "$hsid")" "$(_ic_pointer "$slug" "$id" "$title" topic "$ttopic")"
+          printf '      on the topic «%s» of the focused session %s%s → wake it with SendMessage: %s\n' \
+            "$ttopic" "$(_ic_addr "$hname" "$hsid")" "${engaged:+ ($engaged)}" "$(_ic_pointer "$slug" "$id" "$title" topic "$ttopic")"
         fi
         continue ;;
       free)
@@ -1926,10 +1970,10 @@ _ic_topic_route() {
     held)
       IFS=$'\037' read -r tstate ttopic hname hstatus hsid hupd <<<"$ts"
       printf '    🎯 the focused session %s of `%s` is on «%s» — the letter is that session'"'"'s alone.\n' "$hname" "$id" "$ttopic"
-      if engaged="$(_intercom_engaged "$hstatus" "$hupd")"; then
+      if engaged="$(_intercom_hold "$hstatus" "$hupd" "$hsid")"; then
         printf '       → do not wake here: %s is %s — you are likely at it; the letter reaches it as one line with your next message there.\n' "$hname" "$engaged"
       else
-        _ic_wake_lines "$(_ic_addr "$hname" "$hsid")" "the focused session on «${ttopic}»" "$slug" "$from" "$title" topic 1 "$ttopic"
+        _ic_wake_lines "$(_ic_addr "$hname" "$hsid")" "the focused session on «${ttopic}»${engaged:+ — $engaged}" "$slug" "$from" "$title" topic 1 "$ttopic"
       fi
       return 0 ;;
     free)
@@ -1945,8 +1989,10 @@ _ic_topic_route() {
   live="$(intercom_live_sessions "$id")"
   start="$(intercom_mail_start "$id" "$live" "$from")"
   if [ "${start%%$'\037'*}" = start ]; then
-    printf '    📮 no intercom session of `%s` is live here — start it with your shell tool (exit 5: queued, no error):\n' "$id"
-    printf '         %s\n' "$(intercom_mail_start_cmd "${start#start$'\037'}")"
+    local scmd
+    scmd="$(intercom_mail_start_cmd "${start#start$'\037'}")"
+    printf '    📮 no intercom session of `%s` is live here — start it with your shell tool (exit 5: queued, no error): %s\n' "$id" "$scmd"
+    _IC_START_LINE="📮 start the intercom session of \`$id\` now, with your shell tool, and wake no session (exit 5: queued, no error): $scmd"
   elif [ -n "$live" ]; then
     choice="$(intercom_wake_choice "$id" "$live")"
     IFS=$'\037' read -r verdict wname wstatus why wmode wsid <<<"$choice"

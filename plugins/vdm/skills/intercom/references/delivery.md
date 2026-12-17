@@ -26,7 +26,10 @@ So three things happen on top of the inbox, and none of them replaces it:
   wake only once the body is written; with `--body` the letter is complete and
   you wake at once. When it prints `→ do not wake here`, wake nobody: the
   letter waits, and the line says for what. When it prints `📮 … start it`,
-  run the command it names instead, and wake nobody (§ Intercom sessions).
+  run the command it names instead, and wake nobody (§ Intercom sessions). The
+  command stands on the `📮` line, and again as the second line of the output and
+  the one above the last, so a filter on the output keeps it; the last line of
+  `send`, `reply`, `ask`, `step` and `answer` is always `staged message → <path>`.
   When the address reads `<session> [ref] (… live sessions here go by …)`, two
   live sessions share that name: take the ref from the row your agent listing
   (Claude Code: `ListAgents`) shows with the tmux pane the line names, and
@@ -41,7 +44,12 @@ So three things happen on top of the inbox, and none of them replaces it:
   half came within 3.3 minutes of the turn before them, 78% within 15. A letter
   that waits reaches that session as **one line with the user's next message**
   there (below) — no turn of its own. A session file without a status, or idle
-  with no time stamp, gives no verdict and is woken as before.
+  with no time stamp, gives no verdict and is woken as before. Two exceptions,
+  both for the one session a letter is for — the one whose letter it answers, or
+  the focused one on its topic: an answer to a letter with `waits:` (that session
+  ended its turn on the wait), and a session an agent started that the user has
+  not joined (`@vdx_by` on its pane, no `@vdx_stays`). Idle or `shell`, either is
+  woken at once, and the wake line says why.
 - **One session, where the user typed last.** A project may have sessions on
   two of the user's machines, and a cross-session message reaches only this
   one. The harness marks every turn the user typed (`"turnOrigin":"human"` in
@@ -54,7 +62,10 @@ So three things happen on top of the inbox, and none of them replaces it:
   user may be at it: the letter waits for it. An intercom session's launch is
   not a turn of the user's, though the harness marks it so: vdx passes
   `/vdm:intercom` as its prompt, and a transcript whose only such turn is that
-  launch is passed over. A session the user joined holds turns of theirs after
+  launch is passed over. So is the first turn of any session an agent started —
+  the prompt of its start, a step an HQ runs with `--detach` among them: its start
+  line says `started by an agent (@vdx_by …)`, and the transcript keeps it after
+  the session closed. A session the user joined holds turns of theirs after
   it, and those count. A closed session of this machine is named as one, not as
   another machine's.
 - **The arrival line — on by default.** On the user's next message in a

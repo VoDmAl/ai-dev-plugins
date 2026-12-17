@@ -1419,6 +1419,24 @@ says "…the letter meanwhile" "$out" "the letter waits"
 says "…and names the one case with a move of its own: the trust prompt" "$out" "does not trust yet"
 says "…and whose move it then is" "$out" "hand it to the user, who runs it once at a terminal"
 says_not "…so no session is woken beside it" "$out" "→ wake one:"
+# Under a filter (intercom-wake-bypasses-send, Sidetrack #3, #4, DL #2): the senders'
+# own pipes — `| tail -N`, `| head -N`, `| grep <labels> | head -N` — cut the
+# command off its 📮 label and the staged line off the end.
+vfilt() { ( cd "$TMP/hop-a" && PATH="$VX:$PATH" CLAUDE_CODE_SESSION_ID=self-sid bash "$IC" send hop-b "$1" --waits "the fixture waits" --body "$B/live.md" 2>&1 | eval "$2" ); }
+out="$(vfilt ms-f1 'tail -1')"
+says "RED: send | tail -1 leaves the staged line" "$out" "✉️  intercom: staged message → "
+says "…of this letter" "$out" "/hop-b/ms-f1.md"
+out="$(vfilt ms-f2 'tail -2 | head -1')"
+says "RED: send | tail -2 leaves the start of the intercom session, its command on the line" "$out" "📮 start the intercom session of \`hop-b\` now, with your shell tool, and wake no session (exit 5: queued, no error): vdx ai --intercom --detach '$HB_PATH'"
+out="$(vfilt ms-f3 'head -2 | tail -1')"
+says "RED: send | head -2 leaves it too" "$out" "📮 start the intercom session of \`hop-b\` now, with your shell tool, and wake no session (exit 5: queued, no error): vdx ai --intercom --detach '$HB_PATH'"
+out="$(vfilt ms-f4 'grep -F 📮 | tail -1')"
+says "RED: a filter by the 📮 label keeps the command, wherever the line" "$out" "vdx ai --intercom --detach '$HB_PATH'"
+out="$(vfilt ms-f5 'cat')"
+eq "…and the whole output names one start, three times at most" "$(printf '%s\n' "$out" | grep -c "vdx ai --intercom --detach '$HB_PATH'")" "3"
+out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" CLAUDE_CODE_SESSION_ID=self-sid bash "$IC" send hop-b ms-f6 --waits "the fixture waits" 2>&1 | tail -2 | head -1 )"
+says "after a scaffold the line at the end waits for the body too" "$out" "📮 once the body is written, start the intercom session of \`hop-b\`"
+rm -f "$VDM_INTERCOM_ROOT"/hop-b/ms-f[1-6].md
 out="$( cd "$TMP/hop-a" && PATH="$VX:$PATH" VDM_INTERCOM_TODAY=2026-10-04 bash "$IC" sent 2>&1 )"
 says "RED: sent names the same start for a letter still lying there" "$(printf '%s\n' "$out" | grep -m1 'hop-b/ms-start' -A1)" "start it with your shell tool (exit 5: queued, no error): vdx ai --intercom --detach '$HB_PATH'"
 out="$(vsend ms-scaffold)"
@@ -1842,7 +1860,7 @@ while [ $# -gt 0 ]; do
 done
 [ "$sock" = "$TMUX_STUB_DIR/sock" ] || exit 1
 f="$TMUX_STUB_DIR/panes/${pane#%}"
-case "$fmt" in *vdx_stays*) f="$f.stays" ;; esac   # @vdx_stays from <pane>.stays
+case "$fmt" in *vdx_stays*) f="$f.stays" ;; *vdx_by*) f="$f.by" ;; esac   # @vdx_stays from <pane>.stays, @vdx_by from <pane>.by
 [ -f "$f" ] && cat "$f"
 exit 0
 STUB
@@ -2066,6 +2084,106 @@ rbrief ra-3
 out="$(ranswer ra-3)"
 says "RED: a session the owner may be at is not woken" "$out" "do not wake here: hop-r-focus is idle for 5 min"
 says_not "…nor anybody else in its place" "$out" "→ wake one:"
+# The answer to a letter with `waits:` (intercom-hq-wakes-focused, Sidetrack #3, DL #2):
+# the session ended its turn on the wait, so the next move is its own. Field case
+# 2026-12-04: two answers lay 56 and 15 min, the session idle 4 min when they came.
+rfoc send hop-a ra-w --title "Brief ra-w" --body "$B/live.md" --waits "the step waits on it" >/dev/null
+out="$(ranswer ra-w)"
+says "RED: the answer to a letter with waits: wakes its session, idle 5 min or not" "$out" "→ wake one: hop-r-focus"
+says "…saying why the quiet window does not hold it" "$out" "it waits on this answer (\`waits:\` on its letter), so the quiet window does not hold it"
+out="$(hopa sent)"
+says "RED: sent wakes it too" "$(printf '%s\n' "$out" | grep -A1 'hop-r/ra-w-outcome' | tail -1)" "(it waits on this answer"
+says "…and holds the answer to a letter nobody waits on (control)" "$(printf '%s\n' "$out" | grep -A1 'hop-r/ra-3-outcome' | tail -1)" "do not wake here: it is idle for 5 min"
+# Under a filter the staged line is the last one, after reply's own lines
+# (intercom-wake-bypasses-send, Sidetrack #3, DL #2).
+rbrief ra-tail
+out="$(hopa reply ra-tail --done "done" --ball "nobody — closed" | tail -1)"
+says "RED: reply | tail -1 leaves the staged line, after reply's own" "$out" "✉️  intercom: staged message → "
+says "…of this letter" "$out" "/hop-r/ra-tail-outcome.md"
+# A session an agent started, which the owner has not joined (Sidetrack #4, DL #2):
+# vdx's @vdx_by on its pane, no @vdx_stays. Field case 2026-11-22: a focused session
+# started with --detach was pushed by hand with tmux send-keys.
+export TMUX_STUB_DIR="$TX"
+env VDX_FOCUSED=1 TMUX="$TX/sock,4242,0" TMUX_PANE=%43 python3 -c 'import time; time.sleep(300)' & RAG_PID=$!; disown "$RAG_PID" 2>/dev/null || true
+trap 'kill "$LIVE_PID" "$RF_PID" "$RM_PID" "$RAG_PID" 2>/dev/null; rm -rf "$TMP" "$SOCKS"' EXIT
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  { [ -r "/proc/$RAG_PID/environ" ] || ps -wwE -p "$RAG_PID" -o command= 2>/dev/null | grep -q 'TMUX_PANE=%43'; } && break
+  python3 -c 'import time; time.sleep(0.2)'
+done
+mksession rag.json "$RAG_PID" "$TMP/hop-r" hop-r-agent idle "$SOCKS/b.sock" sid-hop-r-agent
+jq --argjson ms "$(( (NOW_EPOCH - 300) * 1000 ))" '.statusUpdatedAt = $ms' "$SESS/rag.json" > "$TMP/rag.json" && mv "$TMP/rag.json" "$SESS/rag.json"
+ragent() { ( cd "$TMP/hop-r" && VDX_FOCUSED=1 CLAUDE_CODE_SESSION_ID=sid-hop-r-agent VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" "$@" 2>&1 ); }
+hopat() { ( cd "$TMP/hop-a" && PATH="$TP" CLAUDE_CODE_SESSION_ID=sid-hop-a VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" "$@" 2>&1 ); }
+printf 'agent\n' > "$TX/panes/43.by"
+ragent send hop-a ra-ag1 --title "Brief ra-ag1" --body "$B/live.md" >/dev/null
+out="$(hopat reply ra-ag1 --done "done" --ball "nobody — closed")"
+says "RED: the answer wakes a session an agent started, idle 5 min or not" "$out" "→ wake one: hop-r-agent"
+says "…saying who started it and that nobody sits at it" "$out" "an agent started it (\`@vdx_by\` agent) and the owner has not joined it — nobody sits at it"
+out="$(hopat sent)"
+says "RED: sent wakes it too" "$(printf '%s\n' "$out" | grep -A1 'hop-r/ra-ag1-outcome' | tail -1)" "(an agent started it"
+settopic 43 "шаг очереди"
+out="$( cd "$TMP/hop-a" && PATH="$TP" CLAUDE_CODE_SESSION_ID=sid-hop-a VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-r ra-tp1 --topic "шаг очереди" --waits "the fixture waits" --body "$B/live.md" 2>&1 )"
+says "RED: a letter on its topic wakes it too" "$out" "→ wake one: hop-r-agent — the focused session on «шаг очереди» — an agent started it"
+out="$(hopat sent)"
+says "RED: …and sent says the same" "$(printf '%s\n' "$out" | grep -A1 'hop-r/ra-tp1' | tail -1)" "→ wake it with SendMessage"
+printf '1\n' > "$TX/panes/43.stays"
+ragent send hop-a ra-ag2 --title "Brief ra-ag2" --body "$B/live.md" >/dev/null
+out="$(hopat reply ra-ag2 --done "done" --ball "nobody — closed")"
+says "RED-guard: one the owner joined (@vdx_stays) is held by the window" "$out" "do not wake here: hop-r-agent is idle for 5 min"
+out="$( cd "$TMP/hop-a" && PATH="$TP" CLAUDE_CODE_SESSION_ID=sid-hop-a VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-r ra-tp2 --topic "шаг очереди" --waits "the fixture waits" --body "$B/live.md" 2>&1 )"
+says "…a letter on its topic as well" "$out" "do not wake here: hop-r-agent is idle for 5 min"
+rm -f "$TX/panes/43.stays" "$TX/panes/43.by"
+ragent send hop-a ra-ag3 --title "Brief ra-ag3" --body "$B/live.md" >/dev/null
+out="$(hopat reply ra-ag3 --done "done" --ball "nobody — closed")"
+says "RED-guard: one started from a terminal (no @vdx_by) is held by the window" "$out" "do not wake here: hop-r-agent is idle for 5 min"
+jq '.status = "busy"' "$SESS/rag.json" > "$TMP/rag.json" && mv "$TMP/rag.json" "$SESS/rag.json"
+printf 'agent\n' > "$TX/panes/43.by"
+ragent send hop-a ra-ag4 --title "Brief ra-ag4" --body "$B/live.md" --waits "the step waits on it" >/dev/null
+out="$(hopat reply ra-ag4 --done "done" --ball "nobody — closed")"
+says "RED-guard: busy holds as before, agent and waits: or not" "$out" "do not wake here: hop-r-agent is busy: a turn is running"
+kill "$RAG_PID" 2>/dev/null; rm -f "$SESS/rag.json" "$TX/panes/43" "$TX/panes/43.by"
+rm -f "$RI"/ra-ag*-outcome.md "$RI"/ra-tp*.md "$RI"/ra-w-outcome.md "$RI"/ra-tail-outcome.md "$HI"/ra-ag*.md
+# Its launch is not the owner's turn (intercom-session-start-counts-as-user-turn,
+# DL #3). The harness marks the prompt of an agent's start human and typed; the
+# start line says who started the session, and it stays in the transcript after
+# the session closed — as a step of a queue an HQ runs closes itself.
+mkrepo "$TMP/hop-w" "git@example.com:acme/hop-w.git"
+( cd "$TMP/hop-w" && bash "$IC" register --name "hop-w" --describe "agent-start fixture" >/dev/null 2>&1 )
+wstart() { ( cd "$TMP/hop-w" && printf '%s' "$1" | env PATH="$TP" VDX_FOCUSED=1 TMUX="$TX/sock,4242,0" TMUX_PANE=%44 bash "$HOOK" ); }
+printf 'agent\n' > "$TX/panes/44.by"
+says "RED: the start line of a session an agent started says so" "$(wstart '{"source":"startup"}')" ", started by an agent (\`@vdx_by\` agent)"
+says_not "…not at a resume: no prompt of an agent's comes with it" "$(wstart '{"source":"resume"}')" "started by an agent"
+wrec() {  # wrec <sessionId> <timestamp> — a closed focused session an agent started: its start line and its launch
+  local o
+  o="$(wstart '{"source":"startup"}')"
+  mkdir -p "$PROJ/hw"
+  jq -cn --arg ts "$2" --arg sid "$1" --arg cwd "$TMP/hop-w" --arg out "$o" \
+    '{type:"attachment", timestamp:$ts, sessionId:$sid, cwd:$cwd,
+      attachment:{type:"hook_success", hookName:"SessionStart:startup", hookEvent:"SessionStart", stdout:$out}}' >> "$PROJ/hw/$1.jsonl"
+  turn hw "$1" "$TMP/hop-w" "$2"
+}
+mksession wpl.json "$LIVE_PID" "$TMP/hop-w" hop-w-plain idle "$SOCKS/b.sock" sid-hop-w-plain
+turn hw "sid-hop-w-plain" "$TMP/hop-w" "2026-10-04T10:00:00Z"
+wrec sid-hop-w-step "2026-10-04T10:50:00Z"
+wsend() { ( cd "$TMP/hop-a" && CLAUDE_CODE_SESSION_ID=self-sid VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-w "$1" --waits "the fixture waits" --body "$B/live.md" 2>&1 ); }
+out="$(wsend wl-1)"
+says "RED: the launch of a closed session an agent started is not where the owner is" "$out" "→ wake one: hop-w-plain — your last turn in \`hop-w\` was there (2026-10-04T10:00:00Z)"
+says_not "…not 'the letter waits for a session no longer live'" "$out" "no longer live"
+turn hw "sid-hop-w-step" "$TMP/hop-w" "2026-10-04T10:55:00Z"
+out="$(wsend wl-2)"
+says "RED-guard: a turn typed there after the launch is the owner's" "$out" "your last turn in \`hop-w\` (2026-10-04T10:55:00Z) was in a session of this machine that is no longer live"
+rm -f "$TX/panes/44.by" "$PROJ/hw/sid-hop-w-step.jsonl"
+o="$(wstart '{"source":"startup"}')"
+says_not "…and a start from a terminal (no @vdx_by) says nothing of it" "$o" "started by an agent"
+mkdir -p "$PROJ/hw"
+jq -cn --arg cwd "$TMP/hop-w" --arg out "$o" \
+  '{type:"attachment", timestamp:"2026-10-04T10:50:00Z", sessionId:"sid-hop-w-own", cwd:$cwd,
+    attachment:{type:"hook_success", hookName:"SessionStart:startup", hookEvent:"SessionStart", stdout:$out}}' > "$PROJ/hw/sid-hop-w-own.jsonl"
+turn hw "sid-hop-w-own" "$TMP/hop-w" "2026-10-04T10:50:00Z"
+out="$(wsend wl-3)"
+says "RED-guard: the first turn of a session the owner started is theirs" "$out" "your last turn in \`hop-w\` (2026-10-04T10:50:00Z) was in a session of this machine that is no longer live"
+rm -rf "$PROJ/hw" "$VDM_INTERCOM_ROOT/hop-w"; rm -f "$SESS/wpl.json"
+unset TMUX_STUB_DIR
 jq 'del(.statusUpdatedAt)' "$SESS/rf.json" > "$TMP/rf.json" && mv "$TMP/rf.json" "$SESS/rf.json"
 
 out="$(rmail check)"
@@ -2299,6 +2417,20 @@ qbrief q-3; qmail ask q-3 --question "Третий?" >/dev/null
 out="$(qfoc answer q-3-ask --word 'и ещё слово "в кавычках" & знак')"; rc=$?
 eq "RED: a turn in parts, spaces collapsed, quotes and all" "$rc" "0"
 eq "…written as said" "$(grep '^owner-word:' "$QI/q-3-ask-answer.md")" 'owner-word: "и ещё слово "в кавычках" & знак"'
+# Under a filter (intercom-wake-bypasses-send, Sidetrack #4): field case 2026-12-03,
+# two answers sent through `| tail -4` and `| grep -v '^$' | head -6` lost the start
+# of the recipient's intercom session; nobody raised it for 7½ h, and the owner's
+# word expired.
+qbrief q-4; qmail ask q-4 --question "Четвёртый?" >/dev/null
+qans() { ( cd "$TMP/hop-r" && PATH="$VX:$PATH" VDX_FOCUSED=1 CLAUDE_CODE_SESSION_ID=sid-qf VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" answer "$1" --word "вариант б" 2>&1 | eval "$2" ); }
+out="$(qans q-4-ask 'tail -4')"
+says "RED: answer | tail -4 leaves the start of the asker's intercom session, with its command" "$out" "📮 start the intercom session of \`hop-q\` now"
+says "…the command itself" "$out" "vdx ai --intercom --detach"
+says "RED: …and the staged line last, after answer's own" "$(printf '%s\n' "$out" | tail -1)" "/hop-q/q-4-ask-answer.md"
+qbrief q-5; qmail ask q-5 --question "Пятый?" >/dev/null
+out="$(qans q-5-ask "grep -v '^\$' | head -6")"
+says "RED: answer | head -6 leaves it too" "$out" "📮 start the intercom session of \`hop-q\` now"
+rm -f "$QI"/q-4*.md "$QI"/q-5*.md "$QI"/_done/q-4*.md "$QI"/_done/q-5*.md "$RI"/_done/q-4-ask.md "$RI"/_done/q-5-ask.md
 
 out="$(qmail check)"
 says "RED: check at the receiver finds the word in that transcript" "$(printf '%s\n' "$out" | grep -A3 '/q-1-ask-answer.md')" "🗣 the user's word «вариант б» — said in session sid-qf on \`$machine\`; found in what they typed there after the question"

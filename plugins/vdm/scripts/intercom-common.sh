@@ -1698,6 +1698,76 @@ _intercom_engaged() {
   return 0
 }
 
+# _intercom_sid_pid <sessionId> — the pid of the session live on this machine under
+# that id, or nothing.
+_intercom_sid_pid() {
+  local f pid
+  case "$1" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
+  command -v jq >/dev/null 2>&1 || return 0
+  for f in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"/*.json; do
+    [ -f "$f" ] || continue
+    case "${f##*/}" in *.sync-conflict-*) continue ;; esac
+    grep -qF "\"$1\"" "$f" 2>/dev/null || continue
+    pid="$(jq -r --arg s "$1" 'select(.sessionId == $s) | (.pid // "") | tostring' "$f" 2>/dev/null)"
+    case "$pid" in ''|*[!0-9]*) continue ;; esac
+    kill -0 "$pid" 2>/dev/null || continue
+    printf '%s' "$pid"
+    return 0
+  done
+}
+
+# _intercom_unattended <sessionId> — a session live here that an agent started and
+# the owner has not joined: prints who started it and succeeds. vdx marks the pane
+# with @vdx_by when an agent starts it — `hq` from an HQ session's shell, `letter`
+# for `--intercom --detach`, `agent` from any other agent's shell — and leaves it
+# empty for a start from a terminal; it marks the tmux session @vdx_stays = 1 once
+# the owner starts or attaches to it from a terminal (intercom-hq-wakes-focused,
+# DL #2). Not tmux's own `session_attached`: measured 2026-12-17, it read 1 on all
+# nine sessions of a machine, the agents' included — the owner's terminal holds a
+# client in each. No tmux, no pane, no mark: fails, and the window holds as before.
+_intercom_unattended() {
+  local pid sock pane by stays
+  pid="$(_intercom_sid_pid "$1")"
+  [ -n "$pid" ] || return 1
+  IFS=$'\037' read -r sock pane <<<"$(_intercom_pid_tmux "$pid")"
+  by="$(_intercom_tmux_option "$sock" "$pane" @vdx_by)"; by="${by//[[:space:]]/}"
+  case "$by" in ''|*[!a-z]*) return 1 ;; esac
+  stays="$(_intercom_tmux_option "$sock" "$pane" @vdx_stays)"
+  [ "${stays//[[:space:]]/}" != 1 ] || return 1
+  printf 'an agent started it (`@vdx_by` %s) and the owner has not joined it' "$by"
+}
+
+# _intercom_hold <status> <statusUpdatedAt ms> [<sessionId>] [<waited>] — whether
+# the quiet window holds back the wake of that one session, the one a letter is
+# for: the session that wrote the letter it answers, or the focused session on its
+# topic. Held: prints why, as _intercom_engaged does, and succeeds. Not held:
+# prints why the window does not hold it, or nothing, and fails.
+# Two things lift the window from an idle or shell session (intercom-hq-wakes-focused,
+# DL #2). <waited> is the `waits:` of the letter this one answers: that session
+# ended its turn on the wait, so the next move is its own, not the owner's (field
+# case 2026-12-04: two answers lay 56 and 15 min with the session idle 4 min when
+# they came). And nobody sits at it: an agent started it and the owner has not
+# joined (field case 2026-11-22: a focused session started with --detach, pushed
+# with tmux send-keys; the steps of a queue an HQ runs start that way since
+# 2026-12-17). Busy and waiting hold as before: a turn is running, or a question
+# is on the screen.
+_intercom_hold() {
+  local engaged why
+  engaged="$(_intercom_engaged "$1" "$2")" || return 1
+  case "$1" in
+    idle|shell)
+      if [ -n "${4:-}" ]; then
+        printf 'it waits on this answer (`waits:` on its letter), so the quiet window does not hold it'
+        return 1
+      fi
+      if [ -n "${3:-}" ] && why="$(_intercom_unattended "$3")"; then
+        printf '%s — nobody sits at it, so the quiet window does not hold it' "$why"
+        return 1
+      fi ;;
+  esac
+  printf '%s' "$engaged"
+}
+
 # _intercom_iso_utc <epoch> — YYYY-MM-DDTHH:MM:SSZ, comparable as a string with
 # the transcripts' timestamps. BSD date first, then GNU.
 _intercom_iso_utc() {
@@ -1749,6 +1819,15 @@ intercom_owner_turns() {
            && [ "$(_intercom_transcript_machine "$f" | cut -d $'\037' -f2)" = mail ]; then
           continue
         fi
+        # Any session an agent started has the same first turn: the prompt of its
+        # start (`vdx ai --focused … --prompt`, a step of a queue an HQ runs), marked
+        # human and `typed` by the harness (intercom-session-start-counts-as-user-turn,
+        # DL #3). Its start line says who started it; that first turn is passed over,
+        # the ones after it — the owner's, once they joined — are not.
+        if [ -n "$humans" ] && [ -n "$(_intercom_transcript_by "$f")" ]; then
+          humans="$(printf '%s\n' "$humans" | sed 1d)"
+          [ -n "$humans" ] || continue
+        fi
         ts="$(printf '%s\n' "$humans" | tail -1 \
               | grep -o '"timestamp":"[^"]*"' | tail -1 | sed 's/^"timestamp":"//; s/"$//')"
         [ -n "$ts" ] || continue
@@ -1790,6 +1869,31 @@ _intercom_transcript_machine() {
     *'📮 Intercom session'*|*'📮 Mail session'*) mode=mail ;;
   esac
   printf '%s\037%s\n' "$m" "$mode"
+}
+
+# _intercom_transcript_by <transcript> — who started that session when not the
+# owner (`agent`, `hq`, `letter`: vdx's @vdx_by), from the FIRST session-start line
+# of this plugin in it; nothing when that line names nobody. The first, not the
+# last: a later start of the same conversation (a restart) sends no prompt, and
+# the first turn is still the one the first start brought.
+_intercom_transcript_by() {
+  grep -F '"hookEvent":"SessionStart"' "$1" 2>/dev/null | grep -F '"type":"hook_success"' \
+    | LC_ALL=C grep -E '(🪪 You are|INCOMPLETE for) `[^`]*` on `' | head -1 \
+    | LC_ALL=C sed -nE 's/.*, started by an agent \(`@vdx_by` ([a-z]+)\).*/\1/p'
+}
+
+# intercom_by_mark — ", started by an agent (`@vdx_by` <who>)" for the start line
+# of a session an agent started, read from its tmux pane at the start; nothing
+# otherwise, and nothing on a resume, /clear or compaction: no prompt of an agent's
+# comes with those. The harness keeps the line in the transcript, ahead of the
+# first turn, and intercom_owner_turns reads it there once the session is closed
+# (intercom-session-start-counts-as-user-turn, DL #3). <source> is the hook's.
+intercom_by_mark() {
+  local by
+  case "${1:-}" in ''|startup) ;; *) return 0 ;; esac
+  by="$(_intercom_tmux_option "${TMUX:-}" "${TMUX_PANE:-}" @vdx_by)"; by="${by//[[:space:]]/}"
+  case "$by" in ''|*[!a-z]*) return 0 ;; esac
+  printf ', started by an agent (`@vdx_by` %s)' "$by"
 }
 
 # _intercom_ago <minutes> — "N min" under two hours, "N h" from there.

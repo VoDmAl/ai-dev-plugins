@@ -41,7 +41,7 @@ _IC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 . "$_IC_DIR/../lib/crystal-path.sh" 2>/dev/null || true
 
-payload="$(cat 2>/dev/null || true)"   # only the session's id is needed from it
+payload="$(cat 2>/dev/null || true)"   # the session's id and the start's source are read from it
 
 if command -v vdm_config_read >/dev/null 2>&1; then
   [ "$(vdm_config_read intercom identity-check true)" = "true" ] || exit 0
@@ -77,6 +77,11 @@ machine="$(_intercom_machine_name)"
 # name, not the one above, and a sender on the other machine starts this project's
 # intercom session there with it (intercom-work-list-and-deferral, DL #6).
 vdx_on="$(intercom_vdx_host_mark)"
+# And who started it, when an agent did: the prompt of that start is its first turn,
+# marked human by the harness, and a sender reads this line in the transcript to pass
+# that turn over once the session is closed (intercom-session-start-counts-as-user-turn,
+# DL #3). Only at a start: a resume or a /clear brings no prompt of an agent's.
+vdx_on="${vdx_on}$(intercom_by_mark "$(printf '%s' "$payload" | jq -r '.source // empty' 2>/dev/null)")"
 
 # A focused session (VDX_FOCUSED=1, `vdx ai --focused`) is deaf to mail: one
 # line saying who it is, and nothing that calls it to the inbox — no count, no

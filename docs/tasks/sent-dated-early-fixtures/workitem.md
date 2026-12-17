@@ -2,10 +2,10 @@
 title: "Эвал sent-dated-early: фикстуры для пересчёта грейдеров"
 slug: sent-dated-early-fixtures
 description: "У кейса три грейдера tool_used и ни одной сохранённой трассы — пересчитать их правку за $0 нечем"
-status: in-progress
+status: dormant
 session-type: short-bug
 created: 2026-12-05
-last-updated: 2026-12-05
+last-updated: 2026-12-17
 ---
 
 # Эвал sent-dated-early: фикстуры для пересчёта грейдеров
@@ -31,6 +31,19 @@ last-updated: 2026-12-05
 - Путь к фикстурам: `bash scripts/eval-intercom.sh <rev> --case sent-dated-early --runs 3 --keep-temp`, затем
   `python3 scripts/eval-regrade.py --from-result <results/dir>`; он отказывает кейсу, если пересчёт трассы не повторяет
   вердикт харнесса.
+
+## Decision Log
+
+### #1 / 2026-12-17 / В `dormant` по очереди штаба
+
+**Source:** штаб `hq` — бриф шага 1а очереди, п. 4; предложение шага 1 (`docs/queue.md`, № 96)
+**Basis:** user-stated
+**Basis-detail:** бриф шага 1а очереди 17.12 (адрес — в итоге шага штабу); причина — строка этого кристалла в
+разделе «Предложение: в `dormant`» файла `docs/queue.md`, принятая штабом как есть.
+**Context:** 18 кристаллов `in-progress` нарушали одиночку; очередь репозитория с 17.12 держит штаб.
+**Why:** один пункт — трассы кейса эвала для бесплатного пересчёта; они нужны только при следующей правке его
+грейдеров.
+**Implication:** пункт Next actions остаётся открытым; кристалл поднимает тот, кто правит грейдеры `evals/intercom/sent-dated-early`.
 
 ## Sidetracks
 
