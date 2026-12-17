@@ -41,10 +41,21 @@
 # session knows it exists and where to read it. A file with no `## ` rules is
 # delivered by whole lines, as before.
 #
+# Two hook outputs, one layer (owner's word 2026-12-17, crystal
+# learn-install-and-deep-pass, DL #4, #5). The threshold is the harness's per
+# OUTPUT, not per session start: over 14 days on this machine the start hooks
+# together delivered 18–19 thousand characters whole, while one output past ~10 000
+# was put away. A deep pass that kept every behaviour came to 9 957 bytes, so the
+# layer has a budget of MAX_BYTES and rides as two outputs of at most PART_BYTES
+# each: this script plain, and `--part 2` registered beside it. Both read the same
+# file and lay it out the same way; a rule rides whole in exactly one of them. An
+# install landing between the two runs may show one rule twice or not at all, at
+# that one session start.
+#
 # `--measure [FILE]` prints what the layer would carry against the budget — for
 # /vdm:learn before it writes a rule — and exits 1 when something does not fit.
-# `--layer [FILE]` prints the rules as a session receives them, without the
-# header, so a rewrite can be compared with the layer before it. FILE stands in
+# `--layer [FILE]` prints the rules as a session receives them, both parts, without
+# the headers, so a rewrite can be compared with the layer before it. FILE stands in
 # for the live file — a candidate the rules writer has not installed yet — and
 # is measured under the live file's header, since that is what will ride
 # (crystal rules-dream, DL #3, #5).
@@ -62,26 +73,34 @@ case "$MODE" in
   --measure|--layer) ;;
   *) cat >/dev/null 2>&1 || true ;;   # drain the hook payload
 esac
+PART=1
+[ "$MODE" = "--part" ] && [ "${2:-}" = "2" ] && PART=2
 
 LIVE="$HOME/.claude/vdm/rules.md"
 RULES="$LIVE"
 case "$MODE" in --measure|--layer) [ -n "${2:-}" ] && RULES="$2" ;; esac
-# Below the harness's ~10 000-character threshold with room for the header.
-MAX_BYTES=9000
+# The layer, both outputs and their headers.
+MAX_BYTES=12000
+# One output: below the harness's ~10 000-character threshold with room for the header.
+PART_BYTES=9000
 
 [ -e "$RULES" ] || { [ "$MODE" = "--measure" ] && echo "shared-rules: no rules file at $RULES"; exit 0; }
 if [ ! -f "$RULES" ] || [ ! -r "$RULES" ]; then
-  printf '[vdm] ⚠ Cross-project rules NOT loaded: %s exists but cannot be read.\n' "$RULES"
+  [ "$PART" = 1 ] && printf '[vdm] ⚠ Cross-project rules NOT loaded: %s exists but cannot be read.\n' "$RULES"
   exit 0
 fi
 grep -q '[^[:space:]]' "$RULES" 2>/dev/null || exit 0
 
 header="$(printf '[vdm] Cross-project rules (%s). They hold in every project on this machine; follow them here as written, and do not copy them into a project'"'"'s CLAUDE.md.' "$LIVE")"
+header2="$(printf '[vdm] Cross-project rules, continued (%s): the rest of the same layer.' "$LIVE")"
 hbytes="$(printf '%s\n\n' "$header" | LC_ALL=C wc -c | tr -d ' ')"
+h2bytes="$(printf '%s\n\n' "$header2" | LC_ALL=C wc -c | tr -d ' ')"
 
-# render <room> — the layer's body. Whole rules only; what does not fit is named.
+# render <part> — the layer's body: 1 or 2 one output, 0 both. Whole rules only;
+# what does not fit is named, at the end of the last part.
 render() {
-  LC_ALL=C awk -v room="$1" -v path="$RULES" '
+  LC_ALL=C awk -v part="$1" -v total="$((MAX_BYTES - hbytes - h2bytes))" \
+      -v room1="$((PART_BYTES - hbytes))" -v room2="$((PART_BYTES - h2bytes))" -v path="$RULES" '
     function keep() { if (insec) { n++; T[n] = title; P[n] = para } }
     /^## / { keep(); title = substr($0, 4); insec = 1; got = 0; para = ""; next }
     insec {
@@ -94,58 +113,80 @@ render() {
       keep()
       reserve = 1200; used = 0; cut = 0
       if (n == 0) {
-        # No `## ` rules: the file is delivered by whole lines, as it always was.
+        # No `## ` rules: the file is delivered by whole lines, as it always was,
+        # in the first output alone.
+        if (part == 2) exit 0
         for (i = 1; i <= np; i++) {
-          if (used + length(pre[i]) + 1 > room - 200) { cut = 1; break }
+          if (used + length(pre[i]) + 1 > room1 - 200) { cut = 1; break }
           print pre[i]; used += length(pre[i]) + 1
         }
-        if (cut) printf "\n[vdm] ⚠ Truncated: the rules file has no `## ` rules and is longer than the layer carries (%d bytes). Read the rest in %s.\n", room, path
+        if (cut) printf "\n[vdm] ⚠ Truncated: the rules file has no `## ` rules and is longer than the layer carries (%d bytes). Read the rest in %s.\n", room1, path
         exit (cut ? 3 : 0)
       }
-      # The reserve is for the notice below, and the notice is printed only
-      # when a rule is left out. A layer that fits whole uses the whole room:
-      # held back every time, the reserve made `--measure` report 1 256 bytes
-      # free in a layer with 70 left, and a rule written on that reading cut
-      # three others (crystal rules-retro, 2026-10-15).
+      for (i = 1; i <= n; i++) { B[i] = "## " T[i] "\n" P[i] "\n\n"; L[i] = length(B[i]) }
+      # Which rules ride. The reserve is for the notice below, and it is held back
+      # only when a rule is left out: held back every time, it made `--measure`
+      # report 1 256 bytes free in a layer with 70 left, and a rule written on that
+      # reading cut three others (crystal rules-retro, 2026-10-15). In order: once
+      # one is left out, so is every rule after it.
       all = 0
-      for (i = 1; i <= n; i++) all += length("## " T[i] "\n" P[i] "\n\n")
-      if (all <= room) {
-        for (i = 1; i <= n; i++) printf "## %s\n%s\n\n", T[i], P[i]
-        exit 0
-      }
+      for (i = 1; i <= n; i++) all += L[i]
+      room = (all <= total) ? total : total - reserve
       for (i = 1; i <= n; i++) {
-        block = "## " T[i] "\n" P[i] "\n\n"
-        if (!cut && used + length(block) <= room - reserve) { printf "%s", block; used += length(block) }
-        else { cut++; M[cut] = T[i] }
+        if (!cut && used + L[i] <= room) { W[i] = 1; used += L[i] } else { cut++; M[cut] = T[i] }
       }
-      if (cut) {
-        line = sprintf("[vdm] ⚠ %d rule(s) did not fit the layer (%d bytes) — read them in %s:", cut, room, path)
+      # Which output carries each: the first while it has room, then the second.
+      # A rule the second has no room for either is left out and named.
+      u1 = 0; u2 = 0; two = 0
+      for (i = 1; i <= n; i++) {
+        if (!W[i]) continue
+        if (!two && u1 + L[i] <= room1) { O[i] = 1; u1 += L[i]; continue }
+        two = 1
+        if (u2 + L[i] <= room2 - (cut ? reserve : 0)) { O[i] = 2; u2 += L[i] }
+        else { W[i] = 0; cut++; M[cut] = T[i] }
+      }
+      for (i = 1; i <= n; i++)
+        if (W[i] && (part == 0 || part == O[i])) printf "%s", B[i]
+      if (cut && part != 1) {
+        line = sprintf("[vdm] ⚠ %d rule(s) did not fit the layer (%d bytes) — read them in %s:", cut, total, path)
         for (i = 1; i <= cut; i++) {
           if (length(line) + length(M[i]) + 4 > reserve - 200) { line = line sprintf(" … and %d more.", cut - i + 1); break }
           line = line (i == 1 ? " " : "; ") M[i]
         }
         print line
         print "Shorten first paragraphs: the first paragraph of a rule is the rule; reasons and cases go below it."
-        exit 3
       }
+      exit (cut ? 3 : 0)
     }' "$RULES"
 }
 
 if [ "$MODE" = "--layer" ]; then
-  render $((MAX_BYTES - hbytes))
+  render 0
   exit 0
 fi
+
+# body <part> — render's output byte for byte (a command substitution would drop
+# the trailing newlines the session receives), its exit code after the last `x`.
+body() { render "$1"; printf 'x%s' "$?"; }
 
 if [ "$MODE" = "--measure" ]; then
-  body="$(render $((MAX_BYTES - hbytes)))"; rc=$?
-  total=$(( hbytes + $(printf '%s\n' "$body" | LC_ALL=C wc -c | tr -d ' ') ))
+  body1="$(body 1)"; rc="${body1##*x}"; body1="${body1%x*}"
+  body2="$(body 2)"; body2="${body2%x*}"
+  part1=$(( hbytes + $(printf '%s' "$body1" | LC_ALL=C wc -c | tr -d ' ') ))
+  part2=0
+  [ -n "$body2" ] && part2=$(( h2bytes + $(printf '%s' "$body2" | LC_ALL=C wc -c | tr -d ' ') ))
   rules="$(grep -c '^## ' "$RULES")"
-  printf 'shared-rules: the layer carries %s of %s bytes — %s rule(s), first paragraphs only; file %s bytes.\n' \
-    "$total" "$MAX_BYTES" "$rules" "$(LC_ALL=C wc -c < "$RULES" | tr -d ' ')"
-  [ "$rc" -eq 3 ] && { printf '%s\n' "$body" | grep '^\[vdm\] ⚠'; exit 1; }
+  printf 'shared-rules: the layer carries %s of %s bytes — %s rule(s), first paragraphs only, in outputs of %s and %s bytes (at most %s each); file %s bytes.\n' \
+    "$((part1 + part2))" "$MAX_BYTES" "$rules" "$part1" "$part2" "$PART_BYTES" "$(LC_ALL=C wc -c < "$RULES" | tr -d ' ')"
+  [ "$rc" -eq 3 ] && { printf '%s\n' "$body2$body1" | grep '^\[vdm\] ⚠'; exit 1; }
   exit 0
 fi
 
+if [ "$PART" = 2 ]; then
+  out="$(body 2)"; out="${out%x*}"
+  [ -n "$out" ] && printf '%s\n\n%s' "$header2" "$out"
+  exit 0
+fi
 printf '%s\n\n' "$header"
-render $((MAX_BYTES - hbytes))
+render 1
 exit 0

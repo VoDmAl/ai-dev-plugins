@@ -21,8 +21,9 @@ Every session on this machine starts with the heading and the first paragraph
 of each `## ` rule, and with nothing else from the file. Almost nothing else is
 ever read: of 5 132 transcripts on the machine, 7 sessions opened the file to
 apply a rule. So each rule is a heading and one paragraph that works alone. The
-delivered layer has a budget of 9 000 bytes, header included; measure the
-candidate with:
+delivered layer has a budget of 12 000 bytes, headers included: it rides as
+two hook outputs of at most 9 000 bytes each, every rule whole in one of them.
+Measure the candidate with:
 
     "${CLAUDE_PLUGIN_ROOT}/scripts/shared-rules.sh" --measure <candidate>
 

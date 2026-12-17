@@ -45,11 +45,13 @@ mkdir -p "$HOME/.claude/vdm" "$TMP/project-a" "$TMP/project-b/sub" "$TMP/not-a-r
 git -C "$TMP/project-a" init -q . ; git -C "$TMP/project-b" init -q .
 RULES="$HOME/.claude/vdm/rules.md"
 run() { ( cd "$1" && printf '{"session_id":"t","source":"startup"}' | bash "$HOOK" ); }
+run2() { ( cd "$1" && printf '{"session_id":"t","source":"startup"}' | bash "$HOOK" --part 2 ); }
 
 echo "== no rules, no output =="
 out="$(run "$TMP/project-a")"; rc=$?
 eq "no rules file ⇒ exit 0" "$rc" "0"
 eq "…and nothing at all" "$out" ""
+eq "…from the second output either" "$(run2 "$TMP/project-a")" ""
 printf '  \n\n\t\n' > "$RULES"
 eq "a blank rules file ⇒ nothing" "$(run "$TMP/project-a")" ""
 
@@ -62,6 +64,7 @@ done
 out="$(run "$TMP/project-a")"
 says "the header names where the rules live" "$out" "$RULES"
 says "…and that a project must not copy them" "$out" "do not copy them"
+eq "RED: a layer that fits one output leaves the second silent" "$(run2 "$TMP/project-a")" ""
 eq "the hook exits 0 — it never blocks" "$(run "$TMP/project-a" >/dev/null; echo $?)" "0"
 
 echo "== a layer that fails must say so =="
@@ -72,6 +75,7 @@ if [ -r "$RULES" ]; then
 else
   eq "an unreadable rules file ⇒ still exit 0" "$rc" "0"
   says "…and it says the rules did NOT load" "$out" "NOT loaded"
+  eq "…once: the second output stays silent" "$(run2 "$TMP/project-a")" ""
 fi
 chmod 644 "$RULES"
 
@@ -128,6 +132,48 @@ says_not "RED: …and nothing is reported as cut" "$out" "did not fit"
 out="$(bash "$HOOK" --measure 2>&1)"; rc=$?
 eq "RED: --measure agrees: it fits ⇒ exit 0" "$rc" "0"
 
+echo "== past one output, the layer rides as two (owner, 2026-12-17) =="
+# The harness's threshold is per output: the session-start hooks together
+# delivered 18–19 thousand characters whole. A deep pass that kept every behaviour
+# came to 9 957 bytes, past what one output carries; the second output carries
+# the rest (crystal learn-install-and-deep-pass, DL #4, #5).
+{
+  i=1; while [ $i -le 13 ]; do
+    printf '## Rule %02d of the long layer\n\n' "$i"
+    j=0; while [ $j -lt 13 ]; do printf 'Rule %02d first paragraph, line %02d, ASCII only to fix the size.\n' "$i" "$j"; j=$((j+1)); done
+    printf '\nThe body of rule %02d stays in the file.\n\n' "$i"
+    i=$((i+1))
+  done
+} > "$RULES"
+run "$TMP/project-a" > "$RAW"; run2 "$TMP/project-a" > "$TMP/out2.bin"
+b1="$(wc -c < "$RAW" | tr -d ' ')"; b2="$(wc -c < "$TMP/out2.bin" | tr -d ' ')"
+[ $((b1 + b2)) -gt 9000 ] && [ $((b1 + b2)) -le 12000 ] && ok "fixture lands between one output and the budget ($b1 + $b2 bytes)" \
+  || bad "fixture lands between one output and the budget" "$b1 + $b2 bytes"
+[ "$b1" -le 9000 ] && [ "$b2" -le 9000 ] && [ "$b2" -gt 0 ] && ok "RED: each output stays under the harness threshold, and the second carries some" \
+  || bad "RED: each output stays under the harness threshold, and the second carries some" "$b1 and $b2 bytes"
+both="$(cat "$RAW" "$TMP/out2.bin")"
+n=0; once=0; i=1; while [ $i -le 13 ]; do
+  r="Rule $(printf %02d $i) of the long layer"
+  c="$(printf '%s\n' "$both" | grep -c "^## $r\$")"
+  [ "$c" -ge 1 ] && n=$((n+1)); [ "$c" -eq 1 ] && once=$((once+1))
+  i=$((i+1))
+done
+eq "RED: all thirteen rules reach the session" "$n" "13"
+eq "RED: …each in exactly one output" "$once" "13"
+split=""
+for f in "$RAW" "$TMP/out2.bin"; do
+  k="$(grep -c '^## ' "$f")"; w="$(grep -c 'first paragraph, line 12' "$f")"
+  [ "$k" = "$w" ] || split="$split $(basename "$f"): $k headings, $w whole paragraphs;"
+done
+[ -z "$split" ] && ok "RED: no rule is split between the outputs" || bad "RED: no rule is split between the outputs" "$split"
+says_not "…nothing is reported as cut" "$both" "did not fit"
+says "the second output says what it is" "$(cat "$TMP/out2.bin")" "Cross-project rules, continued ($RULES)"
+eq "RED: --layer is both outputs' rules, in order, without headers" "$(bash "$HOOK" --layer)" \
+   "$(printf '%s\n' "$both" | grep -v '^\[vdm\] Cross-project rules' | sed '/./,$!d' | cat -s | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')"
+out="$(bash "$HOOK" --measure 2>&1)"; rc=$?
+eq "RED: --measure: it fits the budget ⇒ exit 0" "$rc" "0"
+says "…and counts both outputs" "$out" "carries $((b1 + b2)) of 12000 bytes"
+
 echo "== rules that do not fit are named, never cut in the middle =="
 {
   i=1; while [ $i -le 30 ]; do
@@ -137,16 +183,21 @@ echo "== rules that do not fit are named, never cut in the middle =="
     i=$((i+1))
   done
 } > "$RULES"
-run "$TMP/project-a" > "$RAW"; out="$(cat "$RAW")"
+run "$TMP/project-a" > "$RAW"; first="$(cat "$RAW")"
 bytes="$(wc -c < "$RAW" | tr -d ' ')"
-[ "$bytes" -le 9000 ] && ok "over budget, the output still stays under it ($bytes bytes)" \
-  || bad "over budget, the output still stays under it" "$bytes bytes"
+run2 "$TMP/project-a" > "$TMP/out2.bin"; out="$(cat "$TMP/out2.bin")"
+b2="$(wc -c < "$TMP/out2.bin" | tr -d ' ')"
+[ "$bytes" -le 9000 ] && [ "$b2" -le 9000 ] && ok "over budget, each output still stays under the threshold ($bytes and $b2 bytes)" \
+  || bad "over budget, each output still stays under the threshold" "$bytes and $b2 bytes"
+[ $((bytes + b2)) -le 12000 ] && ok "…and the two within the budget ($((bytes + b2)) bytes)" \
+  || bad "…and the two within the budget" "$((bytes + b2)) bytes"
+says_not "the notice comes once, at the end of the layer" "$first" "did not fit"
 says "…the rules that did not fit are counted" "$out" "rule(s) did not fit the layer"
 says "…named, so the session knows they exist" "$out" "Длинное правило 30"
 says "…and where to read them" "$out" "$RULES"
 says "…and the author is told what to shorten" "$out" "Shorten first paragraphs"
-says "a rule that fitted arrives whole" "$out" "Первый абзац правила 01 слишком длинный, строка 5"
-if python3 -c 'import sys; open(sys.argv[1], "rb").read().decode("utf-8")' "$RAW" 2>/dev/null; then
+says "a rule that fitted arrives whole" "$first" "Первый абзац правила 01 слишком длинный, строка 5"
+if python3 -c 'import sys; [open(f, "rb").read().decode("utf-8") for f in sys.argv[1:]]' "$RAW" "$TMP/out2.bin" 2>/dev/null; then
   ok "the output is valid UTF-8 — no letter split"
 else
   bad "the output is valid UTF-8 — no letter split" "the hook output does not decode as UTF-8"
@@ -158,6 +209,7 @@ echo "== a file with no rules is delivered by whole lines =="
 } > "$RULES"
 run "$TMP/project-a" > "$RAW"; out="$(cat "$RAW")"
 says "an oversized file without rules is truncated, and says so" "$out" "Truncated"
+eq "…in the first output alone" "$(run2 "$TMP/project-a")" ""
 bytes="$(wc -c < "$RAW" | tr -d ' ')"
 [ "$bytes" -le 9000 ] && ok "…under the threshold ($bytes bytes)" || bad "…under the threshold" "$bytes bytes"
 if python3 -c 'import sys; open(sys.argv[1], "rb").read().decode("utf-8")' "$RAW" 2>/dev/null; then
@@ -175,7 +227,7 @@ echo "== --measure, for /vdm:learn before it writes a rule =="
 printf '## Короткое правило\n\nОдна фраза.\n\nОбоснование.\n' > "$RULES"
 out="$(bash "$HOOK" --measure 2>&1)"; rc=$?
 eq "a layer that fits ⇒ exit 0" "$rc" "0"
-says "…and says how much it carries" "$out" "of 9000 bytes"
+says "…and says how much it carries" "$out" "of 12000 bytes"
 {
   i=1; while [ $i -le 30 ]; do
     printf '## Длинное правило %02d\n\n' "$i"
@@ -211,8 +263,8 @@ says "RED: a hook run ignores a stray argument: the live file rides" "$out" "Liv
 echo "== wiring =="
 hj="$REPO_ROOT/plugins/vdm/hooks/hooks.json"
 if command -v jq >/dev/null 2>&1; then
-  eq "registered as a SessionStart hook" \
-     "$(jq -r '[.hooks.SessionStart[].hooks[].command | select(contains("/scripts/shared-rules.sh"))] | length' "$hj")" "1"
+  eq "RED: registered as a SessionStart hook, both outputs" \
+     "$(jq -r '[.hooks.SessionStart[].hooks[].command | select(contains("/scripts/shared-rules.sh"))] | map(sub(".*/scripts/shared-rules.sh\"?"; "")) | join("|")' "$hj")" "| --part 2"
 else
   says "registered as a SessionStart hook" "$(cat "$hj")" "scripts/shared-rules.sh"
 fi

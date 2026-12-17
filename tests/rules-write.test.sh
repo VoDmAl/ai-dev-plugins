@@ -74,7 +74,7 @@ eq "…untouched" "$(cat "$RULES")" "$ORIG"
 python3 - "$TMP/huge.md" <<'PY'
 import sys
 with open(sys.argv[1], "w") as fh:
-    for i in range(40):
+    for i in range(60):
         fh.write("## Rule %d\n\n%s\n\n" % (i, "A long first paragraph that fills the layer. " * 6))
 PY
 w --base "$H0" "$TMP/huge.md"

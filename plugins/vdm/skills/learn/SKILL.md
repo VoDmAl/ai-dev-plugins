@@ -234,8 +234,8 @@ what comes back.
    previous version back — the writer prints it.
 5. The memory record the lesson came from, if any, becomes a pointer:
    `shared: rules.md → <rule heading>`.
-6. **Near the budget, the deep pass.** When the installed layer carries 8 100
-   bytes or more of the 9 000 (`shared-rules.sh --measure <file>`, beside
+6. **Near the budget, the deep pass.** When the installed layer carries 10 800
+   bytes or more of the 12 000 (`shared-rules.sh --measure <file>`, beside
    `rules-write.py`, prints it), brief the agent that
    ships vdm: `/vdm:intercom send vdm rules-deep-pass-due`. There the same
    prompt runs in `deep` mode over the whole layer and the `conduct` records
