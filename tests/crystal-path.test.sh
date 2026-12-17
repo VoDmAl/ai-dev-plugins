@@ -658,6 +658,27 @@ for f in .claude/worktrees/w/tasks/x node_modules/tasks/y other/tasks/z; do prin
 printf '/dist/\n/.claude/worktrees/*/\n/node_modules/\n/other/\n' >>"$d/.git/info/exclude"
 expect_silent "RED: built tasks/, a worktree, dependencies and another repository are not roots" "$(resolve_out "$d")"
 
+printf '\n=== a directory name does not run ===\n'
+# The prune string goes through `eval` in the capture reminder, and the names in
+# it come from whatever repository was cloned: `a'$(cmd)'/tasks/x/workitem.md`
+# had the command run. Found by the review of the push that widened discovery to
+# ignored trees; the visible ones had it all along.
+Q="$TMP/quote"; rm -rf "$Q"; mkdir -p "$Q"; ( cd "$Q" && git init -q . 2>/dev/null )
+qdir="a'\$(touch RAN)'"
+mkdir -p "$Q/$qdir/tasks/x"; printf 'x\n' >"$Q/$qdir/tasks/x/workitem.md"; printf 'x\n' >"$Q/outside.md"
+walk_out() {
+  ( cd "$Q" && bash -c ". '$CFG' 2>/dev/null; . '$LIB'; vdm_prime_crystal_roots
+      p=\$(vdm_crystal_walk_prunes); eval \"find . \\\\( \$p \\\\) -prune -o -type f -name '*.md' -print\"" 2>&1 )
+}
+for how in visible ignored; do
+  [ "$how" = ignored ] && printf '/a*\n' >>"$Q/.git/info/exclude"
+  expect_says "control ($how): the root with a quote in its name is found" "$(resolve_out "$Q")" "touch RAN"
+  out=$(walk_out)
+  [ -e "$Q/RAN" ] && bad "RED: $how — the name is a name, not a command" "it ran" || ok "RED: $how — the name is a name, not a command"
+  expect_eq "RED: …and the root is still pruned from the walk" "./outside.md" "$out"
+  rm -f "$Q/RAN"
+done
+
 printf '\n=== the mirror ===\n'
 # lib/ is mirrored across both plugins by invariant; a fix applied to one copy
 # only would pass every test above and ship broken to vdm-git.

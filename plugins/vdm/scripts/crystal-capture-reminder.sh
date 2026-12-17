@@ -149,8 +149,9 @@ else
   done <<<"$active"
 
   if [ -n "$newers" ]; then
-    # eval is acceptable here: the prune string and the -newer clause are built
-    # from path strings we constructed ourselves, not from external input.
+    # eval, so every path in the string is single-quoted and none may hold a
+    # quote: directory names come from whatever repository was cloned. The
+    # -newer loop above skips such a path, vdm_crystal_walk_prunes replaces it.
     #
     # `head -21` rather than `head -1`: the hook already walks the tree, and
     # throwing the answer away to print a verdict was the defect — a fixed

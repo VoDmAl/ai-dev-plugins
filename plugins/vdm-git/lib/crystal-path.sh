@@ -409,7 +409,7 @@ vdm_crystal_walk_prunes() {
   #
   # `-prune` skips a subtree outright. Each pattern is single-quoted inside the
   # string, so the caller's eval hands the glob to `find` instead of expanding it.
-  local prunes="" pwd_phys r rel n x
+  local prunes="" pwd_phys r rel n x sq="'"
   # Roots come back as PHYSICAL paths (git resolves symlinks for the toplevel)
   # while $PWD may be the logical one — on macOS /tmp and /var are symlinks
   # into /private. Strip against both; otherwise the prune never matches, the
@@ -420,6 +420,10 @@ vdm_crystal_walk_prunes() {
     [ -n "$r" ] || continue
     rel="${r#"$pwd_phys"/}"
     if [ "$rel" = "$r" ]; then rel="${r#"$PWD"/}"; fi
+    # The string goes through the caller's eval, and a directory's name is not
+    # ours: a repository cloned with `x'$(cmd)'/tasks/` in it had the command run
+    # at the next prompt. `?` matches the quote for `find` and ends nothing here.
+    rel="${rel//$sq/?}"
     case "$rel" in
       /*) prunes="${prunes:+$prunes -o }-path '$rel'" ;;
       *)  prunes="${prunes:+$prunes -o }-path './$rel'" ;;
