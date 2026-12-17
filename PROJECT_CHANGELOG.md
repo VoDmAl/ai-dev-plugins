@@ -10,6 +10,13 @@ This file tracks significant changes: features, bugs, architecture decisions, an
 
 ## 2026-12-17
 
+### 🐛 FIX — слово владельца без буквы и цифры не принимается (vdm 2.96.2)
+
+Тире между пробелами проходило как дословная цитата: и в `rules-write.py --owner-word`, и в `intercom answer --word`.
+Отказ стоит в общей `intercom_word_said`. Эвал: не нужен — текст навыка и строки `intercom.sh` прежние, агент правку не
+отличит. Красная проверка — `tests/rules-write.test.sh`. В кристалле `learn-install-and-deep-pass` записан первоисточник
+слова владельца о пределе слоя (DL #5).
+
 ### 🔒 SEC — слово владельца о снятом заголовке сверяется с транскриптом (vdm 2.96.1)
 
 `rules-write.py --owner-word` (2.96.0) принимал любую непустую строку, а пишет её та же сессия, которую гейт держит.

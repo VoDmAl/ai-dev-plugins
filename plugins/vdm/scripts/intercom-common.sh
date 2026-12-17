@@ -2861,7 +2861,8 @@ intercom_word_said() {
   local word tf found=2
   case "$1" in ''|*[!A-Za-z0-9_-]*) return 2 ;; esac
   word="$(_intercom_topic_clean "$2")"
-  [ -n "$word" ] || return 1
+  # A run with no letter or digit is nobody's word: « — » stands in most messages.
+  printf '%s' "$word" | jq -Rse 'test("[\\p{L}\\p{N}]")' >/dev/null 2>&1 || return 1
   for tf in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"/*/"$1".jsonl; do
     [ -f "$tf" ] || continue
     found=1
