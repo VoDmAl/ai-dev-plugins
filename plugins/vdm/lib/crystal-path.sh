@@ -178,6 +178,42 @@ _extract_tasks_dirs_from_git_files() {
   '
 }
 
+_ignored_workitems() {
+  # _ignored_workitems — run from the project root. NUL-terminated paths of the
+  # workitems git has been told to ignore (.gitignore, .git/info/exclude, the
+  # global excludes file): the owner keeps the crystals out of the repository,
+  # not out of sight. `--exclude-standard` drops them, so the suite answered "No
+  # crystals found" in a project with three active ones, and its session start
+  # said nothing for three days over two overdue items (crystal
+  # crystal-roots-git-excluded, 2026-11-13; four more projects by 2026-12-17).
+  #
+  # `--directory` keeps git from descending: an ignored tree comes back as one
+  # entry — `tasks/` itself, one crystal's folder, or the parent of `tasks/`
+  # (`docs/`). Each is asked for its workitem.md by path, with no walk: `find`
+  # three levels down the ignored data of a note vault took the scan from 0.2 s
+  # to 4.7 s, and every hook pays it. So a `tasks/` two levels inside an ignored
+  # tree is not found; it needs `crystal.paths`. Unlike the visible scan this one
+  # wants a workitem.md: ignored trees are where generated `tasks/` live. Hidden
+  # segments are left out for the same reason — `.claude/worktrees/` holds whole
+  # checkouts — and so is a directory that is a repository of its own.
+  local e w
+  while IFS= read -r -d '' e; do
+    case "/$e" in */.*|*/node_modules/*|*/vendor/*) continue ;; esac
+    case "$e" in
+      */) [ ! -e "${e}.git" ] || continue
+          case "/$e" in
+            */tasks/)   set -- "$e"*/workitem.md ;;
+            */tasks/*/) set -- "${e}workitem.md" ;;
+            *)          set -- "${e}tasks/"*/workitem.md ;;
+          esac ;;
+      *)  set -- "$e" ;;
+    esac
+    for w in "$@"; do
+      case "/$w" in */tasks/*/workitem.md) [ ! -f "$w" ] || printf '%s\0' "$w" ;; esac
+    done
+  done < <(git ls-files -z --others --ignored --exclude-standard --directory 2>/dev/null)
+}
+
 _auto_scan_tasks_dirs() {
   # _auto_scan_tasks_dirs <project-root>
   # Default discovery: any `tasks/` directory under root. Hidden segments
@@ -218,7 +254,8 @@ _auto_scan_tasks_dirs() {
     # consumer; the completion guard, joining roots with `tr`, lost `docs/tasks`
     # behind it (Sidetrack #12). `if`, not `&&`: a last root that fails the test
     # must not turn the pipeline's status false under a caller's `set -e`.
-    ( cd "$root" 2>/dev/null && git ls-files -z --cached --others --exclude-standard 2>/dev/null ) \
+    ( cd "$root" 2>/dev/null && { git ls-files -z --cached --others --exclude-standard 2>/dev/null
+                                  _ignored_workitems; } ) \
       | LC_ALL=C tr '\0' '\n' \
       | LC_ALL=C _extract_tasks_dirs_from_git_files \
       | LC_ALL=C awk -v r="$root/" '/./{ print r $0 }' \

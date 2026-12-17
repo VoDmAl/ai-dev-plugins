@@ -137,6 +137,23 @@ out=$(hook "$F" Bash "$PY")
 eq "RED: an open sidetrack without a checkbox → named (exit 2)" "2" "$(rc_of "$out")"
 says "…by its number" "$(err_of "$out")" "#3. A card with no checkbox"
 
+echo "== a workitem the repository keeps out of git =="
+# In neither `diff-index` nor `ls-files --others --exclude-standard`: flipped to
+# done by `sed -i`, it went unchecked (crystal-roots-git-excluded, Sidetrack #1).
+F="$TMP/excluded"; mkdir -p "$F/docs/tasks/demo"; git -C "$F" init -q
+printf '/docs/tasks/\n' >>"$F/.git/info/exclude"
+printf '%s\n' "$DONOR" >"$F/docs/tasks/demo/workitem.md"
+out=$(hook "$F" Bash "$PY")
+eq "excluded and in order → silence" "0|" "$out"
+sed -i.bak 's/^status: in-progress$/status: done/' "$F/docs/tasks/demo/workitem.md"; rm -f "$F/docs/tasks/demo/workitem.md.bak"
+out=$(hook "$F" Bash "sed -i '' 's/^status: in-progress\$/status: done/' docs/tasks/demo/workitem.md")
+eq "RED: excluded, flipped to done with open items → named (exit 2)" "2" "$(rc_of "$out")"
+says "…by its path" "$(err_of "$out")" "── docs/tasks/demo/workitem.md"
+says "…with the obligations left" "$(err_of "$out")" "Unchecked items"
+touch -t 202601010000 "$F/docs/tasks/demo/workitem.md"
+out=$(hook "$F" Bash "cat docs/tasks/demo/workitem.md")
+eq "RED: …and an old one is not named again on every later command" "0|" "$out"
+
 echo "== silence =="
 F="$TMP/other"; fresh "$F"
 sed -i.bak 's/^status: in-progress$/status: done/' "$F/docs/tasks/demo/workitem.md"; rm -f "$F/docs/tasks/demo/workitem.md.bak"

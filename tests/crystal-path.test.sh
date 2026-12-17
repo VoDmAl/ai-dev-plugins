@@ -626,6 +626,38 @@ roots=$(roots_u8 "$GONE")
 expect_says "a tasks/ that is only in the index leaves the real root in place" "$roots" "/docs/tasks"
 expect_not_says "RED: …and is not a root itself — deleted, not yet staged" "$roots" "/old/tasks"
 
+printf '\n=== a tasks/ the repository keeps out of git ===\n'
+# The owner keeps the crystals out of the repository, not out of sight: with
+# `/docs/tasks/` in .git/info/exclude auto-scan found no root, and "No crystals
+# found" read the same as a project without any (crystal-roots-git-excluded).
+#
+# excluded <name> <pattern> — a crystal at docs/tasks/alpha, then the pattern.
+excluded() {
+  local d="$TMP/$1"
+  rm -rf "$d"; mkdir -p "$d/docs/tasks/alpha"
+  printf -- '---\nstatus: in-progress\n---\n' >"$d/docs/tasks/alpha/workitem.md"
+  ( cd "$d" && git init -q . 2>/dev/null && printf '%s\n' "$2" >>.git/info/exclude )
+  printf '%s' "$d"
+}
+d=$(excluded visible '# nothing')
+expect_says "control: the same tree with nothing excluded has the root" "$(resolve_out "$d")" "/docs/tasks"
+for pat in '/docs/tasks/' '/docs/tasks/*' '/docs/' 'workitem.md'; do
+  d=$(excluded ex "$pat")
+  expect_eq "RED: excluded by \`$pat\` → the root is found" "$(cd "$d" && pwd -P)/docs/tasks" "$(resolve_out "$d")"
+done
+d=$(excluded ex-slug '/docs/tasks/alpha/'); mkdir -p "$d/docs/tasks/beta"; printf 'x\n' >"$d/docs/tasks/beta/workitem.md"
+expect_eq "one crystal excluded beside a visible one → one root, once" "$(cd "$d" && pwd -P)/docs/tasks" "$(resolve_out "$d")"
+
+# What an ignored tree holds besides crystals: built `tasks/`, whole checkouts
+# under .claude/worktrees, dependencies, a repository of its own.
+d=$(excluded junk '/docs/tasks/')
+rm -rf "$d/docs"; mkdir -p "$d/dist/tasks/job" "$d/.claude/worktrees/w/tasks/x" "$d/node_modules/tasks/y" "$d/other/tasks/z"
+printf 'x\n' >"$d/dist/tasks/job/index.js"
+for f in .claude/worktrees/w/tasks/x node_modules/tasks/y other/tasks/z; do printf 'x\n' >"$d/$f/workitem.md"; done
+( cd "$d/other" && git init -q . 2>/dev/null )
+printf '/dist/\n/.claude/worktrees/*/\n/node_modules/\n/other/\n' >>"$d/.git/info/exclude"
+expect_silent "RED: built tasks/, a worktree, dependencies and another repository are not roots" "$(resolve_out "$d")"
+
 printf '\n=== the mirror ===\n'
 # lib/ is mirrored across both plugins by invariant; a fix applied to one copy
 # only would pass every test above and ship broken to vdm-git.

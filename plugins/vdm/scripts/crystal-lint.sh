@@ -468,6 +468,21 @@ if [ "$mode" = "bash-hook" ]; then
   else
     cands=$(git ls-files --cached --others --exclude-standard -z 2>/dev/null | LC_ALL=C tr '\0' '\n')
   fi
+  # A crystal the repository keeps out of git (.gitignore, .git/info/exclude) is
+  # in neither list, so a status flipped by `sed -i` there went unchecked
+  # (crystal-roots-git-excluded, Sidetrack #1). Only one written in the last five
+  # minutes: it is never committed, so without the window every later command
+  # that says "workitem" would name it again — the false alarm of
+  # crystal-lint-bash-false-change (its DL #2 recommends the same window).
+  root_dirs=()
+  while IFS= read -r r; do
+    if [ -n "$r" ]; then root_dirs+=("$r"); fi
+  done <<<"$roots"
+  ignored=$(find "${root_dirs[@]}" -maxdepth 2 -type f -name workitem.md -mmin -5 -print0 2>/dev/null \
+    | git check-ignore -z --stdin 2>/dev/null | LC_ALL=C tr '\0' '\n')
+  while IFS= read -r f; do
+    case "$f" in "$repo_root"/*) cands="${cands}"$'\n'"${f#"$repo_root"/}" ;; esac
+  done <<<"$ignored"
   cands=$(printf '%s\n' "$cands" | LC_ALL=C grep -E '(^|/)workitem\.md$' | LC_ALL=C sort -u)
   [ -z "$cands" ] && exit 0
 
