@@ -5,7 +5,7 @@ description: "Разбор встречи субагентом: контракт
 status: ready
 session-type: prd-prep
 created: 2026-11-04
-last-updated: 2026-11-04
+last-updated: 2026-12-17
 relates-to:
   - "[[meetings-promise-section/workitem|meetings-promise-section]]"
   - "[[letters-hq-lessons/workitem|letters-hq-lessons]]"
@@ -67,6 +67,15 @@ relates-to:
 
 ## Sidetracks
 
+### #1. Указатель: письмо запуска партии и поправка к нему
+
+**Возникло в:** письма `hq-lessons-batch-0411-start` и `hq-lessons-batch-0411-start-correction` (echelon, 17.12),
+сняты 17.12 `pickup`
+**Описание:** Слово владельца, порядок штаба и форма итога — в том же побеге `letters-hq-lessons`. Здесь: этот
+кристалл — 21.12.
+
+**Status:** open
+
 ## Next actions
 
 - [ ] Сверить пп. 4–8 с `vdm-comms:meetings` и `letters`: по каждому — уже был (где) или ложится
@@ -81,6 +90,7 @@ relates-to:
 - [ ] Итог echelon, когда выйдет версия:
       `intercom reply parse-meeting-section --slug parse-meeting-section-shipped --done "…" --ball "…"`
       — версия и по каждому пункту 4–8, 12–13: лёг / уже был / не берём
+- [ ] см. Sidetrack #1 — указатель партии — см. побег об указателе в `letters-hq-lessons`
 
 ## References
 

@@ -5,7 +5,7 @@ description: "Две сессии берут одно письмо с двух �
 status: ready
 session-type: prd-prep
 created: 2026-11-03
-last-updated: 2026-11-16
+last-updated: 2026-12-17
 relates-to: ["[[intercom-wake-one-machine/workitem|intercom-wake-one-machine]]", "[[intercom-focused-topic/workitem|intercom-focused-topic]]"]
 ---
 
@@ -166,6 +166,18 @@ machine». Для этого случая это неверно: письмо о
 
 **Status:** open
 
+### #3. Отметка `taken:` другой машины ещё едет — `check` выдаёт письмо к работе
+
+**Возникло в:** письмо `scheduled-letter-wakes-both-machines` (штаб `hq`, 07.12), пп. 2–3; закрыто 17.12 ответом «лёг
+сюда» (п. 1 — в `intercom-work-list-and-deferral`)
+**Описание:** 07.12 сессия intercom второй машины получила от `check` письмо, уже взятое на первой: `taken:` до неё не
+доехал, хранилище догоняло дольше 15 минут (`syncthing-caught-up` по каталогу письма: «едут 5 файлов в этом
+каталоге»). Сессия письмо не взяла — её промах, но и `take` гонку не закрыл бы. Просьба: `check` и `take` сверяют
+`syncthing-caught-up` по каталогу письма; пока конверт едет — строка «конверт ещё едет с другой машины, взятие не
+надёжно», а не «к работе»; тест на случай «отметка `taken:` другой машины ещё не доехала».
+
+**Status:** open
+
 ## Next actions
 
 - [ ] Выбрать вариант (DL #1) с поправками DL #2 и DL #3
@@ -178,6 +190,8 @@ machine». Для этого случая это неверно: письмо о
 - [ ] Sidetrack #2: снять свою отметку с письма, ставшего письмом темы
 - [ ] Outcome to sender: `intercom reply take-race-two-intercom-sessions --done "<что сделано>" --ball "<у кого мяч>"`, отправитель `from:` в письме (промежуточный итог ушёл 03.11)
 - [ ] Итог штабу программы: `intercom reply take-race-leftover-letter --slug take-race-leftover-letter-outcome-2 --done "<что сделано>" --ball "<у кого мяч>"` (промежуточный итог ушёл 09.11)
+- [ ] см. Sidetrack #3 — `check`/`take`: сверка догона по каталогу письма и строка «конверт ещё едет»; красный тест;
+      итог — вместе с итогом `scheduled-letter-wakes-both-machines` из `intercom-work-list-and-deferral`
 
 ## References
 

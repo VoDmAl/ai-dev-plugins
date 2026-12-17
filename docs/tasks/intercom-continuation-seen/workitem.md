@@ -5,7 +5,7 @@ description: "take письма с reply-to на неотмеченное — н
 status: ready
 session-type: prd-prep
 created: 2026-11-19
-last-updated: 2026-11-19
+last-updated: 2026-12-17
 relates-to:
   - "[[intercom-take-race/workitem|intercom-take-race]]"
   - "[[intercom-stale-mention/workitem|intercom-stale-mention]]"
@@ -74,6 +74,19 @@ relates-to:
 
 ## Sidetracks
 
+### #1. Продолжение взятого письма не доходит до сессии intercom посреди хода
+
+**Возникло в:** письмо `intercom-continuation-arrives-mid-turn` (штаб `hq`, 17.12), закрыто 17.12 ответом «лёг сюда»
+**Описание:** 17.12 сессия intercom штаба около 10 минут разбирала в одном ходе взятое письмо с `waits`. Через 4
+минуты пришло его продолжение (`continues:` то же письмо, тоже `waits`): «вторую сессию не запускайте». Строка о нём
+не пришла: строка прибытия выводится на `UserPromptSubmit`, а у сессии intercom реплика одна — `check`; хуки
+`PostToolUse` письма не смотрят. Штаб запустил рабочую сессию, письмо увидел через 6 минут в `check` перед `close` и
+поправил шаг сообщением; вреда не случилось. Просьба: строка прибытия на `PostToolUse` (Bash) для письма, которое
+продолжает взятое этой сессией или отвечает на её письмо; дёшево — mtime ящика против отметки последнего показа; одна
+строка с командой `take`.
+
+**Status:** open
+
 ## Next actions
 
 - [ ] Сверить с `intercom.sh`: что `take`/`pickup`/`reply` уже печатают о `reply-to`; с какой версии `pickup` пишет `session:` в отметку
@@ -81,6 +94,9 @@ relates-to:
 - [ ] Решить (1): `take` поправки — назвать бриф или отказать без `--force`; записью DL
 - [ ] `SKILL.md` § Receiving / picking up; версия vdm, marketplace, `PROJECT_CHANGELOG.md`
 - [ ] Outcome to the HQ: intercom reply intercom-continuation-split-sessions --done "<что называют take/pickup/reply, версия vdm; про отметку без session:>" --link <коммит> --ball "nobody — closed"
+- [ ] см. Sidetrack #1 — строка прибытия продолжения взятого письма на `PostToolUse` (Bash), цена — mtime ящика;
+      красный тест; итог штабу — `send <from: письма> <slug> --reply-to
+      ai-dev-plugins/intercom-continuation-arrives-mid-turn`
 
 ## References
 

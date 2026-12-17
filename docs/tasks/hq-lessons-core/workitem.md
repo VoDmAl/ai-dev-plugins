@@ -5,7 +5,7 @@ description: "Файл постоянных фактов о владельце �
 status: ready
 session-type: prd-prep
 created: 2026-11-04
-last-updated: 2026-11-10
+last-updated: 2026-12-17
 relates-to:
   - "[[letters-hq-lessons/workitem|letters-hq-lessons]]"
   - "[[intercom-hq-lessons/workitem|intercom-hq-lessons]]"
@@ -69,6 +69,16 @@ relates-to:
 
 ## Sidetracks
 
+### #1. Указатель: письмо запуска партии и поправка к нему
+
+**Возникло в:** письма `hq-lessons-batch-0411-start` и `hq-lessons-batch-0411-start-correction` (echelon, 17.12),
+сняты 17.12 `pickup`
+**Описание:** Слово владельца, порядок штаба и форма итога — в том же побеге `letters-hq-lessons`. Здесь: этот
+кристалл — 22–23.12, вместе с глубоким проходом слоя (`learn-install-and-deep-pass`; к нему 17.12 добавлены ещё пять
+писем).
+
+**Status:** open
+
 ## Next actions
 
 - [ ] Файл фактов о владельце: имя и место рядом с `rules.md`, доставка хуком (как `rules.md` на
@@ -84,6 +94,7 @@ relates-to:
 - [ ] Итог echelon, когда выйдет версия:
       `intercom reply hq-lessons-core-vdm --slug hq-lessons-core-vdm-shipped --done "…" --ball "…"`
       — путь файла и класс записи, где легли два случая, ответ про проход, дата ретро
+- [ ] см. Sidetrack #1 — указатель партии — см. побег об указателе в `letters-hq-lessons`
 
 ## References
 

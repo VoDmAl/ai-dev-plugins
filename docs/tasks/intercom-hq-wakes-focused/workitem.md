@@ -5,7 +5,7 @@ description: "Окно в 15 минут не держит письмо focused-�
 status: in-progress
 session-type: short-bug
 created: 2026-11-04
-last-updated: 2026-11-30
+last-updated: 2026-12-17
 relates-to:
   - "[[intercom-focused-topic/workitem|intercom-focused-topic]]"
   - "[[intercom-wake-timing/workitem|intercom-wake-timing]]"
@@ -103,6 +103,33 @@ intercom нет и не будет, но момент для повторной 
 
 **Status:** open
 
+### #3. Ответ на письмо с `waits:` держит окно в 15 минут — спрашивающая сессия не просыпается
+
+**Возникло в:** письмо `reply-waits-wake` (штаб `hq`, 04.12), закрыто 17.12 ответом «лёг сюда»
+**Описание:** 04.12 сессия штаба отправила агенту `vdx` два письма с `--waits` и кончила ход на ожидании. Ответы с
+`for-session` пришли в 20:35Z и 21:16Z; `reply` напечатал «do not wake here: … idle for 4 min, and most replies come
+within 15 — you are likely at it». Сессию не разбудил никто: 56 и 15 минут простоя до реплики владельца («почему сам
+не понял что больше ждать не нужно»). У письма с `waits:` следующий ход — спрашивающей сессии, а не владельца.
+Просьба: `reply` на письмо с `waits:` будит сессию из `for-session` сразу; если окно остаётся для прочих ответов —
+строка `do not wake` называет, почему письмо с `waits:` не тот случай. Тест — ответ на письмо с `waits:`, получатель
+`idle` 4 мин → «wake». Те же ветки `for_session` в `send` и `sent`, что в «Текущей модели».
+
+**Status:** open
+
+### #4. Окно в 15 минут держит сессию, запущенную агентом без владельца
+
+**Возникло в:** письмо `answer-many-words-and-topic-detached` (echelon, 03.12), п. 2; закрыто 17.12 ответом «лёг сюда»
+(п. 1 — в `intercom-ask-route-and-withdraw`)
+**Описание:** 22.11 echelon запустил focused-сессию `vdx` с `--detach`, владелец в неё не заходил; `send` по её теме
+будить отказался по окну в 15 минут, сессию толкнули `tmux send-keys`. `_intercom_engaged` знает только статус и
+`statusUpdatedAt`; `@vdx_by` intercom не читает нигде. Признаки на диске есть: у сессии, запущенной агентом, `@vdx_by`
+= `agent`, `session_attached` = 0, `@vdx_stays` пуст; у сессий владельца `@vdx_stays` = 1. Просьба: для `idle` и
+`shell` окно не держать, если сессию запустил агент, к ней никто не подключён и `@vdx_stays` не стоит; `busy`,
+`waiting` и случай без tmux — как сейчас. Те же пять мест, что в DL #1, другим признаком. С 17.12 штаб `hq` запускает
+шаги очереди этого репозитория именно так: без владельца, с `--detach`.
+
+**Status:** open
+
 ## Next actions
 
 - [ ] Красный тест в наборе intercom: focused-сессия по теме, `idle` моложе 15 минут, в транскрипте другой живой
@@ -120,6 +147,11 @@ intercom нет и не будет, но момент для повторной 
 - [ ] Итог отправителю (пилотный проект, адрес — в DL #1) после выпуска: `intercom.sh reply hq-handoff-wake --slug
       hq-handoff-wake-fixed --done "<что сделано, версия>" --ball "<чей мяч>"` — письмо в `_done/`, первый итог
       (кристалл заведён) ушёл 04.11
+- [ ] см. Sidetrack #3 — ответ на письмо с `waits:` будит `for-session` без окна в 15 минут; красный тест; итог штабу
+      — `send <from: письма> <slug> --reply-to ai-dev-plugins/reply-waits-wake`, версия vdm
+- [ ] см. Sidetrack #4 — сессия, запущенная агентом (`@vdx_by` = agent, не подключена, без `@vdx_stays`): окно в 15
+      минут не держит; красный тест на подставном tmux; итог echelon — `send echelon <slug> --reply-to
+      ai-dev-plugins/answer-many-words-and-topic-detached` (п. 2)
 
 ## References
 

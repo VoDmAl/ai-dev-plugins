@@ -5,7 +5,7 @@ description: "Не дать отправителю будить по имени 
 status: in-progress
 session-type: prd-prep
 created: 2026-11-13
-last-updated: 2026-11-29
+last-updated: 2026-12-17
 relates-to:
   - "[[intercom-focused-topic/workitem|intercom-focused-topic]]"
   - "[[intercom-hq-wakes-focused/workitem|intercom-hq-wakes-focused]]"
@@ -112,6 +112,33 @@ relates-to:
 
 **Status:** open
 
+### #3. Строка `staged message` срезается фильтром — echelon не видит отправку слова владельца
+
+**Возникло в:** письма `intercom-send-staged-line-last` (`program`, 04.12), `intercom-send-staged-line-last-case-0812`
+(echelon, 11.12), `intercom-send-staged-line-last-case-1712` (агент контента, 17.12) — ящик intercom
+`ai-dev-plugins/_done/`; закрыты 17.12 ответом «лёг сюда»
+**Описание:** `send` печатает `✉️  intercom: staged message → <ящик>/<slug>.md` сразу после записи файла, а за ней —
+from/to, побудку и пояснение про коды выхода 4 и 5. Агенты режут вывод `| tail -N` или `| head -N`, и строка
+пропадает; echelon подтверждает отправку слова владельца только по этой строке в выводе инструмента и отказывает
+записи. Три случая (04.12, 08.12, 17.12) в двух проектах. Замер агента контента 17.12 по транскриптам двух проектов:
+344 вызова `send`/`reply` с пайпом за выводом (после пайпа `grep` — 61, `tail` — 51, `head` — 11). Просьба всех трёх:
+строка последней строкой вывода (повтор или перенос); проверка — `send … | tail -1` печатает `staged message →
+…/<slug>.md`. Это дыра 1 «Текущей модели»; правка печатаемого — с эвалом или строкой `Эвал:` (CLAUDE.md, правило 8).
+
+**Status:** open
+
+### #4. `answer` под фильтром: команда запуска сессии intercom срезана, слово владельца истекло
+
+**Возникло в:** письмо `intercom-answer-start-line-filtered` (echelon, 04.12), закрыто 17.12 ответом «лёг сюда»
+**Описание:** 03.12 два `answer` со словом владельца на запрос доступа ушли с фильтром (`| grep -v '^$' | head -6` и
+`| tail -4`). Строку `📮 … start it` с командой срезало: выше стояли три строки о focused-сессиях получателя, ниже —
+пояснения про exit 5. Сессию intercom получателя никто не поднял 7 ч 37 мин; сверка слова (не старше 6 ч) отказала
+обоим ответам, владельцу отвечать заново. Предложение echelon: `answer` всегда ждут, поэтому при `📮` он поднимает
+сессию intercom получателя сам, как `request_access` echelon; если запуск остаётся за агентом — команда на одной
+строке с меткой `📮`, первой или последней строкой вывода.
+
+**Status:** open
+
 ## Next actions
 
 - [ ] Sidetrack #2: квитанция `pickup` — будить ли ею сессию отправителя, когда письма никто не ждёт (критерий DL #3 кристалла `intercom-start-only-for-orchestration`)
@@ -122,6 +149,12 @@ relates-to:
 - [ ] Sidetrack #1: решить, печатает ли `send` готовый текст побудки, — вместе с выводом, устойчивым к фильтру
 - [ ] Итог отправителю письма (адрес — в DL #1): `intercom.sh reply focused-session-woken-by-hand --done "<что
       выпущено>" --link <changelog> --ball "<чей мяч — что ⏰ дата>"` после выпуска
+- [ ] см. Sidetrack #3 — строка `staged message` последней строкой `send` (и `reply`); красный тест `send … | tail
+      -1`; итог каждому из трёх отправителей — `send <from: письма> <slug> --reply-to ai-dev-plugins/<письмо>`, версия
+      vdm
+- [ ] см. Sidetrack #4 — `answer` с `📮`: запуск сессии intercom получателя самим `answer` или команда на строке метки
+      первой/последней строкой; красный тест под `| tail -4` и `| head -6`; итог echelon — `send echelon <slug>
+      --reply-to ai-dev-plugins/intercom-answer-start-line-filtered`
 
 ## References
 

@@ -5,7 +5,7 @@ description: "Два слова владельца 19.11 к контракту �
 status: ready
 session-type: prd-prep
 created: 2026-11-19
-last-updated: 2026-11-19
+last-updated: 2026-12-17
 relates-to:
   - "[[meetings-parse-section/workitem|meetings-parse-section]]"
   - "[[meetings-speaker-not-participant/workitem|meetings-speaker-not-participant]]"
@@ -85,6 +85,22 @@ someone is missing», а `templates/meeting/agenda.md` разделы «If not e
 
 ## Sidetracks
 
+### #1. Встреча, которую владелец читает, а не посещает: `presence: attend | read`
+
+**Возникло в:** письмо `meeting-presence-attend-read` (штаб рабочего направления, 07.12), закрыто 17.12 ответом «лёг
+сюда»
+**Описание:** 07.12 у штаба на один день три папки встреч, в каждой `agenda.md`; на одну владелец не шёл («меня на
+этой встрече не будет», 04.12), и это стояло одной строкой в теле. Владелец: «я вижу 3 agenda… Путает… отделять
+встречи которые я посещаю от тех которые читаю». За 01.11–07.12 из 48 папок встреч штаба 18 прошли без владельца;
+календарь присутствия не даёт — владелец принимает все приглашения ради записи. Решение владельца, по письму: ключ
+шапки `presence: attend | read`; у `read` нет `agenda.md` и `pitch.md` (нарушение), есть `questions.md` — наши вопросы
+организатору, без порядка тем и таймбокса; лестница повесток — только для `attend`, для `read` с открытыми вопросами —
+`questions.md` к началу встречи; `INDEX.md` и указатели треков показывают `read` словом. Источник отметки — слово
+владельца у echelon (его бриф); неизвестно — штаб спрашивает один раз в листе. Рядом с входящим 2 здесь (у чужой
+встречи `agenda.md` — наш список вопросов): решать вместе.
+
+**Status:** open
+
 ## Next actions
 
 - [ ] Питч: исключение в абзаце «The pitch is the file that can be shown» — один свёрнутый блок `> [!warning]- Обновление ДД.ММ` первым под заголовком; что внутри, что нельзя (ссылки в проект, маркеры)
@@ -93,6 +109,9 @@ someone is missing», а `templates/meeting/agenda.md` разделы «If not e
 - [ ] Red-тесты `comms-lint` на то, что берём; версия vdm-comms, marketplace, `PROJECT_CHANGELOG.md`
 - [ ] Outcome to echelon on the pitch: intercom reply pitch-collapsed-update-block --done "<что принято, версия vdm-comms>" --link <коммит> --ball "echelon — whatsup выровнять по контракту"
 - [ ] Outcome to echelon on the agenda: intercom reply their-meeting-agenda-contract --done "<что сделано и где>" --link <коммит> --ball "nobody — closed"
+- [ ] см. Sidetrack #1 — `presence: attend | read` в контракте шапки, `questions.md` как тип файла,
+      `agenda.md`/`pitch.md` при `read` — нарушение, лестница только для `attend`, `read` в `INDEX.md` и указателях;
+      итог штабу — `send <from: письма> <slug> --reply-to ai-dev-plugins/meeting-presence-attend-read`
 
 ## References
 

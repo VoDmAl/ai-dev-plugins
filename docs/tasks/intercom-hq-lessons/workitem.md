@@ -5,7 +5,7 @@ description: "Пять уроков штабов о работе через inte
 status: ready
 session-type: prd-prep
 created: 2026-11-04
-last-updated: 2026-11-19
+last-updated: 2026-12-17
 relates-to:
   - "[[held-ball-after-pickup/workitem|held-ball-after-pickup]]"
   - "[[hq-lessons-core/workitem|hq-lessons-core]]"
@@ -73,6 +73,29 @@ Ball. Пакетом архивировать только письма без �
 
 - [ ] Sidetrack #2: письмо, заменяющее прошлые, на стороне получателя — лёг / уже был / не берём
 
+### #3. Указатель: письмо запуска партии и поправка к нему
+
+**Возникло в:** письма `hq-lessons-batch-0411-start` и `hq-lessons-batch-0411-start-correction` (echelon, 17.12),
+сняты 17.12 `pickup`
+**Описание:** Слово владельца, порядок штаба и форма итога — в том же побеге `letters-hq-lessons`. Здесь: этот
+кристалл идёт вместе с `letters-hq-lessons` 18.12 (общий побег о письме, заменяющем прошлые); правка текста intercom —
+с эвалом (CLAUDE.md, правило 8).
+
+**Status:** open
+
+### #4. Урок: напоминание владельцу на время — тоже письмо к сроку, не `CronCreate`
+
+**Возникло в:** письмо `intercom-reminder-at-time-rule` (echelon, 03.12), закрыто 17.12 ответом «лёг сюда»
+**Описание:** 03.12 владелец попросил пуш на телефон «~21:30». Агент поставил `CronCreate` на 21:27 с отправкой пуша,
+владелец закрыл сессию (`/vdm:wrap --clear`), таймер умер вместе с ней; агент попросил у echelon новое поле времени
+отправки. Механизм уже был: письмо себе с `--at`, часы поднимают сессию intercom проекта, она шлёт. Агент не связал
+правило «A wait longer than an hour…» со случаем: в SKILL.md оно звучит как ожидание ответа или CI, а не «напомни в
+X». Просьба: дописать в правило и напоминание владельцу на время («remind me tonight»): `CronCreate` умирает с
+`/clear` и выходом, письмо к сроку поднимает сессию intercom проекта, и она шлёт. Формулировка и место — наши; правка
+текста скилла — с эвалом.
+
+**Status:** open
+
 ## Next actions
 
 - [ ] Сверить пп. 6–10 с SKILL intercom: по каждому — уже был (§) или ложится; для пп. 9–10 —
@@ -82,6 +105,9 @@ Ball. Пакетом архивировать только письма без �
 - [ ] Итог echelon, когда выйдет версия:
       `intercom reply hq-lessons-intercom --slug hq-lessons-intercom-shipped --done "…" --ball "…"`
       — версия и по каждому из пп. 6–10: лёг (§) / уже был (§) / не берём (почему)
+- [ ] см. Sidetrack #3 — указатель партии — см. побег об указателе в `letters-hq-lessons`
+- [ ] см. Sidetrack #4 — урок о напоминании на время — в правило «A wait longer than an hour»; кейс эвала; итог —
+      `send echelon <slug> --reply-to ai-dev-plugins/intercom-reminder-at-time-rule`
 
 ## References
 

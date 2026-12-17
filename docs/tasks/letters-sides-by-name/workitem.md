@@ -5,7 +5,7 @@ description: "Правило в letters: сторона — система ил�
 status: ready
 session-type: other
 created: 2026-11-11
-last-updated: 2026-11-11
+last-updated: 2026-12-17
 ---
 
 # vdm-comms:letters — в тексте для другой команды стороны названы по имени, не «у нас / у вас»
@@ -64,6 +64,22 @@ Critical Rule 7). Прочитаны `docs/tasks/letters-to-cc-by-ask/workitem.m
 
 ## Sidetracks
 
+### #1. «Мы» в тексте от имени владельца: проверка механизмом, а не памятью
+
+**Возникло в:** письмо `collective-we-in-outgoing` (штаб рабочего направления, 03.12), закрыто 17.12 ответом «лёг
+сюда»
+**Описание:** 02.12 черновик владельца в мессенджере: «… от нас два вопроса …». Вопросы собрали владелец и агент, а
+для адресата «мы» — вся его группа, включая его самого. Владелец: «уверен то "от нас", а не "от меня"? … Системное
+решение!!!». Правило было и в CLAUDE.md штаба, и в слое («A text in the user's name…»), блок проверки в файле был
+заполнен — про «мы» не сказал ничего. Похожий случай 29.09: «посмотрели» и «мы бы закрыли» владелец заменил на «я».
+Просьба: `comms-lint` или `comms_checklist` на `comms/*-out.md` с `draft: true` находит под чертой первое лицо
+множественного числа (мы, нас, нам, наш…, глаголы на -ем/-им без подлежащего — насколько без ложных срабатываний) и
+требует в шапке строку «"Мы" — это: <кто; адресат прочтёт так же>» или замену на «я»; адресат входит в группу —
+отдельное предупреждение. Жёстко или мягко — решить; штаб готов прогнать проверку на своём архиве `tracks/*/comms`. Та
+же § 6, что у правила этого кристалла.
+
+**Status:** open
+
 ## Next actions
 
 - [ ] Правило в `plugins/vdm-comms/skills/letters/SKILL.md` § 6: в тексте между командами стороны
@@ -73,6 +89,8 @@ Critical Rule 7). Прочитаны `docs/tasks/letters-to-cc-by-ask/workitem.m
 - [ ] Строка в `plugins/vdm-comms/scripts/comms_checklist.py`, если правило ложится в пункт о тоне
 - [ ] Версия vdm-comms, marketplace, `PROJECT_CHANGELOG.md`
 - [ ] Итог штабу (получатель — из конверта письма): intercom reply letters-to-cc-and-pronouns --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"; назвать, что «Кому» ведёт letters-to-cc-by-ask
+- [ ] см. Sidetrack #1 — проверка «мы» в черновике (`comms-lint` или `comms_checklist`): форма, жёсткость, замер на
+      архиве штаба; итог штабу — `send <from: письма> <slug> --reply-to ai-dev-plugins/collective-we-in-outgoing`
 
 ## References
 
