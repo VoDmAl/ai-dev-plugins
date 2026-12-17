@@ -150,8 +150,9 @@ from/to, побудку и пояснение про коды выхода 4 и 
 - [ ] Итог отправителю письма (адрес — в DL #1): `intercom.sh reply focused-session-woken-by-hand --done "<что
       выпущено>" --link <changelog> --ball "<чей мяч — что ⏰ дата>"` после выпуска
 - [ ] см. Sidetrack #3 — строка `staged message` последней строкой `send` (и `reply`); красный тест `send … | tail
-      -1`; итог каждому из трёх отправителей — `send <from: письма> <slug> --reply-to ai-dev-plugins/<письмо>`, версия
-      vdm
+      -1`; итог каждому из трёх отправителей — `send <from: письма> <slug> --reply-to ai-dev-plugins/<письмо>` на
+      `intercom-send-staged-line-last`, `intercom-send-staged-line-last-case-0812`,
+      `intercom-send-staged-line-last-case-1712`, версия vdm
 - [ ] см. Sidetrack #4 — `answer` с `📮`: запуск сессии intercom получателя самим `answer` или команда на строке метки
       первой/последней строкой; красный тест под `| tail -4` и `| head -6`; итог echelon — `send echelon <slug>
       --reply-to ai-dev-plugins/intercom-answer-start-line-filtered`

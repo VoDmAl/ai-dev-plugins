@@ -5,7 +5,7 @@ description: "Сверять свой мяч в reply так же, как при
 status: ready
 session-type: short-bug
 created: 2026-11-17
-last-updated: 2026-11-17
+last-updated: 2026-12-17
 relates-to:
   - "[[letters-recipient-tone/workitem|letters-recipient-tone]]"
   - "[[comms-sent-proof-snapshot-lag/workitem|comms-sent-proof-snapshot-lag]]"
@@ -55,6 +55,17 @@ relates-to:
 
 ## Sidetracks
 
+### #1. Живой случай 17.12: 31 предупреждение о своём мяче, настоящих — 9
+
+**Возникло в:** шаг 1 очереди штаба `hq`, 17.12 — разбор ящика этого репозитория (коммит с `docs/queue.md`)
+**Описание:** Сессия закрыла 31 бриф `reply … --ball "ai-dev-plugins — по очереди <штаб>"`. На каждый `reply`
+напечатал «your own ball — … nothing here will remind you of it». Сверка по slug после этого: 22 брифа держал открытый
+пункт кристалла, называющий slug (`--reply-to ai-dev-plugins/<slug>`), 9 — нет (в отметках стояло общее `<письмо>`;
+поправлено той же сессией). Предупреждение на всех 31 не отличало настоящие 9 от ложных 22 — их нашла только ручная
+сверка. Сверка по slug, как в `pickup`, напечатала бы 9.
+
+**Status:** open
+
 ## Next actions
 
 - [ ] `_ic_own_balls`: открытый пункт кристалла, называющий slug письма-брифа, держит мяч — так же, как в
@@ -62,6 +73,8 @@ relates-to:
       `feedback_git_verification_scripts_are_handed_off`)
 - [ ] SKILL intercom § «Closing a brief with its outcome» — строка про `reply` называет оба признака
 - [ ] Версия vdm, marketplace, changelog
+- [ ] см. Sidetrack #1 — живой случай 17.12 — в красный тест: брифы с мячом, часть держится открытым пунктом по slug,
+      часть нет; `reply` предупреждает только о вторых
 
 ## References
 

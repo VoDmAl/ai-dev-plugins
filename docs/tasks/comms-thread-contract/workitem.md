@@ -333,7 +333,7 @@ vdm-comms», держались на отсутствии публичного �
 - [ ] см. Sidetrack #2 — `line_fields`: второе поле того же имени — ошибка линтера с подсказкой; `[[` в начале
       значения узла; код в обратных кавычках — до разбора полей; красные тесты на три формы; итоги с версией vdm-comms
       — штабу направления (`send <from: письма> <slug> --reply-to ai-dev-plugins/pending-line-double-due`) и echelon
-      на оба его письма
+      на оба его письма (`vdm-comms-duplicate-field-first-wins`, `vdm-comms-knot-lost-two-forms`)
 
 ## References
 

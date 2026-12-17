@@ -146,8 +146,10 @@ Obsidian (лист, заметка), файл — wiki-ссылкой `[[path|na
       пункта — поиском по ключу задачи во всех треках и встречах» — строкой в `vdm-comms:meetings`, в той же рабочей
       сессии. Итог echelon с версиями: `intercom send echelon <slug> --reply-to ai-dev-plugins/hq-lesson-owner-words-latest-date`
 - [ ] см. Sidetrack #1 — итоги прохода по письмам 17.12 — каждому отправителю `send <from: письма> <slug> --reply-to
-      ai-dev-plugins/<письмо>`: замер после прохода (оба сигнала предела), место правила о файле в Obsidian (echelon),
-      строка о несобранном входе (штаб), дом правила о списках и что убрать из частных мест (агент хранилища заметок)
+      ai-dev-plugins/<письмо>`: замер после прохода (`rules-deep-pass-due-2026-12-04`,
+      `rules-deep-pass-due-2026-12-05`), место правила о файле в Obsidian (echelon, `rules-file-link-in-obsidian`),
+      строка о несобранном входе (штаб, `rules-uncollected-first-line`), дом правила о списках и что убрать из частных
+      мест (агент хранилища заметок, `lists-vs-paragraphs-shared-rule`)
 
 ## References
 
