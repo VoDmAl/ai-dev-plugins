@@ -331,6 +331,16 @@ expect_says "…positions without owners" "$OUT" "no mine / theirs"
 # owner never signs.
 expect_says "RED: the checklist names who does the work on their side" "$OUT" "who on their side does the work"
 expect_says "RED: …and a signature only where the owner signs" "$OUT" "a signature only where the owner signs"
+# HQ lessons batch 2026-11-04, taken by step 2 of the queue on 2026-12-18
+# (crystal letters-hq-lessons): the lessons that landed in the skill reach the
+# checklist a new draft brings, one clause each.
+expect_says "RED: the checklist says an assumption is a plan, not a question" "$OUT" "What you can assume is not asked"
+expect_says "RED: …one addressee, one letter" "$OUT" "One addressee, one letter"
+expect_says "RED: …people's words as a quote, a condition kept" "$OUT" "a condition stays a condition"
+expect_says "RED: …a follow-up is named so, its deadline kept" "$OUT" "this is a follow-up"
+expect_says "RED: …a brief carries the owner's position, an example is a placeholder" "$OUT" "an example is a placeholder"
+expect_says "RED: …a letter that replaces earlier ones says what stands" "$OUT" "says what of theirs stands"
+expect_says "RED: …\"sent\" closes the wording" "$OUT" "closes the wording"
 # Another project's HQ, 2026-10-21 (letters-ask-measurable-check): an agenda
 # asked a neighbouring head "have you moved to 8.20?" while the metrics showed
 # the move by day, and said "mostly the old version" from a stream of warnings.

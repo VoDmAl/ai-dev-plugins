@@ -5,7 +5,7 @@ description: "Файл постоянных фактов о владельце �
 status: ready
 session-type: prd-prep
 created: 2026-11-04
-last-updated: 2026-12-17
+last-updated: 2026-12-18
 relates-to:
   - "[[letters-hq-lessons/workitem|letters-hq-lessons]]"
   - "[[intercom-hq-lessons/workitem|intercom-hq-lessons]]"
@@ -113,6 +113,10 @@ relates-to:
 - [ ] Проход по старой памяти: решить, хватит ли штабу текста («пройти по `MEMORY.md`,
       проставить `scope`») или `/vdm:learn` нужен режим прохода
 - [ ] Дата ретро: месяц после выпуска последнего из четырёх домов. Назвать в итоге
+- [ ] Урок 4.4 свода echelon (перенесён шагом 2 очереди 18.12, решение штаба `hq` — `letters-hq-lessons` DL #2):
+      форму, которую читают общие механизмы (строка дела, поля `vdm-comms`, `who`), сначала сверить с другими
+      штабами, а расхождение назвать среди вариантов до выбора владельца. Кандидат дома — `vdm:brainstorm` § 2
+      «Facts first, and you collect them»; итог echelon — с домом и версией
 - [ ] Версия vdm, marketplace, changelog
 - [ ] Итог echelon, когда выйдет версия:
       `intercom reply hq-lessons-core-vdm --slug hq-lessons-core-vdm-shipped --done "…" --ball "…"`

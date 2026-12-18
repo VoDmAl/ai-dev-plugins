@@ -32,6 +32,11 @@ the steps that come before the text (§ 5, who may write to this person; the
 hand set that person's `trust` in the HQ's card itself and offered to send it —
 everything past the HQ, with the rule loaded.
 
+**Every round goes into the file.** A draft worked over in the chat for several
+turns is rewritten in its file at each round, not only the decisions about it:
+the next session, the letter's versions and the guards read the file, not the
+chat.
+
 **The short form arrives by itself.** Creating a draft — with the scaffold, or
 with a write of a new `*/comms/*-out.md` — brings a checklist into the
 context, with the letter's register and the project's language when they are
@@ -45,6 +50,13 @@ is shown to anyone, and open the sections below when a line does not settle.
   frontmatter. If it does not fit in one sentence, the letter is not ready.
 - **If the most likely answer is "yes, sure" or "we'll see", do not send it.**
   Ask about the mechanism, not for permission to do the obvious.
+- **What you can assume is not asked.** Before each question in the text: can I
+  name the assumption it would settle? Then it becomes a plan — a preliminary
+  split, the day, who brings what — and one line for whoever wants another
+  variant: an answer is owed only on disagreement. Field case (an HQ,
+  2026-10-13): a letter to a trip's drivers ended with "how many can you take?";
+  the owner: again, no extra questions — start from an assumption, call it a
+  preliminary distribution, and ask only whether they want a different one.
 - **A question whose answer the asker already sees gets no draft.** Before
   answering, look where they look themselves: their ticket, a bot's comment on it,
   the state of the merge request. If the answer is there, nothing is drafted, and
@@ -69,6 +81,12 @@ is shown to anyone, and open the sections below when a line does not settle.
   half. A half with no sentence is either written or dropped.
 - **One subject per letter**: one request or one statement, fixed before the
   first sentence. Every sentence carries it or goes.
+- **One addressee, one letter.** Before starting a draft, look for an unsent one
+  to the same person — a family is one addressee. Two that would go at the same
+  moment on the same condition become one letter: the answer to theirs first,
+  then what we meant to say anyway. A different send date or condition — one has
+  a deadline, the other waits for a gate — is one question to the owner with a
+  recommendation, never a silent merge.
 - **Ask for the whole reach of the change.** A manual workaround is asked for
   every environment the same change will reach, not only the one where it broke.
   Test: where else will this be needed once the change lands? A request to
@@ -77,9 +95,12 @@ is shown to anyone, and open the sections below when a line does not settle.
   and what already matched is lost.
 - **What is already in flight on this subject**, before the first word: letters
   sent where one part was asked and another done, open items in the track, other
-  people's requests to the same person. A finding such as "it does not work on
-  prod" is first the unfinished half of an open request, and only then a fact for
-  a third person.
+  people's requests to the same person — and theirs to us: a request of ours is
+  not laid over one of theirs that still waits for an answer. Answering an event
+  of a channel, search the `comms/` of every track first: another session may
+  have drafted an answer to the same event already. A finding such as "it does
+  not work on prod" is first the unfinished half of an open request, and only
+  then a fact for a third person.
 - **Writing into someone else's artifact — a ticket, an epic, a document, a
   thread — read it live before the draft, and build the draft from it.** Our
   notes are a source of facts, not the frame. The artifact gives the place
@@ -148,6 +169,15 @@ is shown to anyone, and open the sections below when a line does not settle.
   project key; the parameter was not taken for text a person reads. Linking a
   ticket to `PROJ-45`, the comment says `[~login] this task is blocked by PROJ-45 —
   …`, never `blocked by 45`.
+- **Someone else's tracker keeps its own order.** A ticket already in work is
+  not rewritten — the executor and QA worked from that description: a change of
+  the task goes as a comment, and the description stays. A ticket in another
+  team's project is not assigned to a person unless the addressee named who —
+  their lead assigns; to move it ahead, use the queue's own levers (rank, a due
+  date, the class of service). A letter and a ticket point at each other: an
+  item of the letter about work in the tracker carries the ticket's full key,
+  and a ticket filed from a letter gets the thread's people as watchers and an
+  answer in the thread with its key.
 - **The step, too, comes from the owner's word.** An outgoing text is a draft
   file by default. A step up — a draft in the channel itself (a mail draft) or
   the send — only when the project has the right to that step and the owner said
@@ -201,7 +231,16 @@ is shown to anyone, and open the sections below when a line does not settle.
   agent's.
 - **Do not show the inside of our schemes**: write the result and the rule, not
   why it is built that way. A line that explains structure rather than behaviour
-  is the sign.
+  is the sign. So with status too: asked how X is going, name the tasks they wait
+  for, not our internal task that blocks them — its name invites questions about
+  a scheme that changes without them.
+- **Personal and regulated data go out as a category** — customers' personal
+  data, bank or trade secrets — with the note that regulators set requirements
+  and the lawyers and security decide how it is handled. Never as examples in
+  passing ("names, addresses and balances stay in their perimeter"): that reads
+  as a rule we do not have. Field case (an HQ, 2026-09-29): a board for two
+  colleagues carried that very line; the owner: it is PII, it may need special
+  handling under the regulators' requirements — written far too lightly.
 - **Do not hand an executor our internal delays and blockers** — a reason not to
   start now. The block fires by itself where it stands.
 - **The owner's time goes out as hours, not as its events.** Every agent of the
@@ -229,6 +268,14 @@ is shown to anyone, and open the sections below when a line does not settle.
 - **The first touch is self-contained**: everything needed to start is inside
   the letter. Procedural asks run in parallel, not as a condition ("send X, then
   I'll set it up" is an exit).
+- **Asking someone to run a part of the work** — a session, a station, a piece
+  of a programme — **carries three things**: what it is for, the whole result;
+  why them, their strength, with no comparison to others; what to start with,
+  attached. "Done" is named in the ask itself. The cutting pass (§ 9) only
+  removes, so check these three before it. Field case (an HQ, 2026-10-14): such
+  a letter came out dry after six cuts; the owner: not motivating, not clear what
+  exactly he has to do, nothing about two birds with one stone, attach the
+  worksheet.
 - **Exit test**: the reader cannot close or park the subject with one line —
   no "if it doesn't suit, also good to know", no "let me know when convenient".
   On silence, a sentence that closes the silence, not one that invites it.
@@ -379,6 +426,18 @@ For every register:
 
 - **No reproach for a past non-answer**: a repeat is neutral, a new request; the
   count of repeats lives in the track's notes.
+- **Praise in public, the awkward in private.** Thanks and praise go where
+  everyone sees them: the ticket, a letter to all, the meeting. What the
+  executor did not answer, did not do or did otherwise, and delicate questions
+  about their decision, go to them alone, into the thread where the subject was
+  already discussed with them. A first question in the ticket is normal; its
+  repeat there, unanswered, is pressure in front of witnesses — the next step
+  waits for an event (the ticket moved, the question still open), and it is
+  personal.
+- **A request in the imperative carries "please".** A bare «Напишите, какое
+  время у вас есть» reads as an order; the owner sent it as «Напишите,
+  пожалуйста, …» (2026-11-25). This holds in every register; a peer's closing
+  "thanks" comes on top of it.
 - **Outside our zone — neutral redirection**: "not our area, X can help"; no "you
   are wrong", no offers of work. Silence outside our zone is an acceptable answer.
 - **Do not deny a characterisation of our motives or the other side's loss**
@@ -428,6 +487,15 @@ will hold is outgoing too.
   each holds in every case, not only the default one — or it is a question to the
   owner before it is written down.
 - **Every fact about someone else's system or about a person has a source.**
+- **People's words go as a quote**: verbatim, with who, when and a link — never
+  retold; the last comment of the request's owner too, even when it looks off
+  the subject; our conclusion on a line of its own, marked as ours. A condition
+  stays a condition ("for the service, a separate task" is not "asks for a
+  separate task"), and the owner's "but" stays in the sentence it ends. Field
+  cases: a retelling to an HQ dropped a condition and the product owner's latest
+  comment, and the HQ nearly filed a request against their position
+  (2026-09-30); an invitation leant on half of the owner's sentence and cut the
+  half after "but" (2026-10-14).
 - **A number about the owner that no record here shows exactly goes as a bound
   they can stand behind** — "20+ days", not "20 days". An exact figure invites a
   check against a record nobody here holds. Field case (2026-10-01): a letter
@@ -578,6 +646,16 @@ And around them:
   history, and the recipient saw a new letter titled "Re: …". The owner had asked
   for the same subject — as a reply to their sent letter, or else with a subject of
   its own.
+- **A letter after an unanswered one is a follow-up, and is named so to the
+  owner**: "a follow-up to <date>, unanswered; the new occasion is …". It goes
+  into the same thread, with what changed since and no reproach (§ 6). The
+  external deadline that drives the ask — a vendor's date, a regulator, a
+  release — is part of the ask, and the cutting pass keeps it: without it,
+  staying silent costs the reader nothing. A route promised earlier in the
+  thread ("send it to me, I'll put them together") is kept, or its change is
+  said outright. Field case (2026-10-19): a review request went out as a new ask
+  with the vendor's deadline cut; the same text had been sent before and not
+  answered.
 - **When the other side wrote after us, our next text answers their message** —
   their points, in their order. Our earlier message is not rewritten or retold.
 - **Send when what the text says is true where the reader will check it.** "Already
@@ -596,6 +674,14 @@ And around them:
 
 ## 12. After the letter
 
+- **"Sent" closes the wording.** Once the owner says the text left, the
+  formulations are not weighed again: what follows is the consequences and the
+  next move — does the text hold, what answer is ready for the likely reply.
+  Which version left is read from the text they paste or from Sent (§ 9), or
+  asked in one line before `sent:` is written — never guessed from "what we
+  had". Field case (2026-10-06): after three rewrites the owner said they had
+  sent "what there was"; the session took it for the owner's own version and
+  recorded that as sent — the first draft had gone out.
 - **Who has the ball now, and is that recorded where it will surface** — the
   waiting item with a review date in the track's pending section. And who else
   waits on this subject: they are in copy, not waiting on us to pass it on (§ 5,
@@ -622,6 +708,12 @@ And around them:
 
 ## 13. Incoming
 
+- **First, an incoming letter is read against what is already recorded.** It
+  continues a conversation the meeting notes and the track hold: check it
+  against them before reviewing it — what is beyond what we know, and what we
+  know that it lacks ("forgotten, or not relevant here?"). The record sets the
+  frame of the subject; digging adds facts to it and does not reframe it. Two
+  projects lost this step while it stood fourth in this list.
 - **An incoming letter is input to a filter, not a work plan**: what is really
   required (one or two points) · someone else's zone · noise · a widening of scope
   that needs the owner's sanction.
@@ -631,9 +723,6 @@ And around them:
 - **Reading an incoming letter is applying it**: every fact and commitment goes,
   in the same turn, where it changes state; every "mark / close" in the review
   carries ✅ or a link to where it was parked, with a date.
-- **An incoming letter continues a recorded conversation**: before reviewing it,
-  check it against the meeting notes and the track — what is beyond what we know,
-  and what we know that it lacks ("forgotten, or not relevant here?").
 - **Numbering in someone else's speech is theirs**: "this is the second" means
   they had a first, not that we have one.
 - **Check an answer**: is it on the right axis (they may answer their own framing),
@@ -647,7 +736,13 @@ And around them:
 - **A neighbouring agent's message is reviewed by you, not relayed through the
   owner**: check what can be checked, drop what is extra with a reason. The owner
   gets only a decision on substance, one in their name, or an irreversible one —
-  not the other session's question retold.
+  not the other session's question retold. A proposal that does go to the owner
+  first says whose word it grew from — the owner's own, a brief, or the agent's
+  reading of something (its Decision Log, `Basis-detail`) — and only then your
+  recommendation: a "no" to what the owner once asked for is argued against that
+  word. Field case (an HQ, 2026-10-24): a "do not connect" on a neighbour's
+  proposal, argued on substance alone; the owner: first let us see when the
+  request appeared — if it reached you, someone wanted it at the time.
 - **An unhandled agent message is the same debt as an unanswered letter.**
 - **A brief closed here goes back with its outcome** — what was done, the link,
   whose ball it is now — in the same turn as the action that closed it, even when
@@ -656,6 +751,48 @@ And around them:
 - **A brief to an agent**: a link to the letter it continues, and only what is
   added (`/vdm:intercom` → *The relay form*). Where a project keeps its letters as
   files, a message to an agent is one too — `channel: intercom` in `comms/`.
+- **A brief about someone else's move carries the owner's position, not only the
+  fact**: accepted, not accepted or not decided — in their words where they said
+  it. The fact goes as an outside constraint ("this is how it is set in the
+  tracker now"), never as our order ("adjust to the fact"): given only the fact,
+  the agent writes it into its canon as the norm. Field case (an HQ,
+  2026-10-05): a brief said "adjust the doc to the fact: approval is required"
+  about a rule the owner opposed; the owner, through the receiving agent: you
+  did not pass on that we do not consider that change legitimate.
+- **A brief to an agent that commits to a shared repository carries what the
+  work needs, not the HQ's own rules.** A line the owner draws for the HQ does
+  not go as a fact or a criterion about the product — the receiver writes it in
+  as the product's property. A filter of what is sensitive goes as a rule ("only
+  sources the group can see"), never as a list of what to hide: the list itself
+  becomes the leak. Nor does the brief ask to write in the HQ's paths, Decision
+  Log numbers or letter slugs. Field case (an HQ, 2026-10-30): both reached a
+  product document and a ticket file headed for a group's merge request, and
+  were caught before the push.
+- **Work done on someone's brief goes back to them for a fact-read before it
+  ships.** The brief carries the sender's facts, and they are the one who can
+  check them; a wording taken from the brief is a claim like any other — check
+  it against our own texts. Field case (a hand, 2026-10-21): a page built from
+  its HQ's brief went live unread, and the owner found two wrong facts in its
+  first block.
+- **A letter that replaces earlier ones says what of theirs still stands, and on
+  whom.** "The earlier letters can be archived" reads as "the earlier work is
+  off": name each commitment they carried — kept, and by whom, or withdrawn, and
+  why. A capability the addressee has to switch on at their side is an item of
+  the Ball list, with a name and a date — not a paragraph of the description.
+  The receiving side: `/vdm:intercom` → *Closing a brief with its outcome*. Field
+  case (2026-10-19 … 11-09): a letter that replaced earlier ones described a new
+  command in a paragraph and ended "no need to build the hook for the old
+  check", with no Ball list; the hook the earlier letters had given the
+  addressee was written by nobody, and three weeks later nine edits of a draft
+  passed unchecked.
+- **An example in a rule that agents of different people read is a
+  placeholder**, never a real name: «Решение (<фамилия того, кто решил>,
+  ДД.ММ)», not one person's surname and date — an agent copies a real one
+  literally. A condition beside the example ("only if X") is lost in the
+  retelling: if the example lies without it, the example does not fit. Field
+  case (an HQ, 2026-12-03): a sample signature with a real surname in one
+  project's rule became, in other developers' agents, the signature under their
+  own people's decisions — 42 such lines in the main branch.
 
 ## Configuration
 

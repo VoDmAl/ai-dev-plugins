@@ -91,6 +91,10 @@ relates-to:
       или `send echelon <slug> --reply-to echelon/rules-layer-rebuilt-1217`
 - [ ] Решение по механике пп. 12–13: по каждому кандидату — общий механизм в плагине или политика
       проекта. Записать в Decision Log
+- [ ] Перенесено шагом 2 очереди 18.12 ([[letters-hq-lessons/workitem|letters-hq-lessons]] DL #1): текст правила
+      «исходящее проверяется до показа, со следом» (свод 1.15, `axes` 11) — в `letters` вместе с решением по механике
+      (`reviewed:`, ревьюер, Stop-хук); строка чек-листа разбора «входящее против записанного» (`axes` 10 — первым шагом
+      `letters` § 13 легло в vdm-comms 0.47.0). Итог по 1.15 и п. 11 — в итоге echelon этого кристалла
 - [ ] Версия vdm-comms, marketplace, changelog
 - [ ] Итог echelon, когда выйдет версия:
       `intercom reply parse-meeting-section --slug parse-meeting-section-shipped --done "…" --ball "…"`
