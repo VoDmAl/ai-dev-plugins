@@ -1,11 +1,11 @@
 ---
 title: "/vdm:learn: свёрнутый урок ставить без вопроса, у потолка — глубокий проход; первый проход — сейчас"
 slug: learn-install-and-deep-pass
-description: "Шаг 3 learn ставит без «ставить?», шаг 6 запускает глубокий проход; слой 8973 из 9000 — проход по нему"
-status: ready
+description: "learn ставит урок без «ставить?»; слой правил пересобран 17.12 и идёт двумя выводами хука, бюджет 12 000"
+status: done
 session-type: prd-prep
 created: 2026-11-19
-last-updated: 2026-12-17
+last-updated: 2026-12-18
 relates-to:
   - "[[rules-dream/workitem|rules-dream]]"
   - "[[owner-ask-items-named/workitem|owner-ask-items-named]]"
@@ -215,13 +215,12 @@ Obsidian (лист, заметка), файл — wiki-ссылкой `[[path|na
       письмо `rules-layer-rebuilt-1217`
 - [x] Урок HQ через echelon (`hq-lesson-owner-words-latest-date`) — в «Read what is at hand…» и «A fact needs a source…»;
       итог — письмо `rules-layer-rebuilt-1217`
-- [ ] Часть урока echelon «дом пункта — поиском по ключу задачи во всех треках и встречах» — строкой в
-      `vdm-comms:meetings`; итог echelon `send echelon <slug> --reply-to echelon/rules-layer-rebuilt-1217`
+- [x] Часть урока echelon «дом пункта — поиском по ключу задачи во всех треках и встречах» — перенесена 18.12 в
+      [[meetings-parse-section/workitem|meetings-parse-section]] (тот же навык, шаг 21.12)
 - [x] Sidetrack #1 — итоги прохода по письмам 17.12: замер (`rules-deep-pass-due-2026-12-04`, `-2026-12-05`), файл в
       Obsidian (echelon), несобранный вход (штаб), списки (агент хранилища заметок) — письма `rules-layer-rebuilt-1217`
-- [ ] Посмотреть, дошёл ли новый слой до двух других пиров Syncthing (NAS и `vodmal-work-nyc`) и какая там версия vdm —
-      when: следующая сессия на этой машине; check: `syncthing-caught-up ~/.claude/vdm/rules.md` — у пиров ✓; на машине
-      со старым хуком три последних правила приходят только заголовками
+- [x] Новый слой у всех пиров Syncthing — 18.12 ✓. Версия vdm на `vodmal-work-nyc` не проверена: ssh отсюда туда нет.
+      Если там старый хук, три последних правила приходят заголовками, пока autoUpdate не обновит плагин
 
 ## References
 

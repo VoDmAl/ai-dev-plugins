@@ -3,9 +3,10 @@ title: "vdm-comms:meetings — раздел «Разбор встречи» и �
 slug: meetings-parse-section
 description: "Разбор встречи субагентом: контракт делегирования, сомнительное, цитаты, висяки, серии; решение по общей механике"
 status: ready
+deferred-until: 2026-12-21
 session-type: prd-prep
 created: 2026-11-04
-last-updated: 2026-12-17
+last-updated: 2026-12-18
 relates-to:
   - "[[meetings-promise-section/workitem|meetings-promise-section]]"
   - "[[letters-hq-lessons/workitem|letters-hq-lessons]]"
@@ -44,8 +45,8 @@ relates-to:
   этого есть скрипт, без него пометка тонет.
 - **П. 6 — запись против тикета.** Обе цитаты стоят рядом, без выбора между ними. Цитату из шумной
   машинной расшифровки перепроверяют до того, как строить на ней довод. echelon предлагает ещё
-  случай к `rules.md`, это на наше усмотрение. Слой сейчас у бюджета, см.
-  [[hq-lessons-core/workitem|hq-lessons-core]].
+  случай к `rules.md`, это на наше усмотрение. Место есть: с 17.12 слой занимает 10 059 из 12 000 байт
+  ([[learn-install-and-deep-pass/workitem|learn-install-and-deep-pass]] DL #4, #5).
 - **П. 7 — строка висяка закрывается дословной цитатой.** Цитата не нашлась — строку не закрывать.
 - **П. 8 — серию заводит основная сессия:** когда есть регулярка или тем больше, чем на одну встречу.
 - **Пп. 12–13 — механика, решение наше.** Кандидаты:
@@ -84,6 +85,10 @@ relates-to:
 - [ ] Раздел «Разбор встречи»: шаг «обещания из расшифровки — пунктом в трек с block id, строкой со ссылкой в
       раздел обещаний протокола или «обещаний нет»». Правило линтера уже есть, vdm-comms 0.45.0
       ([[meetings-promise-section/workitem|meetings-promise-section]] DL #3); разбор его заполняет
+- [ ] Строка в `meetings`: дом пункта находить поиском по ключу задачи во всех треках и встречах. Это остаток урока
+      echelon о словах владельца (письмо `hq-lesson-owner-words-latest-date`, 01.12), остальное в слое правил с 17.12;
+      перенесено из [[learn-install-and-deep-pass/workitem|learn-install-and-deep-pass]]. Итог — строкой в итоге ниже
+      или `send echelon <slug> --reply-to echelon/rules-layer-rebuilt-1217`
 - [ ] Решение по механике пп. 12–13: по каждому кандидату — общий механизм в плагине или политика
       проекта. Записать в Decision Log
 - [ ] Версия vdm-comms, marketplace, changelog

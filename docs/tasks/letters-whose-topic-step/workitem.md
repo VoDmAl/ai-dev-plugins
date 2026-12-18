@@ -32,7 +32,7 @@ ticket or colleague goes to the HQ of its area» есть, а узнать, чь
 ## Текущая модель
 
 - Команды echelon «чья тема» в main ещё нет (по письму штаба 17.12); штаб сообщит, когда она будет.
-- П. 3 — правка общего слоя правил: через `/vdm:learn` или вместе с глубоким проходом
+- П. 3 — правка общего слоя правил: через `/vdm:learn`. Глубокий проход 17.12 её не брал: команды ещё нет
   ([[learn-install-and-deep-pass/workitem|learn-install-and-deep-pass]]).
 
 ## Sidetracks

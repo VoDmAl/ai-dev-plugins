@@ -3,6 +3,7 @@ title: "Страж Bash на pkill/killall: ключ после шаблона �
 slug: bash-kill-guard
 description: "PreToolUse на Bash: pkill с ключом после шаблона — отказ; pkill -f — сначала список, потом kill по сверенному pid"
 status: ready
+deferred-until: 2026-12-22
 session-type: short-bug
 created: 2026-12-17
 last-updated: 2026-12-17
