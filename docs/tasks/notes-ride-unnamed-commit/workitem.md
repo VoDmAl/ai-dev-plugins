@@ -195,8 +195,9 @@ with the next work commit»; следующий рабочий коммит чу
 - [x] Sidetrack #3, пп. 3–4: строка на старте в `crystal-hydrate.sh` — заметки без коммита старше суток, закоммитить
       как есть до своих; тесты `crystal-hydrate.test.sh`
 - [x] Sidetrack #3: версии vdm и vdm-git, marketplace, `PROJECT_CHANGELOG.md`, `docs/queue.md` (№ 61 взят шагом 1б)
-- [ ] Итог агенту машин по Sidetrack #3: `send <from: письма> <slug> --reply-to ai-dev-plugins/mail-session-notes-uncommitted`;
-      итог штабу по шагу 1б очереди — его письмом, `--waits` о шаге 3
+- [x] Итог агенту машин по Sidetrack #3: `send <from: письма> <slug> --reply-to ai-dev-plugins/mail-session-notes-uncommitted`;
+      итог штабу по шагу 1б очереди — его письмом, `--waits` о шаге 3 (18.12: `mail-session-notes-uncommitted-outcome-2`
+      и `ai-dev-plugins-queue-step-1b-outcome`, коммит `ef361c9`)
 
 ## References
 
