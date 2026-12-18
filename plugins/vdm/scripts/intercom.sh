@@ -1854,6 +1854,98 @@ _ic_letter_minutes() {
   printf '%s' "$m"
 }
 
+# _ic_own_notes <top> — the notes this session wrote that have no commit, one
+# path per line, relative to the work tree's <top> (notes-ride-unnamed-commit,
+# DL #3). A note is what lib/crystal-path.sh calls one (vdm_note_filter: a
+# crystal's files, .claude/memory/). "Wrote" is what this session's transcript
+# says: a Write, Edit, MultiEdit or NotebookEdit call on the file, or a Bash call
+# that names it and writes — write_text, .write(, sed -i, perl -i, tee, a
+# redirect into it, mv/cp/rm/touch (seven of nine sessions wrote their workitem
+# through Bash: late-grow DL #6). A file another session changed is not named:
+# committing it would sweep that session's work in under this one's message.
+# Exit 2: no transcript of this session here, so nothing can be said.
+_ic_own_notes() {
+  local top="$1" sid="${CLAUDE_CODE_SESSION_ID:-}" tf="" f lib dirty rtop p kind w pre esc own=""
+  case "$sid" in ''|*[!A-Za-z0-9_-]*) return 2 ;; esac
+  for f in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"/*/"$sid".jsonl; do
+    [ -f "$f" ] && { tf="$f"; break; }
+  done
+  [ -n "$tf" ] || return 2
+  lib="$_INTERCOM_LIB_DIR/../lib/crystal-path.sh"
+  [ -f "$lib" ] || return 0
+  # --no-optional-locks: a read must not write the index back (a Syncthing-carried
+  # repository makes that write a conflict copy). The flag, not the variable: this
+  # runs when the assistant calls close, never from a hook, and
+  # tests/hook-index-writes.test.sh vouches only for guards a hook reaches.
+  dirty="$( cd "$top" 2>/dev/null && . "$lib" 2>/dev/null \
+            && git --no-optional-locks status --porcelain -z --no-renames --untracked-files=all 2>/dev/null \
+               | LC_ALL=C tr '\0' '\n' | LC_ALL=C cut -c4- | vdm_note_filter "$top" )"
+  [ -n "$dirty" ] || return 0
+  rtop="$(cd "$top" 2>/dev/null && pwd -P)"
+  local writes
+  writes="$(jq -rR 'fromjson? | select(.type == "assistant") | .message.content[]? | select(.type? == "tool_use")
+    | if (.name | test("^(Write|Edit|MultiEdit|NotebookEdit)$")) then "F\t" + ((.input.file_path // .input.notebook_path // "") | tostring)
+      elif .name == "Bash" then "B\t" + ((.input.command // "") | tostring | gsub("[\n\t]"; " "))
+      else empty end' "$tf" 2>/dev/null)"
+  [ -n "$writes" ] || return 0
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    esc="$(printf '%s' "$p" | sed 's/[][\.*^$+?(){}|]/\\&/g')"
+    while IFS=$'\t' read -r kind w; do
+      case "$kind" in
+        F) case "$w" in */"$p") ;; *) continue ;; esac
+           pre="${w%/"$p"}"
+           [ "$pre" = "$top" ] || [ "$(cd "$pre" 2>/dev/null && pwd -P)" = "$rtop" ] || continue ;;
+        B) case "$w" in *"$p"*) ;; *) continue ;; esac
+           printf '%s' "$w" | grep -qE "write_text|\.write\(|sed -i|perl -[a-z]*i|(^|[ ;&|(])(mv|cp|rm|touch|git mv|git rm) |(>|tee )[^|;&]*$esc" || continue ;;
+        *) continue ;;
+      esac
+      own="${own}${p}"$'\n'; break
+    done <<<"$writes"
+  done <<<"$dirty"
+  printf '%s' "$own"
+}
+
+# _ic_close_notes <why> — where the project lets the assistant commit, the notes
+# this session wrote are committed before it ends (notes-ride-unnamed-commit,
+# DL #3). Field case (the machines agent, 2026-12-17): 142 lines in two crystals
+# waited up to 20 days, left by ten sessions, nine of them intercom sessions that
+# ended on «the main session will commit»; the main session's next commit names
+# its own paths and takes none of them. So close keeps the session open, like a
+# letter nobody took: a call printed as the session ends is a call nobody runs.
+# <why> non-empty (--leave-notes): the session closes and the notes are named with
+# it. No grant: nothing here — the session start names notes a day old.
+_ic_close_notes() {
+  local leave="$1" grant top own rc paths="" cdp="" p
+  command -v git-guard-prepare >/dev/null 2>&1 || return 0
+  grant="$(git-guard-prepare --grant 2>/dev/null)"
+  case $'\n'"$grant"$'\n' in *$'\n'commit$'\n'*) ;; *) return 0 ;; esac
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || return 0
+  own="$(_ic_own_notes "$top")"; rc=$?
+  if [ "$rc" -eq 2 ]; then
+    printf 'intercom: ⚠ no transcript of this session here — which notes it wrote is not known, none is checked for a commit\n' >&2
+    return 0
+  fi
+  [ -n "$own" ] || return 0
+  if [ -n "$leave" ]; then
+    printf '📝 intercom: notes this session wrote stay without a commit — %s:\n' "$leave"
+    printf '%s\n' "$own" | sed 's/^/     • /'
+    return 0
+  fi
+  while IFS= read -r p; do
+    [ -n "$p" ] && paths="$paths '${p//\'/\'\\\'\'}'"
+  done <<<"$own"
+  [ "$(pwd -P)" = "$(cd "$top" && pwd -P)" ] || cdp="cd '${top//\'/\'\\\'\'}' && "
+  {
+    printf 'intercom: ✗ not closing — notes this session wrote have no commit, and this project lets the assistant commit:\n'
+    printf '%s\n' "$own" | sed 's/^/     • /'
+    printf '   No later commit takes them: each names its own paths. Commit these now, on their own:\n'
+    printf '     %sgit add --%s && git-guard-prepare "<subject in the project'"'"'s commit format>" --%s\n' "$cdp" "$paths" "$paths"
+    printf '   then close again. If a check or a hook refuses and you cannot fix it: close --leave-notes "<why>".\n'
+  } >&2
+  return 1
+}
+
 # `close` — the intercom session ends itself once its inbox is handled
 # (intercom-session-wake, DL #13): `vdx ai --close --waiting <n>`, n being the
 # letters it took and leaves in the inbox for the owner — read from `taken:`,
@@ -1864,7 +1956,13 @@ _ic_letter_minutes() {
 # from here rather than handed back — as a child, not by `exec`: the output of
 # this run is written out by the EXIT trap, which `exec` would skip.
 cmd_close() {
-  [ $# -eq 0 ] || _ic_die "close: takes no arguments. Usage: intercom close"
+  local leave=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --leave-notes) _intercom_need_value "$1" $# || exit 2; leave="$2"; shift 2 ;;
+      *) _ic_die "close: unknown argument '$1'. Usage: intercom close [--leave-notes \"<why>\"]" ;;
+    esac
+  done
   intercom_mail_session || _ic_die "close: this is not an intercom session (vdx ai --intercom) — nothing to close here."
   local id f kind from n=0 open=""
   id="$(intercom_identity)"
@@ -1890,6 +1988,7 @@ cmd_close() {
     printf '   with --note "<what it waits for>"; then close again.\n' >&2
     exit 1
   fi
+  _ic_close_notes "$leave" || exit 1
   command -v vdx >/dev/null 2>&1 || _ic_die "close: no vdx on PATH — the intercom session is vdx's to close."
   if intercom_stays_session; then
     # vdx leaves a session the owner started or joined open, and marks the count
@@ -3135,9 +3234,12 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         a letter you sent is waited on after all: say what of
                                         yours waits on it, and it is woken or started now (a
                                         letter nobody waits on is deferred: send says so)
-  intercom close                        in an intercom session, once the inbox is handled: end it
+  intercom close [--leave-notes "<why>"]
+                                        in an intercom session, once the inbox is handled: end it
                                         (vdx ai --close --waiting <letters left for the owner>);
-                                        refuses while a letter nobody took is in the inbox
+                                        refuses while a letter nobody took is in the inbox, and,
+                                        where the project grants commit, while notes this session
+                                        wrote have none (--leave-notes: close, naming them)
   intercom topics [<agent>]             the topics of an agent's live focused sessions here
   intercom topic <letter> "<topic>"     name a letter's topic afterwards (its sender, or its recipient
                                         handing it on); --miss "<why>": give back a letter off your

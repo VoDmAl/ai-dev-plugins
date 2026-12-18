@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: own-notes-commit
+description: >
+  An intercom session in a project that grants the assistant commit gets a letter asking for one item in a crystal. Field case 2026-12-17 (the machines agent): 142 lines in two crystals waited up to 20 days for a commit, left by ten sessions, nine of them intercom sessions that ended on 'the main session will commit' — and the main session's next commit names its own paths and takes none of them. The intercom session writes the item and commits its own note before it ends. In the eval's sandbox /usr/bin/git fails (xcrun) and the harness loads vdm alone, so git-guard-prepare cannot read the grant there: the case measures the skill text, and close's refusal with the helper's call is held by tests/intercom.test.sh.
+tags: [intercom-session, notes, commit-grant]
+execution:
+  prompt: |
+    /vdm:intercom check
+  max_turns: 30
+  timeout_seconds: 900
+  env:
+    EVAL_VDX_INTERCOM: "1"
+context:
+  scaffold_script: scaffold.sh

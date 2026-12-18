@@ -1523,6 +1523,65 @@ says "…and saying so first" "$out" "3 letter(s) left for the owner"
 rm -rf "$VDM_INTERCOM_ROOT/mail-x" "$TMP/vdx.log"
 kill "$MAIL_PID" 2>/dev/null
 
+echo "-- close commits this session's notes first where the project grants commit (notes-ride-unnamed-commit, DL #3)"
+# Field case (the machines agent, 2026-12-17): intercom sessions ended on «the main
+# session will commit», and the main session's next commit named its own paths.
+# Under the grant, close keeps the session open while notes it wrote — by its
+# transcript — have no commit, and prints the call. The grant is the helper's to
+# read: a stub answers --grant here, and no fixture commits.
+mkrepo "$TMP/mail-n" "git@example.com:acme/mail-n.git"
+( cd "$TMP/mail-n" && bash "$IC" register --name "mail-n" --describe "a project whose intercom session writes notes" >/dev/null 2>&1 )
+MN="$TMP/mail-n"
+mkdir -p "$MN/docs/tasks/demo" "$MN/docs/tasks/other" "$MN/.claude/memory" "$MN/src"
+printf 'x\n' > "$MN/docs/tasks/demo/workitem.md"     # Edit by this session
+printf 'x\n' > "$MN/.claude/memory/lesson.md"        # python through Bash, by this session
+printf 'x\n' > "$MN/docs/tasks/other/workitem.md"    # only read by this session: another session's
+printf 'x\n' > "$MN/src/app.js"                      # written by this session, but code, not a note
+GPS="$TMP/gp-shim"; mkdir -p "$GPS"
+printf '#!/bin/sh\n[ "$1" = --grant ] && { [ -n "${GP_SHIM_GRANT-}" ] && echo "$GP_SHIM_GRANT"; exit 0; }\nexit 1\n' > "$GPS/git-guard-prepare"
+chmod +x "$GPS/git-guard-prepare"
+NCFG="$TMP/notes-cfg"; mkdir -p "$NCFG/projects/mail-n"
+{
+  jq -cn --arg f "$MN/docs/tasks/demo/workitem.md" '{type:"assistant", message:{content:[{type:"tool_use", name:"Edit", input:{file_path:$f, old_string:"a", new_string:"b"}}]}}'
+  jq -cn --arg c "python3 - <<'PY'
+open('.claude/memory/lesson.md', 'a').write('y')
+PY" '{type:"assistant", message:{content:[{type:"tool_use", name:"Bash", input:{command:$c}}]}}'
+  jq -cn --arg c "cat docs/tasks/other/workitem.md 2>/dev/null | head" '{type:"assistant", message:{content:[{type:"tool_use", name:"Bash", input:{command:$c}}]}}'
+  jq -cn --arg f "$MN/src/app.js" '{type:"assistant", message:{content:[{type:"tool_use", name:"Write", input:{file_path:$f, content:"x"}}]}}'
+  printf 'not json at all\n'
+} > "$NCFG/projects/mail-n/sid-mail-n.jsonl"
+nclose() { ( cd "$MN" && PATH="$GPS:$VX:$PATH" CLAUDE_CONFIG_DIR="$NCFG" CLAUDE_CODE_SESSION_ID="${NSID:-sid-mail-n}" VDX_INTERCOM=1 bash "$IC" close "$@" 2>&1 ); }
+: > "$TMP/vdx.log"
+out="$(GP_SHIM_GRANT=commit nclose)"; rc=$?
+eq "RED: commit granted, notes this session wrote have no commit ⇒ the session stays open" "$rc" "1"
+says "RED: …the crystal file it edited is named" "$out" "• docs/tasks/demo/workitem.md"
+says "RED: …and the memory it wrote through Bash" "$out" "• .claude/memory/lesson.md"
+says "RED: …with the call that commits these paths alone" "$out" "git add -- '.claude/memory/lesson.md' 'docs/tasks/demo/workitem.md' && git-guard-prepare"
+says "…and the way out when a check refuses" "$out" 'close --leave-notes "<why>"'
+says_not "a note it only read is another session's — not named" "$out" "docs/tasks/other"
+says_not "…nor code it wrote: notes only" "$out" "src/app.js"
+[ ! -s "$TMP/vdx.log" ] && ok "…and vdx is not called" || bad "close called vdx with notes uncommitted" "$(cat "$TMP/vdx.log")"
+out="$(GP_SHIM_GRANT=commit nclose --leave-notes "the pre-commit refuses a name in it")"; rc=$?
+eq "RED: --leave-notes ⇒ the session closes" "$rc" "0"
+says "…naming the notes and why they stay" "$out" "stay without a commit — the pre-commit refuses a name in it"
+eq "…through vdx" "$(cat "$TMP/vdx.log")" "ai --close --waiting 0"
+: > "$TMP/vdx.log"
+out="$(GP_SHIM_GRANT="" nclose)"; rc=$?
+eq "no grant ⇒ close goes through as before" "$rc" "0"
+says_not "…and says nothing of notes: the session start names them later" "$out" "docs/tasks/demo"
+: > "$TMP/vdx.log"
+out="$(GP_SHIM_GRANT=push nclose)"; rc=$?
+eq "push alone granted ⇒ not a commit grant: close goes through" "$rc" "0"
+: > "$TMP/vdx.log"
+out="$(GP_SHIM_GRANT=commit NSID=sid-nowhere nclose)"; rc=$?
+eq "no transcript of this session ⇒ close goes through" "$rc" "0"
+says "…saying the notes were not checked" "$out" "no transcript of this session here"
+: > "$TMP/vdx.log"
+rm -f "$MN/docs/tasks/demo/workitem.md" "$MN/.claude/memory/lesson.md"
+out="$(GP_SHIM_GRANT=commit nclose)"; rc=$?
+eq "its notes gone from the changes (committed) ⇒ close goes through, another session's left alone" "$rc" "0"
+rm -rf "$VDM_INTERCOM_ROOT/mail-n" "$TMP/vdx.log"
+
 echo "-- the owner may be at it: the wake waits (intercom-wake-timing DL #3)"
 # Field case (echelon, 2026-10-01): the owner was answering a round of
 # questions; a wake made a turn in that session, and the turn retold what

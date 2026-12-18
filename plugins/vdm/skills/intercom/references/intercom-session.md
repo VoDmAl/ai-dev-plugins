@@ -179,3 +179,15 @@ start line said nobody sits there.
   too — read from `taken:` and kept nowhere. vdx marks the project's other tmux sessions on
   this machine with that n and closes the intercom session's pane; the turn ends on
   its result.
+- **Its notes go in before it ends, where the project grants commit.** A crystal or
+  memory file this session wrote — by its transcript: an Edit or Write on it, or a
+  Bash call that names it and writes — and that has no commit keeps `close` refused,
+  like a letter nobody took. The next commit in this tree names its own paths and
+  takes none of them, so a session that ends on «the main session will commit» leaves
+  them to nobody (the machines agent, 2026-12-17: 142 lines in two crystals, up to 20
+  days, nine of the ten sessions intercom ones). `close` names the files and the call:
+  `git add -- <paths> && git-guard-prepare "<subject>" -- <paths>` — the helper
+  commits these paths alone. A file another session changed is not named. A check or
+  a hook refuses the commit and the cause cannot be fixed here: `close --leave-notes
+  "<why>"` closes and names them. Where commit is not granted, `close` says nothing of
+  notes: the session start names notes a day old to whoever opens the project next.

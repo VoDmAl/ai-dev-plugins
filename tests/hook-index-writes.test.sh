@@ -80,13 +80,17 @@ PROJ="$TMP/proj"
 mkdir -p "$PROJ"
 # No commit: git-guard's hook refuses `git commit` in any repository, this
 # fixture's included, and an index is all a refresh needs.
-( cd "$PROJ" && git init -q && printf 'a\n' > f && git add f ) >/dev/null 2>&1
+# A tracked note beside it: the session start reads git only where notes can be
+# (crystal-hydrate.sh, notes left without a commit), and a stat-dirty f outside
+# that pathspec gives its guard nothing to refresh (notes-ride-unnamed-commit).
+( cd "$PROJ" && git init -q && printf 'a\n' > f && mkdir -p .claude/memory &&
+  printf 'm\n' > .claude/memory/m.md && git add f .claude/memory/m.md ) >/dev/null 2>&1
 
 # Each step gives f a new mtime, so the index entry is stale again and a
 # refreshing read has something to write. Checksums, not mtimes: no sleeps, and
 # no dependence on the filesystem's timestamp granularity.
 STEP=0
-DIRTY_FILES="f"
+DIRTY_FILES="f .claude/memory/m.md"
 dirty() {
   local x
   STEP=$((STEP+1))

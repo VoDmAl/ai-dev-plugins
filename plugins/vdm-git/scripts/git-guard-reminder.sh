@@ -92,28 +92,17 @@ pending_notice() {
 pending_notice && exit 0
 
 # notes_only — true when every change in the work tree is one of the
-# assistant's notes: a file under a crystal root (the lib's answer, configured
-# or auto-scanned) or its memory in .claude/memory/. A note rides with the next
-# work commit or the session's last (/vdm:wrap), never alone. Field case (a
-# project, 2026-10-22): a crystal in the branch of a merge request under review
-# took three of its four commits, each with a push — a pipeline run and an
-# "added 1 commit" for the reviewer every time. Not docs/llm/: a long-lived doc
-# is part of the work it documents. Without the lib, memory is the only note.
+# assistant's notes, as the lib defines them (vdm_note_filter: a crystal's
+# files, .claude/memory/). Notes ride with a commit of the session that wrote
+# them, never alone mid-work. Field case (a project, 2026-10-22): a crystal in
+# the branch of a merge request under review took three of its four commits,
+# each with a push — a pipeline run and an "added 1 commit" for the reviewer
+# every time. Without the lib nothing is a note, and the reminder speaks.
 notes_only() {
-  local top roots
+  local top
   top=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
-  roots=""
-  command -v resolve_crystal_roots >/dev/null 2>&1 && roots=$(resolve_crystal_roots 2>/dev/null)
-  printf '%s\n' "$changes" | ROOTS="$roots" TOP="$top/" LC_ALL=C awk '
-    BEGIN { n = split(ENVIRON["ROOTS"], r, "\n") }
-    /./ {
-      path = substr($0, 4)
-      note = (index(path, ".claude/memory/") == 1)
-      for (i = 1; i <= n && !note; i++)
-        if (r[i] != "" && index(ENVIRON["TOP"] path, r[i] "/") == 1) note = 1
-      if (!note) { work = 1; exit }
-    }
-    END { exit work }'
+  command -v vdm_note_filter >/dev/null 2>&1 || return 1
+  [ -z "$(printf '%s\n' "$changes" | LC_ALL=C cut -c4- | vdm_note_filter -v "$top")" ]
 }
 
 # One status for every mode that reads the tree: -z so a name outside ASCII is
@@ -169,7 +158,7 @@ case $'\n'"$grant"$'\n' in
     else
       push_text='Push stays with the user: when the commits are in, hand them `git push`.'
     fi
-    text='[git-guard] This project lets the assistant commit itself (`git-guard.assistant` in the committed vdm-plugins.json). When a block of work is finished, run `git add <files>` and `git-guard-prepare "<subject>"` via Bash: the helper runs its checks and makes the commit, and there is no line to hand off. One commit per finished block; notes alone ride with the next work commit. A raw `git commit` stays blocked, and never with --no-verify or a bare --amend. If the helper prints SWEPT IN / NOT COMMITTED, or a check or a hook refuses, stop and show the user rather than working around it. A change to `git-guard.assistant` itself is never yours to commit: the helper hands that line to the user. '"$push_text"
+    text='[git-guard] This project lets the assistant commit itself (`git-guard.assistant` in the committed vdm-plugins.json). When a block of work is finished, run `git add <files>` and `git-guard-prepare "<subject>"` via Bash: the helper runs its checks and makes the commit, and there is no line to hand off. One commit per finished block. Your notes (a crystal'"'"'s files, memory) ride with a commit of this session you can name, else alone before it ends: the next work commit takes only the paths it names, never what another session left. A raw `git commit` stays blocked, and never with --no-verify or a bare --amend. If the helper prints SWEPT IN / NOT COMMITTED, or a check or a hook refuses, stop and show the user rather than working around it. A change to `git-guard.assistant` itself is never yours to commit: the helper hands that line to the user. '"$push_text"
     text=${text//\\/\\\\}; text=${text//\"/\\\"}
     printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "UserPromptSubmit",\n    "additionalContext": "%s"\n  }\n}\n' "$text"
     exit 0 ;;
@@ -179,7 +168,7 @@ std=$(cat <<'EOF'
 {
   "hookSpecificOutput": {
     "hookEventName": "UserPromptSubmit",
-    "additionalContext": "[git-guard] When work warrants a commit, you (the assistant) run `git add <files>` and `git-guard-prepare \"<subject>\"` yourself via Bash. Both live on your PATH only (plugin `bin/` mounted by the harness), never the user's shell.\n\n  • ONE COMMIT PER TURN. Stage → run the helper → hand off the printed line → wait for the user. Never bundle several commits into one shell recipe, and never list `git add` or `git-guard-prepare` as steps for the user: their shell answers `command not found`.\n  • HAND OFF THE PRINTED LINE VERBATIM, as inline code — `git commit -F <path> -- <paths>`. The explicit pathspec is what keeps a parallel session's staged files out of the commit, the `[ -f … ] ||` check in front stops a dead line before any hook runs, and the `git diff … --exit-code` check after it stops an edit made after the prep and staged by nobody — never trim any of them. The helper also keeps the same commit as a short call and prints it as its second line, `# short call: sh ~/.local/state/vdm-git/sh/….sh`: while the line waits, this reminder names it on every turn — end the turn with it. Take the call from the prep's output, this reminder or `git-guard-prepare --pending` only — never build its name or pick a file from `sh/`, which holds every project's calls.\n  • AMEND NEEDS ITS OWN PATHSPEC. `git commit --amend` without `-- <paths>` takes the WHOLE index and sweeps in whatever a neighbouring session staged. Name the paths explicitly, every time.\n  • NOTES ALONE ARE NO COMMIT. A crystal's files and the assistant's memory ride with the next work commit or the session's last (/vdm:wrap); a line of notes alone only when the user asks, and never with a push to a branch whose merge request is under review.\n  • ONE LINE PER FINISHED BLOCK. Don't prepare while the user is still discussing the work or busy with a step of their own (a letter to send, a reply to wait for). A line handed off stands: edits to its paths ride with it, new files with the next commit. If the helper refuses because a line is STILL WAITING, hand off nothing new; `--supersede` only when the user reported that line failed or the block changed in substance — then say the earlier line is void. To see a prep's warnings again, `git-guard-prepare --check`: it writes nothing and leaves the waiting line as handed off — never `--supersede` for a look.\n  • If the helper prints SWEPT IN / NOT COMMITTED, the PREVIOUS commit is not what was prepared. Stop and inspect it with `git show --stat` before handing off anything new.\n  • The helper exits 1 if nothing is staged, or if the working tree differs from the index on those paths — reconcile with `git add` / `git checkout --` and re-run rather than working around it. To commit a subset of what is staged: `git-guard-prepare \"<subject>\" -- <path>...`.\n\nDo not run `git commit` / `git push` yourself, and do not announce that git-guard is blocking — the user knows."
+    "additionalContext": "[git-guard] When work warrants a commit, you (the assistant) run `git add <files>` and `git-guard-prepare \"<subject>\"` yourself via Bash. Both live on your PATH only (plugin `bin/` mounted by the harness), never the user's shell.\n\n  • ONE COMMIT PER TURN. Stage → run the helper → hand off the printed line → wait for the user. Never bundle several commits into one shell recipe, and never list `git add` or `git-guard-prepare` as steps for the user: their shell answers `command not found`.\n  • HAND OFF THE PRINTED LINE VERBATIM, as inline code — `git commit -F <path> -- <paths>`. The explicit pathspec is what keeps a parallel session's staged files out of the commit, the `[ -f … ] ||` check in front stops a dead line before any hook runs, and the `git diff … --exit-code` check after it stops an edit made after the prep and staged by nobody — never trim any of them. The helper also keeps the same commit as a short call and prints it as its second line, `# short call: sh ~/.local/state/vdm-git/sh/….sh`: while the line waits, this reminder names it on every turn — end the turn with it. Take the call from the prep's output, this reminder or `git-guard-prepare --pending` only — never build its name or pick a file from `sh/`, which holds every project's calls.\n  • AMEND NEEDS ITS OWN PATHSPEC. `git commit --amend` without `-- <paths>` takes the WHOLE index and sweeps in whatever a neighbouring session staged. Name the paths explicitly, every time.\n  • NOTES ALONE ARE NO COMMIT. A crystal's files and the assistant's memory ride with this session's next work commit or its last (/vdm:wrap); a line of notes alone only when the user asks, and never with a push to a branch whose merge request is under review.\n  • ONE LINE PER FINISHED BLOCK. Don't prepare while the user is still discussing the work or busy with a step of their own (a letter to send, a reply to wait for). A line handed off stands: edits to its paths ride with it, new files with the next commit. If the helper refuses because a line is STILL WAITING, hand off nothing new; `--supersede` only when the user reported that line failed or the block changed in substance — then say the earlier line is void. To see a prep's warnings again, `git-guard-prepare --check`: it writes nothing and leaves the waiting line as handed off — never `--supersede` for a look.\n  • If the helper prints SWEPT IN / NOT COMMITTED, the PREVIOUS commit is not what was prepared. Stop and inspect it with `git show --stat` before handing off anything new.\n  • The helper exits 1 if nothing is staged, or if the working tree differs from the index on those paths — reconcile with `git add` / `git checkout --` and re-run rather than working around it. To commit a subset of what is staged: `git-guard-prepare \"<subject>\" -- <path>...`.\n\nDo not run `git commit` / `git push` yourself, and do not announce that git-guard is blocking — the user knows."
   }
 }
 EOF

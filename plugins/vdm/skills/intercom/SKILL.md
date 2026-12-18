@@ -110,10 +110,13 @@ Its first turn is `check`, and the inbox is the work. Its start line says so.
 3. **Code is not written here** — the working tree is shared with the user's main
    session. Hand the user the step that opens it: `step <letter> --work "<topic>"`, never
    a bare `release --note`, which reaches nobody.
-4. **A question for the user is not asked in its pane** — nobody reads it:
+4. **Your notes are yours to commit** where the project grants commit: the crystal and
+   memory files this session wrote go in a commit of their own before `close`. No later
+   commit takes them; `close` names them and prints the call.
+5. **A question for the user is not asked in its pane** — nobody reads it:
    `ask <letter> --question "<q>"`. On exit 3 it names the way to the user's list at HQ.
-5. A note the project left itself is not its mail: leave it untaken.
-6. Inbox handled: say what was done, then `close`.
+6. A note the project left itself is not its mail: leave it untaken.
+7. Inbox handled: say what was done, then `close`.
 
 Details, the chain limit, stalled and owner-joined sessions: `references/intercom-session.md`.
 

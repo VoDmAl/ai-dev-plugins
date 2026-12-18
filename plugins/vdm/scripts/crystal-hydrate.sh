@@ -21,6 +21,11 @@
 
 set -u
 
+# Every git call here is a read, and a read must not rewrite .git/index: `git
+# status` writes it back, and in a repository Syncthing carries between machines
+# that write is a conflict copy (tests/hook-index-writes.test.sh).
+export GIT_OPTIONAL_LOCKS=0
+
 # shellcheck disable=SC1091
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/config-read.sh" 2>/dev/null || true
 # shellcheck disable=SC1091
@@ -95,7 +100,49 @@ if [ -z "$hq_quiet" ] && [ -n "$all_items" ] && command -v crystal_alarm_text >/
   alarms=$(printf '%s\n' "$all_items" | crystal_alarm_text)
 fi
 
-[ -z "$active" ] && [ "$non_canon_count" -eq 0 ] && [ -z "$parked_due" ] && [ -z "$alarms" ] && exit 0
+# Notes left without a commit by sessions that have ended (notes-ride-unnamed-commit,
+# DL #3). A session's next work commit names its own paths and takes nobody else's
+# notes, and the git-guard reminder says nothing on a tree of notes alone — so a
+# crystal edited by a session that ended waits for a commit nobody will make.
+# Measured by the machines agent, 2026-12-17: 152 such files in 21 of 159
+# repositories of one machine, the oldest of each older than a week. A note
+# untouched for a day is taken for one whose session has ended — by mtime, not by
+# its author: an approximation, and the threshold is the field report's. Named in
+# every session but an intercom one, whose inbox is its work; the remedy is the
+# same where commit is granted and where it is not, and the helper tells the two
+# apart. Silent at zero.
+notes_left=""
+if [ "${VDX_FOCUSED:-}" = 1 ] || [ "${VDX_INTERCOM:-}" != 1 ]; then
+  if command -v vdm_note_filter >/dev/null 2>&1 && ntop=$(git rev-parse --show-toplevel 2>/dev/null); then
+    nroots=()
+    while IFS= read -r r; do [ -n "$r" ] && nroots+=("$r"); done < <(resolve_crystal_roots)
+    # Only where a note can be: the roots and the memory, so a vault with
+    # thousands of untracked files is not listed whole at every start.
+    nlist=$(cd "$ntop" && git status --porcelain -z --no-renames --untracked-files=all \
+              -- ${nroots[@]+"${nroots[@]}"} "$ntop/.claude/memory" 2>/dev/null \
+            | LC_ALL=C tr '\0' '\n' | LC_ALL=C cut -c4- | vdm_note_filter "$ntop")
+    if [ -n "$nlist" ]; then
+      if stat -f %m / >/dev/null 2>&1; then nfmt=(-f '%m%t%N'); else nfmt=(-c "%Y"$'\t'"%n"); fi
+      nnow=$(date +%s)
+      notes_left=$(cd "$ntop" && printf '%s\n' "$nlist" | while IFS= read -r p; do [ -f "$p" ] && printf '%s\0' "$p"; done \
+        | xargs -0 stat "${nfmt[@]}" 2>/dev/null \
+        | awk -F '\t' -v now="$nnow" '
+            $1 ~ /^[0-9]+$/ && now - $1 >= 86400 {
+              n++; if (old == "" || $1 < old) old = $1
+              if (n <= 5) list = list (n > 1 ? ", " : "") $2
+            }
+            END {
+              if (n) printf "%d\t%d\t%s%s", n, int((now - old) / 86400), list, (n > 5 ? ", +" (n - 5) " more" : "")
+            }')
+    fi
+  fi
+fi
+if [ -n "$notes_left" ]; then
+  IFS=$'\t' read -r nl_n nl_days nl_list <<<"$notes_left"
+  notes_left="📝 ${nl_n} note file(s) without a commit, untouched for a day or more, the oldest ${nl_days} day(s): ${nl_list}. Their sessions have ended, and no commit of theirs will take them. Commit them as they are, on their own, before you write into them — \`git add -- <paths>\` and \`git-guard-prepare \"<subject>\" -- <paths>\`: the helper commits where the project grants it, and prints the line for the user where it does not."
+fi
+
+[ -z "$active" ] && [ "$non_canon_count" -eq 0 ] && [ -z "$parked_due" ] && [ -z "$alarms" ] && [ -z "$notes_left" ] && exit 0
 
 singleton_mode=$(derive_singleton_mode 2>/dev/null || printf 'global')
 roots_count=$(resolve_crystal_roots | grep -c '.' 2>/dev/null || echo 0)
@@ -214,6 +261,9 @@ if [ -n "$parked_due" ]; then
 fi
 if [ -n "$alarms" ]; then
   body="${body}${body:+${NL}}${alarms}${NL}"
+fi
+if [ -n "$notes_left" ]; then
+  body="${body}${body:+${NL}}${notes_left}${NL}"
 fi
 
 # Audit line — always last if non-canonical present.

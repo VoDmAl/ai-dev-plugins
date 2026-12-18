@@ -355,5 +355,31 @@ says "RED: …the card's title as it stands" "$ctx" '«A "quoted" title, back\sl
 says "RED: …the crooked date as it stands" "$ctx" 'deferred-until: not "a" da\te is not a date'
 says "…and lines stay lines" "$ctx" $'\n'
 
+# notes-ride-unnamed-commit, DL #3: notes a day old with no commit are named at the
+# start — their sessions ended, and no commit of theirs will take them. mtime stands
+# in for the ended session; a fresh note is a live session's and is not named.
+echo "== notes left without a commit by sessions that ended =="
+N="$TMP/notes"; mkdir -p "$N"; git -C "$N" init -q
+crystal "$N" fresh-one dormant '- [ ] x'
+mkdir -p "$N/docs/tasks/old-one" "$N/.claude/memory" "$N/src"
+printf 'x\n' > "$N/docs/tasks/old-one/workitem.md"
+printf 'x\n' > "$N/.claude/memory/lesson.md"
+printf 'x\n' > "$N/src/old.js"
+touch -t "$(date -v-3d +%Y%m%d%H%M 2>/dev/null || date -d '3 days ago' +%Y%m%d%H%M)" \
+  "$N/docs/tasks/old-one/workitem.md" "$N/.claude/memory/lesson.md" "$N/src/old.js"
+ctx="$(hydrate "$N" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null)"
+says "RED: notes three days old with no commit ⇒ named at the start" "$ctx" "2 note file(s) without a commit"
+says "RED: …with the age of the oldest" "$ctx" "the oldest 3 day(s)"
+says "…the crystal file and the memory, by path" "$ctx" "docs/tasks/old-one/workitem.md"
+says "…with the remedy: commit them as they are, on their own" "$ctx" "Commit them as they are, on their own"
+says_not "…a fresh note is a live session's: not named" "$ctx" "fresh-one/workitem.md,"
+says_not "…nor old code: notes only" "$ctx" "src/old.js"
+ctx_mail="$(cd "$N" && printf '{}' | VDX_INTERCOM=1 bash "$HOOK" 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null)"
+case "$ctx_mail" in *"without a commit"*) bad "an intercom session's start does not name them: its inbox is its work" "${ctx_mail:0:200}" ;;
+  *) ok "an intercom session's start does not name them: its inbox is its work" ;; esac
+F="$TMP/notes-fresh"; mkdir -p "$F"; git -C "$F" init -q
+mkdir -p "$F/docs/tasks/new-one"; printf 'x\n' > "$F/docs/tasks/new-one/workitem.md"
+[ -z "$(hydrate "$F")" ] && ok "fresh notes alone ⇒ the start stays silent" || bad "fresh notes alone ⇒ the start stays silent" "$(hydrate "$F" | head -c 200)"
+
 printf '\ncrystal-hydrate: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

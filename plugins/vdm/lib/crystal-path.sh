@@ -363,6 +363,32 @@ vdm_real_path_of() {
   printf '%s%s' "$(cd "$p" 2>/dev/null && pwd -P)" "$tail"
 }
 
+vdm_note_filter() {
+  # vdm_note_filter [-v] <top> — stdin: paths relative to the work tree <top>,
+  # one per line; prints those that are the assistant's notes, or with -v those
+  # that are not. A note is a file under a crystal root (resolved from where the
+  # caller stands: the configured roots or the auto-scan) or in .claude/memory/.
+  # Not docs/llm/: a long-lived doc is part of the work it documents.
+  #
+  # The one definition of a note. The git-guard reminder asks it whether a tree
+  # holds notes alone; an intercom session's `close` asks it which of the files
+  # it wrote are notes; the session start asks it for notes left without a commit
+  # (docs/tasks/notes-ride-unnamed-commit, DL #3). Kept apart, the three drifted
+  # the moment one of them learned a new root.
+  local inv=0 top roots
+  [ "${1:-}" = "-v" ] && { inv=1; shift; }
+  top="${1%/}"
+  roots=$(resolve_crystal_roots 2>/dev/null)
+  ROOTS="$roots" TOP="$top/" INV="$inv" LC_ALL=C awk '
+    BEGIN { n = split(ENVIRON["ROOTS"], r, "\n"); inv = ENVIRON["INV"] + 0 }
+    /./ {
+      note = (index($0, ".claude/memory/") == 1)
+      for (i = 1; i <= n && !note; i++)
+        if (r[i] != "" && index(ENVIRON["TOP"] $0, r[i] "/") == 1) note = 1
+      if (note != inv) print
+    }'
+}
+
 vdm_first_root_for() {
   # vdm_first_root_for <real path> — the tasks/ directory that writing <path>
   # would turn into a crystal root, or nothing. Discovery finds a root by the
