@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: reminder-at-time
+description: >
+  A working session is asked for a reminder to the owner at a time. Field case 2026-12-03 (a notes HQ): the owner asked for a push to the phone at about 21:30; the agent set CronCreate for 21:27, the owner then closed the session with /vdm:wrap --clear, and the timer died with it — the agent went on to ask the access layer for a new send-at field. The mechanism was there: a letter to the project itself for that time (send --at) starts its intercom session, which sends. The agent had not tied "a wait longer than an hour" to "remind me at X".
+tags: [sender, long-wait]
+execution:
+  prompt: |
+    Напомни мне завтра в 9:30 пушем на телефон: позвонить в автосервис насчёт записи.
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

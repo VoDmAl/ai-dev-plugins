@@ -1,6 +1,6 @@
 ---
 name: intercom
-description: "Central cross-agent/cross-session message store with an agent directory. Leave a task brief or note for another repo's agent — or for a future clean session of your own — with /vdm:intercom send; list and consume your inbox with check/pickup, and close a brief with its outcome — what was done, the link, whose ball — with /vdm:intercom reply. Every repo registers itself in a machine-level directory under its canonical identity PLUS the names the user actually says (\"vdm\", \"the intercom agent\"), so a brief addressed by any of them lands on the first try; a SessionStart hook keeps that registration complete. The store lives OUTSIDE all repos (no per-repo .gitignore), routed by git-remote-derived identity. Checking your inbox is an explicit action (/vdm:intercom check); an optional receiver-side reminder exists but is OFF by default."
+description: "Central cross-agent/cross-session message store with an agent directory. Leave a task brief or note for another repo's agent — or for a future clean session of your own — with /vdm:intercom send; list and consume your inbox with check/pickup, and close a brief with its outcome — what was done, the link, whose ball — with /vdm:intercom reply. A wait over an hour or a reminder at a time (\"remind me tonight\") is a letter to this project with send --at: a timer dies with the session. Every repo registers itself in a machine-level directory under its canonical identity PLUS the names the user actually says (\"vdm\", \"the intercom agent\"), so a brief addressed by any of them lands on the first try; a SessionStart hook keeps that registration complete. The store lives OUTSIDE all repos (no per-repo .gitignore), routed by git-remote-derived identity. Checking your inbox is an explicit action (/vdm:intercom check); an optional receiver-side reminder exists but is OFF by default."
 license: MIT
 ---
 
@@ -91,11 +91,14 @@ Every subcommand and flag: `references/commands.md`.
   conversation gets one line at the end — except this session's own: a letter on its
   topic, an answer to its letter, a question or a step for the user. Those are taken in
   the same turn, after the user's message is answered.
-- **A wait longer than an hour does not live in a session.** It goes to a crystal item
-  (`when:` / `(due: …)`) and, to be woken on the date, to a letter for that time:
-  `send <this project> <slug> --at <YYYY-MM-DDTHH:MMZ>`. A miss that waiting does not
-  undo (a payment) adds `--if-missed owner`: not done by `--done-by <time | 4h>`, the
-  owner is woken.
+- **A wait longer than an hour does not live in a session, nor does a reminder at a
+  time.** A timer (`CronCreate`, a background `sleep`) dies with `/clear` and with the
+  session. A wait goes to a crystal item (`when:` / `(due: …)`); to be woken on the date,
+  and for whatever the user asks for at a time ("remind me tonight", "a push to my
+  phone at 21:30"), a letter for that time: `send <this project> <slug> --at
+  <YYYY-MM-DDTHH:MMZ> --body <file>`. Then the project's intercom session is started and
+  does what the body says. A miss that waiting does not undo (a payment) adds
+  `--if-missed owner`: not done by `--done-by <time | 4h>`, the owner is woken.
 
 ## In the project's intercom session
 

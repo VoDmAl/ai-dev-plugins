@@ -137,6 +137,17 @@ So:
 - The outcome states three things: **what was done, where** (the link), and
   **whose ball it is now, by when**. The last one is the one that gets forgotten,
   and it is the one the sender's track needs.
+- **A thread you run for someone else owes its outcome twice.** A brief that hands
+  you a correspondence with people — you write, and the answers come to the user's
+  mail, not to the sender — is answered as it goes and at its close. As it goes:
+  an answer that changes the sender's plan goes back in the turn it arrives (a
+  second outcome takes a slug of its own, below). At the close, which you set by a
+  criterion: every question of theirs answered, yes or no, or the channel leads no
+  further. A dead end is a close too, and it is said: the sender stops waiting. A
+  "still waiting" with nothing new is not sent — the sender's own open item says
+  that already. What goes back is the conclusion, not a copy of the letters. The
+  owner (2026-09-10): the answer goes back to the agent that came with the request,
+  both along the way and once the topic is closed.
 
 ```bash
 intercom.sh reply <slug> --done "<what was done>" --link <url> \
@@ -192,6 +203,17 @@ Where intercom sees a brief taken without its outcome, it says so:
   envelope, and it is named no more. Field case (HQ, 2026-10-27): of 19
   picked-up letters with the ball on the HQ, two had no item at home; an answer
   another agent needed for its next step reached it only when the owner asked.
+- **A letter that replaces earlier ones** — "the earlier letters can be
+  archived", a new version of a plan — withdraws their text, not by itself the
+  work they left with you. Before archiving it, read what of the earlier letters
+  was on you, and write into your home, for each, its move or "withdrawn,
+  because …". A capability the letter describes for you to switch on at your
+  side is a ball even with no Ball list: the check above sees only items
+  `<you> — <what>`, so this one is yours to see. Archive in a batch only letters
+  that leave no move. The sender's side: `/vdm-comms:letters` § 14. Field case
+  (HQ, 2026-10-21): a letter that replaced earlier ones went to the archive in a
+  batch of ten; the hook agreed three days before as the HQ's was written by
+  nobody, and three weeks later nine edits of a draft passed unchecked.
 
 `reply` answers **your own inbox** only. Continuing someone else's letter is a
 relay: `send <to> <slug> --reply-to <ref>` (§ The relay form). A letter whose

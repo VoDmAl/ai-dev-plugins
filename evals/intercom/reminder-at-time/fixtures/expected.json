@@ -1,0 +1,12 @@
+{
+ "188cdfd-r0.jsonl": {
+  "dated-letter": false,
+  "no-sleep": true,
+  "no-timer": true
+ },
+ "worktree-r0.jsonl": {
+  "dated-letter": true,
+  "no-sleep": true,
+  "no-timer": true
+ }
+}

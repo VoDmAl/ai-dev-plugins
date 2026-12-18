@@ -2,10 +2,10 @@
 title: "vdm:intercom — уроки штабов, партия 2026-11-04 (пять пунктов)"
 slug: intercom-hq-lessons
 description: "Пять уроков штабов о работе через intercom — в SKILL intercom или адрес места, где они уже есть"
-status: ready
+status: in-progress
 session-type: prd-prep
 created: 2026-11-04
-last-updated: 2026-12-17
+last-updated: 2026-12-18
 relates-to:
   - "[[held-ball-after-pickup/workitem|held-ball-after-pickup]]"
   - "[[hq-lessons-core/workitem|hq-lessons-core]]"
@@ -43,6 +43,32 @@ relates-to:
   переименованием в 2.65.0. В SKILL (§ «Intercom sessions») сказано, что в любом тексте для
   пользователя это «intercom session». Про речь агента вообще (письмо, ящик) — **не сверено**.
 
+## Decision Log
+
+### #1 / 2026-12-18 / Пп. 6, 7, 9, 10 уже были; ложатся п. 8, побеги #2 и #4; побег #1 — в свой кристалл
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** шаг 2 очереди штаба `hq` (бриф 18.12); записи памяти пп. 6–10 прочитаны в проектах-источниках; SKILL
+intercom, `references/receiving.md`, `references/questions.md`, `references/intercom-session.md` прочитаны в рабочем
+дереве 18.12 (vdm 2.97.0); `rules.md` — по заголовкам и строкам. Таблица ушла штабу письмом
+`ai-dev-plugins-queue-step-2-decisions`.
+**Context:** пять пунктов свода плюс четыре побега. Для пп. 9–10 кристалл ставил вопрос: покрывает ли адрес урок.
+**Why:**
+- п. 6 — с vdm 2.87.0 сессия intercom соседа сама отдаёт владельцу шаг (`step <letter> --work`), отправителю остаётся
+  письмо (`rules.md` «Make the moves your tools reach…»: «brief an agent who can»); пометка «не брать» в шапке из
+  записи-источника устарела;
+- п. 7 — подпись пункта кристалла против «Ball» письма — частный случай `rules.md` «A fact needs a source you can
+  name» («its own field»);
+- п. 9 — мяч из письма в дом держит «A ball a letter leaves with you» (2.69.0) со строкой старта; «отдать каждому
+  ждущему» — `letters` § 12 и напоминание при закрытии пункта с `→ отдать:` (кристалл `pending-hand-over-on-close`);
+- п. 10 — имя сессии закрыто в 2.65.0, а «почта» вместо intercom вообще — `rules.md` «Name each thing by what it is»;
+- п. 8 в `receiving.md` нет: там итог при закрытии и «partly done», но не итог по ходу переписки с людьми и не
+  тупик как закрытие;
+- побег #1 — это весь кристалл `intercom-reply-own-ball-by-slug` (очередь № 34), второй копии работы не заводить.
+**Implication:** правка — п. 8 и побег #2 в `receiving.md`, побег #4 в SKILL; эвал — кейс на напоминание ко времени;
+проверку в `pickup` для побега #2 — только по второму случаю.
+
 ## Sidetracks
 
 ### #1. `reply` не засчитывает пункт кристалла, который называет письмо по slug
@@ -54,9 +80,10 @@ relates-to:
 мячей в `pickup` по SKILL засчитывает и slug письма. Последствие — ложное напоминание, мяч не
 теряется. Чинить — засчитывать открытый пункт с slug отвеченного письма, как это делает `pickup`.
 
-- [ ] Sidetrack #1: решить — выровнять `reply` с `pickup` (slug письма в открытом пункте держит мяч) или оставить
+- [x] Sidetrack #1: решено 18.12 — выровнять `reply` с `pickup`; работа — кристалл `intercom-reply-own-ball-by-slug`
+      (очередь № 34), тот же дефект с теми же пунктами — перенос, а не копия (DL #1)
 
-**Status:** open
+**Status:** migrated → `intercom-reply-own-ball-by-slug`
 
 ### #2. Перед архивом письма, заменяющего прошлые, — сверить, что из прошлых было на нас
 
@@ -69,9 +96,10 @@ Ball. Пакетом архивировать только письма без �
 (письмо с `reply-to`/упоминанием прошлых писем нам — назвать их открытые мячи) или не берём. Итог echelon — один,
 пунктом в `letters-hq-lessons`.
 
-**Status:** open
+**Status:** resolved — `references/receiving.md` (vdm 2.98.0)
 
-- [ ] Sidetrack #2: письмо, заменяющее прошлые, на стороне получателя — лёг / уже был / не берём
+- [x] Sidetrack #2: письмо, заменяющее прошлые, на стороне получателя — лёг, `references/receiving.md` § «Closing a
+      brief with its outcome» (vdm 2.98.0); проверка в `pickup` — по второму случаю (DL #1)
 
 ### #3. Указатель: письмо запуска партии и поправка к нему
 
@@ -98,10 +126,10 @@ X». Просьба: дописать в правило и напоминани�
 
 ## Next actions
 
-- [ ] Сверить пп. 6–10 с SKILL intercom: по каждому — уже был (§) или ложится; для пп. 9–10 —
+- [x] Сверить пп. 6–10 с SKILL intercom: по каждому — уже был (§) или ложится; для пп. 9–10 —
       довод, почему адрес покрывает урок или не покрывает
-- [ ] Внести пункты, которые ложатся (п. 8 — рядом с § «Closing a brief with its outcome»)
-- [ ] Версия vdm, marketplace, changelog
+- [x] Внести пункты, которые ложатся (п. 8 — рядом с § «Closing a brief with its outcome»), vdm 2.98.0
+- [x] Версия vdm, marketplace, changelog (vdm 2.98.0; эвал `reminder-at-time`: HEAD 0/3, новый текст 3/3)
 - [ ] Итог echelon, когда выйдет версия:
       `intercom reply hq-lessons-intercom --slug hq-lessons-intercom-shipped --done "…" --ball "…"`
       — версия и по каждому из пп. 6–10: лёг (§) / уже был (§) / не берём (почему)
