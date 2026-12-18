@@ -128,7 +128,7 @@ DL #4–#5).
 датой, а не абзацем описания. Сторона получателя — Sidetrack #2 в
 [[intercom-hq-lessons/workitem|intercom-hq-lessons]]. Решить: лёг / уже был / не берём.
 
-**Status:** open
+**Status:** resolved — § 14 (vdm-comms 0.47.0)
 
 ### #2. Указатель: письмо запуска партии и поправка к нему
 
@@ -142,7 +142,7 @@ DL #4–#5).
 хранилища заметок `hq-lessons-in-turn-2026-12-17` (урок, у которого есть навык-хозяин, — хозяину в тот же ход); по
 нему echelon спрашивает владельца о порядке — учесть, решая, как уроки попадают в навыки дальше.
 
-**Status:** open
+**Status:** resolved — итог по каждому пункту ушёл echelon 18.12
 
 ### #3. Урок: образец в правиле для агентов разных людей — заготовкой, не настоящим именем
 
@@ -154,7 +154,7 @@ DL #4–#5).
 при пересказе — если без условия образец врёт, он не годится. Дом — `letters`, строка «Brief to an agent» или раздел
 об агентах-адресатах. В итоге назвать дом: штаб поставит его в `shared:` своей записи памяти.
 
-**Status:** open
+**Status:** resolved — § 14 (vdm-comms 0.47.0)
 
 ### #4. Ещё два урока из записи хранилища заметок: «пожалуйста» и пометка «вопрос гипотетический»
 
@@ -172,9 +172,10 @@ DL #4–#5).
 - [x] Sidetrack #4 (1): «пожалуйста» в просьбе — лёг, § 6 «For every register» (vdm-comms 0.47.0)
 - [ ] Sidetrack #4 (2): пометка «(hypothetical question)» — ждёт слова владельца: штаб `hq` спрашивает его и перешлёт
       реплику письмом (⏰ 2026-12-21). По ответу — строка в § 7 или «не берём»; итог — ответом на
-      `hq-lessons-in-turn-2026-12-17` (крайний срок по штабу — шаг 5, 23.12)
+      `hq-lessons-in-turn-2026-12-17` (due: 2026-12-23). Агенту хранилища заметок 18.12 ушло «ждёт слова владельца»
+      (`hq-lessons-in-turn-letters-two`)
 - [x] Sidetrack #1: письмо, заменяющее прошлые, — лёг, § 14 (vdm-comms 0.47.0)
-- [ ] Outcome to echelon after Sidetrack #1 here and Sidetrack #2 in `intercom-hq-lessons`: intercom reply hq-lesson-superseding-letter --done "<letters § 14 и intercom § …, версии vdm-comms и vdm — или «не берём» с причиной>" --link <commit> --ball "echelon — передать итог штабу, чтобы запись памяти стала указателем"
+- [x] Outcome to echelon after Sidetrack #1 here and Sidetrack #2 in `intercom-hq-lessons`: intercom reply hq-lesson-superseding-letter --done "<letters § 14 и intercom § …, версии vdm-comms и vdm — или «не берём» с причиной>" --link <commit> --ball "echelon — передать итог штабу, чтобы запись памяти стала указателем"
 
 - [x] Прочитать свод echelon (путь в письме): тема 1 пп. 1–22, тема 2 пп. 1–4, тема 4 пп. 1–5, свод
       разбора пп. 9–11 — и сами записи памяти в проектах-источниках, где пункт неясен
@@ -183,12 +184,12 @@ DL #4–#5).
 - [x] Внести в letters, что ложится (vdm-comms 0.47.0). П. 10 — первым шагом § 13. Текст правила 1.15 / п. 11 —
       перенесён в [[meetings-parse-section/workitem|meetings-parse-section]] вместе с механикой (DL #1)
 - [x] Версия vdm-comms, marketplace, changelog
-- [ ] Итог echelon, когда выйдет версия:
+- [x] Итог echelon, когда выйдет версия (одним письмом на пять брифов, 18.12: `hq-lessons-batch-0411-letters-intercom-shipped`):
       `intercom reply hq-lessons-letters --slug hq-lessons-letters-shipped --done "…" --ball "…"`
       — версия и по каждому пункту: лёг (§) / уже был (§) / не берём (почему)
-- [ ] см. Sidetrack #2 — указатель партии (письма запуска и поправки): форма итога по каждому пункту; невзятый бриф
+- [x] см. Sidetrack #2 — указатель партии (письма запуска и поправки): форма итога по каждому пункту; невзятый бриф
       `hq-lessons-in-turn-2026-12-17` — учесть
-- [ ] см. Sidetrack #3 — урок о заготовке в образце — в `letters` (бриф агенту); итог — `send echelon <slug>
+- [x] см. Sidetrack #3 — урок о заготовке в образце — в `letters` (бриф агенту); итог — `send echelon <slug>
       --reply-to ai-dev-plugins/hq-lesson-rule-example-placeholder`, дом (§) и версия
 
 ## References

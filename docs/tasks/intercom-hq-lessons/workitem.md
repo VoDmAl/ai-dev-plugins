@@ -2,7 +2,7 @@
 title: "vdm:intercom — уроки штабов, партия 2026-11-04 (пять пунктов)"
 slug: intercom-hq-lessons
 description: "Пять уроков штабов о работе через intercom — в SKILL intercom или адрес места, где они уже есть"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-04
 last-updated: 2026-12-18
@@ -109,7 +109,7 @@ Ball. Пакетом архивировать только письма без �
 кристалл идёт вместе с `letters-hq-lessons` 18.12 (общий побег о письме, заменяющем прошлые); правка текста intercom —
 с эвалом (CLAUDE.md, правило 8).
 
-**Status:** open
+**Status:** resolved — итог ушёл echelon 18.12
 
 ### #4. Урок: напоминание владельцу на время — тоже письмо к сроку, не `CronCreate`
 
@@ -122,7 +122,7 @@ X». Просьба: дописать в правило и напоминани�
 `/clear` и выходом, письмо к сроку поднимает сессию intercom проекта, и она шлёт. Формулировка и место — наши; правка
 текста скилла — с эвалом.
 
-**Status:** open
+**Status:** resolved — SKILL и описание навыка (vdm 2.98.0), эвал `reminder-at-time`
 
 ## Next actions
 
@@ -130,11 +130,12 @@ X». Просьба: дописать в правило и напоминани�
       довод, почему адрес покрывает урок или не покрывает
 - [x] Внести пункты, которые ложатся (п. 8 — рядом с § «Closing a brief with its outcome»), vdm 2.98.0
 - [x] Версия vdm, marketplace, changelog (vdm 2.98.0; эвал `reminder-at-time`: HEAD 0/3, новый текст 3/3)
-- [ ] Итог echelon, когда выйдет версия:
+- [x] Итог echelon, когда выйдет версия (одним письмом с `letters-hq-lessons`, 18.12:
+      `hq-lessons-batch-0411-letters-intercom-shipped`):
       `intercom reply hq-lessons-intercom --slug hq-lessons-intercom-shipped --done "…" --ball "…"`
       — версия и по каждому из пп. 6–10: лёг (§) / уже был (§) / не берём (почему)
-- [ ] см. Sidetrack #3 — указатель партии — см. побег об указателе в `letters-hq-lessons`
-- [ ] см. Sidetrack #4 — урок о напоминании на время — в правило «A wait longer than an hour»; кейс эвала; итог —
+- [x] см. Sidetrack #3 — указатель партии — см. побег об указателе в `letters-hq-lessons`
+- [x] см. Sidetrack #4 — урок о напоминании на время — в правило «A wait longer than an hour»; кейс эвала; итог —
       `send echelon <slug> --reply-to ai-dev-plugins/intercom-reminder-at-time-rule`
 
 ## References
