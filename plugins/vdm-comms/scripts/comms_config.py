@@ -30,7 +30,8 @@ Config lives in `.claude/vdm-plugins.json` (or `.qwen/…`) under `comms`:
                       executor | peer; a letter's own `register:` wins (default: none)
     language          the language of outgoing letters, e.g. en, ru  (default: none)
     letter-form       per channel: what an outgoing DRAFT must carry — `channel`,
-                      `subject`, `separator`, `goal`, `known`, `recipients`; `*` applies to every draft; merged
+                      `subject`, `separator`, `goal`, `known`, `recipients`, `rests-on`,
+                      `reviewed`; `*` applies to every draft; merged
                       over the default key by key       (default {"email": ["subject"]})
     markdown-channels channels whose receiver renders Markdown, so a line break
                       inside a paragraph is joined there; a draft on any other
@@ -154,6 +155,7 @@ LABELS = {
         "letter-to": "To",
         "letter-cc": "Cc",
         "letter-bcc": "Bcc",
+        "letter-rests-on": "Rests on",
         "now-instructions": "How to work with this file",
         "now-no-instructions": "No instructions yet — set `comms.now.instructions` to the file that says how to work with now.md.",
         "now-orphans": "Replies without an item",
@@ -193,6 +195,7 @@ LABELS = {
         "letter-to": "Кому",
         "letter-cc": "копия",
         "letter-bcc": "скрытая копия",
+        "letter-rests-on": "Держится на",
         "now-instructions": "Как работать с этим файлом",
         "now-no-instructions": "Инструкции пока нет — задайте `comms.now.instructions`: файл о том, как работать с now.md.",
         "now-orphans": "Реплики без пункта",

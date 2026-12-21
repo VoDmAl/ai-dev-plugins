@@ -439,6 +439,54 @@ PY
 run --all
 expect_not_says "without pending-transcript-days the transcript signal is off" "$OUT" "no transcript"
 
+# «Unclear» (the parse-practice survey, 2026-10): a doubtful place is marked where
+# it stands and asked in one block of the record; one project audits the marks at
+# every session start, because without a reader the block is where they drown.
+# Open = a checkbox in any state but [x] / [X] / [-], as for a pending item.
+python3 - "$FX/.claude/vdm-plugins.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p))
+d["comms"]["meeting-rules"] = {"unclear": {"heading": "Unclear", "since": "2026-09-01"}}
+json.dump(d, open(p, "w"), ensure_ascii=False, indent=2)
+PY
+mm 2026-09-16-unc ""; printf '\n## Unclear\n\n- [ ] Who checks prod after the release?\n- [x] Whose «too» at 00:05 — answered: theirs\n\n## Promises\n' >> "$FX/meetings/2026-09-16-unc/index.md"
+mm 2026-09-17-plain ""; printf '\n## Unclear\n\n- Who went to ask about the firewall.\n' >> "$FX/meetings/2026-09-17-plain/index.md"
+mm 2026-09-18-closed ""; printf '\n## Unclear\n\n- [x] answered\n- [-] dropped\n' >> "$FX/meetings/2026-09-18-closed/index.md"
+mm 2026-09-19-other ""; printf '\n## Unclear\n\n<!-- - [ ] a template line -->\n\n## Promises\n\n- [ ] not a question\n' >> "$FX/meetings/2026-09-19-other/index.md"
+mm 2026-08-20-old ""; printf '\n## Unclear\n\n- [ ] asked before the rule\n' >> "$FX/meetings/2026-08-20-old/index.md"
+run --all
+expect_says "RED: a record with an open question in «Unclear» is listed" "$OUT" "meetings/2026-09-16-unc · 1 open — - [ ] Who checks prod"
+expect_not_says "…not one whose list has no checkboxes (the linter names those at the write)" "$OUT" "2026-09-17-plain"
+expect_not_says "…not one whose questions are all answered or dropped" "$OUT" "2026-09-18-closed"
+expect_not_says "…not a checkbox in a comment or under another heading" "$OUT" "2026-09-19-other"
+expect_not_says "…not a record held before \`since\`" "$OUT" "2026-08-20-old"
+rc=0; run --brief || rc=$?
+expect_says "RED: the session-start line counts them" "$OUT" "1 meeting record(s) with open questions for the owner in «Unclear»"
+run --json
+if printf '%s' "$OUT" | python3 -c "
+import json, sys
+doc = json.load(sys.stdin)
+sys.exit(0 if doc['meetings_unclear'] == [{'meeting': 'meetings/2026-09-16-unc', 'held': '2026-09-16', 'open': 1,
+                                        'first': '- [ ] Who checks prod after the release?'}] else 1)
+"; then ok "RED: the JSON names it, with its keys"; else bad "RED: the JSON names it, with its keys" "$OUT"; fi
+python3 - "$FX/.claude/vdm-plugins.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p))
+d["comms"]["meeting-rules"] = {"unclear": {"heading": "Unclear", "since": "September"}}
+json.dump(d, open(p, "w"), ensure_ascii=False, indent=2)
+PY
+run --all
+expect_not_says "a \`since\` that is not a date applies nothing (the linter names it)" "$OUT" "2026-09-16-unc"
+python3 - "$FX/.claude/vdm-plugins.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p))
+d["comms"].pop("meeting-rules", None)
+json.dump(d, open(p, "w"), ensure_ascii=False, indent=2)
+PY
+run --all
+expect_not_says "without comms.meeting-rules.unclear the signal is off" "$OUT" "2026-09-16-unc"
+rm -rf "$FX"/meetings/2026-09-1[6789]-* "$FX/meetings/2026-08-20-old"
+
 echo ""
 echo "== unconfigured: the whole half stays silent =="
 
@@ -946,7 +994,7 @@ kn "the fields are not part of the text" \
 # The contract. A key added: add it here. A key renamed, dropped or given
 # another meaning: echelon is told first, by a letter (п. 6 of the crystal).
 kn "RED: the top-level keys" \
-  "set(doc) == {'today', 'items', 'drafts', 'meetings_without_transcript', 'series_upcoming', 'meetings_upcoming'}"
+  "set(doc) == {'today', 'items', 'drafts', 'meetings_without_transcript', 'meetings_unclear', 'series_upcoming', 'meetings_upcoming'}"
 why=$(printf '%s' "$OUT" | python3 -c "
 import json, sys
 want = {'file', 'line_no', 'section', 'strict', 'full', 'owner', 'owner_kind', 'owner_key',

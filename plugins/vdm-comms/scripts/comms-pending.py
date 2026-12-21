@@ -1001,6 +1001,110 @@ def meetings_without_transcript(root, cfg, today):
     return out
 
 
+SECTION_HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+SECTION_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+OPEN_BOX_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]")
+
+
+def unclear_rule(cfg):
+    """`comms.meeting-rules.unclear` → (heading, since, problem). Off (heading
+    None) until the project names the section of a record that holds the
+    questions a meeting left for the owner. `since` keeps records written
+    before the rule out of it, as `promises` does."""
+    rules = cfg.get("meeting-rules")
+    raw = rules.get("unclear") if isinstance(rules, dict) else None
+    if not isinstance(raw, dict):
+        return None, None, None
+    heading = str(raw.get("heading") or "").strip()
+    if not heading:
+        return None, None, None
+    since, problem = None, None
+    if raw.get("since") not in (None, ""):
+        s = str(raw["since"]).strip()
+        try:
+            since = datetime.date.fromisoformat(s) if re.match(r"^\d{4}-\d{2}-\d{2}$", s) else None
+        except ValueError:
+            since = None
+        if since is None:
+            problem = ("comms.meeting-rules.unclear.since is %r, not a date (YYYY-MM-DD) — the "
+                       "rule is not applied until it is" % s)
+    return heading, since, problem
+
+
+def section_lines(text, heading):
+    """(line number, line) under the `#… <heading>` heading of `text`, up to the
+    next heading of its level or higher; HTML comments blanked out with their
+    line count kept; None when there is no such heading. A heading inside
+    fenced code is not one."""
+    lines = (text or "").split("\n")
+    want = heading.casefold()
+    fence, start, level, end = False, None, 0, len(lines)
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith(("```", "~~~")):
+            fence = not fence
+            continue
+        m = None if fence else SECTION_HEADING_RE.match(line)
+        if not m:
+            continue
+        if start is None:
+            if m.group(2).strip().casefold() == want:
+                start, level = i + 1, len(m.group(1))
+        elif len(m.group(1)) <= level:
+            end = i
+            break
+    if start is None:
+        return None
+    body = SECTION_COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), "\n".join(lines[start:end]))
+    return list(enumerate(body.split("\n"), start + 1))
+
+
+def unclear_open(text, heading):
+    """The questions still open in a record's `heading` section: checkboxes in
+    any state but `[x]`, `[X]`, `[-]` — the same reading as a pending item."""
+    out = []
+    for n, line in section_lines(text, heading) or []:
+        m = OPEN_BOX_RE.match(line)
+        if m and m.group(1) not in "xX-":
+            out.append((n, line.strip()))
+    return out
+
+
+def meetings_unclear(root, cfg, today):
+    """Records with questions a meeting left for the owner and nobody answered:
+    open checkboxes under `comms.meeting-rules.unclear.heading` in the
+    `index.md` of a meeting held on or after `since`. A doubtful place is
+    marked where it stands and asked in that one block; without a reader the
+    block is where the mark drowns (the parse-practice survey, 2026-10: one
+    project audits its unresolved marks at every session start for that
+    reason). Off until the project names the heading."""
+    heading, since, problem = unclear_rule(cfg)
+    if heading is None or problem:
+        return []
+    base = os.path.join(root, str(cfg.get("meetings-dir") or "meetings"))
+    if not os.path.isdir(base):
+        return []
+    out = []
+    for name in sorted(os.listdir(base)):
+        m = MEETING_DIR_RE.match(name)
+        if not m:
+            continue
+        held = _mkdate(*m.groups())
+        if not held or held > today or (since is not None and held < since):
+            continue
+        index = os.path.join(base, name, "index.md")
+        try:
+            with open(index, encoding="utf-8") as fh:
+                text = fh.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        open_ = unclear_open(text, heading)
+        if open_:
+            out.append({"meeting": os.path.relpath(os.path.join(base, name), root),
+                        "held": held.isoformat(), "open": len(open_),
+                        "first": open_[0][1][:120]})
+    return out
+
+
 def _series_of_dir(dirpath):
     """The `series:` a meeting directory declares in any of its role files."""
     for leaf in ("agenda.md", "prep.md", "index.md"):
@@ -1478,6 +1582,13 @@ def report(root, cfg, items, today, by_owner=False, show_all=False):
         for m in untranscribed:
             print("  %3d d · %s" % (m["age"], m["meeting"]))
         print()
+    unclear = meetings_unclear(root, cfg, today)
+    if unclear:
+        heading = unclear_rule(cfg)[0]
+        print("## ❓ Questions a meeting left for the owner — open in «%s» (%d)" % (heading, len(unclear)))
+        for m in unclear:
+            print("  %s · %s · %d open — %s" % (m["held"], m["meeting"], m["open"], m["first"]))
+        print()
     return 0
 
 
@@ -1530,6 +1641,10 @@ def brief(root, cfg, items, today, edited=()):
         parts.append("%d unsent draft(s)" % len(drafts))
     if untranscribed:
         parts.append("%d meeting(s) without a transcript" % len(untranscribed))
+    unclear = meetings_unclear(root, cfg, today)
+    if unclear:
+        parts.append("%d meeting record(s) with open questions for the owner in «%s»"
+                     % (len(unclear), unclear_rule(cfg)[0]))
     if unprepared:
         # Named, not counted: which series is meeting without an agenda is the
         # whole message, and there are rarely more than two.
@@ -1651,6 +1766,9 @@ def print_contract():
     print("config\tpeople-dir\tdirectory of people profiles (default: people)")
     print("config\tpending-draft-days\tunsent-draft age threshold, 0 = off (default: 3)")
     print("config\tpending-transcript-days\twindow for 'held, no transcript', 0 = off (default: 0)")
+    print("config\tmeeting-rules.unclear\t{\"heading\": …, \"since\": YYYY-MM-DD} — a record held on or after `since` "
+          "with an open checkbox under that heading: a question the meeting left for the owner (default: off)")
+    print("json\tmeetings_unclear: meeting, held, open (count), first (the first open line)")
     print("form\t- [ ] **<what>** — … [who:: <slug>] [state:: ask|sent|ack] [nudges:: N] [track:: <path>] [due:: YYYY-MM-DD]")
     print("form\tdue last: Obsidian Tasks reads fields only at the end of the line; only its own (completion::, cancelled::) may follow")
     print("form\tcheckbox state: [x] [X] [-] close the item; [ ], [/] and any other state are open")
@@ -1760,6 +1878,7 @@ def run(args, root, cfg, today):
                           "drafts": unsent_drafts(root, cfg, today),
                           "meetings_without_transcript":
                               meetings_without_transcript(root, cfg, today),
+                          "meetings_unclear": meetings_unclear(root, cfg, today),
                           "series_upcoming": series_upcoming(root, cfg, today),
                           "meetings_upcoming": meetings_upcoming(root, cfg, today, items)},
                          ensure_ascii=False, indent=1))

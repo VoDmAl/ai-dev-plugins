@@ -341,6 +341,10 @@ expect_says "RED: …a follow-up is named so, its deadline kept" "$OUT" "this is
 expect_says "RED: …a brief carries the owner's position, an example is a placeholder" "$OUT" "an example is a placeholder"
 expect_says "RED: …a letter that replaces earlier ones says what stands" "$OUT" "says what of theirs stands"
 expect_says "RED: …\"sent\" closes the wording" "$OUT" "closes the wording"
+# Step 3 of the queue, 2026-12-21 (crystal meetings-parse-section): the check
+# before showing leaves a trace — what the claim rests on, a second reader.
+expect_says "RED: …what the claim the reader acts on rests on" "$OUT" "what we would see were it false"
+expect_says "RED: …a struck question is not replaced by an unchecked claim" "$OUT" "not replaced by an unchecked claim"
 # Another project's HQ, 2026-10-21 (letters-ask-measurable-check): an agenda
 # asked a neighbouring head "have you moved to 8.20?" while the metrics showed
 # the move by day, and said "mostly the old version" from a stream of warnings.
@@ -1694,6 +1698,37 @@ rm -rf "$FX/meetings/$PAST-pr" "$FX/meetings/2026-08-20-pr" "$FX/gaps/beta" "$FX
 rm -f "$FX/.claude/vdm-plugins.json"
 
 echo ""
+echo "== questions a meeting left for the owner: checkboxes in «Unclear» =="
+# Crystal `meetings-parse-section` (the parse-practice survey, 2026-10): a doubtful
+# place is marked where it stands, and its question goes into one block of the
+# record; the session-start summary lists the open checkboxes there and nothing
+# else, so a plain list line is a question nobody is shown again. In one field
+# repository the block was a plain list in 24 records.
+un_cfg() { printf '{"comms": {"meeting-rules": {"unclear": {"heading": "Неясное", "since": "%s"}}}}\n' "$1" > "$FX/.claude/vdm-plugins.json"; }
+mkdir -p "$FX/gaps/beta"   # the record's track
+UN_SEC=$'## Тема 1. x\n\nтекст ❓\n\n## Неясное\n\n'
+pr_rec "$PAST" "" "$UN_SEC"$'- Кто проверит прод после выкатки.\n- [ ] Чьё «тоже» в 00:05.\n'
+run_skip "$PR"
+expect_says "GREEN: the rule not named — a plain list is nobody's business" "$OUT" "index.md: ok"
+un_cfg "$PAST"
+run_skip "$PR"; rc=$?
+expect_exit "RED: a question that is not a checkbox is a warning, not a failure ⇒ exit 0" 0 "$rc"
+expect_says "…and the line is named" "$OUT" "line 15: a question in «Неясное» that is not a checkbox"
+expect_not_says "…the checkbox beside it is not" "$OUT" "line 16"
+pr_rec "$PAST" "" "$UN_SEC"$'- [ ] Кто проверит прод.\n- [x] Чьё «тоже» — их, ответил владелец.\n\nКонтекст строкой, не вопрос.\n'
+run_skip "$PR"
+expect_says "GREEN: checkboxes, open or answered, and a plain sentence ⇒ ok" "$OUT" "index.md: ok"
+un_cfg "2099-01-01"
+pr_rec "$PAST" "" "$UN_SEC"$'- Кто проверит прод.\n'
+run_skip "$PR"
+expect_says "GREEN: a record held before \`since\` is not looked at" "$OUT" "index.md: ok"
+un_cfg "вчера"
+run_skip "$PR"
+expect_says "RED: a \`since\` that is not a date is named" "$OUT" "unclear.since is 'вчера', not a date"
+rm -rf "$FX/meetings/$PAST-pr" "$FX/gaps/beta"
+rm -f "$FX/.claude/vdm-plugins.json"
+
+echo ""
 echo "== the agenda's stage: prepared: skeleton | draft | approved =="
 # Crystal `meetings-agenda-stage`, DL #5: the field the field sample grew; the
 # pending summary compares it with the ladder, so a value outside the three
@@ -1859,6 +1894,62 @@ printf -- '---\ndraft: true\n---\n\n> **What we know**: the ticket says corporat
 OUT=$(payload Write "$LF" "x" | (cd "$FX" && bash "$LINTSH" --hook) 2>&1); rc=$?
 expect_silent "HOOK: nothing to say ⇒ nothing on either stream" "$OUT"
 
+# «Rests on» (an HQ of a working line, 2026-12-18): above the separator, the claim
+# the reader will act on — what we saw ourselves; what we would see were it false.
+# A question the owner struck was replaced by a claim, the screenshot that "proved"
+# it would have looked the same were it false, and `known` went quiet with the
+# question mark. Warnings: whether a claim is load-bearing is a reading.
+printf '{\n  "comms": {\n    "letter-form": {"*": ["rests-on"]}\n  }\n}\n' > "$FX/.claude/vdm-plugins.json"
+printf -- '---\ndraft: true\n---\n\n> service header\n\n---\n\nThe new error text is already with the clients; updating the app is enough.\n' > "$LF"
+run_skip "$LF"; rc=$?
+expect_exit "RED: no «Rests on» line is a warning, not a failure ⇒ exit 0" 0 "$rc"
+expect_says "…and the warning names the line" "$OUT" 'no `**Rests on:**`'
+printf -- '---\ndraft: true\n---\n\n**Rests on:**\n\n---\n\nText.\n' > "$LF"
+run_skip "$LF"
+expect_says "RED: the scaffold's empty line is not an answer" "$OUT" "line is empty"
+printf -- '---\ndraft: true\n---\n\n> **Держится на:** новый текст уже у клиентов — вывод по снимку экрана клиента.\n\n---\n\nТекст.\n' > "$LF"
+run_skip "$LF"
+expect_says "RED: a line that names its own guess is named back" "$OUT" "rests on a guess («вывод»)"
+printf -- '---\ndraft: true\n---\n\n> **Rests on**: the fix is probably in the release.\n\n---\n\nText.\n' > "$LF"
+run_skip "$LF"
+expect_says "RED: …in English too, the colon outside the bold" "$OUT" "rests on a guess («probably»)"
+printf -- '---\ndraft: true\n---\n\n> **Держится на:** правка модуля есть в сборке 4.12 — видели коммит в истории приложения;\n> будь иначе, сборка 4.12 показывала бы старый текст на экране входа.\n\n---\n\nТекст.\n' > "$LF"
+run_skip "$LF"
+expect_not_says "GREEN: a claim, what we saw, what we would see were it false ⇒ no warning" "$OUT" "Rests on"
+printf -- '---\ndraft: true\n---\n\n> **Проверка**\n> - 40 %% отказов — по метрикам за неделю.\n> - довод «дешевле» — тест противника: им тоже дешевле.\n\n---\n\nТекст.\n' > "$LF"
+run_skip "$LF"
+expect_not_says "GREEN: another HQ's visible «Проверка» block is the same trace" "$OUT" "Rests on"
+printf -- '---\ndraft: true\n---\n\n> **Проверка**\n> - причина отказов, похоже, в старых сборках.\n\n---\n\nТекст.\n' > "$LF"
+run_skip "$LF"
+expect_says "RED: …and a guess inside the block is named" "$OUT" "rests on a guess («похоже»)"
+
+# `reviewed:` — the trace of a second reader (program, 2026-10-12): a date and what
+# was done with the remarks, or `skip — why`. `false` is no review: the program's
+# own check once read `reviewed: false` as a pass.
+printf '{\n  "comms": {\n    "letter-form": {"*": ["reviewed"]}\n  }\n}\n' > "$FX/.claude/vdm-plugins.json"
+printf -- '---\ndraft: true\n---\n\nText.\n' > "$LF"
+run_skip "$LF"; rc=$?
+expect_exit "RED: no reviewed: is a warning, not a failure ⇒ exit 0" 0 "$rc"
+expect_says "…and says what to write" "$OUT" 'no `reviewed:`'
+printf -- '---\ndraft: true\nreviewed: false\n---\n\nText.\n' > "$LF"
+run_skip "$LF"
+expect_says "RED: reviewed: false is no review" "$OUT" 'no `reviewed:`'
+printf -- '---\ndraft: true\nreviewed: 2026-12-21\n---\n\nText.\n' > "$LF"
+run_skip "$LF"
+expect_says "RED: a date alone does not say what was done with the remarks" "$OUT" "what was done with the remarks — write"
+printf -- '---\ndraft: true\nreviewed: skip\n---\n\nText.\n' > "$LF"
+run_skip "$LF"
+expect_says "RED: a skip says why" "$OUT" "does not say why"
+printf -- '---\ndraft: true\nreviewed: looks fine\n---\n\nText.\n' > "$LF"
+run_skip "$LF"
+expect_says "RED: neither a date nor skip" "$OUT" "is neither a date nor"
+printf -- '---\ndraft: true\nreviewed: 2026-12-21 — 3 remarks, 2 applied, 1 rejected: the reader knows the date\n---\n\nText.\n' > "$LF"
+run_skip "$LF"
+expect_not_says "GREEN: a date and what was done ⇒ no warning" "$OUT" "reviewed"
+printf -- '---\ndraft: true\nreviewed: skip — a one-line reply in a running thread\n---\n\nText.\n' > "$LF"
+run_skip "$LF"
+expect_not_says "GREEN: a skip with its reason ⇒ no warning" "$OUT" "reviewed"
+
 # The recipients line (program, 2026-10-04/06): whoever saw the subject earlier
 # is in the blind copy of the first answer, and the header shows the blind copy
 # was decided, not forgotten — `—` when nobody. The program's own line is
@@ -1936,6 +2027,49 @@ SC="$FX/gaps/alpha/comms/$TODAY-kovalenko-out.md"; rm -f "$SC"
 run_new --channel email --to kovalenko --name "Пётр Коваленко" --track gaps/alpha; rc=$?
 expect_exit "GREEN: slug for the file, name for the heading ⇒ exit 0" 0 "$rc"
 expect_says "…the heading carries the name" "$(cat "$SC" 2>/dev/null)" "# → Пётр Коваленко"
+printf '{\n  "comms": {\n    "labels": "ru",\n    "letter-form": {"*": ["rests-on", "reviewed"]}\n  }\n}\n' > "$FX/.claude/vdm-plugins.json"
+SC="$FX/gaps/alpha/comms/$TODAY-lida-out.md"; rm -f "$SC"
+run_new --channel email --to lida --track gaps/alpha --subject "Доступ"
+body="$(cat "$SC" 2>/dev/null)"
+expect_says "RED: a project that asks for rests-on gets the empty line, in its wording" "$body" "**Держится на:**"
+expect_says "RED: …and for reviewed, the empty field" "$body" $'\nreviewed:\n'
+run_skip "$SC"
+expect_says "…which the linter names until it is filled: rests-on" "$OUT" "line is empty"
+expect_says "…and reviewed" "$OUT" 'no `reviewed:`'
+# An incoming letter from another agent, filed as it came (crystal
+# `meetings-parse-section`, the parse-practice survey): two projects keep agents'
+# letters in their own files, one by a script of its own, one by hand.
+IN_SRC="$TMP/store-letter.md"
+printf -- '---\nintercom: v1\nfrom: neighbour\nto: here\ncreated: 2026-12-02T03:56:05Z\nslug: rule-example\nreply-to: here/earlier-ask\nstatus: done\n---\n\n> 📤 **FROM:** `neighbour`\n> 📥 **TO:** `here`\n> **Action:** review\n\n# A lesson about examples\n\nThe body keeps its trailing spaces   \n> and a quote of its own\nand no newline at the end' > "$IN_SRC"
+IN_OUT="$FX/gaps/alpha/comms/2026-12-01-rule-example-in.md"; rm -f "$IN_OUT"
+OUT=$(cd "$FX" && TZ=America/New_York python3 "$NEW" --project-root "$FX" --in "$IN_SRC" --track gaps/alpha 2>&1); rc=$?
+expect_exit "RED: a letter from the store is filed ⇒ exit 0" 0 "$rc"
+expect_says "…under the letter's own date on this machine's calendar, not UTC's" "$OUT" "gaps/alpha/comms/2026-12-01-rule-example-in.md"
+if python3 - "$IN_SRC" "$IN_OUT" <<'PY'
+import sys
+src = open(sys.argv[1], encoding="utf-8", newline="").read()
+out = open(sys.argv[2], encoding="utf-8", newline="").read()
+body = src[src.index("# A lesson"):]
+sys.exit(0 if out.endswith(body) and "FROM:" not in out and "status: done" not in out else 1)
+PY
+then ok "…the body byte for byte, the envelope and the banner left out"; else bad "…the body byte for byte, the envelope and the banner left out" "$(cat "$IN_OUT" 2>/dev/null)"; fi
+expect_says "…under a heading that says where it came from" "$(cat "$IN_OUT" 2>/dev/null)" "# ← neighbour"
+expect_says "…and what it answers" "$(cat "$IN_OUT" 2>/dev/null)" "reply-to: here/earlier-ask"
+run_skip "$IN_OUT"; rc=$?
+expect_exit "GREEN: the filed letter is no draft, and the linter leaves it be ⇒ exit 0" 0 "$rc"
+OUT=$(cd "$FX" && TZ=America/New_York python3 "$NEW" --project-root "$FX" --in "$IN_SRC" --track gaps/alpha 2>&1); rc=$?
+expect_exit "RED: filed twice — never overwritten ⇒ exit 1" 1 "$rc"
+printf 'From: a@example.com\nSubject: hi\n\nbody\n' > "$TMP/mail.eml"
+OUT=$(cd "$FX" && python3 "$NEW" --project-root "$FX" --in "$TMP/mail.eml" --track gaps/alpha 2>&1); rc=$?
+expect_exit "RED: a mail file is not taken here ⇒ exit 1" 1 "$rc"
+expect_says "…and the way for mail is named" "$OUT" "Incoming mail"
+mkdir -p "$FX/agents-mail"
+OUT=$(cd "$FX" && TZ=America/New_York python3 "$NEW" --project-root "$FX" --in "$IN_SRC" --dir agents-mail 2>&1); rc=$?
+expect_exit "GREEN: a project's own folder for agents' letters ⇒ exit 0" 0 "$rc"
+expect_says "…the file lands there" "$OUT" "agents-mail/2026-12-01-rule-example-in.md"
+OUT=$(cd "$FX" && python3 "$NEW" --project-root "$FX" --channel email 2>&1); rc=$?
+expect_exit "RED: a draft still needs --to and --track ⇒ exit 2" 2 "$rc"
+rm -rf "$IN_OUT" "$FX/agents-mail" "$IN_SRC" "$TMP/mail.eml"
 rm -f "$FX/.claude/vdm-plugins.json" "$FX"/gaps/alpha/comms/"$TODAY"-*-out.md
 
 echo ""

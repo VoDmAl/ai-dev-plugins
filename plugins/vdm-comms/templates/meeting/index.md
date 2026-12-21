@@ -23,6 +23,12 @@ topics:
 What happened, what was decided, whose words. A commitment goes to its track at once; the record keeps the
 link. The record may be shared with the people who were there — write it so.
 
+## Unclear
+
+<!-- Questions the meeting left for the owner, one checkbox each: a doubtful place in the text above is
+marked where it stands and asked here. Answered — [x] with the answer, and the mark in the text goes. Shown
+at session start when the project names this section in comms.meeting-rules.unclear. -->
+
 ## Promises
 
 <!-- Every promise made at the meeting, ours and theirs, one line each, linked to the checkbox of its track

@@ -1,6 +1,6 @@
 ---
 name: meetings
-description: "Meetings and correspondence discipline for a repository that keeps them as files — meetings/<date>-<slug>/ with agenda/prep/index, per-series files, and comms/ letters on tracks. Use when writing or fixing a meeting file, when the contract linter reports a violation, when onboarding a repo that already has a meetings tree, or when the user asks what shape a meeting file should have. Triggers include: «контракт встречи», «линтер встреч», «завести встречу», «протокол встречи», «письмо в comms», «черновик письма», meeting contract, meeting lint, onboarding meetings."
+description: "Meetings and correspondence discipline for a repository that keeps them as files — meetings/<date>-<slug>/ with agenda/prep/index, per-series files, and comms/ letters on tracks. Use when writing or fixing a meeting file, when the contract linter reports a violation, when parsing a held meeting's transcript into its record and tracks (a subagent's prompt template, the check of its report, the «Unclear» block), when onboarding a repo that already has a meetings tree, or when the user asks what shape a meeting file should have. Triggers include: «контракт встречи», «линтер встреч», «завести встречу», «протокол встречи», «разбор встречи», «разобрать расшифровку», «письмо в comms», «черновик письма», meeting contract, meeting lint, parse a meeting, onboarding meetings."
 license: MIT
 ---
 
@@ -236,6 +236,7 @@ floor, because none of them was shared by all three field repositories.
 | `speech-markers` | list of marks, e.g. `["**Pitch**"]` | no line of `agenda.md` holds one: what is said aloud lives in `pitch.md` |
 | `internal-markers` | list of marks, e.g. `["⚠️", "for myself", "not to say"]` | no line of `pitch.md` holds one, and no topic name does — the pitch is read to the counterpart as it stands, the name is the record's heading. Matched case-blind; `⚠` and `⚠️` are one mark |
 | `promises` | `{"heading": "Promises", "since": "YYYY-MM-DD", "none": "No promises"}` | the record lists the promises made at the meeting, each linked to its track item — see *The promises of a meeting* below. Warnings only |
+| `unclear` | `{"heading": "Unclear", "since": "YYYY-MM-DD"}` | a question the meeting left for the owner is a checkbox in that section of a record held on or after `since`; the session-start summary lists the records with open ones — see *Parsing a meeting*. Warnings only |
 
 A file carrying `migrated_from` was imported as it was: the authoring rules
 (`topic-owner`, `max-must`, `topic-track-line`, the two marker lists, the
@@ -276,6 +277,77 @@ still edited afterwards. A link with a path is resolved from the record and
 then from the project root; a bare name (`[[index#^a3f]]`) is looked up among
 the files the summary reads. No `⏰` or `(due:)` in the section — the date
 lives in the track.
+
+## Parsing a meeting
+
+A held meeting is parsed by the session itself, as soon as its material arrives
+— a transcript, notes, the owner's words. Reading a long transcript may go to a
+subagent (in one HQ's measurement, 2026-10-07, its parse took about 300 thousand
+tokens and twelve minutes); applying it is the main session's, and the owner gets
+one block at the end. The steps, in order — the parse's checklist:
+
+1. **First, against what is recorded.** Before the transcript, read the
+   meeting's tracks — their notes, open items, the last letters — and the
+   series' previous record: the meeting continues a conversation they hold.
+   The record sets the frame of a subject; the transcript adds facts to it and
+   does not reframe it. The same step stands first in `/vdm-comms:letters` § 13,
+   after two projects lost it while it stood fourth there.
+2. **Delegate with the contract.** The prompt is a template, filled per
+   meeting — `${CLAUDE_PLUGIN_ROOT}/templates/prompts/meeting-parse.md`. The
+   subagent:
+   - writes only into the meeting's directory, starting from the role-file
+     templates with `date:` filled first, and runs the linter on what it wrote;
+     tracks, series files and `people/` are not its to touch;
+   - reads the tracks before it reads the topics;
+   - quotes with a timecode, and from a machine transcript marks the quote
+     "recognised"; attributes a line by the speaker markup, never by its
+     meaning — with no speaker markup, an attribution is a hypothesis and says
+     so;
+   - writes "decided" only where someone explicitly agreed;
+   - writes no dated promise into the record — it returns them as a list;
+   - returns a route ready to apply: topic → track → conclusion with its quote;
+     the commitments; the owner's decisions verbatim; what is unclear; and a
+     "do not apply" list — what it is unsure belongs anywhere.
+3. **Check the report before a line of it reaches a track.** Every quote a
+   conclusion rests on is found in the transcript by search; a quote from a noisy
+   machine transcript is re-read in its context before an argument is built on
+   it — recognition swaps words that change the meaning. Every claim about a
+   file is checked in the file. A quote not found is not used.
+4. **Apply — the main session alone.** Each fact and commitment goes, in the
+   same turn, where it changes state (`/vdm-comms:letters` § 13). An item's home
+   is found by searching its ticket key, and then its subject, through every
+   track and meeting — not taken from the first track that comes to mind. Field
+   case (an HQ, 2026-11-30): a review missed the track the item lived in and
+   recommended an option on two of the owner's words about it; reading that
+   track's notes and decision log in full found three later ones, and the
+   recommendation reversed.
+   - **Record against ticket**: where the record and a ticket say different
+     things, both quotes go side by side, and no choice is made between them —
+     that choice is the owner's, or the ticket owner's.
+   - **A pending line is closed by a verbatim quote** — who, the timecode, the
+     words that close it. No such quote found: the line stays open, with what was
+     heard noted beside it.
+   - **The promises**: each promise made at the meeting becomes a checkbox in
+     its track with a block id, and the record lists it in its promises section
+     with a link to it — or says that none was made (*The promises of a
+     meeting*).
+5. **Doubtful — marked where it stands, asked in one block.** A place the sources
+   cannot settle keeps a mark in the text (`❓`, or the project's own callout),
+   and its question goes into the record's «Unclear» section as a `- [ ]` item;
+   nothing doubtful goes into a conclusion. An answered question becomes `[x]`
+   with the answer, and the mark in the text goes. With
+   `comms.meeting-rules.unclear` named, the linter names a question that is not a
+   checkbox, and the session start lists the records with open ones
+   (`/vdm-comms:pending`): without a reader, that block is where a mark drowns.
+6. **A series is started by the main session**, never by the subagent: when
+   the meeting recurs, or when its topics need more than one meeting. The series
+   file, its `next:` and the project's `comms.series` come in that one step.
+7. **To the owner, one block**: the «Unclear» questions and the decisions that
+   are not ours. Everything else is already applied.
+
+Not this plugin's: bringing a transcript from the access layer's snapshot into
+the meeting's directory, and the mark "this meeting is being parsed by session
+X" — both are the access layer's.
 
 ## Configuration
 
@@ -533,6 +605,8 @@ What each channel requires is the project's own, in `comms.letter-form`:
 | `goal` | a non-empty `goal:` in the frontmatter: what should change once the letter is answered. Any YAML form — a multi-line block is read as text. If it does not fit in one sentence, the letter is not ready yet |
 | `known` | when the text below the separator asks a question: a `**What we know**` (or `**Знаем сами**`) line above the separator — what the sources already hold on the subject, where it came from, and what they cannot show. A **warning**, not a failure: a question mark is a loose sign |
 | `recipients` | a recipients line before the separator — `**To:** … · **Cc:** … · **Bcc:** …` (or `**Кому:** … · **копия:** … · **скрытая копия:** …`; the colon inside the bold or after it) — **with the blind-copy segment**, `—` when nobody: whoever saw the subject earlier and needs no part in what follows is in BCC of the first answer (`letters` § 5), and the segment shows that was decided. The scaffold writes the line with every segment `—` |
+| `rests-on` | a `**Rests on:**` line above the separator (`**Держится на:**`; a `**Проверка**` / `**Check**` block counts): the claim the reader will act on — what we saw ourselves; what we would see were it false. A **warning** when it is missing or empty, and when it holds a word of a guess — «вывод», «похоже», "probably", "assume", "not checked": check the claim, or turn it back into a question (`letters` § 15). The scaffold writes the line empty |
+| `reviewed` | a `reviewed:` in the frontmatter — the date and what was done with the second reader's remarks (`2026-12-21 — 3 remarks: 2 applied, 1 rejected, why`), or `skip — why`; `false` is no review. A **warning**: the draft is written before it is reviewed, and the warning comes back at every write until the trace is there (`letters` § 15). The scaffold writes the field empty |
 
 `*` applies to every draft, including one that declares no channel yet; a
 channel's own list adds to it. The default is only `{"email": ["subject"]}` —
@@ -606,6 +680,22 @@ mail file:
 The text is kept as it was read: the sender's words, quotes and terms as they
 stand at the source. A comment of ours goes beside it, marked as ours, never into
 the text.
+
+**A letter from another agent** is filed by the scaffold, so that nothing is
+retyped:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/comms-new.py" --in <letter in the intercom store> --track <track>
+```
+
+It writes `<track>/comms/<date>-<slug>-in.md` — the letter's own date on this
+machine's calendar, a `# ← <sender>` heading, one service line — and below them the
+body byte for byte, compared after the write; `--dir <folder>` instead of
+`--track` for a project that keeps agents' letters in a folder of their own. The
+store's envelope and banner stay out, an existing file is never overwritten, and
+the original stays in the store (`/vdm:intercom chain <slug>` finds it). Two
+projects kept such copies, one with a script of its own, one by hand; a letter not
+filed there read later as "they never answered".
 
 Why: the text is already in the `.md`; the `.eml` duplicates it in size (27 files,
 22 MB in one repository, synced to three devices), in CRLF noise, and in

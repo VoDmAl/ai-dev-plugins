@@ -66,6 +66,9 @@ only when the project names them — `comms.meeting-rules`:
     promises          {heading, since, none}
                                a record with a transcript holds the section;
                                each line in it links to its track item (warnings)
+    unclear           {heading, since}
+                               a question in the record's section is a checkbox;
+                               the pending summary lists the open ones (warnings)
 
 A file carrying `migrated_from` is a record imported as it was: the authoring
 rules (topic-owner, max-must, topic-track-line) skip it, and the reference
@@ -106,7 +109,26 @@ MD_LINK_RE = re.compile(r"\[([^\]]*)\]\(\s*<?([^)>]+?)>?\s*\)")
 WIKI_LINK_RE = re.compile(r"\[\[[^\]]+\]\]")
 
 # The form of an outgoing DRAFT, per channel (`comms.letter-form`).
-FORM_ELEMENTS = ("channel", "subject", "separator", "goal", "known", "recipients")
+FORM_ELEMENTS = ("channel", "subject", "separator", "goal", "known", "recipients",
+                 "rests-on", "reviewed")
+# «Rests on» above the separator: the claim the reader will act on — what we saw
+# ourselves; what we would see were it false. Field case (an HQ of a working
+# line, 2026-12-18): a question the owner had struck was replaced by a claim,
+# and the screenshot that "proved" it would have looked the same were the claim
+# false; `known` keys off a question mark, so the swap silenced it too. Another
+# HQ's visible «Проверка» block is the same trace, and its label counts.
+RESTS_ON_RE = re.compile(r"^\s*(>\s*)?\*\*(держится на|rests on|проверка|check)"
+                         r"(?::\*\*|\*\*:?)\s*(?P<rest>.*)$", re.I)
+# Words that say the line rests on a guess. A loose sign, so a warning.
+HEDGE_RE = re.compile(r"(?<!\w)(вывод\w*|похоже|предполож\w*|видимо|наверн\w*|кажется|"
+                      r"догадк\w*|не провер\w*|guess\w*|assum\w*|probably|likely|seems|"
+                      r"unverified|unchecked|not (?:yet )?(?:checked|verified)|inferred|"
+                      r"conclusion)(?!\w)", re.I)
+# `reviewed:` — the trace of a second reader (a program HQ's reviewer, 2026-10-12):
+# the date and what was done with the remarks, or `skip — why`. `false` is no
+# review: the program HQ's own check once took `reviewed: false` for a pass.
+REVIEWED_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?P<rest>.*)$")
+REVIEWED_SKIP_RE = re.compile(r"^skip\b(?P<rest>.*)$", re.I)
 # «What we know» before the questions: a header line such as
 # `> **Знаем сами** (разбор 26.09): …` — the form hq writes.
 KNOWN_RE = re.compile(r"^\s*(>\s*)?\*\*(знаем сами|what we know)\*\*", re.I)
@@ -349,7 +371,74 @@ def _lint_letter_form(rep, keys, body, cfg, fm_text=""):
         rep.error("a draft with no `goal:` in its frontmatter — say what should change once "
                   "the letter is answered; if it does not fit in one sentence, the letter is "
                   "not ready yet")
+    if "rests-on" in need:
+        _lint_rests_on(rep, head)
+    if "reviewed" in need:
+        _lint_reviewed(rep, keys)
     return bool(need)
+
+
+RESTS_ON_HOW = ("the claim the reader will act on — what we saw ourselves; what we would see "
+                "were it false (skill `letters` § 15)")
+
+
+def _rests_on_text(head):
+    """The `**Rests on:**` line and the lines that carry it on — up to a blank
+    line, another bold label or the separator; None when there is no such line.
+    A block (`**Проверка**` and a list under it) reads as one text."""
+    for i, line in enumerate(head):
+        m = RESTS_ON_RE.match(line)
+        if not m:
+            continue
+        parts = [m.group("rest")]
+        for nxt in head[i + 1:]:
+            body = re.sub(r"^\s*>?\s*", "", nxt)
+            if not body.strip() or body.startswith("**") or SEPARATOR_RE.match(nxt):
+                break
+            parts.append(body)
+        return " ".join(p.strip() for p in parts if p.strip())
+    return None
+
+
+def _lint_rests_on(rep, head):
+    """`rests-on`: the header names what the text's load-bearing claim rests on.
+    Warnings only: whether a claim is load-bearing is a reading, not a pattern."""
+    text = _rests_on_text(head)
+    if text is None:
+        rep.warn("no `**Rests on:**` / `**Держится на:**` line above the separator — name "
+                 + RESTS_ON_HOW)
+        return
+    if not text:
+        rep.warn("the `**Rests on:**` line is empty — name " + RESTS_ON_HOW)
+        return
+    m = HEDGE_RE.search(text)
+    if m:
+        rep.warn("the `**Rests on:**` line rests on a guess («%s») — check the claim before the "
+                 "draft is shown, or turn it back into a question to the reader (skill "
+                 "`letters` § 15)" % m.group(0))
+
+
+REVIEWED_HOW = ("`reviewed: <YYYY-MM-DD> — what was done with the remarks`, or `reviewed: skip — "
+                "why` where no review is needed (skill `letters` § 15)")
+
+
+def _lint_reviewed(rep, keys):
+    """`reviewed`: the trace of the second reader, in the frontmatter. A warning:
+    the draft is written before it is reviewed, and the warning comes back at
+    every write until the trace is there."""
+    value = keys.get("reviewed")
+    text = "" if value in (None, False, True) else str(value).strip()
+    if not text:
+        rep.warn("no `reviewed:` — have the draft read by a second reader before it is "
+                 "shown, then write " + REVIEWED_HOW)
+        return
+    m = REVIEWED_DATE_RE.match(text) or REVIEWED_SKIP_RE.match(text)
+    if not m:
+        rep.warn("`reviewed: %s` is neither a date nor `skip` — write %s" % (text, REVIEWED_HOW))
+    elif not re.sub(r"^[\s—–:,;.-]+", "", m.group("rest")).strip():
+        rep.warn("`reviewed: %s` does not say %s — write %s"
+                 % (text, "why" if REVIEWED_SKIP_RE.match(text) else
+                    "what was done with the remarks", REVIEWED_HOW))
 
 
 def _lint_unwrapped(rep, path, text, keys, cfg):
@@ -611,6 +700,7 @@ def _lint_meeting(rep, data, body, path, rel, kind, dir_name, leaf, cfg, project
     _lint_meeting_rules(rep, data, body, leaf, cfg, project_root, path)
     _lint_hidden_promises(rep, data, path, cfg, project_root)
     _lint_promise_section(rep, data, body, path, leaf, dir_date, cfg, project_root)
+    _lint_unclear_section(rep, data, body, path, leaf, dir_date, cfg)
 
     # A pitch's headings are the topics as the counterpart knows them, not their
     # names: demanding `## Topic N. <name>` there would put the internal anchor
@@ -894,6 +984,45 @@ def _lint_promise_section(rep, data, body, path, leaf, dir_date, cfg, project_ro
         if verdicts:
             rep.warn("line %d: the promise's link leads to no track item — %s"
                      % (n, "; ".join(verdicts)))
+
+
+def _lint_unclear_section(rep, data, body, path, leaf, dir_date, cfg):
+    """`comms.meeting-rules.unclear`: a question the meeting left for the owner
+    is a checkbox in the record's section of that name — the session-start
+    summary lists open checkboxes there and nothing else, so a plain list line
+    is a question nobody will be shown again. Warnings only; a record held
+    before `since`, and an imported one, are not looked at."""
+    try:
+        pm = _pending()
+        heading, since, problem = pm.unclear_rule(cfg)
+    except Exception:  # noqa: BLE001
+        return
+    if heading is None or leaf != "index.md" or data.get("migrated_from"):
+        return
+    if problem:
+        rep.warn(problem)
+        return
+    try:
+        held = datetime.date.fromisoformat(dir_date)
+    except (TypeError, ValueError):
+        return
+    if since is not None and held < since:
+        return
+    section = pm.section_lines(body, heading)
+    if not section:
+        return
+    try:
+        with open(path, encoding="utf-8") as fh:
+            before = fh.read().count("\n") - (body or "").count("\n")
+    except (OSError, UnicodeDecodeError, TypeError):
+        before = 0
+    for n, line in section:
+        if not line.strip() or line[0] in " \t":
+            continue
+        if TOP_ITEM_RE.match(line) and not CHECKBOX_RE.match(line):
+            rep.warn("line %d: a question in «%s» that is not a checkbox — the session-start "
+                     "summary lists the open `- [ ]` items there and nothing else; write it as "
+                     "`- [ ] …`, and an answered one as `[x]` with the answer" % (n + before, heading))
 
 
 def _topic_names(data):
@@ -1237,6 +1366,8 @@ def print_contract():
           "with a transcript and no `heading` section; an empty section; a line in it that is neither "
           "a list item nor starts with `none` (default «%s»); an item with no `#^id` link to a checkbox "
           "in a file the pending summary reads — open or closed" % PROMISE_DEFAULT_NONE)
+    print("rule\tunclear {heading, since}\twarning: index.md of a meeting held on or after `since` with a list "
+          "line under `heading` that is not a checkbox — the pending summary lists the open ones at session start")
     print("rule\tunique-topics true\twarning: a topic name that repeats")
     print("rule\trequired-keys [keys]\terror: a key absent from a meeting file (null and [] allowed); never asked of a pitch")
     print("rule\tspeech-markers [marks]\terror: a line of agenda.md holding one — speech lives in pitch.md")
@@ -1255,6 +1386,8 @@ def print_contract():
     print("draft\tseparator element: no `---`, or nothing after it\terror")
     print("draft\tgoal element: no `goal:` in the frontmatter, or an empty one (any YAML form)\terror")
     print("draft\tknown element: a question in the text, no `**What we know**` / `**Знаем сами**` line above the separator\twarning")
+    print("draft\trests-on element: no `**Rests on:**` / `**Держится на:**` (or `**Проверка**`) line above the separator, an empty one, or one with a word of a guess\twarning")
+    print("draft\treviewed element: no `reviewed:` — a date and what was done with the remarks, or `skip — why`\twarning")
     print("draft\t`register:` (or comms.register) not one of %s\terror" % ", ".join(cfgmod.REGISTERS))
     print("draft\t`channel:` + a draft marker outside comms/ — not tracked there\terror")
     print("config\tmarkdown-channels\tdefault: [\"intercom\", \"gitlab\"]; a project's list is added to it")

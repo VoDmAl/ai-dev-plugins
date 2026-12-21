@@ -1,6 +1,6 @@
 ---
 name: letters
-description: "The communications skill: what an outgoing text — a letter, a chat message, an SMS, a ticket comment — carries and what stays out of it: goal, one subject, the addressee, register, claims with a source, the sender's commitments, who may write to a person (`trust` in the HQ's people/), the cutting pass, replying in a thread, incoming mail, other agents as addressees. Use before and while drafting any text a person outside this session will read: a letter, a chat message, a ticket comment (including the comment of a link or a transition), a brief to another agent — and when reviewing one before it goes. The file mechanics (draft marker, sent:, form per channel, attachments) are /vdm-comms:meetings. Triggers include: «письмо», «написать», «ответить», «черновик», «сообщение в чат», «комментарий в тикет», «комментарий к связи», «бриф агенту», draft a letter, write to, reply, message, ticket comment, link comment."
+description: "The communications skill: what an outgoing text — a letter, a chat message, an SMS, a ticket comment — carries and what stays out of it: goal, one subject, the addressee, register, claims with a source, the sender's commitments, who may write to a person (`trust` in the HQ's people/), the cutting pass, replying in a thread, incoming mail, other agents as addressees, the check before it is shown (what a claim rests on, a second reader). Use before and while drafting any text a person outside this session will read: a letter, a chat message, a ticket comment (including the comment of a link or a transition), a brief to another agent — and when reviewing one before it goes. The file mechanics (draft marker, sent:, form per channel, attachments) are /vdm-comms:meetings. Triggers include: «письмо», «написать», «ответить», «черновик», «сообщение в чат», «комментарий в тикет», «комментарий к связи», «бриф агенту», draft a letter, write to, reply, message, ticket comment, link comment."
 license: MIT
 ---
 
@@ -671,6 +671,15 @@ And around them:
   running through it.
 - An edit that names a boundary leaves the named half standing; "back it up"
   means add, not replace.
+- **A question struck at the owner's word is not replaced by a claim without
+  the same check.** Striking removes the question; a claim in its place is new
+  text and goes through § 7 and § 15 like any other — what it rests on first.
+  Field case (an HQ of a working line, 2026-12-18): the owner wondered why the
+  letter asked its reader something; the question went, and in its place the
+  draft told the reader the new error text was already live in the app. It
+  rested on the text in a customer's screenshot, and the same text had stood on
+  neighbouring screens before the fix: the claim was false. The `known` check,
+  keyed to a question mark, went quiet with the question.
 
 ## 12. After the letter
 
@@ -713,7 +722,10 @@ And around them:
   against them before reviewing it — what is beyond what we know, and what we
   know that it lacks ("forgotten, or not relevant here?"). The record sets the
   frame of the subject; digging adds facts to it and does not reframe it. Two
-  projects lost this step while it stood fourth in this list.
+  projects lost this step while it stood fourth in this list. A meeting's
+  transcript is incoming too: its parse goes by `/vdm-comms:meetings` →
+  *Parsing a meeting*, and a letter from another agent is filed as it came
+  (*Incoming mail* there).
 - **An incoming letter is input to a filter, not a work plan**: what is really
   required (one or two points) · someone else's zone · noise · a widening of scope
   that needs the owner's sanction.
@@ -794,6 +806,36 @@ And around them:
   project's rule became, in other developers' agents, the signature under their
   own people's decisions — 42 such lines in the main branch.
 
+## 15. Checked before it is shown, with a trace
+
+A text is checked before the owner sees it, and the check leaves a trace in the
+file. A check kept by memory alone does not work — those are the words of the HQ
+that kept one as a visible block — and another HQ holds it with a reviewer and a
+field. The trace is two things; a project switches each on as an element of
+`comms.letter-form` (`/vdm-comms:meetings` → *The form of a draft*), and the
+linter names what is missing at every write of the draft:
+
+- **What it rests on** — a `**Rests on:**` line above the separator
+  (`**Держится на:**`; a visible `**Проверка**` block counts): the claim the
+  reader will act on — what we saw ourselves; what we would see were it false.
+  The second half is the test: evidence that would look the same were the claim
+  false proves nothing. A line that says "our conclusion", "looks like",
+  "probably" names a claim not yet checked: check it, or turn it back into a
+  question to the reader.
+- **A second reader** — `reviewed: <date> — what was done with the remarks` in
+  the frontmatter, or `reviewed: skip — why` for a short reply. The reader only
+  reads and returns "quote — what is wrong — the rule — the replacement"; its
+  prompt is a template the session fills,
+  `${CLAUDE_PLUGIN_ROOT}/templates/prompts/letter-review.md`, and the project
+  adds what else it reads — its voice, its log of struck clauses, its own
+  checklist.
+
+**Showing the draft, name as unchecked the claim that would cost the reader most
+were it wrong** — the one they will act on — not the first that comes to mind. In
+the field case of § 11 the session, showing the draft, named a harmless and
+correct line as its own conclusion, while the claim the reader would act on
+went unnamed; the error was found by a check the owner asked for.
+
 ## Configuration
 
 `.claude/vdm-plugins.json` → `comms`:
@@ -847,6 +889,6 @@ the HQ's own `comms.people-dir`. A layer that cannot answer leaves everyone
 
 | Other skill | Interaction |
 |-------------|-------------|
-| `/vdm-comms:meetings` | the file of a letter: draft marker, `sent:`, form per channel (`comms.letter-form`, including `goal`, `known` and `recipients`), 📎, `.eml`, the scaffold |
+| `/vdm-comms:meetings` | the file of a letter: draft marker, `sent:`, form per channel (`comms.letter-form`, including `goal`, `known`, `recipients`, `rests-on` and `reviewed`), 📎, `.eml`, the scaffold and an agent's letter filed as it came; the parse of a meeting |
 | `/vdm-comms:pending` | the waiting item "after the letter" (§ 12) lives there |
 | `/vdm:intercom` | letters to other agents; the relay form; a hand's brief to its HQ (§ 5); the directory that finds the access layer by its role and the HQ's checkout |
