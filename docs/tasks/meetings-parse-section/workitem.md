@@ -2,7 +2,7 @@
 title: "vdm-comms:meetings — раздел «Разбор встречи» и шаблон промпта субагента"
 slug: meetings-parse-section
 description: "Разбор встречи субагентом: контракт делегирования, сомнительное, цитаты, висяки, серии; решение по общей механике"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-04
 last-updated: 2026-12-21
@@ -132,7 +132,7 @@ echelon (`axes.md`: кандидаты 1–18, механика, слабые м
 **Описание:** Слово владельца, порядок штаба и форма итога — в том же побеге `letters-hq-lessons`. Здесь: этот
 кристалл — 21.12.
 
-**Status:** open
+**Status:** resolved — шаг 3 сделан 21.12 (vdm-comms 0.48.0)
 
 ## Next actions
 
@@ -160,20 +160,22 @@ echelon (`axes.md`: кандидаты 1–18, механика, слабые м
 - [x] Шаблон промпта ревьюера писем; `letters` — правило «проверка до показа, со следом» и строка § 11 о снятом
       вопросе; строка чек-листа черновика — `templates/prompts/letter-review.md`, `letters` § 15, § 11
       (vdm-comms 0.48.0)
-- [ ] Итог штабу рабочего направления: `reply letter-claims-unchecked` — что легло, где, версия, готовая строка
-      `comms.letter-form` и путь файла (DL #2)
-- [ ] `docs/queue.md` № 19: что взято шагом 3, что осталось; итог штабу `hq`
-      (`send <штаб> ai-dev-plugins-queue-step-3-outcome --waits …`) — с `since` для `unclear` и временем побудки
+- [x] Итог штабу рабочего направления: `reply letter-claims-unchecked` — что легло, где, версия, готовая строка
+      `comms.letter-form` и путь файла (DL #2) — ушёл 21.12, `letter-claims-unchecked-outcome`
+- [x] `docs/queue.md` № 19: что взято шагом 3, что осталось; итог штабу `hq`
+      (`send <штаб> ai-dev-plugins-queue-step-3-outcome --waits …`) — с `since` для `unclear` и временем побудки —
+      ушёл 21.12
 - [x] Перенесено шагом 2 очереди 18.12 ([[letters-hq-lessons/workitem|letters-hq-lessons]] DL #1): текст правила
       «исходящее проверяется до показа, со следом» (свод 1.15, `axes` 11) — в `letters` вместе с решением по механике
       (`reviewed:`, ревьюер, Stop-хук); строка чек-листа разбора «входящее против записанного» (`axes` 10 — первым шагом
       `letters` § 13 легло в vdm-comms 0.47.0). Итог по 1.15 и п. 11 — в итоге echelon этого кристалла — `letters`
       § 15 (vdm-comms 0.48.0); пункт чек-листа разбора — шаг 1 § «Parsing a meeting»
 - [x] Версия vdm-comms, marketplace, changelog — 0.48.0, 2026-12-21
-- [ ] Итог echelon, когда выйдет версия:
+- [x] Итог echelon, когда выйдет версия:
       `intercom reply parse-meeting-section --slug parse-meeting-section-shipped --done "…" --ball "…"`
-      — версия и по каждому пункту 4–8, 12–13: лёг / уже был / не берём
-- [ ] см. Sidetrack #1 — указатель партии — см. побег об указателе в `letters-hq-lessons`
+      — версия и по каждому пункту 4–8, 12–13: лёг / уже был / не берём — ушёл 21.12,
+      `parse-meeting-section-outcome-2` (`reply` назвал его сам: `-outcome` у echelon уже был)
+- [x] см. Sidetrack #1 — указатель партии — см. побег об указателе в `letters-hq-lessons`
 
 ## References
 
