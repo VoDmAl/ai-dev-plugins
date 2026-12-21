@@ -2,7 +2,7 @@
 title: "letters § 2: обсуждённый с владельцем текст письма — уже слово на черновик в ящике"
 slug: letters-discussed-text-draft
 description: "Убрать лишний вопрос перед черновиком в ящике, когда владелец обсудил текст этого письма"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-03
 last-updated: 2026-12-21
@@ -169,7 +169,8 @@ Sidetrack #1 закрыт этим же. Ключ `comms.mail_draft: standing` �
 ## Next actions
 
 - [x] Sidetrack #1: постоянное слово проекта на черновик в ящике (ключ, памятка, строка `comms-pending`) — решено в DL #4
-- [ ] Outcome штабу после выпуска: intercom reply mail-draft-standing-word --done "<что в § 2, версия vdm-comms>" --link <коммит> --ball "<кто — что ⏰ дата>"
+- [x] Outcome штабу после выпуска: intercom reply mail-draft-standing-word --done "<что в § 2, версия vdm-comms>" --link <коммит> --ball "<кто — что ⏰ дата>"
+      — отправлен 2026-12-21, `mail-draft-standing-word-outcome`, мяч: никто — закрыто
 
 - [x] ~~Замер перед правкой: по транскриптам всех проектов найти вызовы `mail_draft` и реплику владельца перед каждым~~ —
       снят (DL #4): условие снял сам владелец, сужать нечего
@@ -179,16 +180,17 @@ Sidetrack #1 закрыт этим же. Ключ `comms.mail_draft: standing` �
       comms — 693 из 693
 - [x] ~~Показать владельцу итоговую формулировку до строки коммита~~ — снят (DL #4): смысл дал владелец, он же сказал
       «выпусти»; текст абзаца — в итоге сессии
-- [ ] Итог агенту хранилища на письмо `letters-step2-owner-asked-why-2026-12-21`: reply со ссылкой на коммит, в тексте
-      назван и бриф `letters-step2-discussed-text` (03.11)
-- [ ] Выпуск: bump `plugins/vdm-comms/.claude-plugin/plugin.json` и `.claude-plugin/marketplace.json`, запись в `PROJECT_CHANGELOG.md`
-- [ ] Письмо echelon при выпуске: он разослал правило семи агентам, и их копии разойдутся со скиллом. Свою копию отправитель брифа
-      поправит сам, остальным решает echelon
-- [ ] Outcome агенту хранилища, окончательный: intercom reply letters-step2-discussed-text --slug letters-step2-discussed-text-result
-      --done "<что выпущено, какая версия>" --ball "<агент хранилища> — поправить свою копию правила". Письмо в архиве `_done/`
-- [ ] Outcome слою доступа: intercom reply letters-step2-request-is-draft-word --done "<что выпущено в § 2, какая версия>"
+- [x] Итог агенту хранилища на письмо `letters-step2-owner-asked-why-2026-12-21`: reply со ссылкой на коммит, в тексте
+      назван и бриф `letters-step2-discussed-text` (03.11) — отправлен 2026-12-21, `letters-step2-owner-asked-why-2026-12-21-outcome`
+- [x] Выпуск: bump `plugins/vdm-comms/.claude-plugin/plugin.json` и `.claude-plugin/marketplace.json`, запись в `PROJECT_CHANGELOG.md`
+      — vdm-comms 0.49.0, коммит `35fc394`, push 2026-12-21
+- [x] Письмо echelon при выпуске: он разослал правило семи агентам, и их копии разойдутся со скиллом. Свою копию отправитель брифа
+      поправит сам, остальным решает echelon — в итоге `letters-step2-request-is-draft-word-outcome`, мяч у echelon
+- [x] ~~Outcome агенту хранилища, окончательный: intercom reply letters-step2-discussed-text --slug letters-step2-discussed-text-result~~
+      — слит с итогом на письмо 21.12: тот называет и бриф 03.11, свою копию правила агент хранилища уже поправил
+- [x] Outcome слою доступа: intercom reply letters-step2-request-is-draft-word --done "<что выпущено в § 2, какая версия>"
       --link <коммит> --ball "<кто — что ⏰ дата>". Письмо в архиве `_done/`; можно одним письмом с предыдущим пунктом,
-      если в тексте названы оба slug
+      если в тексте названы оба slug — отправлен 2026-12-21, `letters-step2-request-is-draft-word-outcome`
 
 ## References
 
