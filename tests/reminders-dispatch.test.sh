@@ -351,8 +351,14 @@ printf '\nwaiting costs nothing per tick\n'
 # how long the children take changes nothing about what the dispatcher itself
 # starts. Counted, not timed — a count holds on a loaded machine.
 SHIMS="$TMP/dispatch-shims"; mkdir -p "$SHIMS"
+# The real tool, never a harness's stand-in for it. Under the assistant's shell
+# the first `rm` on PATH is the harness's rm-guard, which runs "the next rm on
+# PATH" by name with the folders before it kept — so a shim placed ahead of it
+# that execs it is found again, and the two exec each other forever in one pid
+# (2026-12-21: a pre-commit stood 80 minutes on this suite).
 for tool in sleep pkill mktemp rm mkdir sed cat date jq python3 bash; do
-  real=$(type -P "$tool" 2>/dev/null) || continue
+  real=$(type -aP "$tool" 2>/dev/null | grep -v '/rm-guard/' | head -n 1)
+  [ -n "$real" ] || continue
   cat > "$SHIMS/$tool" <<EOF
 #!/bin/bash
 printf x >> "\$LAUNCH_LOG"
