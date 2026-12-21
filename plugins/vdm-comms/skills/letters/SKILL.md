@@ -178,11 +178,28 @@ is shown to anyone, and open the sections below when a line does not settle.
   item of the letter about work in the tracker carries the ticket's full key,
   and a ticket filed from a letter gets the thread's people as watchers and an
   answer in the thread with its key.
-- **The step, too, comes from the owner's word.** An outgoing text is a draft
-  file by default. A step up — a draft in the channel itself (a mail draft) or
-  the send — only when the project has the right to that step and the owner said
-  so in the conversation about this letter. The right is the access layer's: its
-  tool for the step is there and does not refuse. A tool that is there is not the
+- **A draft in the owner's own box is not a step out: it goes there at once.**
+  An outgoing text is a draft file first. Where the project has the right to
+  put a draft into the box the owner sends from — the access layer's tool for it
+  is there and does not refuse — the text to send goes there in the turn it is
+  shown to the owner, with no question: such a draft leaves nothing and changes
+  nothing outside, only the owner sees it and only they send it. One line says
+  where it lies — the sending address and the box as the owner calls it — and
+  that it is not sent; when the project may draft into several boxes and the thread does
+  not settle which, that line is the question instead. The box follows the
+  file: an edit agreed in the conversation replaces the draft there; one the
+  owner opened or changed in the mail client is theirs, replaced only at their
+  word and never doubled by a second draft beside it. A letter the owner put on
+  hold stays a file. Field cases, 2026-11-03 to 2026-12-21, in more than one
+  project: asked whether to put a letter into Drafts, the owner said yes and
+  asked why the question. The owner (2026-12-21): «Конечно клади. В целом по
+  черновику можно не спрашивать, зачем это?» and «Тут огромная разница между
+  послать письмо и положить черновик в ящик».
+- **A step out comes from the owner's word.** The send — and a draft that others
+  see or that publishes at once (a ticket comment, a page), and a print — only
+  when the project has the right to that step and the owner said so in the
+  conversation about this letter. The right is the access layer's: its tool for
+  the step is there and does not refuse. A tool that is there is not the
   owner's word, and a word about one letter does not carry to the next. Without
   both, the text stays on the step it has. The owner (2026-10-09): «нельзя чтобы
   агент сходу случайно перешел на шаг выше. Только если ему это разрешили».

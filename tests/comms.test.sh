@@ -311,6 +311,9 @@ expect_says "RED: …and a file already in the thread is named, not attached aga
 # Access layer, 2026-10-09 (outgoing-levels-comms), the owner: a draft file by default,
 # a step up only when allowed; `sent:` by proof, not by the agent's word.
 expect_says "RED: …the step: up only with the right and the owner's word about this letter" "$ctx" "the owner's word about this letter"
+# The owner, 2026-12-21 (letters-step2-owner-asked-why-2026-12-21): «Тут огромная разница между
+# послать письмо и положить черновик в ящик» — a draft in the owner's own box goes there at once.
+expect_says "RED: …a draft in the owner's box goes there with no question, naming the box" "$ctx" "it goes there in the turn the text is shown, with no question — one line names the box"
 expect_says "RED: …and sent: only with sent-proof:" "$ctx" "only with \`sent-proof:\`"
 expect_not_says "…no register line when none is declared" "$ctx" "Register:"
 printf '{\n  "comms": {\n    "register": "peer",\n    "language": "en"\n  }\n}\n' > "$FX/.claude/vdm-plugins.json"
