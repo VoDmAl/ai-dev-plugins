@@ -2,7 +2,7 @@
 title: "Страж Bash на pkill/killall: ключ после шаблона и шаблон по командной строке гасят чужие процессы"
 slug: bash-kill-guard
 description: "PreToolUse на Bash: pkill с ключом после шаблона — отказ; pkill -f — сначала список, потом kill по сверенному pid"
-status: in-progress
+status: ready
 session-type: short-bug
 created: 2026-12-17
 last-updated: 2026-12-22
@@ -41,7 +41,8 @@ pid не было. Это поведение внутри акта (ассист
 - **Сделано 22.12 (vdm 2.100.0):** `PreToolUse` на `Bash|Monitor` — `kill-guard-hook.sh` → `kill-guard.py`. Отказ
   `pkill`/`killall` с ключом после шаблона и `pkill -f` с двумя соседними формами (`kill $(pgrep -f …)`, `pgrep -f … |
   xargs kill`); в отказе — причина и ход: ключи до шаблона, `pgrep -fl` с теми же аргументами, затем `kill <pid>`.
-  `pgrep` и `kill -0` проходят. Решения — DL #1–#3. Вне шага — побеги #1–#2.
+  `pgrep` и `kill -0` проходят. Решения — DL #1–#3. Вне шага — побеги #1–#2; с ними кристалл вернулся в `ready`:
+  в работе его ничто не держит, побег #1 ждёт случая, #2 — места в очереди у штаба.
 - **Дом:** `vdm` (DL #2). Отсев — одна проверка строки в bash, цена на обычной команде — пол пустого хука (DL #3).
 
 ## Decision Log
@@ -139,9 +140,9 @@ vdm-comms), обоим сторожам звать её; `git-guard` получ�
 - [x] Красные тесты: `pkill -f "x.py" -n` — отказ; `pkill -n -f x` и `pgrep -f x -n` пункт (1) не трогает; `echo "pkill -f
       x -n"` и текст heredoc — не команда; `killall` с ключом после имени — отказ (`tests/kill-guard.test.sh`, DL #3)
 - [x] Цена хука на обеих машинах: команда без `pkill`/`killall` и команда с ним (DL #3)
-- [ ] Правка, версия, marketplace, `PROJECT_CHANGELOG.md`, дрейф `docs/model/suite.md`
-- [ ] Итог агенту машин: `send <from: письма> <slug> --reply-to ai-dev-plugins/pkill-flag-after-pattern-guard` — что держит
-      страж, версия
+- [x] Правка, версия, marketplace, `PROJECT_CHANGELOG.md`, дрейф `docs/model/suite.md` — vdm 2.100.0, `7e31bff`
+- [x] Итог агенту машин: `send <from: письма> <slug> --reply-to ai-dev-plugins/pkill-flag-after-pattern-guard` — что держит
+      страж, версия — ушёл 22.12: `pkill-flag-after-pattern-guard-fixed` (слаг `…-outcome` занят ответом 17.12)
 - [ ] Sidetrack #1: решено, отказывать ли `pkill` по имени процесса, — по первому случаю или замеру
 - [ ] Sidetrack #2: общая часть чтения команд — в `lib/shellwords.py`; `git-guard` читает `ssh`
 
