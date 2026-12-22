@@ -148,6 +148,22 @@ payload 'pkill -f x' Monitor > "$TMP/p.json"; bash "$HOOK" < "$TMP/p.json" >/dev
 if [ "$ok_rc" = 2 ] && [ "$m_rc" = 2 ]; then ok "Monitor is read as Bash is"; else bad "Monitor is read as Bash is" "Bash $ok_rc, Monitor $m_rc"; fi
 allowed "another tool is not read" 'pkill -f x' Edit
 
+echo "== DOORS: the forms a review of 2.100.0 got through (vdm 2.100.1) =="
+# Each passed 2.100.0 with exit 0; the review flagged the first, the second and
+# the long option, the rest are their neighbours found while reproducing them.
+refused "quotes unread, a path to pkill: still refused" '/usr/bin/pkill -f "x' 'could not be read'
+refused "quotes unread, pgrep beside kill: still refused" 'kill $(pgrep -f "x)' 'could not be read'
+refused "pgrep -f | sudo xargs kill" 'pgrep -f x | sudo xargs kill' 'pgrep -fl x'
+refused "pgrep -f | grep -v grep | xargs kill: a stage between" 'pgrep -f x | grep -v grep | xargs kill' 'pgrep -fl x'
+refused "pgrep -f | xargs -I{} sudo kill {}" 'pgrep -f x | xargs -I{} sudo kill {}'
+refused "pkill --full: the long -f of procps" 'pkill --full x' 'unseen'
+refused "pkill --signal 9 --full: refused for --full, signal left out of the pgrep" 'pkill --signal 9 --full x' 'pgrep --full -l x'
+not_says "…and not taken for an option after the pattern" 'pkill --signal 9 --full x' 'stands after the pattern'
+refused "pgrep --full | xargs kill" 'pgrep --full x | xargs kill'
+refused "kill -s KILL \`pgrep -f x\`: the signal's value is no pid" 'kill -s KILL `pgrep -f x`'
+allowed "unread quotes with no kill in them pass" 'echo "it'"'"'s'
+allowed "pgrep -f x | grep y; echo done | xargs echo: no kill" 'pgrep -f x | grep y; echo done | xargs echo'
+
 echo "== COST: no interpreter on an ordinary command =="
 # Shims count launches. Each is built inside bash with `type -P`, so it names
 # the real tool and cannot call itself; `rm` would be skipped (the harness's

@@ -37,6 +37,14 @@ heredoc that mentions pkill pass. Read inside: `bash -c '…'`, `eval`, `$( … 
 and backticks in quoted words, and the remote command of `ssh` — a pkill on
 the other machine hits the same kind of processes there.
 
+The reader drops the separators, so a pipe is not told from `;`: after
+`pgrep -f`, any later `xargs … kill` of the same command is read as the end of
+its pipe. That errs toward refusing, inside the guard's scope. A command whose
+quotes cannot be read is refused when it names what the hook's prefilter looks
+for — pkill, killall, or pgrep with kill — and passes otherwise. procps long
+options are read too: `--full` is -f. All three were open in 2.100.0 and found
+by a review of its push (workitem, DL #4).
+
 Not modelled: a loop over pgrep's output (`for p in $(pgrep -f x); do kill
 $p; done`), aliases and functions.
 
@@ -65,6 +73,9 @@ _MAX_DEPTH = 4
 # BSD pgrep/pkill (macOS), option letters: without a value, and with one.
 _PG_FLAGS = set("ILafilnoqvx")
 _PG_VALUE = set("FGPUdgtu")
+# procps (Linux) long options that take a value, and the one that means -f.
+_PG_LONG_VALUE = {"signal", "delimiter", "pgroup", "group", "session", "terminal", "euid", "uid",
+                  "parent", "pidfile", "older", "ns", "nslist", "runstates", "env", "cgroup"}
 # BSD killall: options with a value.
 _KA_VALUE = {"-u", "-t", "-c"}
 
@@ -79,6 +90,17 @@ _PREFIX_VALUE = {
 }
 _SSH_VALUE = set("BbcDEeFIiJLlmOoPpQRSWw")
 _REDIR = re.compile(r"^(\d*)(>>?|<<?<?|>&|<&|&>>?|>\||<>)$")
+
+# What a command whose quotes could not be read is still refused for: the
+# scope of the hook's prefilter — pkill, killall, or pgrep and kill together —
+# as words, a path before them allowed (`/usr/bin/pkill`). 2.100.0 left the
+# path and the pair out, and let both through unread (review of the push).
+_W = r"(?<![\w.-]){}(?![\w-])"
+_UNREAD = re.compile("|".join([
+    _W.format("(?:pkill|killall)"),
+    _W.format("pgrep") + r"[\s\S]*" + _W.format("kill"),
+    _W.format("kill") + r"[\s\S]*" + _W.format("pgrep"),
+]))
 
 
 def _strip_redirections(argv):
@@ -100,7 +122,19 @@ def _strip_redirections(argv):
 def _command_word(argv):
     """Index of the word the shell runs: past assignments (`X=1`) and the
     prefixes that run the word after them (`sudo`, `timeout 5`, `xargs -n1`)."""
-    k = 0
+    return _walk(argv)[0]
+
+
+def _through_xargs(argv):
+    """The command word, when `xargs` stands among the prefixes before it — `xargs
+    kill`, `sudo xargs kill`, `xargs -I{} sudo kill {}` — else None."""
+    k, passed = _walk(argv)
+    return k if k is not None and "xargs" in passed else None
+
+
+def _walk(argv):
+    """(index of the command word or None, the prefixes passed on the way)."""
+    k, passed = 0, set()
     while k < len(argv):
         w = argv[k]
         if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w):
@@ -108,6 +142,7 @@ def _command_word(argv):
             continue
         base = os.path.basename(w)
         if base in _PREFIX or base == "timeout":
+            passed.add(base)
             values = _PREFIX_VALUE.get(base, set())
             k += 1
             while k < len(argv) and argv[k].startswith("-") and argv[k] != "-":
@@ -115,17 +150,8 @@ def _command_word(argv):
             if base == "timeout" and k < len(argv):
                 k += 1  # the duration
             continue
-        return k
-    return None
-
-
-def _runs_xargs(argv):
-    """The first word past assignments is `xargs`."""
-    for w in argv:
-        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w):
-            continue
-        return os.path.basename(w) == "xargs"
-    return False
+        return k, passed
+    return None, passed
 
 
 def _substitutions(word):
@@ -208,7 +234,11 @@ def _read_options(tool, args):
             i += 1
             continue
         opts.append(w)
-        if tool == "killall":
+        if w.startswith("--"):
+            if "=" not in w and w[2:] in _PG_LONG_VALUE and i + 1 < len(args):
+                opts.append(args[i + 1])
+                i += 1
+        elif tool == "killall":
             if w in _KA_VALUE and i + 1 < len(args):
                 opts.append(args[i + 1])
                 i += 1
@@ -228,7 +258,12 @@ def _letters(opts):
     """Option letters of pgrep/pkill as given, up to a letter that takes a value."""
     out = set()
     for w in opts:
-        if not w.startswith("-") or w.startswith("--") or _is_signal(w):
+        if w.startswith("--"):
+            name = w[2:].split("=", 1)[0]
+            if name and "full".startswith(name):
+                out.add("f")
+            continue
+        if not w.startswith("-") or _is_signal(w):
             continue
         for c in w[1:]:
             out.add(c)
@@ -242,7 +277,7 @@ def _signal_zero(argv):
     for i, w in enumerate(argv[1:], 1):
         if w in ("-0", "-SIG0"):
             return True
-        if w == "-s" and i + 1 < len(argv) and argv[i + 1] in ("0", "SIG0"):
+        if w in ("-s", "-n") and i + 1 < len(argv) and argv[i + 1] in ("0", "SIG0"):
             return True
         if not w.startswith("-"):
             break
@@ -252,11 +287,17 @@ def _signal_zero(argv):
 def _pgrep_line(opts, pats, late):
     """The read that comes first: pgrep with the same choice of processes, -l
     to see each command line, options before the patterns."""
-    keep = []
-    for w in opts + late:
+    keep, words, i = [], opts + late, 0
+    while i < len(words):
+        w = words[i]
+        if w.startswith("--signal"):
+            i += 1 if "=" in w else 2
+            continue
         if w.startswith("-") and (_is_signal(w) or w == "-I"):
+            i += 1
             continue
         keep.append(w)
+        i += 1
     if "l" not in _letters(keep):
         keep = ["-fl" if w == "-f" else w for w in keep]
         if "l" not in _letters(keep):
@@ -288,7 +329,7 @@ def _findings(command, where=None, depth=0):
     try:
         commands = [_strip_redirections(a) for a in simple_commands(command)]
     except ValueError:
-        if re.search(r"(?<![\w./-])(pkill|killall)(?![\w-])", command):
+        if _UNREAD.search(command):
             return [("unread", {"command": command, "where": where})]
         return []
     found = []
@@ -312,7 +353,14 @@ def _findings(command, where=None, depth=0):
                 # `kill $(pgrep -f x)`: unquoted, the reader ends kill's words
                 # at `$` and gives pgrep's its own; with backticks kill is left
                 # with no pid at all. Quoted, the substitution stays in a word.
-                operands = [w for w in run[1:] if not w.startswith("-")]
+                operands, j = [], 1
+                while j < len(run):
+                    if run[j] in ("-s", "-n"):
+                        j += 2
+                        continue
+                    if not run[j].startswith("-"):
+                        operands.append(run[j])
+                    j += 1
                 scripts = []
                 if (not operands or operands[-1].endswith("$")) and nxt_run \
                         and os.path.basename(nxt_run[0]) == "pgrep":
@@ -334,18 +382,23 @@ def _findings(command, where=None, depth=0):
                                                   "pats": pats, "late": late,
                                                   "command": shlex.join([w for w in run if w != "$"]) + " $(" + shlex.join(pg) + ")",
                                                   "where": where}))
-            elif tool == "pgrep" and nxt and _runs_xargs(nxt):
-                # `pgrep -f x | xargs kill`: the pipe is a separator to the
-                # reader, so the pair is read as neighbours.
-                xk = _command_word(nxt)
-                if xk is not None and os.path.basename(nxt[xk]) == "kill" \
-                        and not _signal_zero(nxt[xk:]):
-                    opts, pats, late = _read_options("pgrep", run[1:])
-                    if "f" in _letters(opts):
-                        found.append(("pattern", {"tool": "pgrep -f … | xargs kill", "opts": opts,
-                                                  "pats": pats, "late": late,
-                                                  "command": shlex.join(run) + " | " + shlex.join(nxt[xk:]),
-                                                  "where": where}))
+            elif tool == "pgrep":
+                # `pgrep -f x | … | xargs kill`: a pipe is a separator to the
+                # reader, so any later `xargs … kill` of the same command is
+                # read as its end — a stage between (`grep -v grep`) and a
+                # prefix (`sudo xargs`) included. Errs toward refusing: a later
+                # `xargs kill` fed from elsewhere is refused too.
+                opts, pats, late = _read_options("pgrep", run[1:])
+                if "f" in _letters(opts):
+                    for later in commands[n + 1:]:
+                        xk = _through_xargs(later)
+                        if xk is not None and os.path.basename(later[xk]) == "kill" \
+                                and not _signal_zero(later[xk:]):
+                            found.append(("pattern", {"tool": "pgrep -f … | xargs kill", "opts": opts,
+                                                      "pats": pats, "late": late,
+                                                      "command": shlex.join(run) + " | … " + shlex.join(later),
+                                                      "where": where}))
+                            break
         for script, inner_where in _inner_scripts(argv):
             found.extend(_findings(script, inner_where or where, depth + 1))
     return found
@@ -363,9 +416,9 @@ def _message(findings):
         on = f" (inside `{where} …`)" if where else ""
         if kind == "unread":
             lines += [
-                f"[kill-guard] Refused: a command that names pkill/killall, and its quotes could not be read{on}.",
-                "  Whether it signals processes chosen by a pattern could not be told. Write it with",
-                "  plain quotes ('…' or \"…\", not $'…'), or split it so the pkill/killall stands alone.",
+                f"[kill-guard] Refused: a command that names pkill, killall, or pgrep beside kill, and its",
+                f"  quotes could not be read{on}. Whether it signals processes a pattern chose could not be",
+                "  told. Write it with plain quotes ('…' or \"…\", not $'…'), or give the kill a call of its own.",
                 "",
             ]
             continue
