@@ -1,7 +1,8 @@
 #!/bin/bash
-# shellwords.test.sh — RED TESTS for the reader two guards share,
-# plugins/{vdm-git,vdm-comms}/lib/shellwords.py (Sidetrack #18,
-# docs/tasks/crystal-wake/workitem.md).
+# shellwords.test.sh — RED TESTS for the reader three guards share,
+# plugins/{vdm,vdm-git,vdm-comms}/lib/shellwords.py (Sidetrack #18,
+# docs/tasks/crystal-wake/workitem.md; the vdm copy since vdm 2.100.0, for
+# kill-guard — docs/tasks/bash-kill-guard/workitem.md).
 #
 # The reader promises the shell's own reading of a command, as far as a guard
 # needs it:
@@ -17,8 +18,8 @@
 #
 # The cases run against every copy of the file. check-lib-sync keeps the copies
 # byte-identical; this suite says what the bytes must do. It also runs
-# git-guard's case table, the reader's heaviest user: a change to the reader
-# alone runs this suite and not git-guard's.
+# git-guard's case table, the reader's heaviest user, and kill-guard's suite:
+# a change to the reader alone runs this suite and not theirs.
 #
 # Run: bash tests/shellwords.test.sh   (exit 0 = all pass)
 set -u
@@ -126,14 +127,20 @@ for lib in "$REPO_ROOT"/plugins/*/lib; do
   if [ "$ran" -ge 24 ]; then ok "canary: all $ran cases ran"
   else bad "canary: all cases ran" "only $ran — the cases were cut or the reader did not load"; fi
 done
-if [ "$copies" = 2 ]; then ok "canary: both copies were read (vdm-git, vdm-comms)"
-else bad "canary: both copies were read" "found $copies"; fi
+if [ "$copies" = 3 ]; then ok "canary: all three copies were read (vdm, vdm-git, vdm-comms)"
+else bad "canary: all three copies were read" "found $copies"; fi
 
 echo ""
 echo "== git-guard's case table, the reader's heaviest user =="
 CASES_OUT=$(python3 "$REPO_ROOT/scripts/test-git-guard-hook.py" 2>&1); RC=$?
 if [ "$RC" = 0 ]; then ok "every case holds ($(printf '%s\n' "$CASES_OUT" | tail -1))"
 else bad "every case holds" "$(printf '%s\n' "$CASES_OUT" | grep -A1 '✗' | head -20)"; fi
+
+echo ""
+echo "== kill-guard's suite, the reader's newest user =="
+KG_OUT=$(bash "$REPO_ROOT/tests/kill-guard.test.sh" 2>&1); RC=$?
+if [ "$RC" = 0 ]; then ok "kill-guard holds ($(printf '%s\n' "$KG_OUT" | tail -1))"
+else bad "kill-guard holds" "$(printf '%s\n' "$KG_OUT" | grep '✗' | head -20)"; fi
 
 printf '\nshellwords: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

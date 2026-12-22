@@ -174,6 +174,23 @@ else
     fi
   done
 fi
+# kill-guard (vdm 2.100.0): the ordinary payloads above never reach its
+# interpreter, so the spaced root is proven by a kill it must refuse.
+kg_cmd=$(jq -r '[.hooks.PreToolUse[]?.hooks[]? | .command | select(test("kill-guard-hook"))][0] // empty' \
+           "$REPO_ROOT/plugins/vdm/hooks/hooks.json" 2>/dev/null)
+if [ -z "$kg_cmd" ]; then
+  bad "kill-guard PreToolUse command is present in vdm/hooks/hooks.json"
+else
+  kill_payload=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"pkill -f x -n"},"session_id":"t","cwd":"%s"}' "$PROJ")
+  for mode in text env; do
+    run_hook "$SPACED/vdm" "$kg_cmd" "$mode" "$kill_payload"
+    if [ "$RC" = 2 ]; then
+      ok "kill-guard blocks \`pkill -f x -n\` from a root with a space [$mode]"
+    else
+      bad "kill-guard blocks \`pkill -f x -n\` from a root with a space [$mode]" "exit $RC, expected 2"
+    fi
+  done
+fi
 
 # CEILINGS AND SCOPE — the config half of "a blocking hook that cannot finish is
 # simply off". The harness cancels a hook that reaches its `timeout`, and on
