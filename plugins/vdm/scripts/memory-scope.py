@@ -8,10 +8,11 @@ harness's `~/.claude/projects/<project>/memory/`. Each carries, next to its
     project   the lesson is about this project's subject — it lives here
     hq        how an HQ works: letters, meetings, the ball, questions to the owner
     conduct   how the assistant works, in any project
+    owner     a standing fact about the owner as a person, true in any project
 
-and, once an `hq` or `conduct` lesson has a home outside the project, a
+and, once an `hq`, `conduct` or `owner` lesson has a home outside the project, a
 `shared: <address>` — the rule in `~/.claude/vdm/rules.md`, a skill section, a
-README section. With `shared` set the local record is a pointer.
+README section, `owner.md`. With `shared` set the local record is a pointer.
 
 Why (owner, 2026-10-07, to an HQ that kept a procedural lesson in its own
 memory): «Твоя память по процедурным вещам которые полезны другим HQ не может
@@ -29,6 +30,14 @@ carried its neighbours for six weeks. Since the owner's word of that day a
 lesson that has an owning skill or tool is handed to it in the same turn, and
 the collection takes the rest (crystal hq-lessons-core, Sidetrack #2).
 
+`owner` came from the same collection (owner's decision 2026-11-04, crystal
+hq-lessons-core, DL #1): three facts about the owner — how to reach them, in
+which zone to give a time, how they read an agent's estimate — sat in three
+projects' memory, and no other session saw them. They are not rules of conduct
+and are not folded into the layer: each is a line of `~/.claude/vdm/owner.md`,
+which `owner-facts.sh` loads into every session, put there in the turn the
+record is written.
+
 "Next to `type`" means wherever `type` is: at the top of the frontmatter, or
 under `metadata:` as the harness writes it. Measured 2026-10-07 on this
 machine: 463 records with `type` on top, 782 under `metadata:`. Both are read.
@@ -39,10 +48,16 @@ Modes:
                                      written without a valid `scope`, or an
                                      `hq` or `conduct` record with no home yet;
                                      else nothing
-    memory-scope.py check <project>  one session-start line naming `hq` and
-                                     `conduct` records not lifted yet, and one for
-                                     pointers to a rule the layer no longer has;
-                                     else nothing
+    memory-scope.py check <project>  one session-start line naming `hq`,
+                                     `conduct` and `owner` records not lifted yet,
+                                     and one for pointers to a rule the layer no
+                                     longer has; else nothing
+    memory-scope.py unscoped <project>
+                                     the worklist of a pass over old records: every
+                                     record of the project, in both directories,
+                                     without a valid `scope`, with its description;
+                                     exit 1 while any is left, 0 when none is
+                                     (crystal hq-lessons-core, DL #3)
 
 A reminder fails open: any error is silence, never a blocked write.
 
@@ -54,7 +69,9 @@ import os
 import re
 import sys
 
-SCOPES = ("project", "hq", "conduct")
+SCOPES = ("project", "hq", "conduct", "owner")
+LIFTED = ("hq", "conduct", "owner")   # a lesson that leaves the project
+OWNER_FACTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "owner-facts.sh")
 FRONTMATTER = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
 READ_LIMIT = 16384
 
@@ -68,6 +85,11 @@ def field(fm, name):
     value = m.group(1)
     if value.startswith("#"):
         return ""
+    if value[:1] not in ("'", '"'):
+        # A plain YAML scalar ends where ` #` starts a comment: two records on
+        # this machine wrote `scope: project   # why` and were reminded as
+        # carrying an unknown class (2026-12-23).
+        value = re.split(r"[ \t]+#", value, maxsplit=1)[0]
     return unquote(value).strip()
 
 
@@ -135,21 +157,32 @@ def hook():
              "and keep this record as a pointer. No owner to name → leave it without `shared:`: the access "
              "layer's collection takes it." % name)
         return 0
+    if scope == "owner" and not field(fm, "shared"):
+        emit("[memory-scope] %s: a fact about the owner, not in the owner's file yet. Put it there in this "
+             "turn: read it whole first — ~/.claude/vdm/owner.md; the fact may be there, and then that line is "
+             "corrected — or add one line, the fact and what follows from it for whoever writes to the owner. "
+             "Measure the file against its budget with \"%s\" --measure (over it: merge lines). Then set "
+             "`shared: owner.md` and keep this record as a pointer. Not about the owner as a person — a "
+             "procedure is `conduct`, this project's subject is `project`; and what is private (family, "
+             "health, money, addresses) stays here, as `project`: that file reaches every session."
+             % (name, OWNER_FACTS))
+        return 0
     if scope in SCOPES:
         return 0
     if scope:
-        what = "`scope: %s` is not one of project | hq | conduct" % scope
+        what = "`scope: %s` is not one of project | hq | conduct | owner" % scope
     else:
         what = "no `scope:`"
     msg = (
         "[memory-scope] %s: %s. Say whose lesson this is, next to `type:` (at the top, or under "
         "`metadata:` where `type` is): project — about this project's subject; hq — how an HQ works "
         "(letters, meetings, the ball, questions to the owner); conduct — how the assistant works in any "
-        "project. A conduct lesson is folded into the shared rules in this turn (/vdm:learn → Cross-project "
-        "rules); an hq lesson goes to the skill or tool that owns the missed step, in this turn too — the "
-        "access layer collects only those with no owner to name. Once it has a home, add "
-        "`shared: <address>` (a rule in ~/.claude/vdm/rules.md, a skill section) and keep this record as a "
-        "pointer." % (name, what))
+        "project; owner — a standing fact about the owner as a person, true in any project. A conduct lesson "
+        "is folded into the shared rules in this turn (/vdm:learn → Cross-project rules); an owner fact goes "
+        "into ~/.claude/vdm/owner.md as a line, in this turn too; an hq lesson goes to the skill or tool that "
+        "owns the missed step, in this turn too — the access layer collects only those with no owner to "
+        "name. Once it has a home, add `shared: <address>` (a rule in ~/.claude/vdm/rules.md, a skill "
+        "section, owner.md) and keep this record as a pointer." % (name, what))
     emit(msg)
     return 0
 
@@ -213,7 +246,7 @@ def check(project):
                 fm = frontmatter(path)
             except OSError:
                 continue
-            if fm is None or field(fm, "scope") not in ("hq", "conduct"):
+            if fm is None or field(fm, "scope") not in LIFTED:
                 continue
             shared = field(fm, "shared")
             if shared:
@@ -236,12 +269,58 @@ def check(project):
     if not waiting:
         return 0
     shown = ", ".join(waiting[:3]) + (" and %d more" % (len(waiting) - 3) if len(waiting) > 3 else "")
-    print("[vdm] memory: %d lesson(s) marked hq or conduct are not lifted yet (no `shared:`): %s. A "
-          "conduct one is folded into the shared rules now — /vdm:learn → Cross-project rules; an hq one "
+    print("[vdm] memory: %d lesson(s) marked hq, conduct or owner are not lifted yet (no `shared:`): %s. "
+          "A conduct one is folded into the shared rules now — /vdm:learn → Cross-project rules; an owner "
+          "fact goes into ~/.claude/vdm/owner.md as a line — /vdm:learn → Facts about the owner; an hq one "
           "goes to the skill or tool that owns the missed step, by a brief to the agent that ships it; the "
           "access layer collects those with no owner to name. Once a lesson has its home, set "
           "`shared: <address>` and keep the record as a pointer." % (len(waiting), shown))
     return 0
+
+
+def unscoped(project):
+    """The worklist of a pass over old records (crystal hq-lessons-core, DL #3).
+
+    The index MEMORY.md shows no `scope`, and the harness's own directory is not
+    in it at all: a pass told to "go through MEMORY.md" cannot see what is left.
+    This lists, from both directories, every record without a valid `scope`,
+    with its description to classify it by; exit 1 while any is left. With none
+    left it says how many records the pass marked as lessons to lift."""
+    left = []
+    lift = 0
+    total = 0
+    for d in memory_dirs(project):
+        if not os.path.isdir(d):
+            continue
+        for name in sorted(os.listdir(d)):
+            path = os.path.join(d, name)
+            if not is_record(path) or not os.path.isfile(path):
+                continue
+            try:
+                fm = frontmatter(path)
+            except OSError:
+                continue
+            if fm is None:
+                continue  # not the shape this contract is about, as in the hook
+            total += 1
+            scope = field(fm, "scope")
+            if scope in SCOPES:
+                if scope in LIFTED and not field(fm, "shared"):
+                    lift += 1
+                continue
+            desc = field(fm, "description") or ""
+            if len(desc) > 110:
+                desc = desc[:109].rstrip() + "…"
+            what = path + (" (scope: %s)" % scope if scope else "")
+            left.append(what + (" — " + desc if desc else ""))
+    if not left:
+        print("memory-scope: every record names its scope (%d record(s)); %d marked hq, conduct or owner "
+              "are not lifted yet." % (total, lift))
+        return 0
+    print("memory-scope: %d record(s) without a valid scope, of %d:" % (len(left), total))
+    for line in left:
+        print("  " + line)
+    return 1
 
 
 def main(argv):
@@ -250,6 +329,8 @@ def main(argv):
             return hook()
         if argv[:1] == ["check"] and len(argv) > 1:
             return check(argv[1])
+        if argv[:1] == ["unscoped"] and len(argv) > 1:
+            return unscoped(argv[1])
     except Exception:  # a reminder fails open
         return 0
     return 0

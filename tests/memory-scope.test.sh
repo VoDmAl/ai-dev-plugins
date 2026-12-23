@@ -29,6 +29,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOOK="${MEMORY_SCOPE_HOOK:-$REPO_ROOT/plugins/vdm/scripts/memory-scope-hook.sh}"
 CHECK="${MEMORY_SCOPE_CHECK:-$REPO_ROOT/plugins/vdm/scripts/memory-scope-check.sh}"
+PY="${MEMORY_SCOPE_PY:-$REPO_ROOT/plugins/vdm/scripts/memory-scope.py}"
 
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); printf '  ✓ %s\n' "$1"; }
@@ -36,6 +37,7 @@ bad() { FAIL=$((FAIL+1)); printf '  ✗ %s\n' "$1"; [ -n "${2:-}" ] && printf ' 
 says()     { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1" "output did not mention: $3" ;; esac; }
 says_not() { [ -n "$2" ] || { bad "$1" "output is empty — absence proves nothing there; assert silence instead"; return; }; case "$2" in *"$3"*) bad "$1" "output should not mention: $3" ;; *) ok "$1" ;; esac; }
 silent()   { if [ -z "$2" ]; then ok "$1"; else bad "$1" "expected no output, got: $2"; fi; }
+eq()       { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3], got [$2]"; fi; }
 
 TMP=$(mktemp -d 2>/dev/null || mktemp -d -t memscope)
 trap 'rm -rf "$TMP"' EXIT
@@ -57,7 +59,8 @@ rec "$PROJ/.claude/memory/no-scope.md" $'name: no-scope\ntype: feedback'
 out="$(hook "$PROJ/.claude/memory/no-scope.md")"
 says "RED: no scope ⇒ a reminder" "$out" "no \`scope:\`"
 says "…naming the record" "$out" "no-scope.md"
-says "…and the three classes" "$out" "conduct — how the assistant works"
+says "…and the classes" "$out" "conduct — how the assistant works"
+says "RED: …the owner's among them" "$out" "owner — a standing fact about the owner"
 if printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["hookSpecificOutput"]["hookEventName"]=="PostToolUse"' 2>/dev/null; then
   ok "…as PostToolUse additionalContext, not as an error"
 else
@@ -72,7 +75,14 @@ silent "scope at the top ⇒ silent" "$(hook "$PROJ/.claude/memory/top.md")"
 rec "$PROJ/.claude/memory/nested.md" $'name: nested\nmetadata:\n  type: feedback\n  scope: project'
 silent "RED: scope under metadata: ⇒ silent" "$(hook "$PROJ/.claude/memory/nested.md")"
 rec "$PROJ/.claude/memory/odd.md" $'name: odd\ntype: feedback\nscope: everyone'
-says "a value outside the three is named" "$(hook "$PROJ/.claude/memory/odd.md")" "\`scope: everyone\` is not one of"
+says "a value outside the classes is named" "$(hook "$PROJ/.claude/memory/odd.md")" "\`scope: everyone\` is not one of"
+# Field case (2026-12-23): two records on this machine carry a YAML comment after
+# the value — `scope: project   # why it is this project's` — and were reminded
+# as carrying an unknown class. In YAML a ` #` after a plain value starts a comment.
+rec "$PROJ/.claude/memory/commented.md" $'name: commented\ntype: feedback\nscope: project   # about this repository only'
+silent "RED: a YAML comment after the value is not part of it" "$(hook "$PROJ/.claude/memory/commented.md")"
+rec "$PROJ/.claude/memory/quoted-hash.md" $'name: quoted-hash\ntype: feedback\nscope: "project # not a comment inside quotes"'
+says "…but inside quotes it is the value" "$(hook "$PROJ/.claude/memory/quoted-hash.md")" "is not one of"
 
 echo "== a conduct lesson is folded in the turn it is written (rules-dream) =="
 rec "$PROJ/.claude/memory/conduct-new.md" $'name: conduct-new\ntype: feedback\nscope: conduct'
@@ -92,6 +102,18 @@ says "…and one with no owner is left to the collection" "$out" "collection tak
 rec "$PROJ/.claude/memory/hq-new.md" $'name: hq-new\ntype: feedback\nscope: hq\nshared: vdm-comms:letters §2 (brief x)'
 silent "RED: …with its home named ⇒ silent" "$(hook "$PROJ/.claude/memory/hq-new.md")"
 
+echo "== a fact about the owner goes to the owner's file (hq-lessons-core, DL #1) =="
+rec "$PROJ/.claude/memory/owner-new.md" $'name: owner-new\ntype: user\nscope: owner'
+out="$(hook "$PROJ/.claude/memory/owner-new.md")"
+says "RED: an owner fact with no home ⇒ put into the owner's file now" "$out" "~/.claude/vdm/owner.md"
+says "…read whole first: the fact may be there" "$out" "read it whole"
+says "…with the budget measured" "$out" 'owner-facts.sh\" --measure'
+says "…then the pointer" "$out" "shared: owner.md"
+rec "$HMEM/owner-nested.md" $'name: owner-nested\nmetadata:\n  type: user\n  scope: owner'
+says "RED: …read under metadata: too" "$(hook "$HMEM/owner-nested.md")" "shared: owner.md"
+rec "$PROJ/.claude/memory/owner-up.md" $'name: owner-up\ntype: user\nscope: owner\nshared: owner.md'
+silent "RED: an owner fact with its home named ⇒ silent" "$(hook "$PROJ/.claude/memory/owner-up.md")"
+
 echo "== what is not a record is left alone =="
 printf '# index\n- [x](x.md)\n' > "$PROJ/.claude/memory/MEMORY.md"
 silent "the MEMORY.md index ⇒ silent" "$(hook "$PROJ/.claude/memory/MEMORY.md")"
@@ -104,7 +126,7 @@ silent "a Read ⇒ silent" "$out"
 rc=0; hook "$PROJ/.claude/memory/no-scope.md" >/dev/null || rc=$?
 [ "$rc" -eq 0 ] && ok "the reminder never blocks — exit 0" || bad "the reminder never blocks — exit 0" "exit $rc"
 
-echo "== session start names hq and conduct lessons not lifted yet =="
+echo "== session start names hq, conduct and owner lessons not lifted yet =="
 rm -f "$PROJ/.claude/memory/"*.md "$HMEM/"*.md
 out="$(CLAUDE_PROJECT_DIR="$PROJ" bash "$CHECK" </dev/null)"
 silent "nothing waiting ⇒ silent" "$out"
@@ -113,8 +135,11 @@ rec "$HMEM/conduct-waits.md" $'name: conduct-waits\nmetadata:\n  type: feedback\
 rec "$PROJ/.claude/memory/already-up.md" $'name: already-up\ntype: feedback\nscope: conduct\nshared: rules.md → Disagree with the user out loud'
 rec "$PROJ/.claude/memory/local.md" $'name: local\ntype: project\nscope: project'
 rec "$PROJ/.claude/memory/empty-shared.md" $'name: empty-shared\ntype: feedback\nscope: hq\nshared:'
+# In the harness's directory: the line names three and counts the rest, and the
+# three it names below are each asserted.
+rec "$HMEM/owner-waits.md" $'name: owner-waits\nmetadata:\n  type: user\n  scope: owner'
 out="$(CLAUDE_PROJECT_DIR="$PROJ" bash "$CHECK" </dev/null)"
-says "RED: three lessons are waiting" "$out" "3 lesson(s) marked hq or conduct"
+says "RED: four lessons are waiting" "$out" "4 lesson(s) marked hq, conduct or owner"
 # An ordinary session with a live HQ session of the project: lifting lessons is
 # that session's (hq-session-quiet, DL #2). A python sleeper: macOS hides a platform
 # binary's environment (`sleep`).
@@ -130,10 +155,10 @@ mkdir -p "$HOME/.claude/sessions"
 jq -n --argjson pid "$HQ_PID" --arg cwd "$(cd "$PROJ" && pwd -P)" --arg sock "$HQSOCKS/hq.sock" \
   '{pid:$pid, sessionId:"sid-hq", cwd:$cwd, messagingSocketPath:$sock}' > "$HOME/.claude/sessions/hq.json"
 silent "RED: an ordinary session with a live HQ session hears none of it" "$(CLAUDE_PROJECT_DIR="$PROJ" bash "$CHECK" </dev/null)"
-says "RED: the HQ session does" "$(VDX_HQ=1 CLAUDE_PROJECT_DIR="$PROJ" bash "$CHECK" </dev/null)" "3 lesson(s) marked hq or conduct"
+says "RED: the HQ session does" "$(VDX_HQ=1 CLAUDE_PROJECT_DIR="$PROJ" bash "$CHECK" </dev/null)" "4 lesson(s) marked hq, conduct or owner"
 kill "$HQ_PID" 2>/dev/null
 for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$HQ_PID" 2>/dev/null || break; python3 -c 'import time; time.sleep(0.2)'; done
-says "RED: closed, the ordinary session hears it again" "$(CLAUDE_PROJECT_DIR="$PROJ" bash "$CHECK" </dev/null)" "3 lesson(s) marked hq or conduct"
+says "RED: closed, the ordinary session hears it again" "$(CLAUDE_PROJECT_DIR="$PROJ" bash "$CHECK" </dev/null)" "4 lesson(s) marked hq, conduct or owner"
 rm -rf "$HOME/.claude/sessions"
 says "…one from the project's memory" "$out" "hq-waits"
 says "…one from the harness's, found by the project's path" "$out" "conduct-waits"
@@ -141,6 +166,7 @@ says "…an empty shared: is not a home" "$out" "empty-shared"
 says_not "…a lifted lesson is not named" "$out" "already-up"
 says_not "…nor a project lesson" "$out" "local"
 says "RED: …and a conduct one is folded now, through /vdm:learn" "$out" "/vdm:learn → Cross-project rules"
+says "RED: …and an owner fact goes into the owner's file" "$out" "~/.claude/vdm/owner.md"
 out="$(CLAUDE_PROJECT_DIR="$PROJ" VDX_FOCUSED=1 bash "$CHECK" </dev/null)"
 silent "RED: a focused session is not asked to lift lessons (focused-session-quiet)" "$out"
 
@@ -167,6 +193,37 @@ says_not "RED: …nor a live heading with \\\" in a double-quoted shared:" "$out
 rm -f "$HOME/.claude/vdm/rules.md"
 out="$(CLAUDE_PROJECT_DIR="$PROJ" bash "$CHECK" </dev/null)"
 silent "without a rules file there is nothing to compare with ⇒ silent" "$out"
+
+echo "== a pass over old records: the worklist (hq-lessons-core, DL #3) =="
+# 937 records on this machine named no scope (2026-12-23), and the index
+# MEMORY.md shows none of it — nor the harness's directory. The pass needs a list
+# of what is left, from both directories, that ends at zero.
+rm -f "$PROJ/.claude/memory/"*.md "$HMEM/"*.md
+rec "$PROJ/.claude/memory/old-one.md" $'name: old-one\ndescription: "An old lesson about the release script"\ntype: feedback'
+rec "$HMEM/old-two.md" $'name: old-two\ndescription: The harness wrote this one\nmetadata:\n  type: feedback'
+rec "$PROJ/.claude/memory/old-odd.md" $'name: old-odd\ntype: feedback\nscope: everyone'
+rec "$PROJ/.claude/memory/fine.md" $'name: fine\ntype: project\nscope: project'
+rec "$PROJ/.claude/memory/fine-owner.md" $'name: fine-owner\ntype: user\nscope: owner\nshared: owner.md'
+rec "$PROJ/.claude/memory/fine-comment.md" $'name: fine-comment\ntype: feedback\nscope: project  # a comment'
+printf 'no frontmatter at all\n' > "$PROJ/.claude/memory/plain.md"
+printf '# index\n- [x](old-one.md)\n' > "$PROJ/.claude/memory/MEMORY.md"
+out="$(python3 "$PY" unscoped "$PROJ")"; rc=$?
+says "RED: the worklist counts what is left" "$out" "3 record(s) without a valid scope"
+says "…a record with no scope, by its full path" "$out" "$PROJ/.claude/memory/old-one.md"
+says "…with its description, to classify by" "$out" "An old lesson about the release script"
+says "RED: …the harness's directory too, which MEMORY.md does not name" "$out" "$HMEM/old-two.md"
+says "…and a value outside the classes, with the value" "$out" "old-odd.md (scope: everyone)"
+says_not "…not a record that names its scope" "$out" "fine.md"
+says_not "…nor one with a comment after the value" "$out" "fine-comment"
+says_not "…nor the index" "$out" "MEMORY.md"
+eq "RED: something left ⇒ exit 1" "$rc" "1"
+rec "$PROJ/.claude/memory/old-one.md" $'name: old-one\ntype: feedback\nscope: project'
+rec "$HMEM/old-two.md" $'name: old-two\nmetadata:\n  type: feedback\n  scope: conduct'
+rec "$PROJ/.claude/memory/old-odd.md" $'name: old-odd\ntype: feedback\nscope: hq'
+out="$(python3 "$PY" unscoped "$PROJ")"; rc=$?
+says "RED: nothing left ⇒ the pass is over, and says so" "$out" "every record names its scope"
+says "RED: …and names what the pass found to lift" "$out" "2 marked hq, conduct or owner"
+eq "RED: …exit 0" "$rc" "0"
 
 echo "== wiring =="
 hj="$REPO_ROOT/plugins/vdm/hooks/hooks.json"

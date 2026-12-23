@@ -55,6 +55,14 @@ Open the answer with **what is established**: each line a fact with its number
 or its source. A fact you could not get is named as missing, with what hangs
 on it.
 
+When the choice is a form that something shared reads — a task line with its
+date, a field another tool parses, the names written in `who` — how the other
+projects already write it is one of these facts. Read it in two or three
+projects that use the same tool (`/vdm:intercom directory -v` gives their
+paths): their configuration and the lines themselves. Each option in step 4
+then says where it matches them and where it differs, before the user picks; a
+difference with no reason given is a defect.
+
 ### 3. The need behind the question
 
 Say in a sentence or two what the user is trying to get, in terms of what they
@@ -123,6 +131,10 @@ decided, what stays open and with whom, and the next step.
   with the undecided points listed in it: «Никаких открытых вопросов … не должно
   быть». What cannot be decided now gets an owner and a date in Next actions,
   not a place in the deliverable. Step 6.
+- **A shared form chosen alone.** An option proposed a format for dated task
+  lines and the names for `who`; the user asked whether the other projects did
+  it that way. None did, and the decision was reversed. Five minutes of reading
+  belonged before the first option. Step 2.
 - **«А есть решение лучше?»** The answer that held began with where the need
   for a check came from: one fact stored twice. With one copy there was nothing
   left to check. Step 3.

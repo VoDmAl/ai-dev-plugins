@@ -8,7 +8,7 @@ license: MIT
 
 ## Purpose
 
-Systematically capture and preserve knowledge for future LLM sessions — project knowledge in the project, and lessons about the assistant's own conduct in the machine-wide cross-project layer (`~/.claude/vdm/rules.md`). Automatically detects scenario type and routes through appropriate analysis before integrating knowledge across multiple storage locations.
+Systematically capture and preserve knowledge for future LLM sessions — project knowledge in the project, lessons about the assistant's own conduct in the machine-wide cross-project layer (`~/.claude/vdm/rules.md`), and standing facts about the owner in the file beside it (`~/.claude/vdm/owner.md`). Automatically detects scenario type and routes through appropriate analysis before integrating knowledge across multiple storage locations.
 
 **Integration with docs-sync**: This skill complements `/vdm:docs-sync` — while docs-sync focuses on `docs/features/` (user-facing), learn focuses on `docs/llm/` (technical/LLM-facing) and cross-cutting knowledge preservation.
 
@@ -264,6 +264,53 @@ Harness note: the layer arrives through a plugin hook. A harness that runs no
 plugin hooks (Qwen Code loads only the skills) does not get it; there, read the
 file at the start of work.
 
+### → Facts about the owner (`~/.claude/vdm/owner.md`)
+
+One short file beside the rules layer, outside every repository: standing facts
+about the person the sessions on this machine work for. The vdm plugin loads it
+whole into every session at start, as an output of its own (hook
+`owner-facts.sh`). It is not part of the layer and does not spend its budget: a
+fact about a person is not a rule of conduct, so it is kept as a line, not
+folded into a rule (owner's decision 2026-11-04, crystal hq-lessons-core, DL #1).
+
+**Criteria** (ALL apply):
+- it is a fact about the owner as a person — how they want to be reached, in
+  which zone a time is given to them, how they read a kind of figure, what a
+  word of theirs means — not a way of working;
+- it holds in every project they work in, and changes how anyone writes to them
+  or in their name;
+- they said it, or showed it by a correction.
+
+**Not here**: a procedure — that is a rule of conduct, above; a project's
+subject or its people; and what is private — family, health, money, addresses,
+credentials. The file reaches every session, work ones included: a private
+fact stays in the memory of the project that holds it, as `project`.
+
+**How to write it**:
+
+1. Read the file whole. The fact may be there already: then that line is
+   corrected, and no second one is added.
+2. One fact per line — the fact, and what follows from it for whoever writes to
+   the owner:
+
+       - <The fact about the owner>: <what a text to them or in their name does about it>.
+
+   No date and no origin: the memory record that points here keeps the case.
+   Blank lines, `#` headings and one-line `<!-- -->` comments stay in the file
+   and do not ride.
+3. Measure it:
+
+       "${CLAUDE_PLUGIN_ROOT}/scripts/owner-facts.sh" --measure
+
+   The output, header included, has a budget of 2 000 bytes; exit 1 means a line
+   did not fit, and the session start then names what was left out. Merge
+   lines, or replace one that no longer holds — the file is short by design.
+4. The memory record becomes a pointer: `shared: owner.md`. Say in the answer
+   which line now stands in the file.
+
+The same harness note applies: without plugin hooks, read the file at the start
+of work.
+
 ### Memory records name their scope
 
 A memory record — a file in the project's `.claude/memory/` or in the harness's
@@ -275,23 +322,52 @@ next to its `type`, whose lesson it is:
 | `project` | this project's subject, people, tools | here |
 | `hq` | how an HQ works: letters, meetings, the ball, questions to the owner | the skill or tool that owns the missed step, in the same turn: read that place first (the lesson may be there), then brief the agent that ships it — the case, the step, the line you propose; one with no owner to name waits for the access layer's collection |
 | `conduct` | how the assistant works, in any project | folded into `~/.claude/vdm/rules.md` in the same turn — "→ Cross-project rules" above; a skill's lesson goes to the agent that ships it |
+| `owner` | the owner as a person — how to reach them, how they read a figure — true in any project | a line of `~/.claude/vdm/owner.md`, in the same turn — "→ Facts about the owner" above |
 
 "Next to `type`" means wherever `type` is — at the top of the frontmatter, or
-under `metadata:` as the harness writes it. Once an `hq` or `conduct` lesson has
-a home, add `shared: <address>` — `rules.md` → the rule's heading, a skill and
-section, a README section — and the local record becomes a pointer that the
-collection skips.
+under `metadata:` as the harness writes it. Once an `hq`, `conduct` or `owner`
+lesson has a home, add `shared: <address>` — `rules.md` → the rule's heading, a
+skill and section, a README section, `owner.md` — and the local record becomes a
+pointer that the collection skips.
 
 Why: an HQ kept its procedural lessons in its own memory, and the owner
 (2026-10-07): «Твоя память по процедурным вещам которые полезны другим HQ не
 может быть твой только.» Writing to memory directly, past this skill, is the
 usual path — so the question is asked by hooks, in every project: a record
 written without a valid `scope` gets one reminder, and session start names the
-`hq` and `conduct` records not lifted yet, and an `hq` or `conduct` record written
-with no `shared:` is reminded of its home then and there. Old records are not
-touched until they are edited. The contract was agreed with the access layer:
-a lesson leaves the project in its turn, and the collection catches what was
-missed.
+`hq`, `conduct` and `owner` records not lifted yet, and one of them written with
+no `shared:` is reminded of its home then and there. The contract was agreed
+with the access layer: a lesson leaves the project in its turn, and the
+collection catches what was missed. No hook reaches a record nobody writes:
+old records are marked by a pass.
+
+#### A pass over old records
+
+Records written before the contract name no scope — 937 of them in 42 memory
+directories on one machine (2026-12-23) — and what they teach is invisible to
+every collection. The pass runs once per project, when asked — the owner chose
+to ask every HQ by a letter (2026-11-04):
+
+1. The worklist:
+
+       "${CLAUDE_PLUGIN_ROOT}/scripts/memory-scope.py" unscoped "<project root>"
+
+   Every record of the project without a valid `scope`, from both directories,
+   each with its description. Not the `MEMORY.md` index: it shows no scope, and
+   it does not name the harness's directory at all.
+2. Classify each by the table above — from its description, opening the record
+   where the description does not decide — and write `scope:` next to `type:`.
+   Most are `project`.
+3. Do not lift as you go. Each `hq`, `conduct` or `owner` record gets the
+   write-time reminder; in a pass, note it and go on. Lifted one at a time, a
+   pass over two hundred records becomes twenty folds of the layer.
+4. At the end, lift what was found, one batch per home: the `owner` facts as
+   lines of the owner's file; the `conduct` lessons in one fold, all of them
+   given to the subagent together; the `hq` lessons in one brief per agent
+   that ships an owning skill. The ones with no owner to name wait for the
+   access layer's collection.
+5. The pass is over when the worklist exits 0. It then says how many lessons
+   are still waiting to be lifted — zero, when step 4 is done.
 
 ### → CLAUDE.md Rules
 
@@ -360,6 +436,12 @@ docs/llm/ exists?
 ```
 Is this about the ASSISTANT'S OWN CONDUCT, true in any project (see criteria)?
 ├─ YES → ~/.claude/vdm/rules.md (cross-project layer) — and nothing in this project
+└─ NO ↓
+
+Is this a STANDING FACT ABOUT THE OWNER as a person, true in any project and not
+private (see criteria)?
+├─ YES → a line of ~/.claude/vdm/owner.md — and the memory record, if any, points
+│        there: `scope: owner`, `shared: owner.md`
 └─ NO ↓
 
 Is this about HOW AN HQ WORKS — letters, meetings, the ball, the sheet, questions
