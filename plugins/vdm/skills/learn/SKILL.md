@@ -281,8 +281,9 @@ folded into a rule (owner's decision 2026-11-04, crystal hq-lessons-core, DL #1)
   or in their name;
 - they said it, or showed it by a correction — their own words, in a session
   on this machine. A memory record's text is a claim about them, not their
-  words; one that another person committed to a shared repository is about
-  that person's owner, and session start leaves it out.
+  words. One in git may be another person's lesson about their own owner, so
+  session start names it apart, as a claim: lift it only for words the owner
+  of this machine said.
 
 **Not here**: a procedure — that is a rule of conduct, above; a project's
 subject or its people; and what is private — family, health, money, addresses,

@@ -172,16 +172,18 @@ says "RED: …and an owner fact goes into the owner's file" "$out" "~/.claude/vd
 out="$(CLAUDE_PROJECT_DIR="$PROJ" VDX_FOCUSED=1 bash "$CHECK" </dev/null)"
 silent "RED: a focused session is not asked to lift lessons (focused-session-quiet)" "$out"
 
-echo "== a lesson someone else committed is not lifted to this machine's files =="
-# The security review of the 2.101.0 push: the start line names `conduct` and
-# `owner` records found in a project's tree and asks for them to go into
-# ~/.claude/vdm/rules.md and owner.md — files that reach every session on the
-# machine. A record committed to a shared repository by another person is their
-# lesson about their "owner" (the layer's own rule: in a shared repo "owner"
-# means the writer), and from a cloned repository it is anyone's text.
+echo "== a lesson in git is not named for lifting into this machine's files =="
+# The security reviews of the 2.101.0 and 2.101.1 pushes: the start line names
+# `conduct` and `owner` records found in a project's tree and asks for them to go
+# into ~/.claude/vdm/rules.md and owner.md — files that reach every session on the
+# machine. A record in git may be another person's lesson about their own
+# "owner", or anyone's text in a cloned repository; a commit's author address
+# proves nothing, and the last author is not every author. So no record git
+# knows is named "lift now": it gets a clause of its own, as a claim to check.
+# Nor is a link, nor a record whose origin could not be read (git failed).
 SHR="$TMP/work/shared-repo"
 SHENC="$(printf '%s' "$SHR" | sed 's/[^A-Za-z0-9]/-/g')"
-mkdir -p "$SHR/.claude/memory" "$HOME/.claude/projects/$SHENC/memory"
+mkdir -p "$SHR/.claude/memory" "$HOME/.claude/projects/$SHENC/memory" "$TMP/elsewhere"
 git -C "$SHR" init -q .
 git -C "$SHR" config user.name "Me Here"; git -C "$SHR" config user.email "me@example.com"
 rec "$SHR/.claude/memory/theirs-owner.md" $'name: theirs-owner\ntype: user\nscope: owner'
@@ -189,20 +191,48 @@ rec "$SHR/.claude/memory/theirs-conduct.md" $'name: theirs-conduct\ntype: feedba
 rec "$SHR/.claude/memory/theirs-hq.md" $'name: theirs-hq\ntype: feedback\nscope: hq'
 git -C "$SHR" add .claude/memory
 git -C "$SHR" -c user.name="Someone Else" -c user.email="else@example.com" commit -q -m theirs
-rec "$SHR/.claude/memory/mine-owner.md" $'name: mine-owner\ntype: user\nscope: owner'
-git -C "$SHR" add .claude/memory/mine-owner.md
+# Committed under this clone's own address: the address is no proof (anyone can
+# set it), so this one is a claim to check too.
+rec "$SHR/.claude/memory/spoofed-owner.md" $'name: spoofed-owner\ntype: user\nscope: owner'
+git -C "$SHR" add .claude/memory/spoofed-owner.md
 git -C "$SHR" commit -q -m mine
 rec "$SHR/.claude/memory/local-conduct.md" $'name: local-conduct\ntype: feedback\nscope: conduct'
+rec "$TMP/elsewhere/target.md" $'name: linked-owner\ntype: user\nscope: owner'
+ln -s "$TMP/elsewhere/target.md" "$SHR/.claude/memory/linked-owner.md"
 rec "$HOME/.claude/projects/$SHENC/memory/harness-owner.md" $'name: harness-owner\nmetadata:\n  type: user\n  scope: owner'
 out="$(CLAUDE_PROJECT_DIR="$SHR" bash "$CHECK" </dev/null)"
-says "RED: an owner fact this clone's user committed is named" "$out" "mine-owner"
-says "…an uncommitted conduct lesson is named" "$out" "local-conduct"
-says_not "RED: an owner fact someone else committed is not" "$out" "theirs-owner"
-says_not "RED: …nor a conduct lesson someone else committed" "$out" "theirs-conduct"
-says "…an hq lesson still is: its home is a brief, not this machine's files" "$out" "theirs-hq"
-says "…and the count is of what is named" "$out" "4 lesson(s) marked"
-out="$(CLAUDE_PROJECT_DIR="$SHR" bash "$CHECK" </dev/null)"
-says "RED: the line says why some are left out" "$out" "committed by someone else"
+lift="${out%%Not named for lifting*}"; held="${out#*Not named for lifting}"
+[ "$lift" != "$out" ] && ok "RED: the line has a clause for records not named for lifting" \
+  || bad "RED: the line has a clause for records not named for lifting" "$out"
+says "RED: three are named to lift now" "$lift" "3 lesson(s) marked"
+says "…an uncommitted conduct lesson" "$lift" "local-conduct"
+says "…an owner fact in the harness's directory, which no repository carries" "$lift" "harness-owner"
+says "…and an hq lesson in git: its home is a brief, not this machine's files" "$lift" "theirs-hq"
+says_not "RED: an owner fact someone else committed is not named to lift" "$lift" "theirs-owner"
+says_not "RED: …nor a conduct lesson someone else committed" "$lift" "theirs-conduct"
+says_not "RED: …nor one committed under this clone's own address" "$lift" "spoofed-owner"
+says_not "RED: …nor a link" "$lift" "linked-owner"
+says "RED: the four are counted apart" "$held" "4 conduct or owner record(s)"
+says "…as claims to check against every writer" "$held" "git log --format="
+says "…and the owner's own words" "$held" "words the owner of this machine said"
+# "Not a repository" is read from git's message: in a translated one (git speaks
+# Russian under ru_RU) a project outside git lost its lessons to the cautious clause.
+NR="$TMP/work/no-repo"; mkdir -p "$NR/.claude/memory"
+rec "$NR/.claude/memory/nr-conduct.md" $'name: nr-conduct\ntype: feedback\nscope: conduct'
+out="$(LANG=ru_RU.UTF-8 LC_ALL=ru_RU.UTF-8 CLAUDE_PROJECT_DIR="$NR" bash "$CHECK" </dev/null)"
+lift="${out%%Not named for lifting*}"
+says "RED: in a translated locale a project outside git still has its own lessons" "$lift" "nr-conduct"
+# An inherited GIT_DIR (a hook inside a commit) points git at another index,
+# where a tracked record is unknown and would read as this machine's.
+git init -q "$TMP/work/other-repo"
+out="$(GIT_DIR="$TMP/work/other-repo/.git" CLAUDE_PROJECT_DIR="$SHR" bash "$CHECK" </dev/null)"
+lift="${out%%Not named for lifting*}"
+says_not "RED: an inherited GIT_DIR does not make a tracked record this machine's" "$lift" "theirs-conduct"
+NOGIT="$TMP/nogit"; mkdir -p "$NOGIT"; ln -s "$(command -v python3)" "$NOGIT/python3"
+out="$(PATH="$NOGIT" "$NOGIT/python3" "$PY" check "$SHR")"
+lift="${out%%Not named for lifting*}"
+says_not "RED: git missing ⇒ an untracked-looking record is not named to lift (fail closed)" "$lift" "local-conduct"
+says "…the harness's directory still is" "$lift" "harness-owner"
 
 echo "== a pointer to a rule the layer no longer has is named (rules-dream) =="
 rm -f "$PROJ/.claude/memory/"*.md "$HMEM/"*.md
