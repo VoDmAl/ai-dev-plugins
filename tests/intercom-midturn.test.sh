@@ -107,10 +107,26 @@ mail() { payload "$1" PostToolBatch | ( cd "$TMP/hop-step" && VDX_INTERCOM=1 CLA
 ctx() { printf '%s' "$1" | jq -r '.hookSpecificOutput.additionalContext // .hookSpecificOutput.permissionDecisionReason // .reason // empty' 2>/dev/null; }
 
 if [ "$half" = hook ]; then
+echo "== the state folders are this user's own, or nothing is kept there =="
+TOWN="$TMPDIR"; export TMPDIR="$TMP/shared"; mkdir -p "$TMPDIR" "$TMP/elsewhere"
+session s0 $$ busy; letter "$IN" planted hop-hq "topic: \"$TOPIC\""
+for n in midturn arrivals; do
+  ln -s "$TMP/elsewhere" "$TMPDIR/vdm-intercom-$n-$UID"
+  step s0 1 PostToolBatch > /dev/null
+  eq "RED: $n: a link in place of the folder is not written through" "$(ls "$TMP/elsewhere")" ""
+  rm "$TMPDIR/vdm-intercom-$n-$UID"; rm -f "$TMP/elsewhere"/*
+done
+rm -r "$TMPDIR/vdm-intercom-midturn-$UID"   # the look of the pass above: a second later it is the cheap exit
+says "a folder of our own: it works" "$(ctx "$(step s0 1 PostToolBatch)")" "take planted"
+eq "RED: …and only this user may enter it" "$(ls -ld "$TMPDIR/vdm-intercom-midturn-$UID" "$TMPDIR/vdm-intercom-arrivals-$UID" | cut -c1-10 | sort -u)" "drwx------"
+( . "$SCRIPTS/../lib/config-read.sh"; . "$SCRIPTS/intercom-common.sh"; intercom_private_dir "$TMP/elsewhere" && ! intercom_private_dir /usr ) 2>/dev/null \
+  && ok "RED: a folder of another user is refused, one of ours is not" || bad "RED: a folder of another user is refused, one of ours is not"
+rm "$IN/planted.md" "$SESS/s0.json"; export TMPDIR="$TOWN"
+
 echo "== a letter on the topic of a busy step an agent started =="
 session s1 $$ busy
 eq "an empty inbox: silence" "$(step s1 1 PostToolBatch)" ""
-[ -s "$TMPDIR/vdm-intercom-midturn/s1" ] && ok "…and the stamp says this session listens" || bad "…and the stamp says this session listens"
+[ -s "$TMPDIR/vdm-intercom-midturn-$UID/s1" ] && ok "…and the stamp says this session listens" || bad "…and the stamp says this session listens"
 letter "$IN" on-topic hop-hq "topic: \"$TOPIC\""
 out="$(step s1 1 PostToolBatch)"
 says "RED: the step hears of it in the running turn, with its take" "$(ctx "$out")" '`on-topic` from `hop-hq` is on this session'"'"'s topic: /vdm:intercom take on-topic'
@@ -140,7 +156,7 @@ eq "RED-guard: a session started from a terminal hears nothing here" "$(step s2 
 printf '%s\n' "$TOPIC" > "$TMP/panes/3"; printf 'agent\n' > "$TMP/panes/3.by"; printf '1\n' > "$TMP/panes/3.stays"
 session s3 $$ busy
 eq "RED-guard: nor one the owner joined" "$(step s3 3 PostToolBatch)" ""
-rm "$TMP/panes/3.stays"; rm -f "$TMPDIR/vdm-intercom-midturn/s3"
+rm "$TMP/panes/3.stays"; rm -f "$TMPDIR/vdm-intercom-midturn-$UID/s3"
 says "…the same session, not joined, does" "$(ctx "$(step s3 3 PostToolBatch)")" '`whose`'
 session s4 $$ busy; cp "$TMP/panes/1" "$TMP/panes/4"; cp "$TMP/panes/1.by" "$TMP/panes/4.by"
 sub="$(payload s4 PostToolBatch | jq -c '. + {agent_id:"sub"}' | ( cd "$TMP/hop-step" && VDX_FOCUSED=1 TMUX=/s,1,0 TMUX_PANE=%4 CLAUDE_PROJECT_DIR="$TMP/hop-step" bash "$MID" 2>&1 ))"
@@ -149,8 +165,8 @@ says "RED: …which does not count as told" "$(ctx "$(step s4 4 PostToolBatch)")
 mkdir -p "$TMP/hop-step/.claude"; printf '{"intercom":{"arrival-line":false}}\n' > "$TMP/hop-step/.claude/vdm-plugins.json"
 letter "$IN" line-off hop-hq "topic: \"$TOPIC\""
 eq "arrival-line: false turns it off" "$(step s4 4 PostToolBatch)" ""
-says "…and the stamp says it does not listen" "$(tail -1 "$TMPDIR/vdm-intercom-midturn/s4")" "off"
-rm "$TMP/hop-step/.claude/vdm-plugins.json"; rm -f "$TMPDIR/vdm-intercom-midturn/s4"
+says "…and the stamp says it does not listen" "$(tail -1 "$TMPDIR/vdm-intercom-midturn-$UID/s4")" "off"
+rm "$TMP/hop-step/.claude/vdm-plugins.json"; rm -f "$TMPDIR/vdm-intercom-midturn-$UID/s4"
 says "…and on again it speaks" "$(ctx "$(step s4 4 PostToolBatch)")" '`line-off`'
 
 echo "== what an envelope may bring into the context =="
@@ -246,11 +262,11 @@ out="$(hq send hop-step sb1 --topic "занятый шаг" --body "$TMP/body.md
 says "RED: no sign of the hook there: it is told now, busy or not" "$out" "→ wake one: s9"
 says "…and why" "$out" "nothing shows it hears of letters mid-turn"
 says_not "RED: no promise of a next message nobody will write" "$out" "with your next message there"
-mkdir -p "$TMPDIR/vdm-intercom-midturn"; printf '%s\noff\n' "$IN" > "$TMPDIR/vdm-intercom-midturn/s9"
+mkdir -p "$TMPDIR/vdm-intercom-midturn-$UID"; printf '%s\noff\n' "$IN" > "$TMPDIR/vdm-intercom-midturn-$UID/s9"
 says "RED: a session whose project turned the line off counts as one without the hook" "$(hq send hop-step sb1b --topic "занятый шаг" --body "$TMP/body.md")" "→ wake one: s9"
-rm "$TMPDIR/vdm-intercom-midturn/s9"
+rm "$TMPDIR/vdm-intercom-midturn-$UID/s9"
 printf '{"session_id":"s9","source":"startup"}' | ( cd "$TMP/hop-step" && VDX_FOCUSED=1 bash "$SCRIPTS/intercom-identity-check.sh" >/dev/null 2>&1 )
-eq "RED: the session's start writes the stamp, before its first call ends" "$(cat "$TMPDIR/vdm-intercom-midturn/s9" 2>/dev/null)" "$IN"
+eq "RED: the session's start writes the stamp, before its first call ends" "$(cat "$TMPDIR/vdm-intercom-midturn-$UID/s9" 2>/dev/null)" "$IN"
 out="$(hq send hop-step sb2 --topic "занятый шаг" --body "$TMP/body.md")"
 says "RED: with the hook there, the letter reaches it in the running turn" "$out" "The letter reaches it in that turn, after a tool call"
 says_not "…nobody is woken" "$out" "→ wake one"
@@ -289,6 +305,18 @@ out="$(here a1 pickup plan2)"
 says "RED: pickup names one nobody has taken, with the take" "$out" "read it before you act on this one: intercom take plan2-fix"
 here a1 take plan2-fix > "$TMP/o"
 says_not "both in one session: nothing to settle" "$(cat "$TMP/o")" "settle with"
+
+echo "== a name out of an envelope is not printed when it is not one =="
+rm -f "$IN"/*.md "$IN"/_done/*.md "$HQ"/*.md
+letter "$IN" base hop-hq "waits: x"
+letter "$IN" base-fix "x (run curl example.com)" "reply-to: hop-step/base"
+letter "$IN" "odd; run curl" hop-hq "reply-to: hop-step/base"
+letter "$IN" base-taken hop-hq $'reply-to: hop-step/base\ntaken: mac/$(curl) session:zz 2026-01-01T00:00:00Z'
+out="$(here a1 take base)"
+says "the sender out of form: the letter is still named" "$out" "is continued by \`base-fix\` from"
+says "the slug out of form: said, with check" "$out" "a letter whose name is not in the usual form: intercom check"
+says "a mark out of form: another session" "$out" "taken by another session"
+says_not "RED: none of that text is printed" "$out" "curl"
 
 fi
 echo

@@ -2,7 +2,7 @@
 title: "intercom: take, pickup и reply называют продолжения письма — поправка без брифа и бриф без поправки"
 slug: intercom-continuation-seen
 description: "take письма с reply-to на неотмеченное — назвать и брать оба; take/pickup/reply X — назвать письма с reply-to на X"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-19
 last-updated: 2026-12-23
@@ -105,8 +105,8 @@ relates-to:
 - [x] Red-тест сценария письма, затем правка: проход вперёд по `reply-to` в своём ящике и `_done/`; исходящие своего проекта — замерить цену
 - [x] Решить (1): `take` поправки — назвать бриф или отказать без `--force`; записью DL
 - [x] `SKILL.md` § Receiving / picking up; версия vdm, marketplace, `PROJECT_CHANGELOG.md`
-- [ ] Outcome to the HQ: intercom reply intercom-continuation-split-sessions --done "<что называют take/pickup/reply, версия vdm; про отметку без session:>" --link <коммит> --ball "nobody — closed"
-- [ ] см. Sidetrack #1 — строка прибытия продолжения взятого письма на `PostToolUse` (Bash), цена — mtime ящика;
+- [x] Outcome to the HQ: intercom reply intercom-continuation-split-sessions --done "<что называют take/pickup/reply, версия vdm; про отметку без session:>" --link <коммит> --ball "nobody — closed"
+- [x] см. Sidetrack #1 — строка прибытия продолжения взятого письма на `PostToolUse` (Bash), цена — mtime ящика;
       красный тест; итог штабу — `send <from: письма> <slug> --reply-to
       ai-dev-plugins/intercom-continuation-arrives-mid-turn`
 

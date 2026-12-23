@@ -1784,7 +1784,26 @@ _intercom_hold() {
 
 # intercom_midturn_stamp <sessionId> — the file intercom-midturn.sh keeps for a
 # session: its text is the inbox that session looks at, its time the last look.
-intercom_midturn_stamp() { printf '%s/vdm-intercom-midturn/%s' "${TMPDIR:-/tmp}" "$1"; }
+# The folder's name is written out in intercom-midturn.sh too, for its early exit.
+intercom_midturn_stamp() { printf '%s/vdm-intercom-midturn-%s/%s' "${TMPDIR:-/tmp}" "$UID" "$1"; }
+
+# intercom_arrivals_seen <sessionId> — the letters that session was told of, one a line.
+intercom_arrivals_seen() { printf '%s/vdm-intercom-arrivals-%s/%s' "${TMPDIR:-/tmp}" "$UID" "$1"; }
+
+# intercom_private_dir <dir> — make a folder of this user's alone, or fail. Without a
+# TMPDIR of the user's own these folders sit in a shared /tmp, where anyone can make one
+# first, or a link in its place: then nothing there is read or written.
+intercom_private_dir() {
+  [ -e "$1" ] || [ -L "$1" ] || ( umask 077; mkdir -p "$1" ) 2>/dev/null
+  [ -d "$1" ] && [ ! -L "$1" ] && [ -O "$1" ]
+}
+
+# intercom_plain_name <text> — it looks like a slug or an identity, and is no longer
+# than one. An envelope is another party's text: a name from it that enters an agent's
+# context as a sentence of ours is printed only when it passes this.
+intercom_plain_name() {
+  [ -n "$1" ] && [ "${#1}" -le 120 ] && case "$1" in *[!A-Za-z0-9._-]*|[._-]*) false ;; esac
+}
 
 # intercom_midturn_listens <sessionId> — that session runs the mid-turn hook. The
 # stamp is the evidence: a session loads its hooks when it starts, so the version
@@ -1793,17 +1812,18 @@ intercom_midturn_listens() {
   local f inbox off=""
   _intercom_sid_ok "$1" || return 1
   f="$(intercom_midturn_stamp "$1")"
-  [ -s "$f" ] || return 1
+  [ -s "$f" ] && [ -O "$f" ] || return 1
   { IFS= read -r inbox; IFS= read -r off; } < "$f"
   [ "$off" != off ]
 }
 
 # intercom_midturn_mark <sessionId> <inbox> — write that stamp, now. A project that
 # turned the arrival line off is not told mid-turn either, and its stamp says so.
+# Fails where the folder is not this user's own.
 intercom_midturn_mark() {
   local f
   f="$(intercom_midturn_stamp "$1")"
-  mkdir -p "${f%/*}" 2>/dev/null
+  intercom_private_dir "${f%/*}" || return 1
   if [ "$(vdm_config_read intercom arrival-line true 2>/dev/null)" = false ]; then
     printf '%s\noff\n' "$2" > "$f" 2>/dev/null
   else

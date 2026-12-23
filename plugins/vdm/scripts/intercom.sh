@@ -2508,16 +2508,26 @@ cmd_take() {
 # (intercom-continuation-seen, DL #2): the pair may rightly be worked one by one, and
 # the brief may be another session's.
 _ic_continues_lines() {
-  local ref prev mark
+  local ref prev mark slug
   ref="$(intercom_fm_field "$2" reply-to)"
   case "$ref" in "$1"/*) prev="$(intercom_inbox_dir "$1")/${ref##*/}.md" ;; *) return 0 ;; esac
   [ -f "$prev" ] || return 0
   mark="$(intercom_fm_field "$prev" taken)"
-  if [ -z "$mark" ]; then
-    printf '   ⛓ it continues `%s`, which lies here taken by nobody: one piece of work — take both before you start: intercom take %s\n' "${ref##*/}" "${ref##*/}"
+  slug="${ref##*/}"
+  if ! intercom_plain_name "$slug"; then
+    printf '   ⛓ it continues a letter that lies here, whose name is not in the usual form: intercom check\n'
+  elif [ -z "$mark" ]; then
+    printf '   ⛓ it continues `%s`, which lies here taken by nobody: one piece of work — take both before you start: intercom take %s\n' "$slug" "$slug"
   elif ! intercom_mark_mine "$mark"; then
-    printf '   ⛓ it continues `%s`, which %s took: that session works on what this letter changes — settle with it who does the work, before you start.\n' "${ref##*/}" "${mark%% *}"
+    printf '   ⛓ it continues `%s`, which %s took: that session works on what this letter changes — settle with it who does the work, before you start.\n' "$slug" "$(_ic_mark_who "$mark")"
   fi
+}
+
+# _ic_mark_who <mark> — <machine>/<name> of a `taken:` mark, or "another session" when
+# it is not two plain names.
+_ic_mark_who() {
+  local who="${1%% *}"
+  if intercom_plain_name "${who%%/*}" && intercom_plain_name "${who#*/}"; then printf '%s' "$who"; else printf 'another session'; fi
 }
 
 # _ic_continuation_lines <identity> <slug> <letter> — what already continues this
@@ -2526,12 +2536,17 @@ _ic_continues_lines() {
 _ic_continuation_lines() {
   local kind slug who mark sid
   while IFS=$'\037' read -r kind slug who mark sid; do
+    if ! intercom_plain_name "$slug"; then
+      printf '   ⛓ `%s` is continued by a letter whose name is not in the usual form: intercom check\n' "$2"
+      continue
+    fi
+    intercom_plain_name "$who" || who="a sender whose name is not in the usual form"
     case "$kind" in
       in)
         if [ -z "$mark" ]; then
           printf '   ⛓ `%s` is continued by `%s` from `%s`, taken by nobody — read it before you act on this one: intercom take %s\n' "$2" "$slug" "$who" "$slug"
         elif ! intercom_mark_mine "$mark"; then
-          printf '   ⛓ `%s` is continued by `%s` from `%s`, taken by %s at %s — it may change this one: settle with that session who does the work.\n' "$2" "$slug" "$who" "${mark%% *}" "$(intercom_mark_time "$mark")"
+          printf '   ⛓ `%s` is continued by `%s` from `%s`, taken by %s — it may change this one: settle with that session who does the work.\n' "$2" "$slug" "$who" "$(_ic_mark_who "$mark")"
         fi ;;
       out)
         [ -z "$sid" ] || [ "$sid" != "${CLAUDE_CODE_SESSION_ID:-}" ] || continue

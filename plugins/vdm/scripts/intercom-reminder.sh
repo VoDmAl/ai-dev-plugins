@@ -88,10 +88,10 @@ _ic_arrivals() {
   # every message the owner sends, and an inbox of old letters would otherwise
   # cost processes on each of them. The letters not looked at yet are read in
   # one pass.
-  seen="${TMPDIR:-/tmp}/vdm-intercom-arrivals/$sid"
+  seen="$(intercom_arrivals_seen "$sid")"
   local known="" fresh=()
+  intercom_private_dir "${seen%/*}" || return 0
   [ -f "$seen" ] && known="$(cat "$seen" 2>/dev/null)"
-  mkdir -p "${seen%/*}" 2>/dev/null
   while IFS= read -r f; do
     base="${f##*/}"; base="${base%.md}"
     case $'\n'"$known"$'\n' in *$'\n'"$base"$'\n'*) continue ;; esac

@@ -34,12 +34,12 @@
 
 IFS= read -r -n 400 head
 [[ "$head" =~ \"session_id\":\ ?\"([A-Za-z0-9_-]+)\" ]] && sid="${BASH_REMATCH[1]}" || sid=""
-stamp="${TMPDIR:-/tmp}/vdm-intercom-midturn/$sid"
+stamp="${TMPDIR:-/tmp}/vdm-intercom-midturn-$UID/$sid"
 closing=""
 if [ "${1:-}" = --close-guard ]; then
   payload="$head$(cat 2>/dev/null)"
   case "$payload" in *"vdx ai"*--close*) closing=1 ;; *) exit 0 ;; esac
-elif [ -n "$sid" ] && [ -f "$stamp" ]; then
+elif [ -n "$sid" ] && [ -f "$stamp" ] && [ -O "$stamp" ]; then
   IFS= read -r inbox < "$stamp"
   [ -z "$inbox" ] || [ ! "$stamp" -nt "$inbox" ] || exit 0
 fi
@@ -68,7 +68,9 @@ id="$(intercom_identity 2>/dev/null)"
 inbox="$(intercom_inbox_dir "$id")"
 stamp="$(intercom_midturn_stamp "$sid")"
 # Before the look, so a letter that lands during it is newer than the stamp.
-intercom_midturn_mark "$sid" "$inbox"
+# No folder of our own to remember in: silence, or every turn's end would be held by the
+# same letter again.
+intercom_midturn_mark "$sid" "$inbox" || exit 0
 [ -d "$inbox" ] || exit 0
 [ "$(vdm_config_read intercom arrival-line true)" = true ] || exit 0
 
@@ -80,8 +82,8 @@ if ! intercom_mail_session; then
   [ "${stays//[[:space:]]/}" != 1 ] || exit 0
 fi
 
-seen="${TMPDIR:-/tmp}/vdm-intercom-arrivals/$sid"
-mkdir -p "${seen%/*}" 2>/dev/null
+seen="$(intercom_arrivals_seen "$sid")"
+intercom_private_dir "${seen%/*}" || exit 0
 known=""
 [ ! -f "$seen" ] || known="$(cat "$seen" 2>/dev/null)"
 # At a close a letter named already and still untaken is asked about once more, under
@@ -105,9 +107,6 @@ case "$started" in ''|*[!0-9]*) started="" ;; *) started="$(_intercom_iso_utc "$
 own="$(intercom_own_topic)"
 now="$(_intercom_iso_utc "$(_intercom_now)")"
 
-# _form <text> — it looks like a slug or an identity, and is no longer than one.
-_form() { [ -n "$1" ] && [ "${#1}" -le 120 ] && case "$1" in *[!A-Za-z0-9._-]*|[._-]*) false ;; esac; }
-
 lines="" unfilled=""
 while IFS=$'\037' read -r f taken deferred created from topic forsid reply wake ask scaffold; do
   [ -n "$f" ] && [ -z "$taken" ] && [ -z "$deferred" ] || continue
@@ -123,7 +122,7 @@ while IFS=$'\037' read -r f taken deferred created from topic forsid reply wake 
     while IFS= read -r prev; do
       [ "$(intercom_mark_sid "$(intercom_fm_field "$prev" taken)")" = "$sid" ] || continue
       what="continues a letter this session has taken"
-      ! _form "${reply#*/}" || what="continues \`${reply#*/}\`, which this session has taken"
+      ! intercom_plain_name "${reply#*/}" || what="continues \`${reply#*/}\`, which this session has taken"
     done < <(intercom_find_letter "$reply")
   fi
   [ -n "$what" ] || continue
@@ -131,8 +130,8 @@ while IFS=$'\037' read -r f taken deferred created from topic forsid reply wake 
   if [ -n "$scaffold" ]; then unfilled=1; continue; fi
   printf '%s\n' "$mark$base" >> "$seen" 2>/dev/null
   case "$ask" in '') ;; step) what="$what, and holds a step for the user" ;; *) what="$what, and holds a question for the user" ;; esac
-  _form "$from" || from="a sender whose name is not in the usual form"
-  if _form "$base"; then
+  intercom_plain_name "$from" || from="a sender whose name is not in the usual form"
+  if intercom_plain_name "$base"; then
     lines="${lines}- \`$base\` from \`$from\` $what: /vdm:intercom take $base"$'\n'
   else
     lines="${lines}- a letter whose name is not in the usual form $what: /vdm:intercom check"$'\n'
