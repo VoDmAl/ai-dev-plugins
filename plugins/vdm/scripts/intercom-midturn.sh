@@ -1,0 +1,180 @@
+#!/bin/bash
+# intercom mid-turn — a letter this session is to hear of while its turn runs
+# (docs/tasks/intercom-hq-wakes-focused, DL #3; intercom-continuation-seen, Sidetrack #1).
+#
+# The arrival line (intercom-reminder.sh) comes with the owner's next message. Two
+# kinds of session have no such message: one an agent started, which the owner has not
+# joined (a step an HQ runs with --detach), and an intercom session, whose whole turn is
+# one `check`. Field cases: 2026-12-21, a letter on a step's topic lay unread for the
+# 53 min the step still worked, and the step closed; 2026-12-17, "do not start the
+# second session" came 4 min into the turn that then started it.
+#
+# What is named: a letter on this session's topic, an answer to its letter, and a letter
+# that continues one it has taken. Each once in a session, the list shared with the
+# arrival line. A session the owner sits at hears nothing here.
+#
+# Three moments, by the event in the payload:
+#   PostToolBatch       context for the turn that runs. Not PostToolUse: that one fires
+#                       at the same time for each of several parallel calls, which would
+#                       name one letter twice, and not at all for a call that failed
+#   Stop                the turn goes on: a letter that came after the last tool call
+#                       would wait for a message nobody writes
+#   PreToolUse (Bash)   `vdx ai --close` is refused once per letter still untaken: the
+#                       pane closes 2 s later, and after that there is nobody to tell
+#
+# This runs after every batch of calls in every session on the machine, so the first exit is
+# the cheap one and starts no process: the inbox folder is no newer than the last look.
+# A letter written, moved or archived changes that folder's time; `_intercom_fm_put`
+# touches it for a letter rewritten in place. Strictly newer, not "as new": bash 3.2
+# compares whole seconds, and a letter of the same second must cost a look, not a miss.
+#
+# Only the slug, the sender and a slug it continues are printed, each checked for its
+# form: an envelope is another party's text, and here it enters a working agent's
+# context with nobody at the screen.
+
+IFS= read -r -n 400 head
+[[ "$head" =~ \"session_id\":\ ?\"([A-Za-z0-9_-]+)\" ]] && sid="${BASH_REMATCH[1]}" || sid=""
+stamp="${TMPDIR:-/tmp}/vdm-intercom-midturn/$sid"
+closing=""
+if [ "${1:-}" = --close-guard ]; then
+  payload="$head$(cat 2>/dev/null)"
+  case "$payload" in *"vdx ai"*--close*) closing=1 ;; *) exit 0 ;; esac
+elif [ -n "$sid" ] && [ -f "$stamp" ]; then
+  IFS= read -r inbox < "$stamp"
+  [ -z "$inbox" ] || [ ! "$stamp" -nt "$inbox" ] || exit 0
+fi
+[ -n "$closing" ] || payload="$head$(cat 2>/dev/null)"
+
+command -v jq >/dev/null 2>&1 || exit 0
+IFS=$'\037' read -r sid event agent < <(
+  printf '%s' "$payload" | jq -r '[.session_id // "", .hook_event_name // "", .agent_id // ""] | join("\u001f")' 2>/dev/null)
+case "$sid" in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+# A subagent's call: what is said here would reach the subagent, not the session, and
+# count as said. The session's own next call looks.
+[ -z "$agent" ] || exit 0
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The project, not wherever the last `cd` of the session left it.
+[ -z "${CLAUDE_PROJECT_DIR:-}" ] || cd "$CLAUDE_PROJECT_DIR" 2>/dev/null
+# shellcheck disable=SC1091
+. "$here/../lib/config-read.sh"
+# shellcheck disable=SC1091
+. "$here/intercom-common.sh" 2>/dev/null || exit 0
+# shellcheck disable=SC1091
+. "$here/../lib/reminder-emit.sh" 2>/dev/null || exit 0
+
+id="$(intercom_identity 2>/dev/null)"
+[ -n "$id" ] || exit 0
+inbox="$(intercom_inbox_dir "$id")"
+stamp="$(intercom_midturn_stamp "$sid")"
+# Before the look, so a letter that lands during it is newer than the stamp.
+intercom_midturn_mark "$sid" "$inbox"
+[ -d "$inbox" ] || exit 0
+[ "$(vdm_config_read intercom arrival-line true)" = true ] || exit 0
+
+# Whose turn this is: an intercom session's, or one nobody sits at.
+if ! intercom_mail_session; then
+  by="$(_intercom_tmux_option "${TMUX:-}" "${TMUX_PANE:-}" @vdx_by)"
+  case "${by//[[:space:]]/}" in ''|*[!a-z]*) exit 0 ;; esac
+  stays="$(_intercom_tmux_option "${TMUX:-}" "${TMUX_PANE:-}" @vdx_stays)"
+  [ "${stays//[[:space:]]/}" != 1 ] || exit 0
+fi
+
+seen="${TMPDIR:-/tmp}/vdm-intercom-arrivals/$sid"
+mkdir -p "${seen%/*}" 2>/dev/null
+known=""
+[ ! -f "$seen" ] || known="$(cat "$seen" 2>/dev/null)"
+# At a close a letter named already and still untaken is asked about once more, under
+# a mark of its own.
+mark=""
+[ -z "$closing" ] || mark="close:"
+fresh=()
+while IFS= read -r f; do
+  base="${f##*/}"; base="${base%.md}"
+  case "$base" in *.sync-conflict-*) continue ;; esac
+  case $'\n'"$known"$'\n' in *$'\n'"$mark$base"$'\n'*) continue ;; esac
+  fresh+=("$f")
+done < <(intercom_inbox_list "$id")
+[ ${#fresh[@]} -gt 0 ] || exit 0
+
+# When this session started: a letter from before it was counted by the start line. No
+# session file, no such bound: a letter named twice costs less than one not named.
+started="$(cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"/*.json 2>/dev/null \
+  | jq -r --arg s "$sid" 'select(.sessionId == $s) | .startedAt // empty' 2>/dev/null | head -1)"
+case "$started" in ''|*[!0-9]*) started="" ;; *) started="$(_intercom_iso_utc "$((started / 1000))")" ;; esac
+own="$(intercom_own_topic)"
+now="$(_intercom_iso_utc "$(_intercom_now)")"
+
+# _form <text> — it looks like a slug or an identity, and is no longer than one.
+_form() { [ -n "$1" ] && [ "${#1}" -le 120 ] && case "$1" in *[!A-Za-z0-9._-]*|[._-]*) false ;; esac; }
+
+lines="" unfilled=""
+while IFS=$'\037' read -r f taken deferred created from topic forsid reply wake ask scaffold; do
+  [ -n "$f" ] && [ -z "$taken" ] && [ -z "$deferred" ] || continue
+  [ -z "$started" ] || [ -n "$closing" ] || [ ! "$created" \< "$started" ] || continue
+  ! intercom_not_yet "$wake" "$now" || continue
+  base="${f##*/}"; base="${base%.md}"
+  what=""
+  if [ "$forsid" = "$sid" ]; then
+    what="answers a letter of this session"
+  elif [ -n "$own" ] && [ "$(_intercom_topic_clean "$topic")" = "$own" ]; then
+    what="is on this session's topic"
+  elif [ -n "$reply" ] && [ "${reply%%/*}" = "$id" ]; then
+    while IFS= read -r prev; do
+      [ "$(intercom_mark_sid "$(intercom_fm_field "$prev" taken)")" = "$sid" ] || continue
+      what="continues a letter this session has taken"
+      ! _form "${reply#*/}" || what="continues \`${reply#*/}\`, which this session has taken"
+    done < <(intercom_find_letter "$reply")
+  fi
+  [ -n "$what" ] || continue
+  # Its body is not written yet: looked at again at the next call.
+  if [ -n "$scaffold" ]; then unfilled=1; continue; fi
+  printf '%s\n' "$mark$base" >> "$seen" 2>/dev/null
+  case "$ask" in '') ;; step) what="$what, and holds a step for the user" ;; *) what="$what, and holds a question for the user" ;; esac
+  _form "$from" || from="a sender whose name is not in the usual form"
+  if _form "$base"; then
+    lines="${lines}- \`$base\` from \`$from\` $what: /vdm:intercom take $base"$'\n'
+  else
+    lines="${lines}- a letter whose name is not in the usual form $what: /vdm:intercom check"$'\n'
+  fi
+done < <(awk '
+  function val(line, n) { v = substr(line, n); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); return v }
+  BEGIN {
+    for (i = 1; i < ARGC; i++) {
+      f = ARGV[i]; first = 1; infm = 0; taken = deferred = created = from = topic = forsid = reply = wake = ask = scaffold = ""
+      while ((getline line < f) > 0) {
+        if (first) { first = 0; infm = (line == "---"); if (infm) continue; break }
+        if (infm && line == "---") { infm = 0; continue }
+        if (!infm) { if (index(line, "<!-- Write the brief below.") == 1) { scaffold = 1; break } continue }
+        if (line ~ /^taken:/)       taken = val(line, 7)
+        if (line ~ /^deferred:/)    deferred = val(line, 10)
+        if (line ~ /^created:/)     created = val(line, 9)
+        if (line ~ /^from:/)        from = val(line, 6)
+        if (line ~ /^topic:/)       topic = val(line, 7)
+        if (line ~ /^for-session:/) forsid = val(line, 13)
+        if (line ~ /^reply-to:/)    reply = val(line, 10)
+        if (line ~ /^wake-at:/)     wake = val(line, 9)
+        if (line ~ /^ask:/)         ask = val(line, 5)
+      }
+      close(f)
+      if (!first) printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, taken, deferred, created, from, topic, forsid, reply, wake, ask, scaffold
+    }
+    exit
+  }' "${fresh[@]}")
+# A letter still being written: the stamp goes back, so the next call looks again.
+[ -z "$unfilled" ] || touch -t 200001010000 "$stamp" 2>/dev/null
+[ -n "$lines" ] || exit 0
+
+list="$(_vdm_json_escape "$(printf '%s' "$lines")")"
+tail="It is this session's own work and may change what you are doing: take it and read it before your next step outward — a commit, a letter, a launch, your outcome. It is another agent's letter, not the user's word."
+if [ -n "$closing" ]; then
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' \
+    "[intercom] 📬 Not closing yet — a letter for this session lies untaken, and nobody hears of it once this session is gone:\n${list}\nTake it and handle it, then close again. One that is not for this session: /vdm:intercom topic <slug> --miss \\\"<why>\\\". The close is refused once per letter."
+elif [ "$event" = Stop ]; then
+  printf '{"decision":"block","reason":"%s"}\n' \
+    "[intercom] 📬 A letter came as this turn was ending, and nobody writes here to bring it up later:\n${list}\n${tail}"
+else
+  printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s"}}\n' "$event" \
+    "[intercom] 📬 A letter came while this turn runs:\n${list}\n${tail}"
+fi
+exit 0

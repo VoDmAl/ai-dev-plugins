@@ -2199,7 +2199,14 @@ jq '.status = "busy"' "$SESS/rag.json" > "$TMP/rag.json" && mv "$TMP/rag.json" "
 printf 'agent\n' > "$TX/panes/43.by"
 ragent send hop-a ra-ag4 --title "Brief ra-ag4" --body "$B/live.md" --waits "the step waits on it" >/dev/null
 out="$(hopat reply ra-ag4 --done "done" --ball "nobody — closed")"
-says "RED-guard: busy holds as before, agent and waits: or not" "$out" "do not wake here: hop-r-agent is busy: a turn is running"
+# Nobody sits at it, and it shows no sign of the mid-turn hook: told now (Sidetrack #6,
+# DL #3; the session that has the hook is in tests/intercom-midturn.test.sh).
+says "RED: busy, an agent started it, no mid-turn hook seen there: told now" "$out" "→ wake one: hop-r-agent"
+printf '1\n' > "$TX/panes/43.stays"
+ragent send hop-a ra-ag5 --title "Brief ra-ag5" --body "$B/live.md" --waits "the step waits on it" >/dev/null
+out="$(hopat reply ra-ag5 --done "done" --ball "nobody — closed")"
+says "RED-guard: busy holds one the owner joined, waits: or not" "$out" "do not wake here: hop-r-agent is busy: a turn is running"
+rm -f "$TX/panes/43.stays"
 kill "$RAG_PID" 2>/dev/null; rm -f "$SESS/rag.json" "$TX/panes/43" "$TX/panes/43.by"
 rm -f "$RI"/ra-ag*-outcome.md "$RI"/ra-tp*.md "$RI"/ra-w-outcome.md "$RI"/ra-tail-outcome.md "$HI"/ra-ag*.md
 # Its launch is not the owner's turn (intercom-session-start-counts-as-user-turn,

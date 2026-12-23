@@ -1749,12 +1749,26 @@ _intercom_unattended() {
 # they came). And nobody sits at it: an agent started it and the owner has not
 # joined (field case 2026-11-22: a focused session started with --detach, pushed
 # with tmux send-keys; the steps of a queue an HQ runs start that way since
-# 2026-12-17). Busy and waiting hold as before: a turn is running, or a question
-# is on the screen.
+# 2026-12-17). Waiting holds as before: a question is on the screen.
+# Busy holds a session the owner may sit at. In one nobody sits at, "your next
+# message there" never comes (field case 2026-12-21: a letter to a step an HQ had
+# started lay unread for the 53 min the step still worked, and the step closed;
+# Sidetrack #6, DL #3). There the letter is heard in the running turn, through
+# intercom-midturn.sh, and the reason opens with `midturn<US>`, for the caller words
+# it apart. A session that shows no sign of running that hook is woken, busy or not.
 _intercom_hold() {
   local engaged why
   engaged="$(_intercom_engaged "$1" "$2")" || return 1
   case "$1" in
+    busy)
+      if [ -n "${3:-}" ] && why="$(_intercom_unattended "$3")"; then
+        if intercom_midturn_listens "$3"; then
+          printf 'midturn\037busy: a turn is running, and %s' "$why"
+          return 0
+        fi
+        printf 'busy, but %s — nobody sits at it; and nothing shows it hears of letters mid-turn (hooks older than vdm 2.103.0, or no tool call yet), so it is told now, turn or no turn' "$why"
+        return 1
+      fi ;;
     idle|shell)
       if [ -n "${4:-}" ]; then
         printf 'it waits on this answer (`waits:` on its letter), so the quiet window does not hold it'
@@ -1766,6 +1780,35 @@ _intercom_hold() {
       fi ;;
   esac
   printf '%s' "$engaged"
+}
+
+# intercom_midturn_stamp <sessionId> — the file intercom-midturn.sh keeps for a
+# session: its text is the inbox that session looks at, its time the last look.
+intercom_midturn_stamp() { printf '%s/vdm-intercom-midturn/%s' "${TMPDIR:-/tmp}" "$1"; }
+
+# intercom_midturn_listens <sessionId> — that session runs the mid-turn hook. The
+# stamp is the evidence: a session loads its hooks when it starts, so the version
+# installed on the machine says nothing of one started before it.
+intercom_midturn_listens() {
+  local f inbox off=""
+  _intercom_sid_ok "$1" || return 1
+  f="$(intercom_midturn_stamp "$1")"
+  [ -s "$f" ] || return 1
+  { IFS= read -r inbox; IFS= read -r off; } < "$f"
+  [ "$off" != off ]
+}
+
+# intercom_midturn_mark <sessionId> <inbox> — write that stamp, now. A project that
+# turned the arrival line off is not told mid-turn either, and its stamp says so.
+intercom_midturn_mark() {
+  local f
+  f="$(intercom_midturn_stamp "$1")"
+  mkdir -p "${f%/*}" 2>/dev/null
+  if [ "$(vdm_config_read intercom arrival-line true 2>/dev/null)" = false ]; then
+    printf '%s\noff\n' "$2" > "$f" 2>/dev/null
+  else
+    printf '%s\n' "$2" > "$f" 2>/dev/null
+  fi
 }
 
 # _intercom_iso_utc <epoch> — YYYY-MM-DDTHH:MM:SSZ, comparable as a string with
@@ -2904,9 +2947,49 @@ _intercom_fm_put() {
     infm && append == "" && index($0, key ":") == 1 { next }
     { print }
   ' "$f" > "$tmp" 2>/dev/null && head -1 "$tmp" | grep -q '^---$' \
-    && cat "$tmp" > "$f" && rm -f "$tmp" && return 0
+    && cat "$tmp" > "$f" && rm -f "$tmp" && {
+      # A letter rewritten in place leaves its folder's time as it was, and that
+      # time is what the mid-turn hook reads: a topic named afterwards is news.
+      touch "${f%/*}" 2>/dev/null
+      return 0
+    }
   rm -f "$tmp"
   return 1
+}
+
+# ---------------------------------------------------------------------------
+# What continues a letter (docs/tasks/intercom-continuation-seen). `chain` walks
+# `reply-to:` back; nothing walked it forward, so a brief and its correction, or a
+# brief and this project's own `ask` on it, were worked by two sessions that did not
+# know of each other (field case 2026-11-17: two drafts of one letter, the cancelled
+# one on the owner's sheet). Derived from the envelopes, stored nowhere.
+# ---------------------------------------------------------------------------
+
+# intercom_continuations <identity> <slug> <sender> — a row per letter whose
+# `reply-to:` is <identity>/<slug>:
+#   "in<US><slug><US><from><US><taken mark><US>"          in this project's inbox or archive
+#   "out<US><slug><US><to><US><US><from-session>"   this project's own, in the sender's
+# Only the sender's folder is read for the second kind: an answer, a question or an
+# outcome on a letter goes there.
+intercom_continuations() {
+  local id="$1" slug="$2" sender="$3" ref="$1/$2" d f
+  while IFS= read -r f; do
+    [ "$(intercom_fm_field "$f" reply-to)" = "$ref" ] || continue
+    printf 'in\037%s\037%s\037%s\037\n' "$(basename "$f" .md)" "$(intercom_fm_field "$f" from)" "$(intercom_fm_field "$f" taken)"
+  done < <(_intercom_naming "$(intercom_inbox_dir "$id")" "reply-to: $ref")
+  [ -n "$sender" ] && [ "$sender" != "$id" ] || return 0
+  case "$sender" in */*|.*) return 0 ;; esac
+  while IFS= read -r f; do
+    [ "$(intercom_fm_field "$f" reply-to)" = "$ref" ] && [ "$(intercom_fm_field "$f" from)" = "$id" ] || continue
+    printf 'out\037%s\037%s\037\037%s\n' "$(basename "$f" .md)" "$sender" "$(intercom_fm_field "$f" from-session)"
+  done < <(_intercom_naming "$(intercom_inbox_dir "$sender")" "reply-to: $ref")
+}
+
+# _intercom_naming <inbox dir> <line> — the letters there, archive included, that
+# hold that whole line.
+_intercom_naming() {
+  [ -d "$1" ] || return 0
+  find "$1" -maxdepth 2 -name '*.md' ! -name '*.sync-conflict-*' -exec grep -lxF -- "$2" {} + 2>/dev/null
 }
 
 # ---------------------------------------------------------------------------

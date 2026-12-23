@@ -1340,7 +1340,7 @@ cmd_send() {
         # The letter answered waits on this one, or nobody sits at that session: the
         # quiet window does not hold it (intercom-hq-wakes-focused, DL #2).
         if fengaged="$(_intercom_hold "$fb" "$fc" "$for_session" "$(intercom_fm_field "$reply_path" waits)")"; then
-          printf '       → do not wake here: %s is %s — you are likely at it; the letter reaches it as one line with your next message there.\n' "$fa" "$fengaged"
+          _ic_held_line "$fa" "$fengaged"
         else
           _ic_wake_lines "$(_ic_addr "$fa" "$for_session")" "the session that wrote the letter this answers${fengaged:+ — $fengaged}" "$slug" "$from" "$title" "${_IC_ASK:-reply}" "$body_set"
         fi
@@ -1366,7 +1366,7 @@ cmd_send() {
       IFS=$'\037' read -r hname hstatus hsid hupd <<<"$holder"
       printf '    🎯 on the topic of the focused session %s of `%s`, «%s» — the letter is that session'"'"'s alone.\n' "$hname" "$canon" "$topic"
       if engaged="$(_intercom_hold "$hstatus" "$hupd" "$hsid")"; then
-        printf '       → do not wake here: %s is %s — you are likely at it; the letter reaches it as one line with your next message there.\n' "$hname" "$engaged"
+        _ic_held_line "$hname" "$engaged"
       else
         _ic_wake_lines "$(_ic_addr "$hname" "$hsid")" "the focused session on «${topic}»${engaged:+ — $engaged}" "$slug" "$from" "$title" topic "$body_set" "$topic"
       fi
@@ -1607,6 +1607,27 @@ _ic_wake_lines() {
   printf '         %s\n' "$(_ic_pointer "$3" "$4" "$5" "$6" "${8:-}")"
 }
 
+# _ic_held_line <session> <reason> — why the one session a letter is for is not
+# woken, and how the letter reaches it all the same (_intercom_hold, which words the
+# reason). With the owner there: their next message. In a session nobody sits at that
+# message never comes, and the line used to promise it (intercom-hq-wakes-focused,
+# Sidetrack #6): there it is the turn already running.
+_ic_held_line() {
+  case "$2" in
+    midturn*)
+      printf '       → no wake needed: %s is %s — nobody types there. The letter reaches it in that turn, after a tool call, as one line with its take.\n' "$1" "${2#midturn$'\037'}"
+      printf '         Should it end first, the letter stays untaken in the inbox: intercom sent shows it.\n' ;;
+    *)
+      printf '       → do not wake here: %s is %s — you are likely at it; the letter reaches it as one line with your next message there.\n' "$1" "$2" ;;
+  esac
+}
+_ic_held_short() {
+  case "$1" in
+    midturn*) printf 'no wake needed: it is %s; it hears of the letter in that turn, after a tool call' "${1#midturn$'\037'}" ;;
+    *)        printf 'do not wake here: it is %s' "$1" ;;
+  esac
+}
+
 # _ic_deferred_lines <identity> <slug> [<body written: 1|0>] [<live>] — what the
 # sender of a letter nobody waits on is told: that it is deferred, who takes it
 # and when, and the one command that marks it waited on and reaches the recipient
@@ -1768,7 +1789,7 @@ cmd_sent() {
         fref="$(intercom_fm_field "$file" reply-to)"
         [ -z "$fref" ] || fwaited="$(intercom_fm_field "$(intercom_find_letter "$fref" | head -1)" waits)"
         if engaged="$(_intercom_hold "$fb" "$fc" "$(intercom_fm_field "$file" for-session)" "$fwaited")"; then
-          printf '      the answer to a letter of the session %s — do not wake here: it is %s\n' "$fa" "$engaged"
+          printf '      the answer to a letter of the session %s — %s\n' "$fa" "$(_ic_held_short "$engaged")"
         else
           local fmode=reply
           case "$(intercom_fm_field "$file" ask)" in
@@ -1791,7 +1812,7 @@ cmd_sent() {
       held)
         IFS=$'\037' read -r tstate ttopic hname hstatus hsid hupd <<<"$ts"
         if engaged="$(_intercom_hold "$hstatus" "$hupd" "$hsid")"; then
-          printf '      on the topic «%s» of the focused session %s — do not wake here: it is %s\n' "$ttopic" "$hname" "$engaged"
+          printf '      on the topic «%s» of the focused session %s — %s\n' "$ttopic" "$hname" "$(_ic_held_short "$engaged")"
         else
           printf '      on the topic «%s» of the focused session %s%s → wake it with SendMessage: %s\n' \
             "$ttopic" "$(_ic_addr "$hname" "$hsid")" "${engaged:+ ($engaged)}" "$(_ic_pointer "$slug" "$id" "$title" topic "$ttopic")"
@@ -2078,7 +2099,7 @@ _ic_topic_route() {
       IFS=$'\037' read -r tstate ttopic hname hstatus hsid hupd <<<"$ts"
       printf '    🎯 the focused session %s of `%s` is on «%s» — the letter is that session'"'"'s alone.\n' "$hname" "$id" "$ttopic"
       if engaged="$(_intercom_hold "$hstatus" "$hupd" "$hsid")"; then
-        printf '       → do not wake here: %s is %s — you are likely at it; the letter reaches it as one line with your next message there.\n' "$hname" "$engaged"
+        _ic_held_line "$hname" "$engaged"
       else
         _ic_wake_lines "$(_ic_addr "$hname" "$hsid")" "the focused session on «${ttopic}»${engaged:+ — $engaged}" "$slug" "$from" "$title" topic 1 "$ttopic"
       fi
@@ -2477,7 +2498,46 @@ cmd_take() {
   [ "$force" -eq 1 ] || _ic_refuse_if_taken "take" "$msg" "$slug"
   intercom_take "$msg" || _ic_die "take: could not write the mark into $msg"
   printf '✋ intercom: %s taken by %s — work on it, then reply or pickup.\n   file: %s\n' "$slug" "$(intercom_fm_field "$msg" taken)" "$msg"
+  _ic_continues_lines "$id" "$msg"
+  _ic_continuation_lines "$id" "$slug" "$msg"
   _ic_stale_lines "$id" "$slug" "was taken by $(_intercom_taker)"
+}
+
+# _ic_continues_lines <identity> <letter> — the letter just taken continues one that
+# lies here too: a correction makes no sense without its brief. Named, not refused
+# (intercom-continuation-seen, DL #2): the pair may rightly be worked one by one, and
+# the brief may be another session's.
+_ic_continues_lines() {
+  local ref prev mark
+  ref="$(intercom_fm_field "$2" reply-to)"
+  case "$ref" in "$1"/*) prev="$(intercom_inbox_dir "$1")/${ref##*/}.md" ;; *) return 0 ;; esac
+  [ -f "$prev" ] || return 0
+  mark="$(intercom_fm_field "$prev" taken)"
+  if [ -z "$mark" ]; then
+    printf '   ⛓ it continues `%s`, which lies here taken by nobody: one piece of work — take both before you start: intercom take %s\n' "${ref##*/}" "${ref##*/}"
+  elif ! intercom_mark_mine "$mark"; then
+    printf '   ⛓ it continues `%s`, which %s took: that session works on what this letter changes — settle with it who does the work, before you start.\n' "${ref##*/}" "${mark%% *}"
+  fi
+}
+
+# _ic_continuation_lines <identity> <slug> <letter> — what already continues this
+# letter: letters that came in on it, with who holds each, and this project's own on
+# it from another session. This session's own share is not news to it.
+_ic_continuation_lines() {
+  local kind slug who mark sid
+  while IFS=$'\037' read -r kind slug who mark sid; do
+    case "$kind" in
+      in)
+        if [ -z "$mark" ]; then
+          printf '   ⛓ `%s` is continued by `%s` from `%s`, taken by nobody — read it before you act on this one: intercom take %s\n' "$2" "$slug" "$who" "$slug"
+        elif ! intercom_mark_mine "$mark"; then
+          printf '   ⛓ `%s` is continued by `%s` from `%s`, taken by %s at %s — it may change this one: settle with that session who does the work.\n' "$2" "$slug" "$who" "${mark%% *}" "$(intercom_mark_time "$mark")"
+        fi ;;
+      out)
+        [ -z "$sid" ] || [ "$sid" != "${CLAUDE_CODE_SESSION_ID:-}" ] || continue
+        printf '   ⛓ this project already wrote on `%s`: `%s` to `%s` — read it, unless it is yours: intercom chain %s/%s\n' "$2" "$slug" "$who" "$who" "$slug" ;;
+    esac
+  done < <(intercom_continuations "$1" "$2" "$(intercom_fm_field "$3" from)")
 }
 
 # _ic_stale_lines <identity> <slug> <what happened to it> [<session id to skip>] [idle-only] —
@@ -2581,6 +2641,7 @@ cmd_pickup() {
     printf '🌱 intercom: promote message → workitem\n'
     _ic_stale_lines "$id" "$slug" "was taken by $(_intercom_taker)"
     printf '    message: %s   (taken: %s)\n' "$msg" "$(_intercom_taker)"
+    _ic_continuation_lines "$id" "$slug" "$msg"
     printf '    next: run /vdm:crystal-grow %s, seed the workitem from the body above,\n' "$slug"
     # The outcome is owed after the work, and the brief is archived before it
     # starts. Named as a Next action, the promise is held by the crystal-cut
@@ -2597,6 +2658,7 @@ cmd_pickup() {
   local dest
   dest="$(_ic_archive "$msg")" || exit 1
   printf '✅ intercom: archived → %s\n' "$dest"
+  _ic_continuation_lines "$id" "$slug" "$dest"
 
   # A ball this letter leaves here, written nowhere at home yet, is named at the
   # moment of the act (held-ball-after-pickup, DL #2), as `reply` does for an
@@ -2823,6 +2885,9 @@ cmd_reply() {
     } > "$_IC_REPLY_BODY"
     body_file="$_IC_REPLY_BODY"
   fi
+
+  # Before the outcome goes, not after: it may be the second one on this letter.
+  _ic_continuation_lines "$id" "$slug" "$msg"
 
   # A clash already on disk — an older version, or a sender on another machine
   # that has not updated, wrote this slug while its namesake lay in _done/. Then

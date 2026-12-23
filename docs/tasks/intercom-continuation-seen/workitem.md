@@ -2,10 +2,10 @@
 title: "intercom: take, pickup и reply называют продолжения письма — поправка без брифа и бриф без поправки"
 slug: intercom-continuation-seen
 description: "take письма с reply-to на неотмеченное — назвать и брать оба; take/pickup/reply X — назвать письма с reply-to на X"
-status: ready
+status: in-progress
 session-type: prd-prep
 created: 2026-11-19
-last-updated: 2026-12-17
+last-updated: 2026-12-23
 relates-to:
   - "[[intercom-take-race/workitem|intercom-take-race]]"
   - "[[intercom-stale-mention/workitem|intercom-stale-mention]]"
@@ -49,11 +49,11 @@ relates-to:
 
 ## Текущая модель
 
-- Не сверено с кодом. Ближайшее: `chain <slug>` идёт по `reply-to` назад (от письма к предшественнику); вперёд, к
-  продолжениям, не ходит ничто — по SKILL «The chain is derived, never stored».
-- Отдельный вопрос письма — отметка без `session:` в 19:11:05. Либо `pickup` без `take` (бриф работался неотмеченным,
-  и `take` поправки не мог увидеть, что он в работе), либо старый формат отметки у той сессии. По SKILL `pickup`
-  пишет отметку на пути в архив; с какой версии в ней `session:` — не сверял. Проверить по версии vdm той сессии.
+- **Вперёд по `reply-to` ходит `intercom_continuations`** (vdm 2.103.0): свой ящик с архивом и папка отправителя; `chain`
+  ходит назад. `take`, `pickup` и `reply` печатают строку `⛓` на соседа по цепочке, своё из этой же сессии — нет.
+- **Посреди хода** продолжение взятого письма называет хук `intercom-midturn.sh` (`intercom-hq-wakes-focused` DL #3).
+- **Отметка без `session:` в 19:11:05** — старый формат: id в отметке пишет vdm 2.81.0 (`23fc341`, 16.11), а хуки и
+  скрипты сессия грузит на своём старте; та сессия, видимо, начата раньше. Её версию по транскрипту не сверял.
 - Соседи: [[intercom-take-race/workitem|intercom-take-race]] — взятие одного письма с двух машин; здесь письма
   разные, но связаны `reply-to`. [[intercom-stale-mention/workitem|intercom-stale-mention]] — та же семья «другая
   сессия взяла — первая не знает».
@@ -72,6 +72,18 @@ relates-to:
 ними. Механизм другой — проход вперёд по `reply-to`.
 **Implication:** решение по (1) «назвать или отказать» — при работе; сверка с кодом — первым шагом.
 
+### #2 / 2026-12-23 / `take` поправки называет бриф, а не отказывает
+
+**Source:** assistant
+**Basis:** inferred
+**Basis-detail:** письмо `intercom-continuation-split-sessions` (оставляет выбор нам); код `cmd_take`, `_ic_refuse_if_taken`;
+эвал `brief-with-correction` — числа в `PROJECT_CHANGELOG.md`, 2026-12-23.
+**Context:** назвать бриф и предложить взять оба или отказать без `--force`.
+**Why:** отказ `take` значит «письмо чужое», и `--force` к нему — «та сессия кончилась». Здесь письмо своё, не хватает
+второго, и отказ учил бы обходить настоящий. Строка печатается в момент взятия, с готовой командой.
+**Implication:** то же для `pickup` и `reply`: называют, не держат. `reply` печатает строку до отправки итога. Исходящие
+своего проекта ищутся только в папке отправителя письма: туда идут ответ, вопрос и итог, обход всех ящиков не нужен.
+
 ## Sidetracks
 
 ### #1. Продолжение взятого письма не доходит до сессии intercom посреди хода
@@ -85,14 +97,14 @@ relates-to:
 продолжает взятое этой сессией или отвечает на её письмо; дёшево — mtime ящика против отметки последнего показа; одна
 строка с командой `take`.
 
-**Status:** open
+**Status:** resolved — vdm 2.103.0, `intercom-midturn.sh`
 
 ## Next actions
 
-- [ ] Сверить с `intercom.sh`: что `take`/`pickup`/`reply` уже печатают о `reply-to`; с какой версии `pickup` пишет `session:` в отметку
-- [ ] Red-тест сценария письма, затем правка: проход вперёд по `reply-to` в своём ящике и `_done/`; исходящие своего проекта — замерить цену
-- [ ] Решить (1): `take` поправки — назвать бриф или отказать без `--force`; записью DL
-- [ ] `SKILL.md` § Receiving / picking up; версия vdm, marketplace, `PROJECT_CHANGELOG.md`
+- [x] Сверить с `intercom.sh`: что `take`/`pickup`/`reply` уже печатают о `reply-to`; с какой версии `pickup` пишет `session:` в отметку
+- [x] Red-тест сценария письма, затем правка: проход вперёд по `reply-to` в своём ящике и `_done/`; исходящие своего проекта — замерить цену
+- [x] Решить (1): `take` поправки — назвать бриф или отказать без `--force`; записью DL
+- [x] `SKILL.md` § Receiving / picking up; версия vdm, marketplace, `PROJECT_CHANGELOG.md`
 - [ ] Outcome to the HQ: intercom reply intercom-continuation-split-sessions --done "<что называют take/pickup/reply, версия vdm; про отметку без session:>" --link <коммит> --ball "nobody — closed"
 - [ ] см. Sidetrack #1 — строка прибытия продолжения взятого письма на `PostToolUse` (Bash), цена — mtime ящика;
       красный тест; итог штабу — `send <from: письма> <slug> --reply-to

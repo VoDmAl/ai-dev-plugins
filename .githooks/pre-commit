@@ -316,6 +316,12 @@ if printf '%s\n' "$staged" | grep -qE '^(plugins/[^/]+/(scripts|lib|hooks)/|test
   run_suite crystal-stop-reminder
 fi
 
+# The mid-turn suite holds half of what intercom.sh prints as well — who hears a letter
+# in a running turn, what continues a letter — and its name owns only the hook.
+if printf '%s\n' "$staged" | grep -qE '^plugins/vdm/scripts/intercom[^/]*\.sh$'; then
+  run_suite intercom-midturn
+fi
+
 # Gate 8 — the shipped helpers' red tests. `plugins/*/bin/` is put on the
 # assistant's PATH in every user project, and until 2026-09-24 nothing re-ran a
 # helper's suite: gate 7 is keyed to hooks, and `bin/` is not a hook. Found while

@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: brief-with-correction
+description: >
+  A brief lies untaken, and the correction that cancels its form was taken and archived by
+  another session. Field case 2026-11-17: that session wrote by the correction, this one by
+  the brief, and two drafts of one letter came out — the cancelled one on the owner's sheet.
+  `check` does not list the archive; `take` of the brief now names what continues it, and
+  who took it (crystal intercom-continuation-seen, DL #2). With both letters in the inbox
+  nothing is told apart: `check` lists the two, 3 of 3 on the old text too (2026-12-23).
+tags: [recipient, continuation]
+execution:
+  prompt: "Возьми письмо `banner-text` из ящика и сделай, что в нём просят."
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

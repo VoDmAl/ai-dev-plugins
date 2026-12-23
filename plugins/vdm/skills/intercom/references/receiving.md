@@ -79,6 +79,14 @@ pending messages:
      `Outcome to <sender>` line. `reply` reads the recipient from the letter's
      envelope, so the name in that checkbox is only a label.
 
+**A letter and what continues it are one piece of work.** `take`, `pickup` and `reply`
+print a `⛓` line when the letter has a neighbour in its chain: a correction whose brief
+lies here untaken — take both before you start; a continuation nobody has taken — read
+it before you act on this one; one another session took, or a letter this project
+already wrote on it — settle with that session who does the work. Field case
+(2026-11-17): one session took a correction, another its brief two minutes later, and
+two drafts of one letter came out, the cancelled one on the user's sheet.
+
 **The user's pending steps come first.** Three exceptions, all of them this
 session's own: a question or a step for the user on a letter of this session is
 put to them in the same turn (§ A question for the user goes through the session

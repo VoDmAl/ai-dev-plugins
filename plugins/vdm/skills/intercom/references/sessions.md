@@ -70,8 +70,10 @@ option: a focused session with no topic, deaf as above.
   busy, waiting, or idle under 15 minutes — then the letter reaches it as one line
   with the user's next message there. The 15 minutes do not hold an idle session
   an agent started that the user has not joined (vdx's `@vdx_by` on its pane, no
-  `@vdx_stays`): nobody sits there, and the wake line says so. No intercom session
-  is started or woken for it. The topic changes or the session ends, and the
+  `@vdx_stays`): nobody sits there, and the wake line says so. A **busy** one of that
+  kind hears of the letter in the turn it is in (§ Heard mid-turn): `send` says
+  `no wake needed`, or prints the wake line when that session shows no sign of the
+  hook — do what the line says. No intercom session is started or woken for it. The topic changes or the session ends, and the
   letter is ordinary again.
 - **In the focused session** the start line names the topic and counts the
   letters on it; the arrival line names only letters on its topic, as this
@@ -119,7 +121,8 @@ there.
   the user's next message there. The 15 minutes do not hold it when the letter
   answered carries `waits:` — that session ended its turn on the wait, and the
   next move is its own — nor when an agent started it and the user has not joined
-  it. The wake line names which. No intercom session is started or woken for it.
+  it; busy, such a session hears of it mid-turn, as with a topic. The wake line names
+  which. No intercom session is started or woken for it.
 - **On the user's other machine** the same holds while its transcript was written
   inside the last 12 hours: it cannot be woken from here, and `check` and the
   refusal name the machine. Whether it is still open nobody here can say, so a
@@ -132,3 +135,25 @@ there.
   user's message, then in the same turn take it and do your part. Other mail stays
   "not urgent". The start line of a focused session counts such answers; `check`
   marks each as its own.
+
+### Heard mid-turn — a session nobody sits at
+
+The arrival line comes with the user's next message, and two kinds of session never
+get one: a session an agent started that the user has not joined, and an intercom
+session, whose whole turn is one `check`. They hear of a letter while the turn runs
+(vdm 2.103.0): one on the session's topic, an answer to its letter, and a letter that
+continues one it has taken. One line per letter, once, with its `take`.
+
+- **`📬 A letter came while this turn runs`: take it and read it before the next step
+  outward** — a commit, a letter, a launch, your outcome. It may cancel that step.
+- **It comes after a call, not during one.** A step in a 40-minute command hears when
+  the command ends.
+- **The end of the turn and `vdx ai --close` are checked too.** A letter that lands
+  after the last call keeps the turn going; the close is refused once per letter still
+  untaken. Handle it and close again. One not for this session goes back with
+  `topic <slug> --miss "<why>"`.
+- **A session started on an older vdm hears nothing mid-turn,** and the installed
+  version does not show it. So `send` looks for the stamp that session's own hook
+  leaves, and without one prints the wake line: send it, busy or not.
+
+`intercom.arrival-line: false` turns this off with the arrival line.

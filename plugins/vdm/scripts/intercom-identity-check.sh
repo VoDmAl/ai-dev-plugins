@@ -66,6 +66,11 @@ if [ "$(intercom_identity_source)" = "cwd" ] && [ ! -f "$(intercom_registry_file
   exit 0
 fi
 
+# This session hears of letters mid-turn (intercom-midturn.sh): said from the start, so
+# a sender who writes during its first long call is told the truth. Before any letter
+# is counted below: one that lands from here on is newer than the stamp.
+_intercom_sid_ok "$own_sid" && intercom_midturn_mark "$own_sid" "$(intercom_inbox_dir "$id")"
+
 names="$(intercom_registry_get "$id" '(.names // []) | join(", ")')"
 
 # The machine is named in the first line: the harness writes this output into

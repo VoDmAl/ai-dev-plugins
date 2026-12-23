@@ -1,5 +1,5 @@
 {
-  "description": "VDM core hooks - documentation sync, synthesis-layer drift signal (docs-distill), knowledge capture + the cross-project rules layer (~/.claude/vdm/rules.md, loaded at session start) + standing facts about the owner (~/.claude/vdm/owner.md, loaded at session start) + the scope of memory records (a reminder on a record written without one, a session-start line for hq/conduct/owner lessons not lifted yet), changelog reminders, intercom inbox reminder + session-start identity check (agent directory), orphan-guard for docs/llm/, crystal-* workitem discipline (hydrate / capture-reminder / completion-guard / stop-reminder / grow-nudge for a plan-shaped answer outside any crystal / canon + sidetrack-checkbox lint), and a parse check of every shell file written.",
+  "description": "VDM core hooks - documentation sync, synthesis-layer drift signal (docs-distill), knowledge capture + the cross-project rules layer (~/.claude/vdm/rules.md, loaded at session start) + standing facts about the owner (~/.claude/vdm/owner.md, loaded at session start) + the scope of memory records (a reminder on a record written without one, a session-start line for hq/conduct/owner lessons not lifted yet), changelog reminders, intercom inbox reminder + letters heard mid-turn by a session nobody sits at + session-start identity check (agent directory), orphan-guard for docs/llm/, crystal-* workitem discipline (hydrate / capture-reminder / completion-guard / stop-reminder / grow-nudge for a plan-shaped answer outside any crystal / canon + sidetrack-checkbox lint), and a parse check of every shell file written.",
   "hooks": {
     "SessionStart": [
       {
@@ -73,6 +73,16 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/intercom-midturn.sh\" --close-guard",
+            "timeout": 60
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -112,6 +122,17 @@
         ]
       }
     ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/intercom-midturn.sh\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
@@ -123,6 +144,11 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/crystal-grow-nudge.sh\"",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/intercom-midturn.sh\"",
             "timeout": 30
           }
         ]

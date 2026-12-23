@@ -49,7 +49,9 @@ So three things happen on top of the inbox, and none of them replaces it:
   the focused one on its topic: an answer to a letter with `waits:` (that session
   ended its turn on the wait), and a session an agent started that the user has
   not joined (`@vdx_by` on its pane, no `@vdx_stays`). Idle or `shell`, either is
-  woken at once, and the wake line says why.
+  woken at once, and the wake line says why. Busy, the second kind hears of the
+  letter in its running turn (`references/sessions.md` § Heard mid-turn), and the
+  line says that instead of "your next message there", which nobody would write.
 - **One session, where the user typed last.** A project may have sessions on
   two of the user's machines, and a cross-session message reaches only this
   one. The harness marks every turn the user typed (`"turnOrigin":"human"` in
