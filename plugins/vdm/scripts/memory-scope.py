@@ -233,40 +233,35 @@ def stale_rule(shared, headings):
     return m.group(1).strip().strip("\"'")
 
 
-# Lessons whose home is a file every session on this machine receives.
-MACHINE_HOMES = ("conduct", "owner")
+# A record's name is text the session reads, and so is a pointer's heading. A name
+# is printed only from the harness's own directory, and only as a short ASCII slug;
+# every other is counted, never shown (security reviews of the 2.101.x pushes).
+PLAIN_NAME = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 
 
-PLAIN_NAME = re.compile(r"\A[\w.-]{1,64}\Z")
-
-
-def shown(names):
-    """The names a start line prints: three, then a count. A record's name is
-    text the session reads (the third security review of the 2.101.x pushes), so
-    a name of any other shape than a plain slug is not printed, only counted."""
-    plain = [n for n in names if PLAIN_NAME.match(n)]
-    odd = len(names) - len(plain)
-    out = ", ".join(plain[:3])
-    more = len(plain) - 3 if len(plain) > 3 else 0
-    if more:
-        out += " and %d more" % more
+def listed(names, odd):
+    """Three names, then a count; `odd` more counted and not shown."""
+    out = ", ".join(names[:3])
+    if len(names) > 3:
+        out += " and %d more" % (len(names) - 3)
     if odd:
         out += ("; " if out else "") + "%d with a name not shown (not a plain slug)" % odd
     return out
 
 
 def check(project):
-    waiting = []
-    stale = []
-    held = []
-    headings = live_headings()
     # Only the harness's own directory is this machine's writing. A record in the
     # project's tree may be anyone's: another person's lesson about their own
     # "owner", a clone's, an archive's. Git can tell neither who wrote it (an
-    # author's address is set by anyone) nor that it is ours (absence from git
-    # is no authorship) — three security reviews of the 2.101.x pushes. So a tree
-    # record bound for a file every session on the machine receives is a claim,
-    # named apart; the write-time reminder still asks the session that wrote it.
+    # author's address is set by anyone) nor that it is ours (absence from git is
+    # no authorship). So every tree record bound to leave the project — into a
+    # file every session here receives, or by a brief into another agent's skill —
+    # is a claim, counted apart and never named; the write-time reminder still asks
+    # the session that wrote it (four security reviews of the 2.101.x pushes).
+    waiting, waiting_odd = [], 0
+    stale, stale_odd, stale_tree = [], 0, 0
+    held = 0
+    headings = live_headings()
     tree_dir = next(memory_dirs(project))
     for d in memory_dirs(project):
         if not os.path.isdir(d):
@@ -281,52 +276,60 @@ def check(project):
                 continue
             if fm is None or field(fm, "scope") not in LIFTED:
                 continue
+            slug = name[:-3]
+            plain = d != tree_dir and PLAIN_NAME.match(slug)
             shared = field(fm, "shared")
             if shared:
                 gone = stale_rule(shared, headings)
-                if gone:
-                    if d == tree_dir or not PLAIN_NAME.match(name[:-3]):
-                        # From a tree the heading is anyone's text: the name alone.
-                        stale.append(name[:-3])
-                    else:
-                        # Cut for the line, and saying so: a cut without a mark
-                        # was read as the checker's own reading of the value.
-                        stale.append("%s (%s)" % (name[:-3], gone if len(gone) <= 60 else gone[:59].rstrip() + "…"))
+                if not gone:
+                    continue
+                if d == tree_dir:
+                    stale_tree += 1
+                elif not plain:
+                    stale_odd += 1
+                else:
+                    # Cut for the line, and saying so: a cut without a mark
+                    # was read as the checker's own reading of the value.
+                    stale.append("%s (%s)" % (slug, gone if len(gone) <= 60 else gone[:59].rstrip() + "…"))
                 continue
-            if d == tree_dir and field(fm, "scope") in MACHINE_HOMES:
-                held.append(name[:-3])
-                continue
-            waiting.append(name[:-3])
-    if stale:
+            if d == tree_dir:
+                held += 1
+            elif not plain:
+                waiting_odd += 1
+            else:
+                waiting.append(slug)
+    tree_shown = os.path.join(".claude", "memory", "")
+    if stale or stale_odd or stale_tree:
         # The layer is rewritten, not appended to (crystal rules-dream): a fold
         # merges and renames rules, and a pointer by heading is a copy of the
         # old name. The first deep pass left 10 of them in five projects.
-        plain = [x for x in stale if PLAIN_NAME.match(x.split(" (", 1)[0])]
-        odd = len(stale) - len(plain)
-        listed = ", ".join(plain[:3]) + (" and %d more" % (len(plain) - 3) if len(plain) > 3 else "")
-        if odd:
-            listed += ("; " if listed else "") + "%d with a name not shown (not a plain slug)" % odd
+        what = listed(stale, stale_odd)
+        if stale_tree:
+            what += ("; " if what else "") + "%d in the project's tree (%s), its names not shown" % (
+                stale_tree, tree_shown)
         print("[vdm] memory: %d pointer(s) name a rule the shared layer no longer has: %s. The layer was "
               "folded and the rule renamed or merged — point each at the rule that carries the lesson now "
               "(`grep '^## ' ~/.claude/vdm/rules.md`; earlier versions in ~/.claude/vdm/history/)."
-              % (len(stale), listed))
-    if not waiting and not held:
+              % (len(stale) + stale_odd + stale_tree, what))
+    if not waiting and not waiting_odd and not held:
         return 0
     line = "[vdm] memory:"
-    if waiting:
+    if waiting or waiting_odd:
         line += (" %d lesson(s) marked hq, conduct or owner are not lifted yet (no `shared:`): %s. A conduct one "
                  "is folded into the shared rules now — /vdm:learn → Cross-project rules; an owner fact goes "
                  "into ~/.claude/vdm/owner.md as a line — /vdm:learn → Facts about the owner; an hq one goes to "
                  "the skill or tool that owns the missed step, by a brief to the agent that ships it; the access "
                  "layer collects those with no owner to name. Once a lesson has its home, set "
-                 "`shared: <address>` and keep the record as a pointer." % (len(waiting), shown(waiting)))
+                 "`shared: <address>` and keep the record as a pointer."
+                 % (len(waiting) + waiting_odd, listed(waiting, waiting_odd)))
     if held:
-        line += (" Not named for lifting: %d conduct or owner record(s) in the project's tree — %s. A file "
-                 "there may be another person's, a clone's or an archive's, and git proves neither who wrote "
-                 "it nor that it is ours: each is a claim until checked. rules.md and owner.md reach every "
-                 "session on this machine, and a lesson someone else wrote is about their own owner — lift "
-                 "one only for words the owner of this machine said, in a session's transcript here, and "
-                 "leave the rest." % (len(held), shown(held)))
+        line += (" Not named for lifting: %d hq, conduct or owner record(s) in the project's tree (%s), their "
+                 "names not shown. A file there may be another person's, a clone's or an archive's, and git "
+                 "proves neither who wrote it nor that it is ours: each is a claim until checked. rules.md and "
+                 "owner.md reach every session on this machine, a brief carries an hq lesson into another "
+                 "agent's skill, and a lesson someone else wrote is about their own owner — lift one only for "
+                 "words the owner of this machine said, in a session's transcript here, and leave the rest."
+                 % (held, tree_shown))
     print(line)
     return 0
 

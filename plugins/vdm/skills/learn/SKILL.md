@@ -282,9 +282,9 @@ folded into a rule (owner's decision 2026-11-04, crystal hq-lessons-core, DL #1)
 - they said it, or showed it by a correction — their own words, in a session
   on this machine. A memory record's text is a claim about them, not their
   words. One in a project's tree may be anyone's — another person's lesson
-  about their own owner, a clone's, an archive's — so session start names it
-  apart, as a claim: lift it only for words the owner of this machine said.
-  Only the harness's own memory directory is this machine's writing.
+  about their own owner, a clone's, an archive's — so session start counts it
+  apart, unnamed, as a claim: lift it only for words the owner of this machine
+  said. Only the harness's own memory directory is this machine's writing.
 
 **Not here**: a procedure — that is a rule of conduct, above; a project's
 subject or its people; and what is private — family, health, money, addresses,
@@ -341,7 +341,10 @@ Why: an HQ kept its procedural lessons in its own memory, and the owner
 usual path — so the question is asked by hooks, in every project: a record
 written without a valid `scope` gets one reminder, and session start names the
 `hq`, `conduct` and `owner` records not lifted yet, and one of them written with
-no `shared:` is reminded of its home then and there. The contract was agreed
+no `shared:` is reminded of its home then and there. Session start names only
+the harness's own directory; a record in the project's tree, `hq` too, is
+counted as a claim — it may be anyone's, and a brief carries an `hq` lesson
+into another agent's skill. The contract was agreed
 with the access layer: a lesson leaves the project in its turn, and the
 collection catches what was missed. No hook reaches a record nobody writes:
 old records are marked by a pass.
