@@ -279,7 +279,10 @@ folded into a rule (owner's decision 2026-11-04, crystal hq-lessons-core, DL #1)
   word of theirs means — not a way of working;
 - it holds in every project they work in, and changes how anyone writes to them
   or in their name;
-- they said it, or showed it by a correction.
+- they said it, or showed it by a correction — their own words, in a session
+  on this machine. A memory record's text is a claim about them, not their
+  words; one that another person committed to a shared repository is about
+  that person's owner, and session start leaves it out.
 
 **Not here**: a procedure — that is a rule of conduct, above; a project's
 subject or its people; and what is private — family, health, money, addresses,

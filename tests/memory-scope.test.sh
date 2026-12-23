@@ -7,7 +7,8 @@
 # — at the top of the frontmatter or under `metadata:` — because both shapes
 # are common (measured 2026-10-07: 463 and 782 records on this machine).
 #
-# No commit anywhere: the fixtures are plain files under an isolated HOME.
+# The fixtures are plain files under an isolated HOME; one section commits, in a
+# git repository of its own under that HOME, with the machine's config shut out.
 #
 # Run: bash tests/memory-scope.test.sh   (exit 0 = all pass)
 #
@@ -109,6 +110,7 @@ says "RED: an owner fact with no home ⇒ put into the owner's file now" "$out" 
 says "…read whole first: the fact may be there" "$out" "read it whole"
 says "…with the budget measured" "$out" 'owner-facts.sh\" --measure'
 says "…then the pointer" "$out" "shared: owner.md"
+says "RED: …from the owner's own words, not another person's record" "$out" "about their owner, not yours"
 rec "$HMEM/owner-nested.md" $'name: owner-nested\nmetadata:\n  type: user\n  scope: owner'
 says "RED: …read under metadata: too" "$(hook "$HMEM/owner-nested.md")" "shared: owner.md"
 rec "$PROJ/.claude/memory/owner-up.md" $'name: owner-up\ntype: user\nscope: owner\nshared: owner.md'
@@ -169,6 +171,38 @@ says "RED: …and a conduct one is folded now, through /vdm:learn" "$out" "/vdm:
 says "RED: …and an owner fact goes into the owner's file" "$out" "~/.claude/vdm/owner.md"
 out="$(CLAUDE_PROJECT_DIR="$PROJ" VDX_FOCUSED=1 bash "$CHECK" </dev/null)"
 silent "RED: a focused session is not asked to lift lessons (focused-session-quiet)" "$out"
+
+echo "== a lesson someone else committed is not lifted to this machine's files =="
+# The security review of the 2.101.0 push: the start line names `conduct` and
+# `owner` records found in a project's tree and asks for them to go into
+# ~/.claude/vdm/rules.md and owner.md — files that reach every session on the
+# machine. A record committed to a shared repository by another person is their
+# lesson about their "owner" (the layer's own rule: in a shared repo "owner"
+# means the writer), and from a cloned repository it is anyone's text.
+SHR="$TMP/work/shared-repo"
+SHENC="$(printf '%s' "$SHR" | sed 's/[^A-Za-z0-9]/-/g')"
+mkdir -p "$SHR/.claude/memory" "$HOME/.claude/projects/$SHENC/memory"
+git -C "$SHR" init -q .
+git -C "$SHR" config user.name "Me Here"; git -C "$SHR" config user.email "me@example.com"
+rec "$SHR/.claude/memory/theirs-owner.md" $'name: theirs-owner\ntype: user\nscope: owner'
+rec "$SHR/.claude/memory/theirs-conduct.md" $'name: theirs-conduct\ntype: feedback\nscope: conduct'
+rec "$SHR/.claude/memory/theirs-hq.md" $'name: theirs-hq\ntype: feedback\nscope: hq'
+git -C "$SHR" add .claude/memory
+git -C "$SHR" -c user.name="Someone Else" -c user.email="else@example.com" commit -q -m theirs
+rec "$SHR/.claude/memory/mine-owner.md" $'name: mine-owner\ntype: user\nscope: owner'
+git -C "$SHR" add .claude/memory/mine-owner.md
+git -C "$SHR" commit -q -m mine
+rec "$SHR/.claude/memory/local-conduct.md" $'name: local-conduct\ntype: feedback\nscope: conduct'
+rec "$HOME/.claude/projects/$SHENC/memory/harness-owner.md" $'name: harness-owner\nmetadata:\n  type: user\n  scope: owner'
+out="$(CLAUDE_PROJECT_DIR="$SHR" bash "$CHECK" </dev/null)"
+says "RED: an owner fact this clone's user committed is named" "$out" "mine-owner"
+says "…an uncommitted conduct lesson is named" "$out" "local-conduct"
+says_not "RED: an owner fact someone else committed is not" "$out" "theirs-owner"
+says_not "RED: …nor a conduct lesson someone else committed" "$out" "theirs-conduct"
+says "…an hq lesson still is: its home is a brief, not this machine's files" "$out" "theirs-hq"
+says "…and the count is of what is named" "$out" "4 lesson(s) marked"
+out="$(CLAUDE_PROJECT_DIR="$SHR" bash "$CHECK" </dev/null)"
+says "RED: the line says why some are left out" "$out" "committed by someone else"
 
 echo "== a pointer to a rule the layer no longer has is named (rules-dream) =="
 rm -f "$PROJ/.claude/memory/"*.md "$HMEM/"*.md

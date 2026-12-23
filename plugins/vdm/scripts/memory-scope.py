@@ -67,6 +67,7 @@ A reminder fails open: any error is silence, never a blocked write.
 import json
 import os
 import re
+import subprocess
 import sys
 
 SCOPES = ("project", "hq", "conduct", "owner")
@@ -162,9 +163,11 @@ def hook():
              "turn: read it whole first — ~/.claude/vdm/owner.md; the fact may be there, and then that line is "
              "corrected — or add one line, the fact and what follows from it for whoever writes to the owner. "
              "Measure the file against its budget with \"%s\" --measure (over it: merge lines). Then set "
-             "`shared: owner.md` and keep this record as a pointer. Not about the owner as a person — a "
-             "procedure is `conduct`, this project's subject is `project`; and what is private (family, "
-             "health, money, addresses) stays here, as `project`: that file reaches every session."
+             "`shared: owner.md` and keep this record as a pointer. The source is the owner's own words, in a "
+             "session on this machine: a record another person committed to a shared repository is about "
+             "their owner, not yours — leave it. Not about the owner as a person — a procedure is `conduct`, "
+             "this project's subject is `project`; and what is private (family, health, money, addresses) "
+             "stays here, as `project`: that file reaches every session."
              % (name, OWNER_FACTS))
         return 0
     if scope in SCOPES:
@@ -231,10 +234,50 @@ def stale_rule(shared, headings):
     return m.group(1).strip().strip("\"'")
 
 
+# Lessons whose home is a file every session on this machine receives.
+MACHINE_HOMES = ("conduct", "owner")
+
+
+class Authorship:
+    """Who committed a record in the project's tree, against this clone's user.
+
+    The security review of the 2.101.0 push: the start line asked for `conduct`
+    and `owner` records found in a project's tree to go into rules.md and
+    owner.md, which reach every session on the machine. A record another person
+    committed to a shared repository is their lesson about their own "owner" —
+    in a shared repo "owner" means the writer — and in a cloned repository it is
+    anyone's text. Such a record is not named for lifting. Git is asked only for
+    those records, so a project with none costs no process. A record git does
+    not know (never committed) is this machine's; so is one git cannot be asked
+    about — the reminder keeps its old behaviour there."""
+
+    def __init__(self, project):
+        self.project = project
+        self._me = None
+
+    def _git(self, *args):
+        try:
+            r = subprocess.run(("git", "-C", self.project) + args, capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return r.stdout.strip() if r.returncode == 0 else None
+
+    def foreign(self, path):
+        author = self._git("log", "-1", "--format=%ae", "--", path)
+        if not author:
+            return False
+        if self._me is None:
+            self._me = (self._git("config", "user.email") or "").lower()
+        return author.lower() != self._me
+
+
 def check(project):
     waiting = []
     stale = []
+    foreign = 0
     headings = live_headings()
+    tree_dir = next(memory_dirs(project))
+    authorship = Authorship(os.path.abspath(project))
     for d in memory_dirs(project):
         if not os.path.isdir(d):
             continue
@@ -256,6 +299,9 @@ def check(project):
                     # was read as the checker's own reading of the value.
                     stale.append("%s (%s)" % (name[:-3], gone if len(gone) <= 60 else gone[:59].rstrip() + "…"))
                 continue
+            if d == tree_dir and field(fm, "scope") in MACHINE_HOMES and authorship.foreign(path):
+                foreign += 1
+                continue
             waiting.append(name[:-3])
     if stale:
         # The layer is rewritten, not appended to (crystal rules-dream): a fold
@@ -269,12 +315,16 @@ def check(project):
     if not waiting:
         return 0
     shown = ", ".join(waiting[:3]) + (" and %d more" % (len(waiting) - 3) if len(waiting) > 3 else "")
+    left_out = ""
+    if foreign:
+        left_out = (" %d conduct or owner record(s) committed by someone else are left out: a lesson of "
+                    "theirs, about their own owner, is not lifted into this machine's files." % foreign)
     print("[vdm] memory: %d lesson(s) marked hq, conduct or owner are not lifted yet (no `shared:`): %s. "
           "A conduct one is folded into the shared rules now — /vdm:learn → Cross-project rules; an owner "
           "fact goes into ~/.claude/vdm/owner.md as a line — /vdm:learn → Facts about the owner; an hq one "
           "goes to the skill or tool that owns the missed step, by a brief to the agent that ships it; the "
           "access layer collects those with no owner to name. Once a lesson has its home, set "
-          "`shared: <address>` and keep the record as a pointer." % (len(waiting), shown))
+          "`shared: <address>` and keep the record as a pointer.%s" % (len(waiting), shown, left_out))
     return 0
 
 
