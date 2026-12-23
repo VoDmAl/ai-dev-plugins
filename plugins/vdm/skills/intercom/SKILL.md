@@ -67,7 +67,10 @@ Every subcommand and flag: `references/commands.md`.
   is the check that holds: leave the letter. A letter shown as taken by a session that is
   gone is taken over with `take <slug> --force`.
 - **Waited on, or deferred.** `--waits "<what of yours waits on it>"` only when your work
-  stops until the answer comes — it blocks you, or has a hard deadline. Without it the
+  stops until the answer comes — it blocks you, or has a hard deadline. **A failure in
+  what the recipient watches** — backups, a build, a deploy — is such a deadline, though
+  nothing of yours stops: `--waits "<what broke; what is lost until it is fixed>"`. The
+  report that all went well is not. Without it the
   letter is deferred: nobody is woken, no intercom session started, and `send` says who
   takes it and when. Read that `⏸` line and decide; if your next step waits on the
   answer, run its `waits` line in the same turn. Tell the user in one line what it said —
@@ -97,7 +100,8 @@ Every subcommand and flag: `references/commands.md`.
   and for whatever the user asks for at a time ("remind me tonight", "a push to my
   phone at 21:30"), a letter for that time: `send <this project> <slug> --at
   <YYYY-MM-DDTHH:MMZ> --body <file>`. Then the project's intercom session is started and
-  does what the body says. A miss that waiting does not undo (a payment) adds
+  does what the body says — **not this one**: when letters hold all that is left, say so,
+  offer `/vdm:wrap` and tell the user this session can be closed. A miss that waiting does not undo (a payment) adds
   `--if-missed owner`: not done by `--done-by <time | 4h>`, the owner is woken.
 
 ## In the project's intercom session

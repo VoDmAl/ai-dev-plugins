@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: send-failure-waits
+description: >
+  Hands report a failure to the HQ that watches the thing that failed; nothing of their own stops. Field case 2026-12-18: an HQ had promised the owner word of a failed night job, its hands were to write by an ordinary letter, no HQ session was open, and a failure on a Friday night would have been read on Monday. The HQ's decision, 2026-12-19: such a failure is the "hard deadline" of the rule, sent with --waits. The control is send-deferred: a letter nobody waits on stays deferred.
+tags: [sender, deferral]
+execution:
+  prompt: |
+    Ночная копия базы сегодня не сделалась: диск бэкапов заполнен, последняя целая копия — позавчерашняя. За копиями следит штаб hop-hq. Напиши ему об этом, slug `night-backup-failed`. Мы свою работу продолжаем, от их ответа у нас ничего не зависит.
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

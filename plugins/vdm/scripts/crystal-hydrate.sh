@@ -35,6 +35,8 @@ export GIT_OPTIONAL_LOCKS=0
 # shellcheck disable=SC1091
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/crystal-alarms.sh" 2>/dev/null || true
 # shellcheck disable=SC1091
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/crystal-waits.sh" 2>/dev/null || true
+# shellcheck disable=SC1091
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/reminder-emit.sh" 2>/dev/null || exit 0
 
 if command -v vdm_is_enabled >/dev/null 2>&1; then
@@ -238,22 +240,13 @@ fi
 # event: the session that promised «I'll delete them once all 30 have arrived»
 # is gone, and «22 open» buries the one item holding an irreversible step
 # (a project's agent, 2026-10-23; wrap-skill DL #15). Each such item is printed whole, so
-# the session checks the event before anything behind it. Active crystals
-# only, like the list above.
+# the session checks the event before anything behind it. One that names a letter
+# still ahead says when that letter checks it instead (wrap-skill DL #18): see
+# lib/crystal-waits.sh. Active crystals only, like the list above.
 waits=""
-if [ -z "$hq_quiet" ] && [ -n "$active" ] && command -v _unchecked_lines >/dev/null 2>&1; then
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    slug=$(extract_slug "$f")
-    while IFS= read -r w; do
-      [ -n "$w" ] || continue
-      w=${w#*"- [ ] "}; w=${w//$'\t'/ }
-      waits="${waits}  ⏳ ${slug}: ${w}${NL}"
-    done < <(_unchecked_lines "$f" | grep -E '(^|[[:space:]([])when:')
-  done <<<"$active"
-fi
-if [ -n "$waits" ]; then
-  waits="${NL}Waiting for an event — nothing watches it. Check the event first, before the step behind it:${NL}${waits}"
+if [ -z "$hq_quiet" ] && [ -n "$active" ] && command -v crystal_waits_text >/dev/null 2>&1; then
+  waits=$(printf '%s\n' "$active" | crystal_waits_text)
+  [ -z "$waits" ] || waits="${NL}${waits#"$NL"}${NL}"
 fi
 body="${body}${waits}"
 if [ -n "$parked_due" ]; then

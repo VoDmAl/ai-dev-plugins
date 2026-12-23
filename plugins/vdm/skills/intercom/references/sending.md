@@ -171,6 +171,14 @@ limit.
   answer a session is waiting for, a question in a chain of agents. Everything else is
   deferred: an item for the owner's list at an HQ, a note, an FYI, an outcome whose ball
   is on nobody right now.
+- **A failure in what the recipient watches wakes, though the sender does not stop.** A
+  backup that did not run, a build or a deploy that broke, reported to the HQ that
+  watches it: the hard deadline is the HQ's, and the sender is the only one who knows.
+  `--waits "<what broke; what is lost until it is fixed>"`. The line runs through the
+  outcome, not the subject: the report that the night went well stays deferred, and so
+  does a failure already repaired. An HQ's decision of 2026-12-19: its hands wrote of a
+  night's results by an ordinary letter, no HQ session was open, and a failure on a
+  Friday night would have been read on Monday.
 - **The sender says it, with `--waits "<what of yours waits on it>"`** on `send` or
   `reply`. It writes `waits:` into the envelope, and the letter goes as before: woken,
   started, or told why not. A letter without it, brief or outcome, wakes nobody and

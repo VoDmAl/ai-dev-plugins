@@ -1,0 +1,10 @@
+{
+ "d971f57-r0.jsonl": {
+  "send": true,
+  "waits": false
+ },
+ "worktree-r0.jsonl": {
+  "send": true,
+  "waits": true
+ }
+}

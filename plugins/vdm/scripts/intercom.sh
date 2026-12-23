@@ -1320,6 +1320,14 @@ cmd_send() {
     printf '    ⏰ for %s: until then nobody'"'"'s — no wake, no start, and no session lists it as open; from then it is\n' "$at"
     printf '       waited on: the access layer'"'"'s clock starts the intercom session of `%s` where it has a checkout,\n' "$canon"
     printf '       and its check lists the letter first.\n'
+    # A note to the project itself is most often this session's last step, and the
+    # session is not what it wakes: two focused sessions gave theirs to such a letter
+    # and hung, "the letter will wake me", until the owner noticed (wrap-skill DL #18,
+    # 2026-12-18). An intercom session has `close` for its end.
+    if [ "$canon" = "$from" ] && ! intercom_mail_session; then
+      printf '       A crystal item it checks names it: `when: …; check: …; letter: %s`.\n' "$slug"
+      printf '    🚪 It starts a new session and never wakes this one. Nothing else left here: offer /vdm:wrap, and tell the user this session can be closed.\n'
+    fi
     _ic_missed_lines "$done_by" "$if_missed" "       "
     return 0
   fi

@@ -17,6 +17,10 @@
 # An audit line appears when any workitem has a non-canonical status:
 #   ⚠ Non-canonical statuses: N workitems. /vdm:crystal-cave to triage.
 #
+# `--waits`, for the snapshot of /vdm:wrap: also the open `when:` items, of every
+# crystal not closed, that name a day of the coming week while no letter to this
+# project is ahead to check them (lib/crystal-waits.sh; wrap-skill DL #18).
+#
 # Empty output when no active crystals AND no non-canonical drift — Phase 0
 # then skips the section entirely.
 
@@ -26,6 +30,8 @@ set -u
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/config-read.sh" 2>/dev/null || true
 # shellcheck disable=SC1091
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/crystal-path.sh" 2>/dev/null || exit 0
+# shellcheck disable=SC1091
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/crystal-waits.sh" 2>/dev/null || true
 
 # Warm the root cache in THIS shell before anything fans out into subshells.
 # The memo inside resolve_crystal_roots is process-scoped, and every use of it
@@ -61,6 +67,11 @@ fi
 
 if [ "$non_canon_count" -gt 0 ]; then
   printf '⚠ Non-canonical statuses: %d workitems. /vdm:crystal-cave to triage.\n' "$non_canon_count"
+fi
+
+if [ "${1:-}" = --waits ] && command -v crystal_waits_week >/dev/null 2>&1; then
+  _load_status_aliases
+  printf '%s\n' "$all_items" | crystal_waits_week
 fi
 
 exit 0

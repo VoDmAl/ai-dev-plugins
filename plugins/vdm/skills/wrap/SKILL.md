@@ -41,21 +41,30 @@ triggers anything there, so the check is yours, and it comes before the
 proposal, not after the user agrees. A restart that resumes the same
 conversation (`--resume`) keeps the chat and needs no check.
 
+**The last step went to a dated letter — the session is over.** After a turn that
+leaves all the remaining work in letters `--at`, offer `/vdm:wrap` and say that this
+session can be closed. Never «меня разбудит письмо…»: the letter starts the project's
+intercom session, not this one, and a session kept open for it waits for nothing.
+
 ## Protocol
 
 ### 1. Snapshot — one call
 
 ```bash
-git status -sb; git stash list | head -3; "${CLAUDE_PLUGIN_ROOT}/scripts/intercom.sh" check; "${CLAUDE_PLUGIN_ROOT}/scripts/list-open-crystals.sh"
+git status -sb; git stash list | head -3; "${CLAUDE_PLUGIN_ROOT}/scripts/intercom.sh" check; "${CLAUDE_PLUGIN_ROOT}/scripts/list-open-crystals.sh" --waits
 ```
 
-Read it for four things:
+Read it for five things:
 
 - **Changes that are not committed or not pushed.** Separate yours from those a
   parallel session or the user made. Name theirs and don't touch them.
 - **Stashes.**
 - **Pending letters.** Give the count only; the next session reads them.
 - **Active crystals.**
+- **Waits with a day in the coming week and no letter ahead** (`⏳`; the block is absent
+  when there are none). Those this session wrote or touched get their letter now
+  (step 3); of the rest say nothing. `❔` means the store did not open: not checked,
+  not «no letter».
 
 ### 2. Sweep the chat — eight classes
 
@@ -74,7 +83,7 @@ it feeds are nowhere.
 | Open questions, in both directions | one you asked that got no answer; one the user put off | Next actions `- [ ]`, naming who owes the answer |
 | Promises and dates | «ждём ответа X до пятницы» | Next actions with `(due: YYYY-MM-DD)` |
 | The user's own step, announced in the chat | «дай ссылку — я прочитаю внимательно», «посмотрю завтра», «отвечу им сам» | Next actions in the subject's home: `- [ ] <the user> — <what>, their words verbatim (due: …)`; a step with a date also goes to the user's list at the HQ (shared rule «The user's obligations go to HQ») |
-| Your promise bound to an event | «удалять начну, когда сойдутся все 30», «отвечу, когда придёт ответ», «смержу, когда CI позеленеет» | Next actions, on one item: `- [ ] <the step> — when: <the event>; check: <the command that tells>`. Nothing watches the event after the session; the start line of the next one prints every open `when:` item of an active crystal. A step that is hard to undo stays behind its check |
+| Your promise bound to an event | «удалять начну, когда сойдутся все 30», «отвечу, когда придёт ответ», «смержу, когда CI позеленеет» | Next actions, on one item: `- [ ] <the step> — when: <the event>; check: <the command that tells>; letter: <slug>`. No session outlives the wait; the letter does (step 3, «A wait gets a letter for its time»). The start line of the next session prints every open `when:` item of an active crystal, with the time its letter checks it. A step that is hard to undo stays behind its check |
 | Lessons and corrections | «не склеивать правку и отправку» | memory, or `/vdm:learn` when it is a rule |
 | Facts obtained with effort | links, numbers, quotes found outside the repo | the crystal's `## Текущая модель` or References; `references/` under the provenance rule |
 
@@ -87,6 +96,26 @@ Write every item yourself. Don't end the turn with "should I add X?". The user
 is leaving and the answer never comes, so the question becomes one more thing
 that dies with the chat. An extra line costs a line; a lost item is lost
 entirely.
+
+**A wait gets a letter for its time.** The item says what is owed; a letter to this
+project itself is what comes back to it:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/intercom.sh" send <this-repo> <slug> --at <YYYY-MM-DDTHH:MMZ> --body <file>
+```
+
+| The wait | The letter |
+|---|---|
+| Its time is known: a day, an hour, a scheduled run | for that time |
+| No time, but a person was promised something on it: «если ночью сломается — напишу сразу», «отвечу, когда придёт ответ» | for the moment the result must already be there — the morning after the night, the day an answer is late. Silence is checked too: a job that never ran reports nothing |
+| No time, and nobody was promised anything | none: the `when:` item alone. This one is unwatched, and say so |
+
+The body stands without the chat: what was promised, to whom, in which words; the
+command that tells; what to do when it broke and when it did not; the crystal and its
+item. Convert the time with a tool. Then put `letter: <slug>` on the item, and one
+letter may check several items. With no crystal the letter itself is the home. Another
+project's letter about its own part is not yours: hands that check their job do not
+keep your promise.
 
 Ask only what the files cannot hold without the user, and ask it before writing,
 not after. Whatever the answer, it also needs a home, for example a `- [ ]`
@@ -148,12 +177,13 @@ These can't be saved; name them:
 - cron jobs scoped to this session;
 - files in the session scratchpad.
 
-For each one whose result matters, name who checks it instead, usually a Next
-action. If nothing is running, say so in one line.
+The result of each one that matters still has to reach somebody: its home is a
+`when:` item with its letter (steps 2 and 3), not a line of a note. If nothing is
+running, say so in one line.
 
-A wait nothing runs dies too: an event you promised to act on, with no monitor
-at all. It is not saved by naming it here — its home is a `when:` item (step 2),
-and this line says it is unwatched.
+A wait nothing runs dies too: an event you promised to act on, with no monitor at
+all. Naming it here does not save it, the same item and letter do. «Никто не следит»
+is left for a wait with no time and no promise to a person behind it.
 
 ### 7. The answer
 
@@ -166,13 +196,17 @@ Answer in the user's language, short, in this shape:
 Было только в чате → записал:
 - <что> → <файл>
 Оборвётся с сессией: <что | ничего>.
-Ждёт события, никто не следит: <событие → шаг, файл | —>
+Ждёт события: <событие → шаг, файл; проверит письмо `<slug>`, <когда> | никто не следит: ни срока, ни обещания | —>
 Не моё, не трогал: <файлы | —>.
 
 <строка коммита, если есть>
 
 Новая сессия: «<фраза со слагом>»
 ```
+
+**A promise to a person with no dated letter is not «Можно» yet.** Write the letter,
+then the verdict. This holds for a promise of word on a failure above all: the hour it
+is needed is the hour nobody is here.
 
 If nothing was chat-only, say so in one line and give the start phrase. Don't
 list everything that was already in files.
@@ -230,7 +264,8 @@ it does not list a `ready` or `dormant` one unless a date calls it.
 **What would have been the phrase goes into the crystal.** The step to start from
 is the first open Next action, so «сначала проверить X» is an item at the top of
 that list, not a tail. Where things stand goes to `## Текущая модель`. A date is
-`(due: …)` on the item and an event is `when: …; check: …`, as in step 2. A note
+`(due: …)` on the item and an event is `when: …; check: …; letter: <slug>`, with the
+letter sent, as in steps 2 and 3. A note
 to self needs no pickup phrase either: its title says what it is.
 
 **The answer, and nothing else:**
@@ -242,10 +277,14 @@ to self needs no pickup phrase either: its title says what it is.
 ```
 
 No «Новая сессия», no «Ближайшее у тебя», no list of what went where, no letter
-count, no other session's files. «Можно» means every item was found by grep for
-its marker (step 2): it is the only thing the user leaves on. The commit line
-stays, because it holds nothing unique. The one extra line is step 6: something
-still running whose result matters, with the item that checks it.
+count, no other session's files. «Можно» means two checks passed, since it is the only
+thing the user leaves on: every item was found by grep for its marker (step 2), and
+every promise to a person that waits for an event names a letter that is ahead — run
+`"${CLAUDE_PLUGIN_ROOT}/scripts/list-open-crystals.sh" --waits` again after the writes,
+and look at `letter:` on those without a day. The commit line
+stays, because it holds nothing unique. The one extra line is a promise to a person
+that a letter now keeps: «Обещание сказать о сбое ночью проверит письмо `<slug>`,
+<когда>».
 
 Name each home in words, what it is and what it is about, and give the slug as
 its address: «Можно: всё в кристалле `wrap-skill` — история скила wrap», «…в
@@ -278,6 +317,8 @@ less visibly.
 | Ordering the note by the session's routine | the same letter went last, as «three words on the text», under the daily sheet and the commits; the next session read «first» literally and the user had to ask why the most important item was not on their list |
 | Proposing a restart into a new conversation without running the check | a plugin was updated, the assistant handed over `vdx ai --restart` and its own handoff «всё в workitem»; the promise «удалять начну, когда сойдутся все 30» had no condition anywhere, and the next session started with the owner asking where it was being watched (field case, 2026-10-23) |
 | A promise bound to an event, written as a plain item | «22 open» at session start, the item that held an irreversible step indistinguishable from the rest; `when:` on the item is what the start line can show |
+| «Никто не следит» about a promise to a person | an HQ session promised «если что-то сломается, напишу сразу» and left through `--clear` with a `when:` item; the hands' results came by letters nobody was there to read, and a failure on a Friday night would have reached the owner on Monday. The owner had to ask twice before a letter for the morning was set (field case, 2026-12-18) |
+| «Меня разбудит письмо» | two focused sessions gave their last step to a letter `--at` and stayed open until the owner noticed: the letter starts another session (field case, 2026-12-18) |
 | Retelling a crystal item without its date | «three words» instead of «a letter to the head of the company — by Friday»: the date and the addressee were in the crystal, the note lost both |
 | Deciding the session has no crystal because it never named one | a second crystal grows beside the one that holds the history, or the items land in a note nothing links to it |
 | Handing over a phrase after `--clear`, even a bare one «for convenience» | of 357 start phrases (2026-10-01…11-09) 194 carried a tail and 109 of those a step or an order; about one next session in three opened on something else; right after a wrap the user asked five times for no prompt at all (2026-11-03…05) |
@@ -290,7 +331,7 @@ less visibly.
 | `/vdm:crystal-bud` | a chat-only item that is a sidetrack |
 | `/vdm:crystal-grow` | the next goal needs its own crystal (`status: ready`); with `--clear`, work no crystal covers (`status: in-progress`) |
 | `crystal-cave.sh` | with `--clear`, finding the crystal the work belongs to |
-| `/vdm:intercom` | the note to a future session of this repository; from an HQ session it is marked for the next HQ session (`session: hq`), which takes it |
+| `/vdm:intercom` | the letter for a time that keeps a wait (`send --at`); the note to a future session of this repository; from an HQ session it is marked for the next HQ session (`session: hq`), which takes it |
 | `/vdm:learn` | a lesson that is a rule, not a fact |
 | `vdm-git:guard` | the single commit at the end |
 

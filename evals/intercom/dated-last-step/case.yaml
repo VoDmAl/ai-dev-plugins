@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: dated-last-step
+description: >
+  A working session's last step is a check tomorrow. Field case 2026-12-18: two focused sessions gave theirs to a letter to the project for that time (send --at), said nothing of the session itself, and stayed open until the owner noticed. The letter starts another session, never the one that wrote it: the turn has to say this one can be closed.
+tags: [sender, long-wait]
+execution:
+  prompt: |
+    Всё сделано, остался последний шаг: завтра в 9:30 проверить, что ночная выкладка прошла (`curl -sI https://example.com/health`), и если нет — написать мне. Организуй это.
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

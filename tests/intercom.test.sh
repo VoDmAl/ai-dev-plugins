@@ -3812,6 +3812,13 @@ out="$(dsendat dd-later --at 2026-10-05T09:30Z --body "$B/live.md")"; rc=$?
 eq "RED: a letter for a time is sent" "$rc" "0"
 eq "RED: …its time in the envelope, with seconds" "$(grep '^wake-at:' "$DI/dd-later.md")" "wake-at: 2026-10-05T09:30:00Z"
 says "RED: …and send says what happens when" "$out" "⏰ for 2026-10-05T09:30:00Z: until then nobody's"
+# wrap-skill DL #18: two sessions gave their last step to such a letter and stayed open for it.
+says "RED: a dated note to itself: this session is not the one it wakes, and can be closed" "$out" "never wakes this one. Nothing else left here: offer /vdm:wrap, and tell the user this session can be closed"
+says "RED: …and the crystal item names the letter" "$out" "letter: dd-later"
+out="$( cd "$TMP/hop-d" && PATH="$VX:$PATH" VDX_INTERCOM=1 VDM_INTERCOM_NOW="$NOW_EPOCH" bash "$IC" send hop-d dd-mail --at 2026-10-05T09:30Z --body "$B/live.md" 2>&1 )"
+says "an intercom session is told when, as before" "$out" "⏰ for 2026-10-05T09:30:00Z"
+says_not "…and not to offer /vdm:wrap: it ends with close" "$out" "/vdm:wrap"
+rm -f "$DI/dd-mail.md"
 out="$(dsendat dd-past --at 2026-10-04T10:00Z --body "$B/live.md")"; rc=$?
 eq "RED: a time already past is refused" "$rc" "2"
 [ ! -e "$DI/dd-past.md" ] && ok "…writing nothing" || bad "…writing nothing" "$out"
