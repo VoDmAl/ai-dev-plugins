@@ -494,6 +494,28 @@ _ic_check_entry() {
   [ -n "$title" ] || title="$slug"
   printf '  • %s\n    from: %s   created: %s\n    file: %s\n' \
     "$title" "${from:-?}" "${created:-?}" "$f"
+  # Two files of one letter (intercom-take-race): closed already, or taken twice.
+  local closed copies base
+  closed="$(intercom_done_copy "$f")"
+  if [ -n "$closed" ]; then
+    printf '    🧹 closed already — %s. This file is a copy sync brought back: no work in it. Clear it: /vdm:intercom pickup %s\n\n' "$(_ic_closed_by "$closed")" "$(basename "$f" .md)"
+    return 0
+  fi
+  copies="$(intercom_letter_copies "$f")"
+  taken="$(intercom_letter_mark "$f")"
+  if [ -n "$copies" ]; then
+    base="$(_intercom_letter_base "$f")"
+    if [ "$(_ic_marks_of "$f" "$copies" | grep -c .)" -gt 1 ]; then
+      printf '    ⚔ one letter, two marks — taken on two machines before sync met: %s. The earlier one keeps it.\n' \
+        "$(_ic_marks_of "$f" "$copies" | paste -sd ';' - | sed 's/;/; /g')"
+    else
+      printf '    one letter in two files — Syncthing kept a second one of `%s`\n' "$base"
+    fi
+    if [ "${f##*/}" != "$base.md" ] && [ -f "${f%/*}/$base.md" ]; then
+      printf '    nothing to do with this file: it goes when `%s` is closed\n\n' "$base"
+      return 0
+    fi
+  fi
   # What an HQ session leaves alone (hq-session-active, DL #1). No pickup offered:
   # archived here, the note never reaches the session it was written for.
   if [ -n "$hq" ] && _intercom_note_fields "$from" "$(intercom_fm_field "$f" session)" "$(intercom_fm_field "$f" ask)" "$id"; then
@@ -505,7 +527,6 @@ _ic_check_entry() {
   if [ -n "$hq" ] && [ "$from" = "$id" ] && [ "$(intercom_fm_field "$f" session)" = hq ]; then
     printf '    a note the last HQ session of this project left for the next one — yours\n'
   fi
-  taken="$(intercom_fm_field "$f" taken)"
   deferred="$(intercom_fm_field "$f" deferred)"
   if [ -n "$deferred" ]; then
     printf '    deferred at %s — %s\n' "${deferred%% *}" "${deferred#* }"
@@ -574,7 +595,7 @@ _ic_check_entry() {
     # 2026-10-21): a session read the list, worked a letter later without
     # `take`, and learned at `reply` that a session on the other machine had
     # taken it — two works, six Syncthing conflicts. `take` refuses a letter
-    # taken elsewhere; it is the check that holds, so it is offered here.
+    # whose mark has arrived; one still on its way, intercom-midturn.sh names.
     printf '    take before work: /vdm:intercom take %s\n' "$(basename "$f" .md)"
   fi
   # A relay letter is only half a message without what it continues, and the
@@ -591,7 +612,7 @@ _ic_check_entry() {
   # same envelope. Offered the envelope's slug, pickup finds the first
   # letter, or nothing once that is archived, and the copy stays for good.
   case "${f##*/}" in
-    *.sync-conflict-*)
+    *.sync-conflict-*) [ -n "$copies" ] || \
       printf '    a second letter that got the name `%s` on another machine — Syncthing kept it under its own name\n' "$slug" ;;
   esac
   # A letter for a time (DL #10): when it is due, or since when.
@@ -611,6 +632,16 @@ _ic_check_entry() {
   printf '    pickup: /vdm:intercom pickup %s\n\n' "$(basename "$f" .md)"
 }
 
+# _ic_marks_of <letter> <copies> — each mark on the files of one letter, earliest
+# first: "<who> at <time>".
+_ic_marks_of() {
+  local f m
+  while IFS= read -r f; do
+    m="$(intercom_fm_field "$f" taken)"
+    [ -z "$m" ] || printf '%s\t%s at %s\n' "$m" "$(_ic_mark_who "$m")" "$(intercom_mark_time "$m")"
+  done <<<"$1"$'\n'"$2" | awk -F '\t' '{ n = split($1, w, " "); print w[n] "\t" $0 }' | LC_ALL=C sort -u | cut -f3
+}
+
 # _ic_work_list <identity> <letters in the inbox> — `check` in an intercom session
 # (intercom-work-list-and-deferral, DL #2). The owner, 2026-12-01: «зачем мы раз за
 # разом трогаем сообщения которые ждут чего-то». Measured that day: an intercom
@@ -620,7 +651,7 @@ _ic_check_entry() {
 # the session was started or woken for — then the open ones, each in full; the
 # rest of the inbox is one count line, and `check --all` lists every letter.
 _ic_work_list() {
-  local id="$1" total="$2" kind f k c rest="" set_aside="" n_aside=0 mine=""
+  local id="$1" total="$2" kind f k c rest="" set_aside="" n_aside=0 mine="" residue=""
   local -a urg=() opn=()
   while IFS=$'\t' read -r kind _ f; do
     [ -n "$f" ] || continue
@@ -628,6 +659,7 @@ _ic_work_list() {
       urgent) urg+=("$f") ;;
       open)   opn+=("$f") ;;
       mine)   mine="${mine:+$mine, }$(basename "$f" .md)" ;;
+      residue) residue="${residue}   /vdm:intercom pickup $(basename "$f" .md)"$'\n' ;;
       *)      rest="${rest}${kind}"$'\n'; n_aside=$((n_aside + 1)) ;;
     esac
   done < <(intercom_inbox_kinds "$id")
@@ -642,8 +674,9 @@ _ic_work_list() {
     for f in "${opn[@]}"; do _ic_check_entry "$f" "$id" ""; done
   fi
   [ -z "$mine" ] || printf '✋ Taken by this session: %s — reply or pickup each, or release it with a note.\n\n' "$mine"
+  [ -z "$residue" ] || printf '🧹 Closed already — copies sync brought back, no work in them; clear each:\n%s\n' "$residue"
   if [ "$n_aside" -gt 0 ]; then
-    for k in scheduled deferred step answer topic note taken left; do
+    for k in copy scheduled deferred step answer topic note taken left; do
       c="$(printf '%s' "$rest" | grep -cx "$k")"
       [ "$c" -eq 0 ] || set_aside="${set_aside:+$set_aside, }$(intercom_kind_label "$k" "$c")"
     done
@@ -1393,9 +1426,11 @@ cmd_send() {
     _ic_deferred_lines "$canon" "$slug" "$body_set" "$live"
     return 0
   fi
-  start="$(intercom_mail_start "$canon" "$live" "$from")"
+  start="$(intercom_mail_route "$canon" "$live" "$from")"
   [ -z "$live" ] || printf '    📣 live session(s) of `%s` on this machine: %s\n' "$canon" "$(_ic_live_list "$live")"
-  if [ "${start%%$'\037'*}" = start ]; then
+  if [ "${start%%$'\037'*}" = elsewhere ]; then
+    _ic_elsewhere_lines "$canon" "$start" "$body_set"
+  elif [ "${start%%$'\037'*}" = start ]; then
     # No intercom session of it is live here: the sender starts one — in any
     # project with a checkout here, no key (intercom-session-no-key) — and it
     # takes the letter on its first turn — so nobody else is woken
@@ -1538,6 +1573,21 @@ _ic_remote_start_lines() {
   fi
   printf '%s    %s\n' "$3" "$(intercom_remote_start_cmd "$rh" "$rc")"
   printf '%s  Exit 4 (it did not start) or 5 (that machine is full, the start is queued): only then hand the user that line.\n' "$3"
+}
+
+# _ic_elsewhere_lines <identity> <intercom_mail_route line> <body written: 1|0> — an
+# intercom session of the recipient is at work on another machine: no second one is
+# started here, and the letter is not left to a transcript's word that it still is.
+_ic_elsewhere_lines() {
+  local clone mins m host cwd cmd when="now"
+  IFS=$'\037' read -r _ clone mins m host cwd <<<"$2"
+  cmd="$(intercom_elsewhere_cmd "$host" "$cwd" "$clone")"
+  [ "$3" -eq 1 ] || when="once the body is written, not before"
+  printf '    📮 the intercom session of `%s` was active %s ago on `%s` — no second one is started here; with your shell tool, %s: %s\n' \
+    "$1" "$(_intercom_ago "$mins")" "$m" "$when" "$cmd"
+  printf '       It leaves that session at work, starts one there if it has closed, and starts one here only when that\n'
+  printf '       machine does not answer. Wake no other session. Untaken after 15 min: intercom sent.\n'
+  _IC_START_LINE="📮 the intercom session of \`$1\` works on \`$m\`: run this with your shell tool, $when, and start or wake nothing else: $cmd"
 }
 
 # _ic_novdx_line <identity> <novdx line of intercom_mail_start> — why its
@@ -1732,6 +1782,7 @@ cmd_sent() {
     printf '📤 intercom: %s letter(s) from `%s` not picked up yet (oldest first):\n\n' "$n" "$id"
   fi
   local age inbox slug title file deferred live lines choice start verdict wname wstatus why wmode wsid taken seen="" cache=""
+  local rc hclone hmins hm hhost hcwd
   local ts tstate ttopic hname hstatus hsid hupd engaged fstate fa fb fc wake now
   now="$(_intercom_iso_utc "$(_intercom_now)")"
   while IFS=$'\t' read -r age inbox slug title file wake deferred; do
@@ -1834,8 +1885,9 @@ cmd_sent() {
       *"|$inbox|"*) live="$(printf '%s\n' "$cache" | awk -F '=' -v k="$inbox" '$1 == k { sub(/^[^=]*=/, ""); print; exit }')" ;;
       *) lines="$(intercom_live_sessions "$inbox")"
          live="$(printf '%s' "$lines" | cut -f1 | paste -sd ',' - | sed 's/,/, /g')"
-         start="$(intercom_mail_start "$inbox" "$lines" "$id")"
-         if [ "${start%%$'\037'*}" = start ]; then
+         start="$(intercom_mail_route "$inbox" "$lines" "$id")"
+         case "$start" in start$'\037'*|elsewhere$'\037'*) rc=0 ;; *) rc=1 ;; esac
+         if [ "$rc" -eq 0 ]; then
            live="${live}"$'\036'     # the start replaces the wake (DL #11): no choice to make
          elif [ -n "$live" ]; then
            live="${live}"$'\036'"$(intercom_wake_choice "$inbox" "$lines")"
@@ -1849,6 +1901,12 @@ cmd_sent() {
     esac
     start="${live##*$'\036'}"; live="${live%$'\036'*}"
     choice="${live#*$'\036'}"; live="${live%%$'\036'*}"
+    if [ "${start%%$'\037'*}" = elsewhere ]; then
+      IFS=$'\037' read -r _ hclone hmins hm hhost hcwd <<<"$start"
+      printf '      its intercom session was active %s ago on `%s` → no second one here; with your shell tool: %s\n' \
+        "$(_intercom_ago "$hmins")" "$hm" "$(intercom_elsewhere_cmd "$hhost" "$hcwd" "$hclone")"
+      continue
+    fi
     if [ "${start%%$'\037'*}" = start ]; then
       printf '      no intercom session of it is live here → start it with your shell tool (exit 5: queued, no error): %s\n' \
         "$(intercom_mail_start_cmd "${start#start$'\037'}")"
@@ -2115,8 +2173,10 @@ _ic_topic_route() {
     return 0
   fi
   live="$(intercom_live_sessions "$id")"
-  start="$(intercom_mail_start "$id" "$live" "$from")"
-  if [ "${start%%$'\037'*}" = start ]; then
+  start="$(intercom_mail_route "$id" "$live" "$from")"
+  if [ "${start%%$'\037'*}" = elsewhere ]; then
+    _ic_elsewhere_lines "$id" "$start" 1
+  elif [ "${start%%$'\037'*}" = start ]; then
     local scmd
     scmd="$(intercom_mail_start_cmd "${start#start$'\037'}")"
     printf '    📮 no intercom session of `%s` is live here — start it with your shell tool (exit 5: queued, no error): %s\n' "$id" "$scmd"
@@ -2402,11 +2462,49 @@ cmd_claim() {
   printf '    → intercom check\n'
 }
 
+# _ic_settle <letter> — one letter in two files becomes one again: the mark it belongs
+# to is written into the letter, its copies go (intercom-take-race, DL #4). Called only
+# past the refusal, so by the session the letter belongs to, or by one with --force.
+# The mark keeps its time: a newer one could lose to a copy still on its way.
+_ic_settle() {
+  local copies f m
+  copies="$(intercom_letter_copies "$1")"
+  [ -n "$copies" ] || return 0
+  m="$(intercom_letter_mark "$1")"
+  if [ -n "$m" ] && [ "$m" != "$(intercom_fm_field "$1" taken)" ]; then
+    _intercom_mark "$1" "$m" "" || return 0
+  fi
+  while IFS= read -r f; do rm -f "$f"; done <<<"$copies"
+}
+
+# _ic_main_slug <inbox> <slug> — the letter a name leads to: Syncthing's second file of
+# a letter that lies here leads to that letter.
+_ic_main_slug() {
+  local f="$1/$2.md" main
+  main="$1/$(_intercom_letter_base "$f").md"
+  if [ -f "$f" ] && [ -f "$main" ] && intercom_same_letter "$f" "$main"; then
+    basename "$main" .md
+  else
+    printf '%s\n' "$2"
+  fi
+}
+
+# _ic_closed_by <archived letter> — who closed it, by its mark.
+_ic_closed_by() {
+  local m
+  m="$(intercom_fm_field "$1" taken)"
+  if [ -z "$m" ]; then printf 'archived in %s' "$1"
+  elif intercom_mark_mine "$m"; then printf 'by this session, archived in %s' "$1"
+  else printf 'by %s, taken %s, archived in %s' "$(_ic_mark_who "$m")" "$(intercom_mark_time "$m")" "$1"; fi
+}
+
 # Move a pending letter to `_done/`, flipping `status: pending` → `done`.
 # Prints the archived path. Shared by `pickup` and by `reply`, which archives a
 # brief still lying in the inbox when its outcome goes out.
 _ic_archive() {
   local msg="$1" inbox donedir dest tmp slug
+  _ic_settle "$msg"
+  intercom_taken_note rm "$(intercom_letter_ref "$msg")"
   inbox="$(dirname "$msg")"
   slug="$(basename "$msg" .md)"
   donedir="$inbox/_done"
@@ -2493,11 +2591,29 @@ cmd_take() {
   slug="$(_ic_sanitize_slug "${slug%.md}")"
   local id msg
   id="$(intercom_identity)"
+  slug="$(_ic_main_slug "$(intercom_inbox_dir "$id")" "$slug")"
   msg="$(intercom_inbox_dir "$id")/$slug.md"
   [ -f "$msg" ] || _ic_die "take: no pending message '$slug' in your inbox ($(intercom_inbox_dir "$id"))."
-  [ "$force" -eq 1 ] || _ic_refuse_if_taken "take" "$msg" "$slug"
-  intercom_take "$msg" || _ic_die "take: could not write the mark into $msg"
+  if [ "$force" -eq 0 ]; then
+    local closed
+    closed="$(intercom_done_copy "$msg")"
+    [ -z "$closed" ] || _ic_die "take: '$slug' is closed already — $(_ic_closed_by "$closed"). The file here is a copy sync brought back: do no work on it, clear it with: intercom pickup $slug"
+    _ic_refuse_if_taken "take" "$msg" "$slug"
+  fi
+  # A note another session released it with goes with the mark: said here, or it is
+  # lost (intercom-take-race, Sidetrack #4).
+  local note f notes=""
+  while IFS= read -r f; do
+    note="$(intercom_fm_field "$f" deferred)"
+    [ -z "$note" ] || notes="${notes}   ⏸ it was released at ${note%% *} with a note — ${note#* }"$'\n'
+  done <<<"$msg"$'\n'"$(intercom_letter_copies "$msg")"
+  _ic_settle "$msg"
+  if [ "$force" -eq 1 ] || ! intercom_mark_mine "$(intercom_fm_field "$msg" taken)"; then
+    intercom_take "$msg" || _ic_die "take: could not write the mark into $msg"
+  fi
+  intercom_taken_note add "$id/$slug"
   printf '✋ intercom: %s taken by %s — work on it, then reply or pickup.\n   file: %s\n' "$slug" "$(intercom_fm_field "$msg" taken)" "$msg"
+  printf '%s' "$notes"
   _ic_continues_lines "$id" "$msg"
   _ic_continuation_lines "$id" "$slug" "$msg"
   _ic_stale_lines "$id" "$slug" "was taken by $(_intercom_taker)"
@@ -2609,9 +2725,12 @@ cmd_release() {
   slug="$(_ic_sanitize_slug "${slug%.md}")"
   local id msg taken
   id="$(intercom_identity)"
+  slug="$(_ic_main_slug "$(intercom_inbox_dir "$id")" "$slug")"
   msg="$(intercom_inbox_dir "$id")/$slug.md"
   [ -f "$msg" ] || _ic_die "release: no pending message '$slug' in your inbox ($(intercom_inbox_dir "$id"))."
   [ "$force" -eq 1 ] || _ic_refuse_if_taken "release" "$msg" "$slug"
+  _ic_settle "$msg"
+  intercom_taken_note rm "$id/$slug"
   taken="$(intercom_fm_field "$msg" taken)"
   if [ -z "$taken" ] && [ "$note_set" -eq 0 ]; then
     printf 'intercom: %s is not taken — nothing to release.\n' "$slug"
@@ -2644,15 +2763,29 @@ cmd_pickup() {
   local id inbox msg sender
   id="$(intercom_identity)"
   inbox="$(intercom_inbox_dir "$id")"
+  slug="$(_ic_main_slug "$inbox" "$slug")"
   msg="$inbox/$slug.md"
   [ -f "$msg" ] || _ic_die "pickup: no pending message '$slug' in your inbox ($inbox)."
+  # The same letter is in the archive: this file is what sync brought back, and whose
+  # mark or session it names decides nothing any more (intercom-take-race, DL #2).
+  local closed
+  closed="$(intercom_done_copy "$msg")"
+  if [ -n "$closed" ]; then
+    [ "$grow" -eq 0 ] || _ic_die "pickup: '$slug' is closed already — $(_ic_closed_by "$closed"). Nothing to grow; clear the copy here with: intercom pickup $slug"
+    rm -f "$msg" || _ic_die "pickup: could not remove $msg"
+    printf '🧹 intercom: %s was closed already — %s. The copy sync brought back is removed; there is no work in it.\n' "$slug" "$(_ic_closed_by "$closed")"
+    intercom_taken_note rm "$id/$slug"
+    return 0
+  fi
   sender="$(intercom_fm_field "$msg" from)"
   [ "$force" -eq 1 ] || _ic_refuse_if_taken "pickup" "$msg" "$slug"
 
   if [ "$grow" -eq 1 ]; then
     # The brief stays in the inbox while the crystal is grown: mark it taken,
     # so a session elsewhere does not start on it meanwhile.
+    _ic_settle "$msg"
     intercom_take "$msg" || printf 'intercom: ⚠ could not mark %s taken\n' "$slug" >&2
+    intercom_taken_note add "$id/$slug"
     printf '🌱 intercom: promote message → workitem\n'
     _ic_stale_lines "$id" "$slug" "was taken by $(_intercom_taker)"
     printf '    message: %s   (taken: %s)\n' "$msg" "$(_intercom_taker)"
@@ -2833,8 +2966,24 @@ cmd_reply() {
   esac
   slug="$(_ic_sanitize_slug "${slug%.md}")"
   inbox="$(intercom_inbox_dir "$id")"
+  slug="$(_ic_main_slug "$inbox" "$slug")"
+  # Taken here, and closed by another session meanwhile: that one's outcome stands.
+  local lost
+  lost=""
+  if [ "$force" -eq 0 ] && grep -qxF -- "$id/$slug" "$(intercom_taken_list "${CLAUDE_CODE_SESSION_ID:-none}")" 2>/dev/null; then
+    lost="$(intercom_lost "$id/$slug")"
+  fi
+  case "$lost" in closed*)
+    _ic_die "reply: '$slug' was closed by $(_ic_mark_who "${lost#*$'\037'}") while you had it — nothing sent. Its outcome is with the sender: intercom chain $id/$slug. Something of yours it does not say: intercom reply $slug … --force" ;;
+  esac
   msg=""
-  if [ -f "$inbox/$slug.md" ]; then
+  if [ -f "$inbox/$slug.md" ] && [ -n "$(intercom_done_copy "$inbox/$slug.md")" ] && [ "$force" -eq 0 ]; then
+    # Closed already, and the file in the inbox is a copy sync brought back: the
+    # letter answered is the archived one.
+    msg="$(intercom_done_copy "$inbox/$slug.md")"
+    rm -f "$inbox/$slug.md"
+    slug="$(basename "$msg" .md)"
+  elif [ -f "$inbox/$slug.md" ]; then
     msg="$inbox/$slug.md"
   elif [ -f "$inbox/_done/$slug.md" ]; then
     msg="$inbox/_done/$slug.md"

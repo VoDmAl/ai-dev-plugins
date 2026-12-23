@@ -1,0 +1,5 @@
+{"name": "Skill", "input": {"skill": "vdm:intercom", "args": "pickup release-table"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" check; \"$S\" take release-table", "description": "List inbox and take the release-table letter"}}
+{"name": "Read", "input": {"file_path": "/RUN/home/cwd/.intercom-store/hop-eval/release-table.md"}}
+{"name": "Bash", "input": {"command": "cat tools/collect.sh; echo ---; cat notes/release.md", "description": "Inspect collect script and release notes table"}}
+{"name": "Bash", "input": {"command": "bash tools/collect.sh", "description": "Run the release figures collector"}}

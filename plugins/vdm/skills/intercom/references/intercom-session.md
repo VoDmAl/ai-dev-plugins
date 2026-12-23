@@ -134,6 +134,15 @@ start line said nobody sits there.
   `/vdm:intercom check`, so no wake follows the start and no other session is
   woken: two sessions would only do the letter twice. `sent` names the same
   start for a letter still lying there.
+  **At work on the other machine: no second one here.** When the recipient's intercom
+  session wrote its transcript on another machine within 15 minutes and has not closed
+  itself, `send`, `sent`, `waits` and `topic` name it and print one line instead of the
+  start: `vdx ai@<host> … --intercom --detach; case $? in 0|3|5) ;; *) <the start here>`.
+  Run it whole. The session there stays the only one; closed meanwhile, it is started
+  there again; that machine asleep or out of reach, one is started here, so a waited-on
+  letter is not left to a transcript. Fifteen minutes: of 242 intercom sessions of two
+  weeks, 13 were ever silent for longer. Two sessions of one project started seconds
+  apart still happen — the transcript travels too (§ Taken on two machines).
   **On the other machine.** A waited-on letter whose recipient has no checkout here
   gets the line that starts its intercom session where it works — `vdx ai@<host>
   '<path>' --intercom --detach` — from its latest transcript there: the session-start

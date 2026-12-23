@@ -1524,6 +1524,64 @@ intercom_mail_start() {
   fi
 }
 
+# How long ago an intercom session on another machine may have written its transcript
+# and still count as at work. Measured 2026-12-23 on 242 intercom sessions of two
+# weeks: the longest silence inside a session was over 15 min in 13 of them, 0.5 min
+# at the median. A wrong "at work" costs little: the command it leads to starts a
+# session there if there is none, and here if that machine does not answer.
+INTERCOM_ELSEWHERE_FRESH_MIN=15
+
+# intercom_mail_elsewhere <identity> — "<minutes ago><US><machine><US><vdx host><US><checkout>"
+# of that agent's intercom session at work on another machine, by its transcript;
+# nothing when there is none (intercom-take-race, DL #4). One whose last records hold
+# its own `close` is over. One whose start line names no vdx host is passed over too:
+# whether it is alive could not be asked, and a letter waited on may not hang on that.
+intercom_mail_elsewhere() {
+  local here f cwd mm m mode host end ts e mins best="" best_m=""
+  here="$(_intercom_machine_name)"
+  while IFS=$'\t' read -r f cwd; do
+    [ -n "$f" ] || continue
+    mm="$(_intercom_transcript_machine "$f")"
+    IFS=$'\037' read -r m mode <<<"$mm"
+    [ "$mode" = mail ] && [ -n "$m" ] && [ "$m" != "$here" ] || continue
+    end="$(tail -n 30 "$f" 2>/dev/null)"
+    case "$end" in *"left for the owner: vdx ai --close"*) continue ;; esac
+    ts="$(printf '%s\n' "$end" | grep -o '"timestamp":"[^"]*"' | tail -1 | sed 's/^"timestamp":"//; s/"$//')"
+    ts="${ts%%.*}"; e="$(_intercom_epoch_utc "${ts%Z}Z")"
+    [ -n "$e" ] || continue
+    mins=$(( ($(_intercom_now) - e) / 60 )); [ "$mins" -ge 0 ] || mins=0
+    [ "$mins" -le "$INTERCOM_ELSEWHERE_FRESH_MIN" ] || continue
+    [ -z "$best_m" ] || [ "$mins" -lt "$best_m" ] || continue
+    host="$(_intercom_transcript_vdx_host "$f")"
+    [ -n "$host" ] || continue
+    best_m="$mins"; best="${mins}"$'\037'"${m}"$'\037'"${host}"$'\037'"${cwd}"
+  done < <(_intercom_agent_transcripts "$1" "$((INTERCOM_ELSEWHERE_FRESH_MIN + 5))" own)
+  [ -z "$best" ] || printf '%s\n' "$best"
+}
+
+# intercom_mail_route <identity> <live> <sender> — intercom_mail_start, and before a
+# start here a look at the other machines: with an intercom session at work there it is
+#   "elsewhere<US><checkout here><US><intercom_mail_elsewhere line>"
+# `send` used to look at this machine only, and two senders on two machines gave one
+# project two intercom sessions, which took the same letters (echelon, 2026-11-16).
+intercom_mail_route() {
+  local start e
+  start="$(intercom_mail_start "$1" "$2" "$3")"
+  if [ "${start%%$'\037'*}" = start ]; then
+    e="$(intercom_mail_elsewhere "$1")"
+    [ -z "$e" ] || start="elsewhere"$'\037'"${start#start$'\037'}"$'\037'"$e"
+  fi
+  [ -z "$start" ] || printf '%s\n' "$start"
+}
+
+# intercom_elsewhere_cmd <vdx host> <checkout there> <checkout here> — one line that
+# leaves the project one intercom session: kept there, started there if it closed
+# meanwhile, started here only when that machine did not answer or did not start it
+# (0 runs, 3 runs with other flags, 5 queued there; ssh says 255).
+intercom_elsewhere_cmd() {
+  printf '%s; case $? in 0|3|5) ;; *) %s ;; esac' "$(intercom_remote_start_cmd "$1" "$2")" "$(intercom_mail_start_cmd "$3")"
+}
+
 # intercom_mail_start_cmd <checkout> — the line that starts it, the path single-quoted.
 intercom_mail_start_cmd() {
   printf "vdx ai --intercom --detach '%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
@@ -2340,11 +2398,115 @@ intercom_mark_mine() {
   [ "${1%% *}" = "$(_intercom_taker)" ]
 }
 
+# ---------------------------------------------------------------------------
+# One letter, two marks (docs/tasks/intercom-take-race). A mark travels to the other
+# machine for seconds or for a quarter of an hour, so two sessions can both take a
+# letter. What is left then is on disk: Syncthing keeps two edits as two files, the
+# letter and `<slug>.sync-conflict-*`, and an edit against an archive leaves a copy in
+# the inbox beside the archived one. Both machines get the same files, so both read the
+# same answer from them: an archived copy means the letter is closed, else it belongs
+# to the earliest mark, and to the smaller mark text when the second is the same.
+# Only the session the letter belongs to writes there; two writers would split it again.
+# ---------------------------------------------------------------------------
+
+# intercom_same_letter <file> <file> — one letter in two files: `created:`, `from:`,
+# `slug:` and the body are equal. The rest of the envelope is what sessions write.
+_intercom_letter_core() {
+  awk 'NR == 1 && $0 == "---" { infm = 1; next }
+       infm && /^created:/ { c = $0 } infm && /^from:/ { f = $0 } infm && /^slug:/ { s = $0 }
+       infm { if ($0 == "---") { infm = 0; print c; print f; print s }; next }
+       { print }' "$1" 2>/dev/null
+}
+intercom_same_letter() {
+  [ -n "$(intercom_fm_field "$1" created)" ] || return 1
+  cmp -s <(_intercom_letter_core "$1") <(_intercom_letter_core "$2")
+}
+
+# _intercom_letter_base <file> — its name without `.md` and without Syncthing's suffix.
+_intercom_letter_base() { local b="${1##*/}"; b="${b%.md}"; printf '%s' "${b%%.sync-conflict-*}"; }
+
+# intercom_letter_copies <letter> — the other files of the same letter in its folder.
+# One path a line, and _ic_settle removes what is listed: a name with a line break in it
+# would come out as two paths, so it is passed over.
+intercom_letter_copies() {
+  local d="${1%/*}" b f
+  b="${1##*/}"; b="${b%.md}"; b="${b%%.sync-conflict-*}"
+  for f in "$d/$b.md" "$d/$b".sync-conflict-*.md; do
+    case "$f" in *$'\n'*) continue ;; esac
+    [ -f "$f" ] && ! [ "$f" -ef "$1" ] && intercom_same_letter "$1" "$f" && printf '%s\n' "$f"
+  done
+  return 0
+}
+
+# intercom_done_copy <inbox letter> — the same letter in the archive, or nothing.
+intercom_done_copy() {
+  local d="${1%/*}/_done" b f
+  b="${1##*/}"; b="${b%.md}"; b="${b%%.sync-conflict-*}"
+  for f in "$d/$b".*md; do
+    [ -f "$f" ] && intercom_same_letter "$1" "$f" && { printf '%s\n' "$f"; return 0; }
+  done
+  return 0
+}
+
+# intercom_letter_mark <letter> — the `taken:` mark of the session it belongs to: the
+# earliest among the letter and its copies; nothing when no file of it carries one.
+intercom_letter_mark() {
+  local copies f m
+  copies="$(intercom_letter_copies "$1")"
+  if [ -z "$copies" ]; then intercom_fm_field "$1" taken; return 0; fi
+  while IFS= read -r f; do
+    m="$(intercom_fm_field "$f" taken)"
+    [ -z "$m" ] || printf '%s\t%s\n' "${m##* }" "$m"
+  done <<<"$1"$'\n'"$copies" | LC_ALL=C sort | head -1 | cut -f2-
+}
+
+# intercom_taken_list <sessionId> — the letters that session has taken and not closed,
+# one a line. Its mark is not enough: `take --force` on the other machine, or an archive
+# there, leaves no file here that says this session had the letter.
+intercom_taken_list() { printf '%s/vdm-intercom-taken-%s/%s' "${TMPDIR:-/tmp}" "$UID" "$1"; }
+
+# intercom_taken_note add|rm <identity>/<slug> — keep that list for this session.
+intercom_taken_note() {
+  local f rest
+  _intercom_sid_ok "${CLAUDE_CODE_SESSION_ID:-}" || return 0
+  f="$(intercom_taken_list "$CLAUDE_CODE_SESSION_ID")"
+  intercom_private_dir "${f%/*}" || return 0
+  rest="$(grep -vxF -- "$2" "$f" 2>/dev/null)"
+  { [ -z "$rest" ] || printf '%s\n' "$rest"; [ "$1" != add ] || printf '%s\n' "$2"; } > "$f" 2>/dev/null
+}
+
+# intercom_lost <identity>/<slug> — a letter this session took, and whose it is now:
+# "held<US><mark>" another session's, "closed<US><mark>" archived by another session.
+# Nothing while it is this session's, or nobody's.
+intercom_lost() {
+  local d f done_f m
+  d="$(intercom_inbox_dir "${1%%/*}")"; f="$d/${1#*/}.md"
+  if [ -f "$f" ]; then
+    done_f="$(intercom_done_copy "$f")"
+    if [ -z "$done_f" ]; then
+      m="$(intercom_letter_mark "$f")"
+      [ -z "$m" ] || intercom_mark_mine "$m" || printf 'held\037%s' "$m"
+      return 0
+    fi
+  else
+    done_f=""
+    for f in "$d/_done/${1#*/}".*md; do
+      [ -f "$f" ] || continue
+      m="$(intercom_fm_field "$f" taken)"
+      [ -z "$m" ] || ! intercom_mark_mine "$m" || return 0
+      done_f="$f"
+    done
+    [ -n "$done_f" ] || return 0
+  fi
+  m="$(intercom_fm_field "$done_f" taken)"
+  [ -n "$m" ] && intercom_mark_mine "$m" || printf 'closed\037%s' "$m"
+}
+
 # intercom_taken_elsewhere <letter> — prints the mark when the letter is taken by
 # someone other than this session; silent otherwise.
 intercom_taken_elsewhere() {
   local mark
-  mark="$(intercom_fm_field "$1" taken)"
+  mark="$(intercom_letter_mark "$1")"
   [ -n "$mark" ] || return 0
   intercom_mark_mine "$mark" && return 0
   printf '%s' "$mark"
@@ -2790,6 +2952,9 @@ intercom_letter_for() {
 
 # intercom_letter_kind <letter> <inbox identity> — one word, in the order `close`
 # has always asked:
+#   residue   closed already: the same letter lies in `_done/`, and sync brought this
+#             file back (intercom-take-race, DL #2); `pickup` clears it
+#   copy      Syncthing's second file of a letter listed beside it
 #   mine      taken by this session
 #   left      taken by a session of this machine that is gone, or by an old mark
 #             nobody can check: it waits for the owner
@@ -2805,7 +2970,12 @@ intercom_letter_for() {
 #   open      open
 intercom_letter_kind() {
   local f="$1" id="$2" v
-  v="$(intercom_fm_field "$f" taken)"
+  [ -z "$(intercom_done_copy "$f")" ] || { printf 'residue'; return 0; }
+  case "${f##*/}" in *.sync-conflict-*)
+    v="${f%/*}/$(_intercom_letter_base "$f").md"
+    if [ -f "$v" ] && intercom_same_letter "$f" "$v"; then printf 'copy'; return 0; fi ;;
+  esac
+  v="$(intercom_letter_mark "$f")"
   if [ -n "$v" ]; then
     case "$(intercom_mark_state "$v")" in
       self)        printf 'mine' ;;
@@ -2850,6 +3020,8 @@ intercom_inbox_kinds() {
 # of a kind it does not list.
 intercom_kind_label() {
   case "$1" in
+    residue)  printf '%s closed already (copies sync brought back)' "$2" ;;
+    copy)     printf '%s second files of a letter counted already' "$2" ;;
     mine)     printf '%s taken by this session' "$2" ;;
     left)     printf '%s taken by a session that is gone (left for the user)' "$2" ;;
     taken)    printf '%s taken by another session' "$2" ;;

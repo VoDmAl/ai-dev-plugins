@@ -138,6 +138,10 @@ there.
 
 ### Heard mid-turn — a session nobody sits at
 
+One line comes to every session, the user's too: `✋ Stop work on a letter this session
+took` (`receiving.md`, § Taken on two machines). The rest of this section is about letters
+that arrive.
+
 The arrival line comes with the user's next message, and two kinds of session never
 get one: a session an agent started that the user has not joined, and an intercom
 session, whose whole turn is one `check`. They hear of a letter while the turn runs

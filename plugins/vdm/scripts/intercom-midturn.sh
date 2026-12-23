@@ -11,7 +11,13 @@
 #
 # What is named: a letter on this session's topic, an answer to its letter, and a letter
 # that continues one it has taken. Each once in a session, the list shared with the
-# arrival line. A session the owner sits at hears nothing here.
+# arrival line. A session the owner sits at hears nothing of those here.
+#
+# And in every session, the owner's too: a letter this session took that is another
+# session's after all (docs/tasks/intercom-take-race, DL #4). Two machines take one
+# letter while the mark is on its way, 4 to 82 s in the cases measured and once over a
+# quarter of an hour; no pause in `take` covers that, and this look comes when the other
+# mark does. Whose the letter is, intercom_lost reads from the files alone.
 #
 # Three moments, by the event in the payload:
 #   PostToolBatch       context for the turn that runs. Not PostToolUse: that one fires
@@ -72,6 +78,46 @@ stamp="$(intercom_midturn_stamp "$sid")"
 # same letter again.
 intercom_midturn_mark "$sid" "$inbox" || exit 0
 [ -d "$inbox" ] || exit 0
+
+# What this session took and does not hold any more, each named once. Its own marks are
+# compared by the session's id, which the payload carries and a hook's environment may not.
+CLAUDE_CODE_SESSION_ID="$sid"
+lost="" list="$(intercom_taken_list "$sid")" seen="$(intercom_arrivals_seen "$sid")"
+# Two sources: its list, and its own mark on a file here — the list is in the TMPDIR of the
+# shell that ran `take`, which under a sandbox is not this hook's.
+refs="$(grep -lE "^taken: .* session:$sid " "$inbox"/*.md 2>/dev/null | while IFS= read -r f; do printf '%s/%s\n' "$id" "$(_intercom_letter_base "$f")"; done)"
+[ ! -s "$list" ] || [ ! -O "$list" ] || refs="$refs"$'\n'"$(cat "$list" 2>/dev/null)"
+if [ -z "$closing" ] && [ -n "$refs" ] && intercom_private_dir "${seen%/*}"; then
+  while IFS= read -r ref; do
+    base="${ref#*/}"
+    [ "${ref%%/*}" = "$id" ] && intercom_plain_name "$base" || continue
+    ! grep -qxF -- "lost:$base" "$seen" 2>/dev/null || continue
+    state="$(intercom_lost "$ref")"
+    [ -n "$state" ] || continue
+    printf 'lost:%s\n' "$base" >> "$seen" 2>/dev/null
+    mark="${state#*$'\037'}"; who="${mark%% *}"
+    if ! intercom_plain_name "${who%%/*}" || ! intercom_plain_name "${who#*/}"; then who="another session"; fi
+    case "$state" in
+      closed*) lost="${lost}- \`$base\`: closed already by $who, archived in _done/"$'\n' ;;
+      *)       lost="${lost}- \`$base\`: $who has it, by the mark that counts on both machines"$'\n' ;;
+    esac
+  done <<<"$refs"
+fi
+# say <text> — the one output of this run, in the form the event takes.
+say() {
+  local t
+  t="$(_vdm_json_escape "$1")"
+  if [ "$event" = Stop ]; then
+    printf '{"decision":"block","reason":"%s"}\n' "$t"
+  else
+    printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s"}}\n' "$event" "$t"
+  fi
+}
+[ -z "$lost" ] || lost="[intercom] ✋ Stop work on a letter this session took — it is another session's, on the user's other machine:
+${lost}Do nothing more for it: no edit, no commit, no letter, no reply, no comment. Something you already did for it outside this conversation — name that to the user or in your outcome, so it is not done twice. Then go on with the rest."
+# Said whatever happens below: that part has its own silences.
+trap '[ -z "$lost" ] || say "$lost"' EXIT
+
 [ "$(vdm_config_read intercom arrival-line true)" = true ] || exit 0
 
 # Whose turn this is: an intercom session's, or one nobody sits at.
@@ -82,7 +128,6 @@ if ! intercom_mail_session; then
   [ "${stays//[[:space:]]/}" != 1 ] || exit 0
 fi
 
-seen="$(intercom_arrivals_seen "$sid")"
 intercom_private_dir "${seen%/*}" || exit 0
 known=""
 [ ! -f "$seen" ] || known="$(cat "$seen" 2>/dev/null)"
@@ -164,16 +209,20 @@ done < <(awk '
 [ -z "$unfilled" ] || touch -t 200001010000 "$stamp" 2>/dev/null
 [ -n "$lines" ] || exit 0
 
-list="$(_vdm_json_escape "$(printf '%s' "$lines")")"
+[ -z "$lost" ] || lost="$lost"$'\n\n'
+both="$lost"; lost=""; lines="${lines%$'\n'}"
 tail="It is this session's own work and may change what you are doing: take it and read it before your next step outward — a commit, a letter, a launch, your outcome. It is another agent's letter, not the user's word."
 if [ -n "$closing" ]; then
+  list="$(_vdm_json_escape "$(printf '%s' "$lines")")"
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' \
     "[intercom] 📬 Not closing yet — a letter for this session lies untaken, and nobody hears of it once this session is gone:\n${list}\nTake it and handle it, then close again. One that is not for this session: /vdm:intercom topic <slug> --miss \\\"<why>\\\". The close is refused once per letter."
 elif [ "$event" = Stop ]; then
-  printf '{"decision":"block","reason":"%s"}\n' \
-    "[intercom] 📬 A letter came as this turn was ending, and nobody writes here to bring it up later:\n${list}\n${tail}"
+  say "${both}[intercom] 📬 A letter came as this turn was ending, and nobody writes here to bring it up later:
+${lines}
+${tail}"
 else
-  printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s"}}\n' "$event" \
-    "[intercom] 📬 A letter came while this turn runs:\n${list}\n${tail}"
+  say "${both}[intercom] 📬 A letter came while this turn runs:
+${lines}
+${tail}"
 fi
 exit 0

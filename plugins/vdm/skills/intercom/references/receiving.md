@@ -26,12 +26,11 @@ pending messages:
 3. Before you start on a letter, take it: `intercom.sh take <slug>` — the first
    step, before you read it in depth or touch anything; `check` prints the
    command beside every letter nobody has taken. The mark
-   (`taken: <machine>/<session name> session:<id> <time>`) reaches the user's other machine within
-   about a minute, so the list you read may already be stale: `take` refuses a
-   letter taken elsewhere, and that refusal is the check that holds — leave the
-   letter and tell the user. `pickup`, `reply` and the wake leave a letter taken
-   elsewhere alone too, but by then the work is done twice (field case, echelon,
-   2026-10-21: two works, six Syncthing conflicts). `--force` takes over from a
+   (`taken: <machine>/<session name> session:<id> <time>`) travels to the user's other machine:
+   seconds as a rule, 82 s and over a quarter of an hour in field cases. `take`
+   refuses a letter whose mark has arrived — leave the letter and tell the user. It
+   cannot see one still on its way; what happens then is § Taken on two machines.
+   `--force` takes over from a
    session that is gone; `check`, `sent` and the refusal of `take` name it when
    that session is of this machine. A note you only archive needs no `take`:
    `pickup` writes the mark on its way to the archive.
@@ -86,6 +85,30 @@ it before you act on this one; one another session took, or a letter this projec
 already wrote on it — settle with that session who does the work. Field case
 (2026-11-17): one session took a correction, another its brief two minutes later, and
 two drafts of one letter came out, the cancelled one on the user's sheet.
+
+**Taken on two machines.** Two sessions can both pass `take` before their marks meet.
+Both machines then hold the same files, and both read whose the letter is from them: an
+archived copy means it is closed; otherwise the earlier `taken:` mark keeps it (the same
+second: the smaller mark text). Nothing is asked of the network.
+
+- **The other session is told in its running turn**: `✋ Stop work on a letter this
+  session took`, after the first call that follows the other mark's arrival, or at the end
+  of the turn. Do nothing more for that letter — no edit, commit, letter, reply. What you
+  already did for it outside the conversation, name to the user or in your outcome.
+  `take`, `reply` and `pickup` refuse it as another session's from then on.
+- **What stays open:** the work done between your `take` and that arrival. No pause in
+  `take` would cover it, so before a step that cannot be undone on a letter another
+  machine may also have (a payment, a letter to a person), look at `check` once more.
+- **The session that keeps it** does nothing special: its next `release`, `reply` or
+  `pickup` puts the files together again.
+- **`check`** says `⚔ one letter, two marks` for such a pair, and names both. Syncthing's
+  copy with another body is a second letter that got the same name, and is said to be one.
+- **`🧹 closed already`**: the letter lies in `_done/` with the same `created:`, sender and
+  body, and sync brought this file back. No work in it: `pickup <slug>` removes it, no
+  `--force`. A file whose body differs is not called that and is never removed.
+
+Field cases: 2026-11-03, 11-09, 11-16 and 12-17 — the work done twice in two of them
+(crystal `intercom-take-race`).
 
 **The user's pending steps come first.** Three exceptions, all of them this
 session's own: a question or a step for the user on a letter of this session is
@@ -176,7 +199,7 @@ the same brief also lies in another agent's inbox or archive — one brief sent 
 several agents. Whether a name is free is checked on this machine only; two
 agents answering one brief from two machines got one name, and Syncthing kept
 the second answer as `<slug>-outcome.sync-conflict-…` (2026-10-09). `check`
-lists such a copy as the second letter it is and offers its `pickup` by the
+lists such a copy, whose body is another, as the second letter it is and offers its `pickup` by the
 copy's own file name.
 
 **One answer closing several briefs** names each of them in its text. `reply-to`

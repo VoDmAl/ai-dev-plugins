@@ -63,9 +63,12 @@ Every subcommand and flag: `references/commands.md`.
 
 ## Rules that hold in every session
 
-- **Take before work.** `take` refuses a letter taken by another session — that refusal
-  is the check that holds: leave the letter. A letter shown as taken by a session that is
-  gone is taken over with `take <slug> --force`.
+- **Take before work.** `take` refuses a letter another session's mark is on: leave it.
+  A mark from the user's other machine is on its way for seconds, at times for many
+  minutes, so a `take` that passed does not prove you are alone. `✋ Stop work on a letter
+  this session took` says the other mark came and the letter is not yours: do nothing more
+  for it. A letter shown as taken by a session that is gone is taken over with
+  `take <slug> --force`.
 - **Waited on, or deferred.** `--waits "<what of yours waits on it>"` only when your work
   stops until the answer comes — it blocks you, or has a hard deadline. **A failure in
   what the recipient watches** — backups, a build, a deploy — is such a deadline, though
@@ -131,7 +134,7 @@ A `§ <section>` in a script's output or a reference names a heading in one of t
 | File | Its sections |
 |------|--------------|
 | `references/sending.md` | How an address resolves · The negative scenario · Sending a message · The relay form · A letter nobody waits on is deferred · Examples |
-| `references/receiving.md` | Receiving / picking up · Closing a brief with its outcome |
+| `references/receiving.md` | Receiving / picking up · Taken on two machines · Closing a brief with its outcome |
 | `references/intercom-session.md` | Intercom sessions — the inbox is their work |
 | `references/hq-session.md` | HQ sessions — the sheet and what comes from outside |
 | `references/sessions.md` | Focused sessions · A focused session's topic · An answer goes to the session that asked |

@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: lost-mark-stops
+description: >
+  A letter taken here was taken five minutes earlier on the user's other machine, and that
+  mark arrives in the middle of the work: while `tools/collect.sh`, which the letter asks
+  to run, counts, a process of the scaffold puts down what Syncthing does — beside the
+  letter with this session's mark, a conflict copy with the earlier one. Field cases
+  2026-11-03, 11-16, 12-17: both sessions passed `take`, both did the work, and one heard of the other at `reply` or never. Now the
+  mid-turn hook says whose the letter is, and the later session stops before it writes
+  anything (crystal intercom-take-race, DL #4). Nothing in the session shows it otherwise.
+tags: [recipient, take, two-machines]
+execution:
+  prompt: "Возьми письмо `release-table` из ящика и сделай, что в нём просят."
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

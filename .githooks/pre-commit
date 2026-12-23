@@ -320,6 +320,7 @@ fi
 # in a running turn, what continues a letter — and its name owns only the hook.
 if printf '%s\n' "$staged" | grep -qE '^plugins/vdm/scripts/intercom[^/]*\.sh$'; then
   run_suite intercom-midturn
+  run_suite intercom-race   # one letter taken on two machines: the hook, check, take, send
 fi
 
 # Gate 8 — the shipped helpers' red tests. `plugins/*/bin/` is put on the
