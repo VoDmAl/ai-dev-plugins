@@ -284,7 +284,8 @@ echelon на 22–26.01: праздников нет (сбор неполон н
       — путь файла и класс записи, где легли два случая, ответ про проход, дата ретро — ушёл 23.12,
       `echelon/hq-lessons-core-vdm-shipped` (2.101.0 и 2.101.1, дом 4.4); поправка под 2.101.2 —
       `echelon/hq-lessons-core-vdm-shipped-correction`, вторая, под 2.101.3, её заменяет —
-      `echelon/hq-lessons-core-vdm-shipped-correction-2`
+      `echelon/hq-lessons-core-vdm-shipped-correction-2`, третья, под 2.101.4, заменяет обе —
+      `echelon/hq-lessons-core-vdm-shipped-correction-3`
 - [ ] `/vdm:retro` по урокам партии 04.11: повторились ли поправки владельца по ним после выпуска домов; echelon ставит
       ожидание на эту дату (DL #5) (due: 2027-01-25)
 - [x] см. Sidetrack #1 — указатель партии — см. побег об указателе в `letters-hq-lessons` — шаг 5 сделан 23.12
