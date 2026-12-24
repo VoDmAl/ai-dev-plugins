@@ -19,8 +19,8 @@ relates-to:
 > пересказано, адрес — в DL #1.
 >
 > Сделан 2026-12-24 шагом 9 очереди (`docs/queue.md`, № 9): vdm-comms 0.50.0. С 17.12 шаги очереди запускает штаб
-> `hq`, и фокус-сессия шага и есть та рабочая сессия, которой кристалл был оставлен. Открыта сверка вызова
-> echelon после его перехода на читатель.
+> `hq`, и фокус-сессия шага и есть та рабочая сессия, которой кристалл был оставлен. Итог echelon ушёл 24.12.
+> Открыта сверка вызова echelon после его перехода на читатель.
 
 ## Назначение
 
@@ -220,10 +220,9 @@ echelon. Читатель для таких адресатов отдаёт slug
       [[comms-thread-contract/workitem|comms-thread-contract]]) — DL #4
 - [x] Sidetrack #1: echelon читает письма через читатель vdm-comms — закрыт: тему со строки он читает сам с 03.11;
       сверка его вызова после перехода — отдельным пунктом ниже
-- [ ] Outcome to `echelon`: что сделано и в какой версии vdm-comms, или почему нет —
-      `intercom reply mail-draft-file-letter-reader --slug mail-draft-file-letter-reader-result --done "<что>" --ball "<кто — что ⏰ дата>"`
-      — срок 10.11 прошёл; 16.11 echelon сказан новый, слово владельца (DL #7
-      [[comms-thread-contract/workitem|comms-thread-contract]]) (due: 2026-11-24)
+- [x] Outcome to `echelon`: что сделано и в какой версии vdm-comms, или почему нет — ушёл 2026-12-24 письмом
+      `mail-draft-file-letter-reader-result` (ответ на `mail-draft-file-letter-reader`): vdm-comms 0.50.0, коммит
+      `1cd102a`; вызов, ключи, коды и три правки его `letter_file`. Срок был 24.11
 - [ ] Сверить вызов echelon после его перехода на читатель: зовёт `comms-letter.py --json`, читает по ключам, код 1
       у него отказ — when: echelon сообщил, что `mail_draft` читает письмо через читатель vdm-comms; check: его
       письмо в ящике и вызов в `letter_file` его checkout

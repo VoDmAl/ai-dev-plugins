@@ -2,7 +2,7 @@
 title: "vdm-comms: вложения письма — из раздела 📎, а `attachments:` в шапке совпадает с ним или отсутствует"
 slug: comms-attachments-from-paperclip
 description: "Сверить `attachments:` с пунктами 📎, проверить wikilink на диске, назвать 📎 источником вложений"
-status: ready
+status: done
 session-type: prd-prep
 created: 2026-11-06
 last-updated: 2026-12-24
@@ -19,7 +19,9 @@ relates-to:
 >
 > Сделан 2026-12-24 шагом 9 очереди (`docs/queue.md`, № 10) вместе с
 > [[comms-letter-file-reader/workitem|comms-letter-file-reader]]: vdm-comms 0.50.0. С 17.12 шаги очереди запускает
-> штаб `hq`, и фокус-сессия шага и есть та рабочая сессия, которой кристалл был оставлен.
+> штаб `hq`, и фокус-сессия шага и есть та рабочая сессия, которой кристалл был оставлен. Итог echelon ушёл
+> 24.12, кристалл закрыт: переход echelon на читатель ведёт
+> [[comms-letter-file-reader/workitem|comms-letter-file-reader]].
 
 ## Назначение
 
@@ -220,10 +222,10 @@ Markdown-ссылка ищется, как и раньше, только от п
       «📎 is where a letter's attachments are read from», 36 проверок; с ними файл вне проекта (DL #5)
 - [x] [[comms-letter-file-reader/workitem|comms-letter-file-reader]]: пункт «вложения (`attachments:`)» у читателя
       письма переписать по принятому решению (из 📎, разрешённые пути, отказ при расхождении)
-- [ ] Outcome to `echelon`: что решено и в какой версии vdm-comms —
-      `intercom reply comms-lint-attachments-vs-paperclip --slug comms-lint-attachments-vs-paperclip-result --done "<что>" --ball "<кто — что ⏰ дата>"`
-      (вместе с итогом по читателю письма) — срок 10.11 прошёл; 16.11 echelon сказан новый, слово владельца (DL #7
-      [[comms-thread-contract/workitem|comms-thread-contract]]) (due: 2026-11-24)
+- [x] Outcome to `echelon`: что решено и в какой версии vdm-comms — ушёл 2026-12-24 письмом
+      `comms-lint-attachments-vs-paperclip-result` (ответ на `comms-lint-attachments-vs-paperclip`), рядом с итогом
+      по читателю письма: vdm-comms 0.50.0, коммит `1cd102a`; четыре решения и две поправки к его правилам чтения.
+      Срок был 24.11
 
 ## References
 
