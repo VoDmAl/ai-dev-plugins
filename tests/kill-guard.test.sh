@@ -139,6 +139,8 @@ refused "with || true and a redirection" 'pkill -f x 2>/dev/null || true'
 refused "under sudo" 'sudo pkill -f x'
 refused "under sudo --user bob" 'sudo --user bob pkill -f x'
 refused "env -S 'pkill -f x'" "env -S 'pkill -f x'"
+refused "options inside env -S" "env -S '-i pkill -f x'"
+refused "options after env -" 'env - -u X pkill -f x'
 refused "env --split-string pkill -f x" 'env --split-string pkill -f x'
 refused "under timeout" 'timeout 5 pkill -f x'
 refused "inside bash -c" 'bash -c "pkill -f x"'

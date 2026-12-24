@@ -110,6 +110,11 @@ FED = [
      "cat <<A <<B\na\nA\nb\nB", [(["cat"], "b\n")]),
     ("a here-string", "cat <<< 'a b'", [(["cat"], "a b")]),
     ("a << no line closes feeds nothing", "cat <<E\nx", [(["cat"], None), (["x"], None)]),
+    ("env -S is split in place, as env splits it", "env -i -u A -S 'a b' c",
+     [(["env", "-i", "-u", "A", "a", "b", "c"], None)]),
+    ("env -vS glued", "env -vS'a b' c", [(["env", "a", "b", "c"], None)]),
+    ("env --split=, after a lone -", "env - --split='-i a'", [(["env", "-", "-i", "a"], None)]),
+    ("env without -S", "env -u S X=1 a", [(["env", "-u", "S", "X=1", "a"], None)]),
     ("a quoted << is a word", "echo '<<x' y", [(["echo", "<<x", "y"], None)]),
 ]
 # inner_scripts: command text run from inside a command, and where it runs.
@@ -126,10 +131,7 @@ INNER = [
     ("ssh behind sudo, an assignment, timeout", "X=1 sudo -u bob timeout 5 ssh h a", [("a", H)]),
     ("a long option with a value before ssh", "sudo --user bob nice --adj 5 ssh h a", [("a", H)]),
     ("a long option without one", "timeout --foreground 5 ssh h a", [("a", H)]),
-    ("env -S, its text and the words after it", "env -i -u A -S 'a b' c", [("a b c", None)]),
-    ("env -vS glued", "env -vS'a b' c", [("a b c", None)]),
-    ("env --split=", "env --split='a b'", [("a b", None)]),
-    ("env without -S", "env -u S X=1 a", []),
+    ("a shell behind env -S, fed a script", "env -S 'bash -s' <<E\na\nE", [("a\n", None)]),
     ("ssh in <( )", "diff <(ssh h a) f", [("a", H)]),
     ("ssh as an argument is no call", "grep ssh h a", []),
     ("a shell fed a script", "sudo bash -s x <<E\na\nE", [("a\n", None)]),

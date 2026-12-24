@@ -10,6 +10,14 @@ This file tracks significant changes: features, bugs, architecture decisions, an
 
 ## 2026-12-24
 
+### 🐛 BUG — `vdm-git`, `vdm`: `env -S` раскрывается на месте, как в самом `env` (vdm-git 2.35.3, vdm 2.106.4, vdm-comms 0.51.5)
+
+Ревью безопасности пуша 2.35.2: проходили `env -S '-i git push'`, `env - -u X git push` и `env -S 'bash -s' <<EOF`. Корень
+один: 2.35.2 читала текст `-S` как вложенный скрипт, а `env` разбивает его на свои аргументы. Теперь слово разбивается до
+остального разбора. Кристалл `bash-kill-guard`, DL #11.
+Случайная проверка усилена: каждая из 40 000 команд запускает `git push`, `git commit` или `pkill -f`, и отказ обязателен
+для любой. Проходит одна известная форма — число прямо перед перенаправлением (`timeout 5 </dev/null git push`).
+
 ### 🐛 BUG — `vdm-git`, `vdm`: команда внутри `env -S` читается (vdm-git 2.35.2, vdm 2.106.3, vdm-comms 0.51.4)
 
 Ревью безопасности пуша 2.35.1: `env -S 'git push'` и `env -S 'pkill -f x'` проходили мимо обоих сторожей — и по `ssh`, и
