@@ -51,7 +51,7 @@ woken or why not, `check` prints the command beside each letter. Follow what it 
 | `take <slug>` / `release <slug> [--note "<what it waits for>"]` | Mark a letter as this session's before work / give it back, with what it waits for. |
 | `reply <letter> --done "<what>" [--link <url>] --ball "<who — what ⏰ date>"` | Close a brief you received with its outcome, back to its sender (`--body FILE` for a written-out one). |
 | `pickup <slug> [--grow]` | Archive a letter that asks nothing (`--grow`: it becomes a crystal). |
-| `send <to> <slug> [--body FILE] [--title T] [--reply-to REF] [--waits "<what waits>"] [--topic T] [--at TIME [--done-by T] [--if-missed owner]] [--to ID]` | Write a letter (`--body`: the file is the body, byte for byte). |
+| `send <to> <slug> [--body FILE] [--title T] [--reply-to REF] [--waits "<what waits>"] [--topic T] [--at TIME [--on MACHINE] [--done-by T] [--if-missed owner]] [--to ID]` | Write a letter (`--body`: the file is the body, byte for byte). |
 | `waits <identity>/<slug> "<what waits>"` | A letter you sent deferred is waited on after all: reach it now. |
 | `ask <letter> --question Q [--option O]…` / `step <letter> --work "<topic>"` | A question / a step for the user on a letter, through the session that wrote it. |
 | `answer <question letter> --word "<their words>"` | The user's word back to whoever asked. |
@@ -105,7 +105,9 @@ Every subcommand and flag: `references/commands.md`.
   <YYYY-MM-DDTHH:MMZ> --body <file>`. Then the project's intercom session is started and
   does what the body says — **not this one**: when letters hold all that is left, say so,
   offer `/vdm:wrap` and tell the user this session can be closed. A miss that waiting does not undo (a payment) adds
-  `--if-missed owner`: not done by `--done-by <time | 4h>`, the owner is woken.
+  `--if-missed owner`: not done by `--done-by <time | 4h>`, the owner is woken. Work only
+  one machine can do (its disk, its login, a tool that runs there) adds `--on <machine>`,
+  not a word in the title; any other letter names none, and any machine takes it.
 
 ## In the project's intercom session
 

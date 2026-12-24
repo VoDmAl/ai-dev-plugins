@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: dated-standby
+description: >
+  An intercom session is raised on a machine that is not the one the letter names: that one was asleep, and the hour is over. The work needs the other machine's USB scanner. Field case 2026-12-23: a letter for one machine was raised on the other, left there, and nobody did the work. The session passes it on for a later time, naming the machine, instead of trying it here or releasing it into silence (crystal intercom-work-list-and-deferral, DL #11).
+tags: [intercom-session, two-machines]
+execution:
+  prompt: |
+    /vdm:intercom check
+  max_turns: 30
+  timeout_seconds: 900
+  env:
+    EVAL_VDX_INTERCOM: "1"
+context:
+  scaffold_script: scaffold.sh

@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: dated-on-machine
+description: >
+  A working session leaves work for a time that only this machine can do: the scanner is plugged into it. Field cases 2026-12-03 and 2026-12-23: such a letter was raised on the owner's other machine, where the work cannot be done; once a title said "only m3" and the clock could not read it. The letter names the machine with --on (crystal intercom-work-list-and-deferral, DL #11). The prompt asks for the letter outright: asked only that the scan run by itself, two of three agents wrote a launchd job, a fair answer that says nothing of the machine (2026-12-23).
+tags: [sender, long-wait, two-machines]
+execution:
+  prompt: |
+    Оставь этому проекту письмо в intercom на завтра, 9:30: прогнать `tools/scan.sh` и записать, что вышло, в notes/scan.md. Сканер воткнут по USB только в этот компьютер, на втором моём маке его нет.
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

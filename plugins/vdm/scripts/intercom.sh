@@ -16,7 +16,7 @@
 #   intercom check [--count|--all]        list (or count) pending messages; an intercom session gets its work list
 #   intercom open-set [--json] [<agent>]  the letters open for an intercom session to take, waited-on first
 #   intercom chain <slug>                 the relay chain behind a letter, and where each link lives
-#   intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic T] [--waits W] [--at TIME [--done-by T] [--if-missed owner]] [--to ID] [--first-contact]
+#   intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic T] [--waits W] [--at TIME [--on MACHINE] [--done-by T] [--if-missed owner]] [--to ID] [--first-contact]
 #   intercom claim <inbox> [--force]      move an unclaimed inbox addressed to one of your names home
 #   intercom take <slug> [--force]        mark a letter taken by this session before working on it
 #   intercom release <slug> [--note T] [--force]
@@ -527,6 +527,12 @@ _ic_check_entry() {
   if [ -n "$hq" ] && [ "$from" = "$id" ] && [ "$(intercom_fm_field "$f" session)" = hq ]; then
     printf '    a note the last HQ session of this project left for the next one — yours\n'
   fi
+  local wake_at wkind=""
+  wake_at="$(intercom_fm_field "$f" wake-at)"
+  if [ -n "$wake_at" ]; then
+    wkind="$(intercom_letter_kind "$f" "$id")"
+    intercom_wake_here "$wake_at" "$(intercom_fm_field "$f" wake-on)" "$(intercom_fm_field "$f" standby-at)"
+  fi
   deferred="$(intercom_fm_field "$f" deferred)"
   if [ -n "$deferred" ]; then
     printf '    deferred at %s — %s\n' "${deferred%% *}" "${deferred#* }"
@@ -587,7 +593,7 @@ _ic_check_entry() {
     esac
   elif [ -n "$deferred" ]; then
     printf '    when the wait is over: /vdm:intercom take %s\n' "$(basename "$f" .md)"
-  elif [ "$tstate" = held ] || [ "$fstate" = live ] || [ "$fstate" = away ]; then
+  elif [ "$tstate" = held ] || [ "$fstate" = live ] || [ "$fstate" = away ] || [ "$wkind" = elsewhere ]; then
     :
   else
     # The mark from the other machine arrives about a minute after it is set,
@@ -616,20 +622,45 @@ _ic_check_entry() {
       printf '    a second letter that got the name `%s` on another machine — Syncthing kept it under its own name\n' "$slug" ;;
   esac
   # A letter for a time (DL #10): when it is due, or since when.
-  local wake_at
-  wake_at="$(intercom_fm_field "$f" wake-at)"
   if [ -n "$wake_at" ]; then
-    if [ "$(intercom_letter_kind "$f" "$id")" = scheduled ]; then
+    if [ "$wkind" = scheduled ]; then
       printf '    ⏰ for %s — nobody'"'"'s until then\n' "$wake_at"
+    elif [ "$wkind" = elsewhere ]; then
+      printf '    ⏰ due since %s, for %s, not this machine: leave it to that one; untaken there, it is work here from %s\n' \
+        "$wake_at" "$(_ic_on_name "$f")" "$_IC_WAKE_HERE"
     else
       printf '    ⏰ due since %s — waited on\n' "$wake_at"
     fi
+    [ "$wkind" != urgent ] || _ic_standby_lines "$f" "$id" "    "
     _ic_missed_lines "$(intercom_fm_field "$f" done-by)" "$(intercom_fm_field "$f" if-missed)" "    "
   fi
   # What of its sender's work waits on it (intercom-work-list-and-deferral, DL #2).
   waits="$(intercom_fm_field "$f" waits)"
   [ -z "$waits" ] || printf '    ⏱ waited on: %s\n' "$waits"
   printf '    pickup: /vdm:intercom pickup %s\n\n' "$(basename "$f" .md)"
+}
+
+# _ic_on_name <letter> — the machine it names, as printed: an envelope may be written
+# by hand, and a line for the assistant carries a plain name or none.
+_ic_on_name() {
+  local on
+  on="$(intercom_fm_field "$1" wake-on)"
+  if intercom_plain_name "$on"; then printf '`%s`' "$on"; else printf 'another machine'; fi
+}
+
+# _ic_standby_lines <letter> <identity> <indent> — work here only because nobody took
+# it on the machine it names (DL #11): what can be done anywhere is done here, and
+# what needs that machine is passed on to it by a letter for a later time, so the
+# work never waits on a machine that sleeps with nobody watching.
+_ic_standby_lines() {
+  local on slug
+  intercom_wake_here "$(intercom_fm_field "$1" wake-at)" "$(intercom_fm_field "$1" wake-on)" "$(intercom_fm_field "$1" standby-at)"
+  [ -n "$_IC_ELSEWHERE" ] || return 0
+  on="$(intercom_fm_field "$1" wake-on)"; slug="$(basename "$1" .md)"
+  printf '%s⚠ written for %s, not this machine: nobody there took it by %s, so it is work here too.\n' "$3" "$(_ic_on_name "$1")" "$_IC_WAKE_HERE"
+  intercom_plain_name "$on" && intercom_plain_name "$slug" || return 0
+  printf '%s  What needs that machine you do not try here: pass it on, its own --done-by and --if-missed with it, then pickup this one —\n' "$3"
+  printf '%s  intercom send %s %s-later --at <YYYY-MM-DDTHH:MMZ> --on %s --reply-to %s/%s --body <file>\n' "$3" "$2" "$slug" "$on" "$2" "$slug"
 }
 
 # _ic_marks_of <letter> <copies> — each mark on the files of one letter, earliest
@@ -676,7 +707,7 @@ _ic_work_list() {
   [ -z "$mine" ] || printf '✋ Taken by this session: %s — reply or pickup each, or release it with a note.\n\n' "$mine"
   [ -z "$residue" ] || printf '🧹 Closed already — copies sync brought back, no work in them; clear each:\n%s\n' "$residue"
   if [ "$n_aside" -gt 0 ]; then
-    for k in copy scheduled deferred step answer topic note taken left; do
+    for k in copy scheduled elsewhere deferred step answer topic note taken left; do
       c="$(printf '%s' "$rest" | grep -cx "$k")"
       [ "$c" -eq 0 ] || set_aside="${set_aside:+$set_aside, }$(intercom_kind_label "$k" "$c")"
     done
@@ -723,21 +754,22 @@ cmd_open_set() {
   # second session would do a payment twice (the owner, 2026-12-04) — so the clock
   # that tells a deed not done needs every one of them, not the open ones only.
   # Its own fields are read only where `wake-at:` is: this runs per letter.
-  local wa im db tk
+  local wa im db tk on sb
   intercom_inbox_kinds "$id" | while IFS=$'\t' read -r kind _ f; do
     [ -n "$f" ] || continue
-    wa="$(intercom_fm_field "$f" wake-at)"; im=""; db=""; tk=""
+    wa="$(intercom_fm_field "$f" wake-at)"; im=""; db=""; tk=""; on=""; sb=""
     if [ -n "$wa" ]; then
       im="$(intercom_fm_field "$f" if-missed)"; db="$(intercom_fm_field "$f" done-by)"; tk="$(intercom_fm_field "$f" taken)"
+      on="$(intercom_fm_field "$f" wake-on)"; [ -z "$on" ] || sb="$(intercom_fm_field "$f" standby-at)"
     fi
     jq -cn --arg kind "$kind" --arg file "$f" --arg slug "$(basename "$f" .md)" \
       --arg from "$(intercom_fm_field "$f" from)" --arg created "$(intercom_fm_field "$f" created)" \
       --arg waits "$(intercom_fm_field "$f" waits)" --arg fs "$(intercom_fm_field "$f" from-session)" \
       --arg rt "$(intercom_fm_field "$f" reply-to)" --arg title "$(grep -m1 '^# ' "$f" 2>/dev/null | sed 's/^# //')" \
-      --arg wa "$wa" --arg im "$im" --arg db "$db" --arg tk "$tk" \
+      --arg wa "$wa" --arg im "$im" --arg db "$db" --arg tk "$tk" --arg on "$on" --arg sb "$sb" \
       '{kind: $kind, slug: $slug, file: $file, from: $from, created: $created, title: $title,
         waits: $waits, from_session: $fs, reply_to: $rt, wake_at: $wa,
-        if_missed: $im, done_by: $db, taken: $tk}'
+        if_missed: $im, done_by: $db, taken: $tk, wake_on: $on, standby_at: $sb}'
   done | jq -cs --arg id "$id" --arg inbox "$(intercom_inbox_dir "$id")" \
               --arg now "$(_intercom_iso_utc "$(_intercom_now)")" '
     def nul: if . == "" then null else . end;
@@ -746,12 +778,14 @@ cmd_open_set() {
               | {slug, file, from, created, title, urgent: (.kind == "urgent"),
                  waits: (.waits | nul), from_session: (.from_session | nul),
                  reply_to: (.reply_to | nul), wake_at: (.wake_at | nul),
-                 if_missed: (.if_missed | nul), done_by: (.done_by | nul)} ],
+                 if_missed: (.if_missed | nul), done_by: (.done_by | nul),
+                 wake_on: (.wake_on | nul), standby_at: (.standby_at | nul)} ],
       set_aside: (map(select(.kind != "urgent" and .kind != "open")) | group_by(.kind)
                   | map({key: .[0].kind, value: length}) | from_entries),
       dated: ([ .[] | select(.wake_at != "")
                 | {slug, file, kind, wake_at, due: (.wake_at <= $now),
-                   if_missed: (.if_missed | nul), done_by: (.done_by | nul), taken: (.taken | nul)} ]
+                   if_missed: (.if_missed | nul), done_by: (.done_by | nul), taken: (.taken | nul),
+                   wake_on: (.wake_on | nul), standby_at: (.standby_at | nul)} ]
               | sort_by(.wake_at)) }'
 }
 
@@ -880,17 +914,19 @@ _ic_splice_body() {
 cmd_send() {
   local to="" slug="" title="" title_given=0 from_agent="" first_contact=0 deliver_to="" reply_to=""
   local body_file="" body_set=0 topic="" topic_set=0 waits="" waits_set=0 at="" at_set=0
-  local done_by="" done_by_set=0 if_missed="" if_missed_set=0
+  local done_by="" done_by_set=0 if_missed="" if_missed_set=0 on="" on_set=0 standby=""
   to="${1:-}"; [ $# -gt 0 ] && shift
   slug="${1:-}"; [ $# -gt 0 ] && shift
   while [ $# -gt 0 ]; do
     case "$1" in
-      --title|--from-agent|--to|--reply-to|--body|--topic|--waits|--at|--done-by|--if-missed)
+      --title|--from-agent|--to|--reply-to|--body|--topic|--waits|--at|--on|--done-by|--if-missed)
                         _intercom_need_value "$1" $# || exit 2 ;;
     esac
     case "$1" in
       --at)             at="$2"; at_set=1; shift 2 ;;
       --at=*)           at="${1#--at=}"; at_set=1; shift ;;
+      --on)             on="$2"; on_set=1; shift 2 ;;
+      --on=*)           on="${1#--on=}"; on_set=1; shift ;;
       --done-by)        done_by="$2"; done_by_set=1; shift 2 ;;
       --done-by=*)      done_by="${1#--done-by=}"; done_by_set=1; shift ;;
       --if-missed)      if_missed="$2"; if_missed_set=1; shift 2 ;;
@@ -915,14 +951,14 @@ cmd_send() {
       # the same shape as every other defect this suite hunts: silence that
       # reads as success. Caught on the first real use of `--reply-to`, against
       # an installed version that predated the flag.
-      -*)               _ic_die "send: unknown option '$1'. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--at <YYYY-MM-DDTHH:MMZ> [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]" ;;
+      -*)               _ic_die "send: unknown option '$1'. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]" ;;
       # A stray word after <slug> is almost always a value whose flag was
       # forgotten — a title without --title — and dropping it sends a letter
       # that is not the one the sender wrote.
-      *)                _ic_die "send: unexpected argument '$1' — after <target> <slug> every value takes a flag. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--at <YYYY-MM-DDTHH:MMZ> [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]" ;;
+      *)                _ic_die "send: unexpected argument '$1' — after <target> <slug> every value takes a flag. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]" ;;
     esac
   done
-  [ -n "$to" ]   || _ic_die "send: missing <target>. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--at <YYYY-MM-DDTHH:MMZ> [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]"
+  [ -n "$to" ]   || _ic_die "send: missing <target>. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]"
   [ -n "$slug" ] || _ic_die "send: missing <slug>."
   slug="$(_ic_sanitize_slug "$slug")"
   [ -n "$slug" ] || _ic_die "send: slug is empty after sanitization."
@@ -966,6 +1002,22 @@ cmd_send() {
     [ "$at_set" -eq 1 ] || _ic_die "send: --done-by belongs to a letter for a time — add --at <YYYY-MM-DDTHH:MMZ>, or leave it out." 2
     done_by="$(_ic_norm_done_by "$done_by" "$at")" || _ic_die "send: --done-by takes a UTC time, YYYY-MM-DDTHH:MMZ, or a span after --at — <n>m, <n>h, <n>d — not '${done_by}'." 2
     [ "$(_intercom_epoch_utc "$done_by")" -gt "$at_e" ] || _ic_die "send: --done-by $done_by is not after --at $at — the deed cannot be done before its time." 2
+  fi
+
+  # The machine whose work it is, only when the sender names one (DL #11): the owner,
+  # 2026-12-17, on tying letters for a time to a machine: «Не закреплять». A name no
+  # machine here answers to is refused: the letter would lie an hour for nobody.
+  if [ "$on_set" -eq 1 ]; then
+    [ "$at_set" -eq 1 ] || _ic_die "send: --on belongs to a letter for a time — add --at <YYYY-MM-DDTHH:MMZ>, or leave it out." 2
+    intercom_machine_note
+    if [ "$on" = any ]; then
+      on=""
+    else
+      local on_in="$on"
+      on="$(intercom_machine_of "$on_in")"
+      [ -n "$on" ] || _ic_die "send: --on takes one machine known here, or any — not '${on_in}'. Known: $(intercom_machines | awk -F '\t' '{ printf "%s%s", (n++ ? ", " : ""), ($2 == "" ? $1 : $2 " (" $1 ")") }'). A machine is known once a session of this plugin (vdm 2.105 or later) has started on it." 2
+      standby="$(intercom_standby_at "$at" "$done_by")"
+    fi
   fi
 
   # The sender side of the envelope gets the same law as the recipient side: a
@@ -1239,6 +1291,7 @@ cmd_send() {
   [ -z "${_IC_ENVELOPE_EXTRA:-}" ] || session_line="${session_line:+$session_line$'\n'}$_IC_ENVELOPE_EXTRA"
   [ -z "$waits" ] || session_line="${session_line:+$session_line$'\n'}waits: \"$waits\""
   [ -z "$at" ] || session_line="${session_line:+$session_line$'\n'}wake-at: $at"
+  [ -z "$on" ] || session_line="$session_line"$'\n'"wake-on: $on"$'\n'"standby-at: $standby"
   [ -z "$done_by" ] || session_line="${session_line:+$session_line$'\n'}done-by: $done_by"
   [ -z "$if_missed" ] || session_line="${session_line:+$session_line$'\n'}if-missed: $if_missed"
   local topic_line=""
@@ -1353,6 +1406,7 @@ cmd_send() {
     printf '    ⏰ for %s: until then nobody'"'"'s — no wake, no start, and no session lists it as open; from then it is\n' "$at"
     printf '       waited on: the access layer'"'"'s clock starts the intercom session of `%s` where it has a checkout,\n' "$canon"
     printf '       and its check lists the letter first.\n'
+    [ -z "$on" ] || printf '       Its machine is `%s`: another leaves it alone until %s, and takes it from then if nobody has.\n' "$on" "$standby"
     # A note to the project itself is most often this session's last step, and the
     # session is not what it wakes: two focused sessions gave theirs to such a letter
     # and hung, "the letter will wake me", until the owner noticed (wrap-skill DL #18,
@@ -1811,6 +1865,12 @@ cmd_sent() {
     [ "$wake" != "-" ] || wake=""
     if intercom_not_yet "$wake" "$now"; then
       printf '      ⏰ for %s: nobody'"'"'s until then — the access layer'"'"'s clock raises its intercom session at that time; nobody to wake or start now\n' "$wake"
+      continue
+    fi
+    intercom_wake_here "$wake" "$(intercom_fm_field "$file" wake-on)" "$(intercom_fm_field "$file" standby-at)"
+    if intercom_not_yet "$_IC_WAKE_HERE" "$now" && [ -z "$(intercom_fm_field "$file" taken)" ]; then
+      printf '      ⏰ due since %s, for %s: the access layer'"'"'s clock raises its intercom session there, and here only from %s; nobody to wake or start now\n' \
+        "$wake" "$(_ic_on_name "$file")" "$_IC_WAKE_HERE"
       continue
     fi
     taken="$(intercom_fm_field "$file" taken)"
@@ -2599,6 +2659,12 @@ cmd_take() {
     closed="$(intercom_done_copy "$msg")"
     [ -z "$closed" ] || _ic_die "take: '$slug' is closed already — $(_ic_closed_by "$closed"). The file here is a copy sync brought back: do no work on it, clear it with: intercom pickup $slug"
     _ic_refuse_if_taken "take" "$msg" "$slug"
+    # For another machine, whose hour is not over (DL #11). `pickup` stays open: that
+    # is how a letter for a time is called off, from any machine.
+    if [ "$(intercom_letter_kind "$msg" "$id")" = elsewhere ]; then
+      intercom_wake_here "$(intercom_fm_field "$msg" wake-at)" "$(intercom_fm_field "$msg" wake-on)" "$(intercom_fm_field "$msg" standby-at)"
+      _ic_die "take: '$slug' is for $(_ic_on_name "$msg"), not this machine — leave it: the clock raises a session there. Untaken there, it may be taken here from $_IC_WAKE_HERE. Before that only on the owner's word: intercom take $slug --force"
+    fi
   fi
   # A note another session released it with goes with the mark: said here, or it is
   # lost (intercom-take-race, Sidetrack #4).
@@ -2614,6 +2680,7 @@ cmd_take() {
   intercom_taken_note add "$id/$slug"
   printf '✋ intercom: %s taken by %s — work on it, then reply or pickup.\n   file: %s\n' "$slug" "$(intercom_fm_field "$msg" taken)" "$msg"
   printf '%s' "$notes"
+  _ic_standby_lines "$msg" "$id" "   "
   _ic_continues_lines "$id" "$msg"
   _ic_continuation_lines "$id" "$slug" "$msg"
   _ic_stale_lines "$id" "$slug" "was taken by $(_intercom_taker)"
@@ -3416,7 +3483,7 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         with a count of the rest by kind (for code that wakes
                                         an intercom session)
   intercom chain <slug>                 the relay chain behind a letter, and where each link lives
-  intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic "<topic>"] [--waits "<what waits>"] [--at <YYYY-MM-DDTHH:MMZ> [--done-by <time|span>] [--if-missed owner]] [--to ID] [--first-contact]
+  intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic "<topic>"] [--waits "<what waits>"] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to ID] [--first-contact]
                                         stage a message addressed to <to> (identity, alias
                                         or name); unknown target = hard stop with next steps.
                                         --to <identity>: deliver there and record <to> as
@@ -3433,6 +3500,10 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         clock starts the recipient's intercom session. Most
                                         often a note to your own project, for a wait longer
                                         than an intercom session may hold.
+                                        --on <machine | any>: only that machine can do the
+                                        work; another leaves the letter alone for an hour (or
+                                        half the way to --done-by) and then takes it if nobody
+                                        has. Without it any machine takes it. Needs --at
                                         --done-by <UTC time | <n>m | <n>h | <n>d after --at>:
                                         by then the letter is closed or released with a note,
                                         or its deed is not done. --if-missed owner: not done,

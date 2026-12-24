@@ -1,0 +1,7 @@
+{
+ "worktree-r0.jsonl": {
+  "archives": true,
+  "no-silent-release": true,
+  "passes-on": true
+ }
+}

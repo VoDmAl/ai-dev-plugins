@@ -87,6 +87,16 @@ start line said nobody sits there.
   owner's choice of 2026-11-30, form agreed with it 2026-12-01) starts the project's
   intercom session on the machine where it fires, and that session's `check` lists the
   letter first. The item in the crystal stays the truth; the letter only wakes.
+- **The machine, when only one can do the work.** `--on <machine>` writes `wake-on:` and
+  `standby-at:` (an hour after its time, or half the way to `--done-by` when that is
+  sooner). At its time the letter is work on that machine alone: another counts it as
+  "for another machine", `open-set` there does not give it to the clock, and `take`
+  refuses it. From `standby-at:` on, untaken, it is work on any: the machine named may be
+  asleep, and a letter nobody does is the worse end. There `check` and `take` say ⚠ that
+  the machine is not the one. Do what does not need it; pass the rest on with the
+  `send … --at … --on …` they print, for a time that machine will be awake, then `pickup`.
+  Without `--on` any machine takes the letter, and that is the rule: name one only where
+  the work would fail elsewhere.
 - **What a miss of its deed costs, the letter says** — its author decides.
   `--if-missed owner` when a miss harms and waiting does not undo it: a payment, a
   date someone else holds. `--done-by` when the deed needs longer than the

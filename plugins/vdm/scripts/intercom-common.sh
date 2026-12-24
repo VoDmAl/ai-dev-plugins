@@ -1343,21 +1343,104 @@ _intercom_mail_letter() { [ "$1" != "$3" ] && [ -z "$2" ]; }
 # the owner's, and a process per letter would be its cost.
 intercom_not_yet() { [ -n "$1" ] && [[ "$1" > "$2" ]]; }
 
+# ---------------------------------------------------------------------------
+# The machine a letter for a time is for (intercom-work-list-and-deferral, DL #11).
+# `wake-on:` names it, by the name the marks carry and not by vdx's: the access
+# layer's clock asks `open-set` under launchd, where there is no VDX_HOST. Another
+# machine leaves the letter alone until `standby-at:`, and from then has it as its
+# own work: the machine named may be asleep, and a letter nobody does is the worse
+# end. The two are told apart by the envelope and the clock, with no mark stored.
+# ---------------------------------------------------------------------------
+INTERCOM_STANDBY_MIN=60
+
+# intercom_wake_here <wake-at> <wake-on> <standby-at> — into _IC_WAKE_HERE, the time
+# from which that letter is work on this machine; _IC_ELSEWHERE is 1 when it names
+# another. No process for a letter that names none: callers ask per letter.
+intercom_wake_here() {
+  _IC_WAKE_HERE="$1"; _IC_ELSEWHERE=""
+  [ -n "$1" ] && [ -n "$2" ] || return 0
+  [ -n "${_IC_HERE:-}" ] || _IC_HERE="$(_intercom_machine_name)"
+  [ "$2" != "$_IC_HERE" ] || return 0
+  # vdx's name for this machine, in an envelope written by hand.
+  if [ -f "$(intercom_store_root)/_machines/$_IC_HERE" ]; then
+    [ "$2" != "$(head -1 "$(intercom_store_root)/_machines/$_IC_HERE" 2>/dev/null)" ] || return 0
+  fi
+  _IC_ELSEWHERE=1
+  # A time it cannot read would be a letter no other machine ever takes.
+  case "$3" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) _IC_WAKE_HERE="$3" ;;
+    *) _IC_WAKE_HERE="$(intercom_standby_at "$1" "")"; [ -n "$_IC_WAKE_HERE" ] || _IC_WAKE_HERE="$1" ;;
+  esac
+}
+
+# intercom_standby_at <wake-at> <done-by> — the hour after its time, or half the way
+# to `done-by:` when that is sooner: the owner is woken at done-by, and another
+# machine has to have had its turn before.
+intercom_standby_at() {
+  local w d s=$((INTERCOM_STANDBY_MIN * 60))
+  w="$(_intercom_epoch_utc "$1")"; [ -n "$w" ] || return 0
+  if [ -n "$2" ]; then
+    d="$(_intercom_epoch_utc "$2")"
+    [ -z "$d" ] || [ $(((d - w) / 2)) -ge "$s" ] || s=$(((d - w) / 2))
+  fi
+  _intercom_iso_utc "$((w + s))"
+}
+
+# intercom_machine_note — this machine and vdx's name for it, in the store: what
+# `--on` can name. One file per machine, written by that machine alone, so sync has
+# nothing to merge. A session outside vdx does not know the second name and leaves
+# the one written before.
+intercom_machine_note() {
+  local d m h="${VDX_HOST:-}" f
+  d="$(intercom_store_root)/_machines"; m="$(_intercom_machine_name)"; f="$d/$m"
+  intercom_plain_name "$m" || return 0
+  [ -z "$h" ] || intercom_plain_name "$h" || h=""
+  h="$(printf '%s' "$h" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+  if [ -f "$f" ]; then
+    [ -n "$h" ] && [ "$h" != "$(head -1 "$f" 2>/dev/null)" ] || return 0
+  fi
+  mkdir -p "$d" 2>/dev/null || return 0
+  printf '%s\n' "$h" > "$f.tmp.$$" 2>/dev/null && mv -f "$f.tmp.$$" "$f" 2>/dev/null
+}
+
+# intercom_machines — "<machine><TAB><vdx's name>" per machine known here.
+intercom_machines() {
+  local f
+  for f in "$(intercom_store_root)/_machines"/*; do
+    [ -f "$f" ] || continue
+    case "${f##*/}" in *.tmp.*|*.sync-conflict-*) continue ;; esac
+    printf '%s\t%s\n' "${f##*/}" "$(head -1 "$f" 2>/dev/null)"
+  done
+}
+
+# intercom_machine_of <name> — the machine that name means, the system's or vdx's;
+# nothing when none is known by it, or several.
+intercom_machine_of() {
+  local n
+  n="$(printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+  [ -n "$n" ] || return 0
+  intercom_machines | awk -F '\t' -v n="$n" '
+    $1 == n { hit = $1; exact = 1 } $2 == n && !exact { hit = $1; c++ }
+    END { if (exact || c == 1) print hit }'
+}
+
 # intercom_hq_work <identity> — how many letters wait for the HQ session: no note,
 # none released to wait for something else, none another session holds by its mark,
 # its topic or the letter it answers, none the intercom session takes. One pass
 # over the inbox; a holder is looked up only for a letter that names one, and the
 # intercom session once, for the first letter of its kind.
 intercom_hq_work() {
-  local id="$1" f files=() from sess ask taken topic forsid wake n=0 state mt= now
+  local id="$1" f files=() from sess ask taken topic forsid wake on standby n=0 state mt= now
   while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(intercom_inbox_list "$id")
   [ ${#files[@]} -gt 0 ] || { printf '0'; return 0; }
   now="$(_intercom_iso_utc "$(_intercom_now)")"
-  while IFS=$'\037' read -r f from sess ask taken topic forsid wake; do
+  while IFS=$'\037' read -r f from sess ask taken topic forsid wake on standby; do
     [ -n "$f" ] || continue
     ! _intercom_note_fields "$from" "$sess" "$ask" "$id" || continue
-    # For a time not come yet: nobody's (intercom-work-list-and-deferral, DL #10).
-    ! intercom_not_yet "$wake" "$now" || continue
+    # For a time not come yet: nobody's (intercom-work-list-and-deferral, DL #10);
+    # for another machine: that one's (DL #11).
+    intercom_wake_here "$wake" "$on" "$standby"
+    ! intercom_not_yet "$_IC_WAKE_HERE" "$now" || continue
     if [ -n "$taken" ]; then
       case "$(intercom_mark_state "$taken")" in self|gone) ;; *) continue ;; esac
     fi
@@ -1378,7 +1461,7 @@ intercom_hq_work() {
     function val(line, n) { v = substr(line, n); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); return v }
     BEGIN {
       for (i = 1; i < ARGC; i++) {
-        f = ARGV[i]; first = 1; from = sess = ask = taken = deferred = topic = forsid = wake = ""
+        f = ARGV[i]; first = 1; from = sess = ask = taken = deferred = topic = forsid = wake = on = standby = ""
         while ((getline line < f) > 0) {
           if (first) { first = 0; if (line != "---") break; continue }
           if (line == "---") break
@@ -1390,10 +1473,12 @@ intercom_hq_work() {
           if (line ~ /^topic:/)       topic = val(line, 7)
           if (line ~ /^for-session:/) forsid = val(line, 13)
           if (line ~ /^wake-at:/)     wake = val(line, 9)
+          if (line ~ /^wake-on:/)     on = val(line, 9)
+          if (line ~ /^standby-at:/)  standby = val(line, 12)
         }
         close(f)
         if (deferred != "") continue
-        printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, from, sess, ask, taken, topic, forsid, wake
+        printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, from, sess, ask, taken, topic, forsid, wake, on, standby
       }
       exit
     }' "${files[@]}")
@@ -2963,13 +3048,15 @@ intercom_letter_for() {
 #   deferred  released with a note: waits for something outside the inbox
 #   scheduled for a time not come yet (`wake-at:`); once it has come the letter
 #             is urgent, a note to the project itself included (DL #10)
+#   elsewhere its time has come, and it names another machine (`wake-on:`): that
+#             one's until `standby-at:`, urgent here from then (DL #11)
 #   answer    the answer to a letter of a session still there (`for-session`)
 #   topic     on the topic of a live focused session here
 #   note      a note the project left itself
 #   urgent    open, and its sender's work waits on it (`waits:`)
 #   open      open
 intercom_letter_kind() {
-  local f="$1" id="$2" v
+  local f="$1" id="$2" v now
   [ -z "$(intercom_done_copy "$f")" ] || { printf 'residue'; return 0; }
   case "${f##*/}" in *.sync-conflict-*)
     v="${f%/*}/$(_intercom_letter_base "$f").md"
@@ -2991,7 +3078,10 @@ intercom_letter_kind() {
   fi
   v="$(intercom_fm_field "$f" wake-at)"
   if [ -n "$v" ]; then
-    if intercom_not_yet "$v" "$(_intercom_iso_utc "$(_intercom_now)")"; then printf 'scheduled'; else printf 'urgent'; fi
+    now="$(_intercom_iso_utc "$(_intercom_now)")"
+    if intercom_not_yet "$v" "$now"; then printf 'scheduled'; return 0; fi
+    intercom_wake_here "$v" "$(intercom_fm_field "$f" wake-on)" "$(intercom_fm_field "$f" standby-at)"
+    if intercom_not_yet "$_IC_WAKE_HERE" "$now"; then printf 'elsewhere'; else printf 'urgent'; fi
     return 0
   fi
   case "$(intercom_letter_for "$f")" in live*|away*) printf 'answer'; return 0 ;; esac
@@ -3030,6 +3120,7 @@ intercom_kind_label() {
     answer)   printf '%s answers to a session still there' "$2" ;;
     topic)    printf '%s on the topic of a focused session' "$2" ;;
     scheduled) printf '%s for a time not come yet (wake-at)' "$2" ;;
+    elsewhere) printf '%s for another machine (wake-on)' "$2" ;;
     note)     printf '%s notes this project left itself' "$2" ;;
   esac
 }

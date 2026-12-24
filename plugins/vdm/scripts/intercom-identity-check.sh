@@ -59,6 +59,8 @@ esac
 # Implicit, like `check` and `send`: this session was opened here, which says
 # nothing about whether here is a project.
 intercom_register --implicit >/dev/null 2>&1 || true
+# And which machine this is: what `send --at --on` can name.
+intercom_machine_note 2>/dev/null || true
 
 id="$(intercom_identity 2>/dev/null)"
 [ -n "$id" ] || exit 0
