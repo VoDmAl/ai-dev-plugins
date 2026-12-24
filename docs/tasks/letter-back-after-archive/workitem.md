@@ -2,7 +2,7 @@
 title: "Письмо вернулось в ящик после архива: не выглядит новым, мяч находится по слагу конверта"
 slug: letter-back-after-archive
 description: "check и take узнают письмо из _done/; сторож мячей берёт слаг из конверта"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-01
 last-updated: 2026-12-24
@@ -144,7 +144,7 @@ last-updated: 2026-12-24
 - [x] Эвал `returned-new-text`: старый текст 0 из 3 (прежние заявки ставились второй раз), новый 3 из 3
 - [x] Sidetrack #1: прочитать остальных читателей ящика, решить, что им делать с вернувшимся письмом
 - [x] § Receiving (`references/receiving.md` скилла intercom), версия плагина, запись в `PROJECT_CHANGELOG.md`
-- [ ] Outcome to `echelon` после правки, отдельным письмом: intercom reply letter-back-after-archive --slug letter-back-after-archive-fixed --done "<что сделано, в какой версии>" --ball "<у кого мяч>"
+- [x] Outcome to `echelon` после правки, отдельным письмом: intercom reply letter-back-after-archive --slug letter-back-after-archive-fixed --done "<что сделано, в какой версии>" --ball "<у кого мяч>" — ушло 2026-12-24, `letter-back-after-archive-fixed`
 
 ## References
 
