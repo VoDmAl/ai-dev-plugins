@@ -127,6 +127,7 @@ CASES = [
     # A script a shell reads from its input is run, unlike a body `cat` reads.
     (True,  "env -S",                       "env -S 'git commit -m x'"),
     (True,  "$( ) inside env -S \"…\"",      'env -S "echo $(git push)"'),
+    (True,  "a torn $( in env -S does not loop", "env -S '-i$( -S'; git push"),
     (False, "env -S with status",           "env -S 'git status'"),
     (True,  "bash <<EOF",                   'bash <<EOF\ncd /r\ngit commit -m x\nEOF'),
     (True,  "bash -s <<'EOF'",              "bash -s -- a <<'EOF'\ngit push\nEOF"),
@@ -170,6 +171,7 @@ SSH_CASES = [
     (H, "options after env -",         "ssh box.example.com 'env - -u X git push'"),
     (H, "env - -S",                    "ssh box.example.com \"env - -S 'git push'\""),
     (H, "a shell behind env -S, fed a script", "ssh box.example.com \"env -S 'bash -s'\" <<EOF\ngit push\nEOF"),
+    (H, "a user named env",            "ssh -l env -S ctl box.example.com 'git push'"),
     (H, "env -S on this side",         "env -S 'ssh box.example.com' 'git push'"),
     (H, "bash -lc inside",             "ssh box.example.com \"bash -lc 'cd /x && git commit -m y'\""),
     (H, "bash -lc in bare words",      "ssh box.example.com bash -lc 'cd /x && git push'"),

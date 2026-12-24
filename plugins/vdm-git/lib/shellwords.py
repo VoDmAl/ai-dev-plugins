@@ -35,7 +35,8 @@ kill-guard had a copy each until vdm-git 2.35.0, and only one of them knew `ssh`
 Not modelled: `$'…'` quoting, aliases and functions; a script that reaches a
 shell through a pipe or a file (`echo … | bash`, `bash < f`, `bash f`) — the
 separators are dropped and files are not opened; ssh's own `-o RemoteCommand=`;
-a number right before a redirection (`timeout 5 </dev/null x`) is taken for its fd.
+the escapes of `env -S` (`\\_`, `\\c`, `${X}`); a number right before a
+redirection (`timeout 5 </dev/null x`) is taken for its fd.
 """
 import os
 import re
@@ -260,35 +261,67 @@ def _option_width(word, valued):
     return 1
 
 
+def _starts(argv):
+    """Where a command begins in `argv`: at 0, and after `<(` or `>(`, which the
+    reader leaves inside the argv of the command they feed."""
+    return [0] + [i + 1 for i, w in enumerate(argv) if w in ("<(", ">(")]
+
+
+def _past_prefix(argv, k):
+    """The index past the assignment or the prefix word at `k`, with its options
+    and operand, or None when `k` is the command itself."""
+    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", argv[k]):
+        return k + 1
+    base = os.path.basename(argv[k])
+    if base not in _PREFIX:
+        return None
+    k = _past_options(argv, k + 1, _PREFIX[base])
+    while base == "env" and argv[k:k + 1] == ["-"]:  # `env - x`: the same as -i
+        k = _past_options(argv, k + 1, _PREFIX[base])
+    return k + 1 if base in _PREFIX_OPERAND else k
+
+
 def _split_env(argv):
     """argv with the word of `env -S 'a b'` (`-vS'a b'`, `--split-string='a b'`)
-    split in place, as env itself does before it reads the rest of its options."""
-    i = 0
-    while i < len(argv):
-        j = i + 1 if os.path.basename(argv[i]) == "env" else len(argv)
-        while j < len(argv) and argv[j].startswith("-") and argv[j] != "--":
-            word, text = argv[j], None
-            if word.startswith("--"):
-                name, _, text = word[2:].partition("=")
-                found = "split-string".startswith(name)
-            else:
-                before, found, text = word[1:].partition("S")
-                found = found and not set(before) & set("uCP")
-            if found:
-                rest = argv[j + 1:]
-                if not text and rest:
-                    text, rest = rest[0], rest[1:]
-                try:
-                    words = shlex.split(text)
-                except ValueError:
-                    words = text.split()
-                # A substitution in the word ran before env: kept whole at the end
-                # for inner_scripts, since the split tears it.
-                whole = [text] if "$(" in text or "`" in text else []
-                argv = argv[:j] + words + rest + whole
-            else:
-                j += _option_width(word, _PREFIX["env"])
-        i += 1
+    split in place, as env itself does before it reads the rest of its options.
+    Only where env is run: in `pkill env -SIGTERM x` it is a pattern."""
+    whole = []
+    for start in reversed(_starts(argv)):
+        k = start
+        while k is not None and k < len(argv):
+            if os.path.basename(argv[k]) == "env":
+                argv = _split_at(argv, k, whole)
+            k = _past_prefix(argv, k)
+    return argv + whole
+
+
+def _split_at(argv, k, whole):
+    """_split_env for the `env` at `k`. A word with a substitution, which ran
+    before env did, goes whole into `whole` for inner_scripts: the split tears it.
+    It must not go back into argv here — its own `-S` would be split again, for
+    ever. Without it every split leaves argv shorter, so the loop ends."""
+    j = k + 1
+    while j < len(argv) and argv[j].startswith("-") and argv[j] != "--":
+        word = argv[j]
+        if word.startswith("--"):
+            name, _, text = word[2:].partition("=")
+            found = "split-string".startswith(name)
+        else:
+            before, found, text = word[1:].partition("S")
+            found = found and not set(before) & set("uCP")
+        if not found:
+            j += _option_width(word, _PREFIX["env"])
+            continue
+        rest = argv[j + 1:]
+        if not text and rest:
+            text, rest = rest[0], rest[1:]
+        try:
+            words = shlex.split(text)
+        except ValueError:
+            words = text.split()
+        if "$(" in text or "`" in text:
+            whole.append(text)
+        argv = argv[:j] + words + rest
     return argv
 
 
@@ -298,18 +331,12 @@ def command_word(argv, start=0):
     (`sudo`, `timeout 5`, `xargs -n1`)."""
     k, passed = start, set()
     while k < len(argv):
-        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", argv[k]):
-            k += 1
-            continue
-        base = os.path.basename(argv[k])
-        if base not in _PREFIX:
+        after = _past_prefix(argv, k)
+        if after is None:
             return k, passed
-        passed.add(base)
-        k = _past_options(argv, k + 1, _PREFIX[base])
-        while base == "env" and argv[k:k + 1] == ["-"]:  # `env - x`: the same as -i
-            k = _past_options(argv, k + 1, _PREFIX[base])
-        if base in _PREFIX_OPERAND:
-            k += 1
+        if "=" not in argv[k]:
+            passed.add(os.path.basename(argv[k]))
+        k = after
     return None, passed
 
 
@@ -385,7 +412,7 @@ def inner_scripts(argv, fed=None):
     joins them: quotes around one of them are gone on the other side. `ssh` counts
     only as the command that is run, or `rsync -e ssh a b` would be a call."""
     where = None
-    for start in [0] + [i + 1 for i, w in enumerate(argv) if w in ("<(", ">(")]:
+    for start in _starts(argv):
         call = ssh_call(argv, start)
         if call:
             where = "ssh " + call[0]
