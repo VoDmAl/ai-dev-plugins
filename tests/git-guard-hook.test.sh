@@ -185,6 +185,12 @@ OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-gshort.json" 2>&1); RC=$?
 eq "RED: …under the grant too" 2 "$RC"
 says "RED: …where the prep, run whole, commits itself" "$OUT" "git-guard-prepare --supersede"
 
+payload "echo \$'it\\'s'; sh ~/.local/state/vdm-git/sh/1700000000-1.sh" "$FX" "$TMP/p-ushort.json"
+OUT=$(cd "$FX" && bash "$HOOK" < "$TMP/p-ushort.json" 2>&1); RC=$?
+eq "RED: …in a command that cannot be read too" 2 "$RC"
+says "RED: …as a short call" "$OUT" "they run it, not the assistant"
+says "RED: …saying the command could not be read" "$OUT" "could not be read"
+
 # A command that cannot be read is stopped by its words alone, and those may be
 # text: a message in an argument naming `git commit` (2026-11-16). The reading
 # stays — `bash -c` runs what is quoted — and the refusal names the way out.

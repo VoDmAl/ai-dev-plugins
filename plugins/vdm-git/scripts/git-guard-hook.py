@@ -62,6 +62,28 @@ def _git_subcommands(argv, only=None):
 
 # git-guard-prepare's short call: a script that is a commit, known by its path.
 _SHORT_CALL = re.compile(r"(?:^|/)vdm-git/sh/[^/]+\.sh$")
+# The same script named from its own directory (`cd …/vdm-git/sh && sh ./<token>.sh`),
+# fed to a shell on stdin, and run in a command that cannot be read: there the path
+# has to stand where a command does, or after a shell, `.` or `source`. An escaped
+# backquote opens no command: a letter names a short call that way.
+_SHORT_NAME = re.compile(r"(?:^|/)\d{9,11}-\d+(?:-\d+)?\.sh$")
+_SHORT_STDIN = re.compile(r"<\s*[\"']?[^\s\"'<>|;&]*vdm-git/sh/[^\s/\"']+\.sh")
+_SHORT_RAW = re.compile(r"(?:^|[;&|(\n]|(?<!\\)`(?:(?:sh|bash|zsh|dash|ksh)\s)?|(?<![\w./`-])(?:sh|bash|zsh|dash|ksh|\.|source)\s)"
+                        r"\s*[\"']?[^\s\"';&|]*vdm-git/sh/[^\s/\"']+\.sh")
+
+
+def _runs_short_call(argv, k, command):
+    """True when the command at `argv[k]` runs git-guard's short call. A script
+    piped into a shell (`cat … | sh`) is not seen, here as for any other script."""
+    name = os.path.basename(argv[k])
+    if name in (".", "source"):
+        run = ("file", argv[k + 1] if k + 1 < len(argv) else "")
+    else:
+        run = shell_source(argv, k) if name in SHELLS else ("file", argv[k])
+    if run[0] == "stdin":
+        return _SHORT_STDIN.search(command) is not None
+    return run[0] == "file" and bool(
+        _SHORT_CALL.search(run[1]) or ("vdm-git/sh" in command and _SHORT_NAME.search(run[1])))
 
 
 def _mentions(command, op_subcommand):
@@ -118,18 +140,24 @@ def _operations(command, where="", depth=0, seen=None):
         commands = None
     if commands is None:
         mentioned = {op for op in ops if _mentions(command, op)}
+        # A text between two escaped backquotes comes here cut out as a script, the
+        # second one's backslash at its end: it names a short call, runs none.
+        quoted = depth > 0 and command.endswith("\\")
+        if _SHORT_RAW.search(command) and not quoted:
+            mentioned.add("commit")
+            if seen is not None and not where:
+                seen.add(("short", "commit"))
         if seen is not None:
             seen |= {("unread", op) for op in mentioned}
         return {(op, where) for op in mentioned}
     found = set()
     for argv, fed in commands:
         k = command_word(argv)[0]
-        if k is not None:  # None: assignments alone, their substitutions are read below
-            run = shell_source(argv, k) if os.path.basename(argv[k]) in SHELLS else ("file", argv[k])
-            if run[0] == "file" and _SHORT_CALL.search(run[1]):
-                found.add(("commit", where))
-                if seen is not None and not where:
-                    seen.add(("short", "commit"))
+        # None: assignments alone, their substitutions are read below
+        if k is not None and _runs_short_call(argv, k, command):
+            found.add(("commit", where))
+            if seen is not None and not where:
+                seen.add(("short", "commit"))
         if where:
             at = where
             subcommands = set() if k is None else set(_git_subcommands(argv, only=k))
@@ -851,7 +879,7 @@ def unread_note(op):
     (docs/tasks/git-guard-fallback-dotted-word, DL #2)."""
     return "\n".join([
         "This command could not be read as the shell reads it (a quote that never closes, or too",
-        f"deep a nesting), so it was stopped by the words `git` and `{op}` in it. If they are only",
+        f"deep a nesting), so it was stopped by what it names: `git {op}`, or a short call. If that is only",
         "text — a message, a letter, a note — write the text to a file and pass the file, so the",
         "command does not carry the words; or close the quote.",
         "",
