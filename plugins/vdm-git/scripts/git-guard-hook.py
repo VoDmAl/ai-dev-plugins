@@ -115,18 +115,19 @@ def _operations(command, where="", depth=0):
     found = set()
     for argv, fed in commands:
         if where:
-            k = command_word(argv)[0]
-            if k is None:
-                continue
-            subcommands = set(_git_subcommands(argv, only=k))
-            run = shell_source(argv, k) if os.path.basename(argv[k]) in SHELLS else ("file", argv[k])
-            if run[0] == "file" and _SHORT_CALL.search(run[1]):
-                found.add(("commit", where))
-        elif ssh_call(argv):
-            subcommands = set()  # its words run on the other machine: read below
+            at, k, subcommands = where, command_word(argv)[0], set()
+            if k is not None:  # None: assignments alone, their substitutions are read below
+                subcommands = set(_git_subcommands(argv, only=k))
+                run = shell_source(argv, k) if os.path.basename(argv[k]) in SHELLS else ("file", argv[k])
+                if run[0] == "file" and _SHORT_CALL.search(run[1]):
+                    found.add(("commit", where))
         else:
-            subcommands = set(_git_subcommands(argv))
-        found |= {(op, where) for op in ops if op in subcommands}
+            # Bare words after the host are read at every position, as here: none
+            # of them has lost its quotes yet. The joined text is read below.
+            call = ssh_call(argv)
+            at = "ssh " + call[0] if call else where
+            subcommands = set(_git_subcommands(call[1] if call else argv))
+        found |= {(op, at) for op in ops if op in subcommands}
         for script, there in inner_scripts(argv, fed):
             found |= _operations(script, there or where, depth + 1)
     return found

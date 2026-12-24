@@ -46,14 +46,24 @@ _SEPARATORS = set(";&|()`")
 _REDIR = re.compile(r"^(\d*)(>>?|<<?<?|>&|<&|&>>?|>\||<>)$")
 
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
-# Words that stand before the command they run, each with its option letters
-# that take a value.
+# Words that stand before the command they run, each with its options that take
+# a value: the letters, then the long names. A long option GNU gives a value
+# only through `=` (`--replace`, `--max-lines`) is not here.
 _PREFIX = {
-    "sudo": "ughpCDrtTU", "doas": "uC", "env": "uCPS", "nohup": "", "command": "", "exec": "a",
-    "time": "", "nice": "n", "ionice": "cnp", "stdbuf": "ioe", "setsid": "", "caffeinate": "tw",
-    "xargs": "IJLnPRSsdE", "timeout": "sk", "gtimeout": "sk", "flock": "wE", "sshpass": "pfdP",
-    "watch": "n", "!": "", "then": "", "do": "", "else": "", "elif": "", "if": "", "while": "",
-    "until": "", "{": "",
+    "sudo": "ughpCDrtTURa user group host prompt close-from chdir role type command-timeout other-user chroot",
+    "env": "uCPS unset chdir split-string",
+    "nice": "n adjustment",
+    "ionice": "cnp class classdata pid",
+    "stdbuf": "ioe input output error",
+    "time": "fo format output",
+    "xargs": "IJLnPRSsdEa max-args max-procs max-chars delimiter arg-file process-slot-var",
+    "timeout": "sk signal kill-after",
+    "gtimeout": "sk signal kill-after",
+    "flock": "wE timeout wait conflict-exit-code",
+    "watch": "n interval",
+    "doas": "uC", "exec": "a", "caffeinate": "tw", "sshpass": "pfdP",
+    "nohup": "", "command": "", "setsid": "", "!": "", "then": "", "do": "", "else": "",
+    "elif": "", "if": "", "while": "", "until": "", "{": "",
 }
 _PREFIX_OPERAND = {"timeout", "gtimeout", "flock"}  # one word of their own first
 _SSH_VALUE = "BbcDEeFIiJLlmOoPpQRSWw"
@@ -229,16 +239,19 @@ def read_commands(command):
 def _past_options(argv, i, valued):
     """The index past the options that start at `i`, read as getopt reads them: a
     letter in `valued` takes the rest of its word, or the next word (`-p 22`,
-    `-p22`, `-tp 22`)."""
+    `-p22`, `-tp 22`). Long names follow the letters in `valued`; a unique
+    beginning of one stands for it, as getopt_long has it."""
+    letters, *names = valued.split(" ")
     while i < len(argv) and argv[i].startswith("-") and argv[i] != "-":
         word = argv[i]
         i += 1
         if word == "--":
             break
         if word.startswith("--"):
+            i += "=" not in word and any(name.startswith(word[2:]) for name in names)
             continue
         for n, c in enumerate(word[1:], 2):
-            if c in valued:
+            if c in letters:
                 i += n == len(word)
                 break
     return i

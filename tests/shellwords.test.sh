@@ -124,6 +124,8 @@ INNER = [
     ("ssh, options with values", "ssh -o X=y -p2 -tp 22 -i k h a", [("a", H)]),
     ("ssh, options after the host", "ssh h -p 22 -t a", [("a", H)]),
     ("ssh behind sudo, an assignment, timeout", "X=1 sudo -u bob timeout 5 ssh h a", [("a", H)]),
+    ("a long option with a value before ssh", "sudo --user bob nice --adj 5 ssh h a", [("a", H)]),
+    ("a long option without one", "timeout --foreground 5 ssh h a", [("a", H)]),
     ("ssh in <( )", "diff <(ssh h a) f", [("a", H)]),
     ("ssh as an argument is no call", "grep ssh h a", []),
     ("a shell fed a script", "sudo bash -s x <<E\na\nE", [("a\n", None)]),
