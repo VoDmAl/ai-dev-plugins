@@ -2183,11 +2183,15 @@ drift_diff="git --no-pager -c core.quotePath=false diff --stat --exit-code --"
 
 # …and that nobody else staged them anew: every entry these paths have staged
 # against HEAD is in the record — see "A path staged anew by someone else" in the
-# header. grep exits 1 when nothing is left over; 0, or an error, refuses.
-own_diff="git -c core.quotePath=false diff-index --cached --no-renames HEAD --"
+# header. grep exits 1 when nothing is left over; 0, or an error, refuses, and so
+# does a diff-index that fails. Before the first commit there is no HEAD, and the
+# comparison is with the empty tree.
+own_against=HEAD
+[ -n "$head_sha" ] || own_against=$(git hash-object -t tree /dev/null)
+own_diff="git -c core.quotePath=false diff-index --cached --no-renames $own_against --"
 own_tail="" own_file="${stem}.staged"
 if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
-  own_tail="| cut -d' ' -f2,4- | { grep -vxFf $(shell_quote "$own_file") >&2; [ \$? -eq 1 ]; } || { echo 'git-guard: staged by something other than this session after the line was prepared (above); nothing committed - ask for a check before running it again' >&2; false; }; } &&"
+  own_tail=") && { [ -z \"\$o\" ] || printf '%s\\n' \"\$o\"; } | cut -d' ' -f2,4- | { grep -vxFf $(shell_quote "$own_file") >&2; [ \$? -eq 1 ]; } || { echo 'git-guard: staged by something other than this session after the line was prepared (above); nothing committed - ask for a check before running it again' >&2; false; }; } &&"
 fi
 
 # The paths file is written on EVERY prep, not only for long lists: it is both
@@ -2235,7 +2239,7 @@ mv -f "$tmpfile" "${stem}.blobs"
 printf '%s\n' "$path_base" > "${stem}.base"
 
 if [ -n "$own_tail" ]; then
-  xargs -0 git -C "$path_base" -c core.quotePath=false diff-index --cached --no-renames HEAD -- \
+  xargs -0 git -C "$path_base" -c core.quotePath=false diff-index --cached --no-renames "$own_against" -- \
     < "$paths_file" 2>/dev/null | cut -d' ' -f2,4- > "$own_file" || true
 fi
 
@@ -2274,13 +2278,13 @@ elif [ ${#paths[@]} -gt "$PATHSPEC_INLINE_MAX" ]; then
   # Long list: hand git a NUL-separated file instead of an unreadable line.
   # --pathspec-from-file requires git >= 2.25.
   pf_q=$(shell_quote "$paths_file")
-  line="$pre_line { xargs -0 $drift_diff < $pf_q >&2 || { $drift_msg }; } &&${own_tail:+ { xargs -0 $own_diff < $pf_q $own_tail} git commit -F $msg_q --pathspec-from-file=$pf_q --pathspec-file-nul"
+  line="$pre_line { xargs -0 $drift_diff < $pf_q >&2 || { $drift_msg }; } &&${own_tail:+ { o=\$(xargs -0 $own_diff < $pf_q $own_tail} git commit -F $msg_q --pathspec-from-file=$pf_q --pathspec-file-nul"
 else
   pathspec=""
   for p in "${paths[@]}"; do
     pathspec="$pathspec $(shell_quote "$p")"
   done
-  line="$pre_line { $drift_diff$pathspec >&2 || { $drift_msg }; } &&${own_tail:+ { $own_diff$pathspec $own_tail} git commit -F $msg_q --$pathspec"
+  line="$pre_line { $drift_diff$pathspec >&2 || { $drift_msg }; } &&${own_tail:+ { o=\$($own_diff$pathspec $own_tail} git commit -F $msg_q --$pathspec"
 fi
 
 # The line works from any directory: it changes into the one its paths are named
@@ -2343,9 +2347,11 @@ fi
 # commit that did not hold it, and its paths waited staged for the next session
 # to sweep up (2026-11-24; docs/tasks/git-commit-privilege, Sidetrack #5). A list
 # such as `.` or `.claude` takes the file, and git expands it here as the commit
-# would. A comparison that fails counts as a change.
+# would. A comparison that fails counts as a change. The copy on disk is compared
+# too: a list takes it from there, and under --assume-unchanged or
+# --skip-worktree neither the index nor `git diff` shows that it changed.
 takes_config() {
-  local out
+  local out cfg want got
   if [ "$whole_index" -eq 1 ]; then
     ! git -C "$repo_root" diff-index --cached --quiet HEAD -- \
         .claude/vdm-plugins.json .qwen/vdm-plugins.json 2>/dev/null
@@ -2355,6 +2361,13 @@ takes_config() {
   case $'\n'"$out"$'\n' in
     *$'\n'.claude/vdm-plugins.json$'\n'*|*$'\n'.qwen/vdm-plugins.json$'\n'*) return 0 ;;
   esac
+  out=$(set -o pipefail; git -C "$path_base" ls-files -z --full-name -- "${paths[@]}" 2>/dev/null | LC_ALL=C tr '\0' '\n') || return 0
+  for cfg in .claude/vdm-plugins.json .qwen/vdm-plugins.json; do
+    case $'\n'"$out"$'\n' in *$'\n'"$cfg"$'\n'*) ;; *) continue ;; esac
+    want=$(git -C "$repo_root" rev-parse -q --verify "HEAD:$cfg" 2>/dev/null) || return 0
+    got=$(git -C "$repo_root" hash-object -- "$cfg" 2>/dev/null) || return 0
+    [ "$got" = "$want" ] || return 0
+  done
   return 1
 }
 

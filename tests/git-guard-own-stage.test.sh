@@ -113,6 +113,9 @@ fresh mixedvar; theirs log.md; own "F=sub/b.md; printf 'more\n' >> \$F; git add 
 refuses "RED: …nor when the path stands in a variable" log.md
 fresh talk; theirs log.md; own "echo 'git add log.md'"
 refuses "…nor does a command that only speaks of git add" log.md
+git init -q "$TMP/elsewhere"
+fresh otherrepo; theirs log.md; own "git -C '$TMP/elsewhere' add -A"
+refuses "RED: …nor does git add -A in another repository" log.md
 fresh othersess; theirs log.md
 python3 -c 'import json; print(json.dumps({"hook_event_name": "PostToolUse", "tool_name": "Bash", "session_id": "theirs", "cwd": "'"$D"'", "tool_input": {"command": "git add log.md"}}))' | bash "$HOOK"
 refuses "RED: the neighbour's own hook changes nothing for this line" log.md
@@ -123,6 +126,22 @@ passes "RED: the shared file went out in the neighbour's commit → the line com
 
 fresh norecord; rm -f "$GIT_GUARD_STATE_DIR"/mine/*.staged
 run; case "$OUT" in *"$REFUSAL"*) ok "RED: a record that is gone refuses, it does not pass" ;; *) bad "RED: a record that is gone refuses, it does not pass" "exit $RC" ;; esac
+
+fresh broken; theirs log.md; mkdir -p "$TMP/bin"
+printf '#!/bin/sh\nfor a; do [ "$a" = diff-index ] && { echo "fixture: diff-index fails" >&2; exit 128; }; done\nexec %s "$@"\n' "$(command -v git)" > "$TMP/bin/git"; chmod +x "$TMP/bin/git"
+OUT=$(PATH="$TMP/bin:$PATH"; eval "$LINE" 2>&1); RC=$?
+case "$OUT" in *"$REFUSAL"*) ok "RED: a comparison that fails refuses, it does not pass" ;; *) bad "RED: a comparison that fails refuses, it does not pass" "exit $RC: $OUT" ;; esac
+
+echo "== the first commit of a repository =="
+first() {
+  D="$TMP/$1"; mkdir -p "$D"; export GIT_GUARD_STATE_DIR="$TMP/state-$1"; cd "$D" || exit 1
+  git init -q .; git config user.email t@t; git config user.name t; printf 'mine\n' > log.md; git add log.md
+  LINE=$(CLAUDE_CODE_SESSION_ID=mine "$PREP" "[*] mine" -- log.md 2>/dev/null | head -n 1)
+}
+first first1; own "printf 'more\n' >> log.md; git add log.md"; passes "own git add rides with the first commit too"
+case "$OUT" in *fatal*) bad "RED: …with no git error beside it" "$OUT" ;; *) ok "RED: …with no git error beside it" ;; esac
+first first2; theirs log.md
+run; case "$OUT" in *"$REFUSAL"*) ok "RED: a neighbour's git add stops the first commit" ;; *) bad "RED: a neighbour's git add stops the first commit" "exit $RC" ;; esac
 
 echo "== a long list, and a line without a session =="
 fresh long; ( cd "$D"; n=0; while [ $n -lt 25 ]; do printf 'x\n' > "f$n.md"; n=$((n+1)); done; git add . )

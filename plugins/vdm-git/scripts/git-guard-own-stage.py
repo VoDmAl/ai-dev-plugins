@@ -37,7 +37,12 @@ def git(base, *args):
 
 def staged(base, paths):
     """The entries of these paths that differ from HEAD, in the record's form."""
-    out = git(base, "-c", "core.quotePath=false", "diff-index", "--cached", "--no-renames", "HEAD", "--", *paths)
+    try:
+        git(base, "rev-parse", "-q", "--verify", "HEAD")
+        against = "HEAD"
+    except OSError:  # before the first commit: the empty tree, as in the line
+        against = os.fsdecode(git(base, "hash-object", "-t", "tree", "/dev/null")).strip()
+    out = git(base, "-c", "core.quotePath=false", "diff-index", "--cached", "--no-renames", against, "--", *paths)
     entries = []
     for line in out.split(b"\n"):
         if line:
@@ -72,7 +77,10 @@ def named(command, cwd):
             rest = argv[j + 1:]
             words = [w for w in rest if not w.startswith("-")]
             if argv[j] in ("add", "stage") and any(w in ("-A", "--all", "-u", "--update") for w in rest) and not words:
-                names.append(None)
+                if UNREAD & set(at):
+                    unread = True
+                else:
+                    names.append((at,))     # the whole tree of the repository there
                 continue
             if not words or i or UNREAD & set("".join(words) + at):
                 unread = True
@@ -83,8 +91,11 @@ def named(command, cwd):
 
 def covers(name, path, top):
     """A name of the command covers this path of the repository."""
-    if name is None:
-        return True
+    if isinstance(name, tuple):
+        try:
+            return os.path.realpath(os.fsdecode(git(name[0], "rev-parse", "--show-toplevel")).rstrip("\n")) == top
+        except OSError:
+            return False
     full = os.path.normpath(name)
     parent = os.path.realpath(os.path.dirname(full))
     rel = os.path.relpath(os.path.join(parent, os.path.basename(full)), top)

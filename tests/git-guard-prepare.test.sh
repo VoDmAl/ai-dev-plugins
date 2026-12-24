@@ -2026,6 +2026,21 @@ out=$(cd sub && "$PREP" --supersede "[*] from below" -- ../.claude 2>&1)
 expect_says "…named from a subdirectory too" "$out" "the grant changes only by the user"
 expect_eq "…and commits nothing" "$before" "$(git rev-parse HEAD)"
 
+# A pathspec commit takes the file from disk, and git can be told not to notice
+# that it changed there (security review of 8812c87).
+for bit in assume-unchanged skip-worktree; do
+  d=$(granted "config_$bit"); cd "$d" || exit 1
+  export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+  git update-index "--$bit" .claude/vdm-plugins.json
+  printf '{"git-guard":{"assistant":["commit","push"]}}\n' > .claude/vdm-plugins.json
+  before=$(git rev-parse HEAD)
+  out=$("$PREP" "[*] hidden by $bit" -- . 2>&1)
+  expect_says "RED: a config changed on disk under --$bit goes to the user" "$out" "the grant changes only by the user"
+  expect_eq "RED: …and nothing is committed" "$before" "$(git rev-parse HEAD)"
+  out=$("$PREP" --supersede "[*] beside it" -- a.txt 2>&1)
+  expect_eq "…while a list without it commits" "a.txt" "$(changed_in_head)"
+done
+
 printf '\n=== a cut output does not cut the commit ===\n'
 slow_hook() { # a pre-commit hook that writes after its reader is gone
   mkdir -p .git/hooks
