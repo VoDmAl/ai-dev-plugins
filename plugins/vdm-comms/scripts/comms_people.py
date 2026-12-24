@@ -398,6 +398,44 @@ def read_profile(path):
             "mail_from": pairs, "notes": notes}
 
 
+def addresses(path):
+    """The mail addresses a profile names, lowercase, in the order written.
+
+    `identity.email` — one address or a list; in a profile with none there, a
+    top-level `email:`, a list or several on one line through a comma. An HQ
+    whose profiles are its address book keeps the contacts at the top level
+    and no `identity:` block, since a second copy of the same addresses would
+    part from the first (the access layer reads that shape by its own record;
+    here it is read as written). Each key is read by its own lines
+    (`comms_frontmatter.key`), so a profile whose other frontmatter is outside
+    the reader's subset keeps its address. Never raises on a readable file."""
+    import email.utils
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            fm_text, _ = fmmod.split_frontmatter(fh.read())
+    except (OSError, fmmod.FrontmatterError):
+        return []
+
+    def value(name):
+        try:
+            return fmmod.key(fm_text, name)[1]
+        except fmmod.FrontmatterError:
+            return None
+    identity = value("identity")
+    raw = identity.get("email") if isinstance(identity, dict) else None
+    if raw in (None, "", [], False, True):
+        raw = value("email")
+    out = []
+    for item in raw if isinstance(raw, list) else [raw]:
+        if item in (None, "", False, True):
+            continue
+        for part in str(item).split(","):
+            addr = email.utils.parseaddr(part.strip())[1].strip().lower()
+            if "@" in addr and addr not in out:
+                out.append(addr)
+    return out
+
+
 def level_of(raw):
     """→ (level, note). The note says why a level is the default."""
     if raw in (None, ""):

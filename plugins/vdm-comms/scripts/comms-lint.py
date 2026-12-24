@@ -93,6 +93,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import comms_config as cfgmod  # noqa: E402
 import comms_frontmatter as fm  # noqa: E402
 import comms_unwrap as unwrapmod  # noqa: E402
+import comms_letter as lettermod  # noqa: E402
 
 DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-([^/]+)$")
 ROLE_RE = re.compile(r"^(index|prep|agenda|pitch(-v\d+)?)\.md$")
@@ -102,11 +103,6 @@ TAIL_WORDS = ("хвост", "tail")
 
 # Outgoing letters: `<track>/comms/<date>-<slug>-out.md`.
 LETTER_RE = re.compile(r"(^|/)comms/[^/]+-out\.md$")
-HEADING_ANY_RE = re.compile(r"^#{1,6}\s")
-ATTACH_HEAD_RE = re.compile(r"^#{1,6}\s*📎")
-CHECK_ITEM_RE = re.compile(r"^\s*[-*]\s+\[[ xX]\]\s+(.*)$")
-MD_LINK_RE = re.compile(r"\[([^\]]*)\]\(\s*<?([^)>]+?)>?\s*\)")
-WIKI_LINK_RE = re.compile(r"\[\[[^\]]+\]\]")
 
 # The form of an outgoing DRAFT, per channel (`comms.letter-form`).
 FORM_ELEMENTS = ("channel", "subject", "separator", "goal", "known", "recipients",
@@ -220,7 +216,7 @@ def lint_file(path, cfg, project_root):
     rel = os.path.relpath(os.path.abspath(path), project_root)
     rel_posix = rel.replace(os.sep, "/")
     if LETTER_RE.search(rel_posix):
-        return _lint_letter(rep, path, cfg, outside=False)
+        return _lint_letter(rep, path, cfg, outside=False, project_root=project_root)
     kind, dir_name, leaf = _classify(rel, meetings_dir)
     if kind is None:
         # A file anywhere else is a letter when it SAYS so: `channel:` in its
@@ -228,7 +224,7 @@ def lint_file(path, cfg, project_root):
         # post that lived a day outside comms/ invisible to every tool
         # (hq, 2026-09-25).
         if path.endswith(".md") and _declared_letter(path):
-            return _lint_letter(rep, path, cfg,
+            return _lint_letter(rep, path, cfg, project_root=project_root,
                                 outside=not re.search(r"(^|/)comms/", rel_posix))
         return None  # not ours
 
@@ -474,22 +470,34 @@ def _lint_unwrapped(rep, path, text, keys, cfg):
     return True
 
 
-def _lint_letter(rep, path, cfg, outside=False):
+def _lint_letter(rep, path, cfg, outside=False, project_root=None):
     """An outgoing letter that attaches files lists them where the person who
     sends it will look: a `📎` section in the body, one `- [ ]` per file, each a
     link to the file itself.
 
-    Not the frontmatter — nobody reads it while sending, it is the machine
-    layer. Not a path in backticks in a blockquote — it does not click and it
-    blends into the header. Both were tried on a live letter, and the
-    attachment got lost while the body already said "attached".
+    The 📎 section is the SOURCE of the letter's attachments — for the person
+    sending it and for the tool that builds the draft alike (`comms-letter.py`
+    reads the same section). The FIRST link of an item is the file; what
+    follows it is context. `attachments:` in the frontmatter is optional: empty
+    or absent it states nothing, non-empty it names the same files, compared
+    by where they resolve — or the letter went out with another set than its
+    sender saw (the access layer, 2026-11-06). A path in backticks in a
+    blockquote does not click and blends into the header; it was tried on a
+    live letter, and the attachment got lost while the body already said
+    "attached".
+
+    A link leads to a file: a markdown link from the letter's folder, a wikilink
+    from the letter's folder, then from the project root, as written and with
+    `.md` added. A folder is not a file, and neither is a file that really lies
+    outside the project, links followed. The reading is `comms_letter.py`.
 
     Soft until named: checked only for a letter not yet sent, and only once the
     letter itself says it attaches something (`attachments:` in its
     frontmatter, or a `📎` heading). A letter that attaches nothing is never
     asked about attachments. The frontmatter is read leniently — a letter is
     not under the meeting contract, and a shape the vendored reader does not
-    know must not turn into a verdict about the letter."""
+    know must not turn into a verdict about the letter; `attachments:` is read
+    by its own lines, so such a shape elsewhere does not hide it."""
     try:
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
@@ -520,54 +528,14 @@ def _lint_letter(rep, path, cfg, outside=False):
                   "and `pending` look only in comms/, so this letter is not tracked. "
                   "Move it to `<track>/comms/<date>-<slug>-out.md`; keep the working "
                   "notes here with a link to it" % channel_of(keys.get("channel")))
-    try:
-        attachments = fm.parse(fm_text).get("attachments") if fm_text.strip() else None
-    except fm.FrontmatterError:
-        attachments = None
-    if isinstance(attachments, str):
-        attachments = [attachments]
-    declared = [a for a in (attachments or []) if a] if isinstance(attachments, list) else []
-
-    has_section, in_section, items = False, False, []
-    for line in body.split("\n"):
-        if HEADING_ANY_RE.match(line):
-            in_section = bool(ATTACH_HEAD_RE.match(line))
-            has_section = has_section or in_section
-            continue
-        if in_section:
-            m = CHECK_ITEM_RE.match(line)
-            if m:
-                items.append(m.group(1))
-
-    if declared and not has_section:
-        rep.error("`attachments:` names %d file(s), but the body has no `## 📎 …` section — "
-                  "the person sending the letter reads the body, not the frontmatter: one "
-                  "`- [ ] [<name the file goes out under>](attachments/<file>) — what it is and "
-                  "why now` per file, before the letter text" % len(declared))
-        return rep
-    if not has_section:
-        if not checked and not rep.errors:
-            rep.skip("a letter that attaches nothing, and no form is required for its "
-                     "channel (comms.letter-form) — the form and the 📎 checklist are the "
-                     "rules for letters")
-        return rep
-    if not items:
-        rep.error("the 📎 section has no `- [ ]` items — one checkbox per file to attach")
-        return rep
-    here = os.path.dirname(os.path.abspath(path))
-    for item in items:
-        links = MD_LINK_RE.findall(item)
-        if not links and not WIKI_LINK_RE.search(item):
-            rep.error("a 📎 item is not a link to the file: %r — a path in backticks does "
-                      "not open" % item[:80])
-            continue
-        for _text, target in links:
-            if re.match(r"^[a-z][a-z0-9+.-]*:", target, re.I):
-                continue  # a URL is somebody else's to keep alive
-            local = urllib.parse.unquote(target.split("#", 1)[0])
-            if local and not os.path.exists(os.path.normpath(os.path.join(here, local))):
-                rep.error("a 📎 item links %s, which does not exist next to the letter"
-                          % target)
+    att = lettermod.attachments(fm_text, body, os.path.dirname(os.path.abspath(path)),
+                                project_root or project_root_of(path))
+    for msg in att["errors"]:
+        rep.error(msg)
+    if not att["section"] and not att["declared"] and not checked and not rep.errors:
+        rep.skip("a letter that attaches nothing, and no form is required for its "
+                 "channel (comms.letter-form) — the form and the 📎 checklist are the "
+                 "rules for letters")
     return rep
 
 
@@ -1376,7 +1344,10 @@ def print_contract():
     print("# outgoing letters — */comms/*-out.md, not yet sent, that attach something")
     print("letter\tattachments: in frontmatter without a `## 📎 …` section\terror")
     print("letter\ta 📎 section with no `- [ ]` items, or an item that is not a link\terror")
-    print("letter\ta 📎 item linking a file that does not exist next to the letter\terror")
+    print("letter\tthe first link of a 📎 item leading to a file that does not exist — a markdown link from the letter's folder; a wikilink from the letter's folder, then the project root, as written and with `.md`\terror")
+    print("letter\tthe first link of a 📎 item leading to a folder\terror")
+    print("letter\tthe first link of a 📎 item leading to a file outside the project, links followed\terror")
+    print("letter\ta non-empty `attachments:` that names other files than the 📎 items, compared by where they resolve\terror")
     print("# outgoing drafts — `draft: true` or `sent: false`, form per `channel:` (comms.letter-form)")
     print("config\tletter-form\tdefault: {\"email\": [\"subject\"]}; `*` applies to every draft")
     print("draft\tchannel: first word, lowercase — `SMS (to Anna)` is sms")

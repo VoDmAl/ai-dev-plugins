@@ -2815,5 +2815,422 @@ expect_exit "RED: a letter outside git, named by a quoted path, is kept before a
 expect_says "…the second as the command left it" "$(vlast "$NGD" how)" "after Bash"
 export VDM_LETTER_VERSIONS_ROOT="$TMP/versions"
 
+echo ""
+echo "== 📎 is where a letter's attachments are read from; \`attachments:\` agrees with it or is absent =="
+# Field report 2026-11-06 (the access layer, on two unsent letters of a program
+# HQ): the frontmatter named two PDFs and the 📎 section one; the access layer
+# builds the mail draft from the frontmatter, the person sending looks at 📎,
+# and nothing compared the two. In the second letter every item carried two
+# wikilinks — the PDF and the note the sheet was made from — written from the
+# vault root, the note without its `.md`, as Obsidian writes it.
+LT="$TMP/lt"; mkdir -p "$LT/.git" "$LT/.claude" "$LT/tracks/camp/comms/attachments" "$LT/tracks/camp/comms/folder" \
+              "$LT/print/2026-11-07" "$LT/print/adult-sheets" "$LT/people" "$LT/elsewhere/deep"
+LT=$(cd "$LT" && pwd -P)
+printf '%%PDF-1.7\n' > "$LT/tracks/camp/comms/attachments/agenda.pdf"
+printf '%%PDF-1.7\n' > "$LT/print/2026-11-07/sheet-one.pdf"
+printf '%%PDF-1.7\n' > "$LT/print/2026-11-07/sheet-two.pdf"
+printf '# the note the sheets are made from\n' > "$LT/print/adult-sheets.md"   # beside a FOLDER of the same name
+printf '# a note beside the letter\n' > "$LT/tracks/camp/comms/memo.md"
+printf '%%PDF-1.7\n' > "$LT/elsewhere/deep/far.pdf"
+LTL="$LT/tracks/camp/comms/2026-11-06-parents-out.md"
+lt_lint() { OUT=$(cd "$LT" && COMMS_TODAY="$TODAY" python3 "$LINT" --project-root "$LT" "$@" 2>&1); return $?; }
+lt_letter() { # lt_letter <frontmatter lines> <📎 items>
+  printf -- '---\ndraft: true\n%s---\n\n# → Parents\n\n## 📎 Attach before sending\n\n%s\n\n---\n\nThe sheets are attached.\n' "$1" "$2" > "$LTL"
+}
+
+lt_letter $'attachments:\n  - print/2026-11-07/sheet-one.pdf\n  - print/2026-11-07/sheet-two.pdf\n' \
+          '- [ ] [[print/2026-11-07/sheet-one.pdf|sheet-one.pdf]] — the first sheet'
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: the frontmatter names two files, the 📎 section one ⇒ exit 1" 1 "$rc"
+expect_says "RED: …says the two lists differ" "$OUT" 'and the 📎 section name different files'
+expect_says "RED: …and names the file only the frontmatter has" "$OUT" "only in \`attachments:\`: print/2026-11-07/sheet-two.pdf"
+
+lt_letter $'attachments:\n  - print/2026-11-07/sheet-one.pdf\n' \
+          $'- [ ] [[print/2026-11-07/sheet-one.pdf|sheet-one.pdf]] — the first\n- [ ] [[print/2026-11-07/sheet-two.pdf]] — the second'
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: the 📎 section names a file the frontmatter does not ⇒ exit 1" 1 "$rc"
+expect_says "RED: …and names it" "$OUT" "only in 📎: print/2026-11-07/sheet-two.pdf"
+
+lt_letter $'attachments:\n  - print/2026-11-07/sheet-one.pdf\n  - tracks/camp/comms/attachments/agenda.pdf\n' \
+          $'- [ ] [[print/2026-11-07/sheet-one.pdf|sheet-one.pdf]] — from the project root\n- [x] [Agenda.pdf](attachments/agenda.pdf) — beside the letter'
+lt_lint "$LTL"; rc=$?
+expect_exit "GREEN: the same files, the frontmatter from the project root, the links each in its own way ⇒ exit 0" 0 "$rc"
+expect_says "GREEN: …and it is said to be checked" "$OUT" ": ok"
+
+lt_letter $'attachments:\n  - attachments/agenda.pdf\n' '- [ ] [Agenda.pdf](attachments/agenda.pdf) — beside the letter'
+lt_lint "$LTL"; rc=$?
+expect_exit "GREEN: a frontmatter path written from the letter's folder is the same file ⇒ exit 0" 0 "$rc"
+
+lt_letter '' '- [ ] [[print/2026-11-07/sheet-one.pdf]] — the sheet'
+lt_lint "$LTL"; rc=$?
+expect_exit "GREEN: no \`attachments:\` at all — the section is the source ⇒ exit 0" 0 "$rc"
+lt_letter $'attachments: []\n' '- [ ] [[print/2026-11-07/sheet-one.pdf]] — the sheet'
+lt_lint "$LTL"; rc=$?
+expect_exit "GREEN: an empty \`attachments:\` states nothing (a project's template writes it into every letter) ⇒ exit 0" 0 "$rc"
+
+# Which link of an item is the file: the first. What follows it is context.
+lt_letter $'attachments:\n  - print/2026-11-07/sheet-one.pdf\n' \
+          '- [ ] [[print/2026-11-07/sheet-one.pdf|sheet-one.pdf]] — made from [[print/adult-sheets|adult-sheets.md]]'
+lt_lint "$LTL"; rc=$?
+expect_exit "GREEN: an item with two links attaches its first; the note it was made from is context ⇒ exit 0" 0 "$rc"
+
+lt_letter '' '- [ ] [[tracks/camp/comms/memo]] — the note itself goes out'
+lt_lint "$LTL"; rc=$?
+expect_exit "GREEN: a wikilink without \`.md\` is the note, as Obsidian reads it ⇒ exit 0" 0 "$rc"
+lt_letter '' '- [ ] [[memo]] — the note beside the letter'
+lt_lint "$LTL"; rc=$?
+expect_exit "GREEN: a wikilink is looked up from the letter's folder too ⇒ exit 0" 0 "$rc"
+lt_letter '' '- [ ] [[print/adult-sheets]] — a note that shares its name with a folder'
+lt_lint "$LTL"; rc=$?
+expect_exit "GREEN: a folder of the same name does not hide the note ⇒ exit 0" 0 "$rc"
+
+lt_letter '' '- [ ] [[print/2026-11-07/sheet-nine.pdf]] — never made'
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: a wikilink to a file that is not there ⇒ exit 1" 1 "$rc"
+expect_says "RED: …named, with where it was looked for" "$OUT" "[[print/2026-11-07/sheet-nine.pdf]], which does not exist — a wikilink is looked up from the letter's folder, then from the project root"
+lt_letter '' '- [ ] [[print/2026-11-07]] — the whole folder'
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: a wikilink to a folder ⇒ exit 1" 1 "$rc"
+expect_says "RED: …a folder is not a file to attach" "$OUT" "[[print/2026-11-07]], which is a folder"
+lt_letter '' '- [ ] [Everything](folder) — the whole folder'
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: a markdown link to a folder ⇒ exit 1 (it used to pass: the check was \`exists\`)" 1 "$rc"
+expect_says "RED: …said the same way" "$OUT" "links folder, which is a folder"
+lt_letter '' '- [ ] [[far.pdf]] — lives somewhere in the vault'
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: a wikilink by bare name is not searched for across the tree ⇒ exit 1" 1 "$rc"
+expect_says "RED: …and the way out is the path" "$OUT" "write the path"
+
+# A letter attaches files of its own project. The 📎 section is read by a tool
+# that builds the draft, and a link is all it takes to name a file: one that
+# leaves the project — by `..`, or through a link inside it — would put any
+# file of the machine into a letter. In the field none does (395 files of 395
+# inside their project, none through a symlink, 2026-12-24).
+mkdir -p "$TMP/lt-outside"; printf '%%PDF-1.7\n' > "$TMP/lt-outside/far.pdf"
+ln -s "$TMP/lt-outside/far.pdf" "$LT/print/door.pdf"
+lt_letter '' '- [ ] [far.pdf](../../../../lt-outside/far.pdf) — a file of another folder'
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: a markdown link that leaves the project ⇒ exit 1" 1 "$rc"
+expect_says "RED: …said as what it is" "$OUT" "which lies outside the project"
+lt_letter '' '- [ ] [[../lt-outside/far.pdf]] — the same by a wikilink'
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: a wikilink that leaves the project ⇒ exit 1" 1 "$rc"
+expect_says "RED: …said the same way" "$OUT" "[[../lt-outside/far.pdf]], which lies outside the project"
+lt_letter '' '- [ ] [[print/door.pdf]] — a link inside the project to a file outside it'
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: a link inside the project that leads out of it ⇒ exit 1" 1 "$rc"
+expect_says "RED: …the file is judged by where it really lies" "$OUT" "[[print/door.pdf]], which lies outside the project"
+lt_letter $'attachments:\n  - ../lt-outside/far.pdf\n' '- [ ] [[print/2026-11-07/sheet-one.pdf]] — the sheet'
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: \`attachments:\` naming a file outside the project differs from 📎 ⇒ exit 1" 1 "$rc"
+expect_says "RED: …as two lists that differ" "$OUT" "name different files"
+lt_letter '' '- [ ] [Spec](https://example.com/spec.pdf) — a link, not a file of ours'
+lt_lint "$LTL"; rc=$?
+expect_exit "GREEN: a URL is somebody else's to keep alive, as before ⇒ exit 0" 0 "$rc"
+
+# A frontmatter with a shape the vendored parser refuses elsewhere must not
+# hide `attachments:` — 176 letters of one HQ carry such a shape (2026-12-24).
+printf -- '---\ndraft: true\nrecord:\n  files:\n    a b.pdf: 5bb61d65dcd5\nattachments:\n  - print/2026-11-07/sheet-two.pdf\n---\n\n## 📎 Attach\n\n- [ ] [[print/2026-11-07/sheet-one.pdf]] — one\n\n---\n\nText.\n' > "$LTL"
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: \`attachments:\` is read by its own lines, past a key the parser refuses ⇒ exit 1" 1 "$rc"
+expect_says "RED: …and the lists are compared" "$OUT" "name different files"
+
+printf -- '---\nsent: 2026-11-06\nattachments:\n  - print/2026-11-07/sheet-two.pdf\n---\n\n## 📎 Attach\n\n- [x] [[print/2026-11-07/sheet-one.pdf]] — one\n\n---\n\nText.\n' > "$LTL"
+lt_lint "$LTL"; rc=$?
+expect_exit "GREEN: a letter that went out is history — its lists are not compared ⇒ exit 0" 0 "$rc"
+OUT=$(python3 "$LINT" --print-contract 2>&1)
+expect_says "the contract print names the comparison" "$OUT" 'a non-empty `attachments:` that names other files than the 📎 items'
+expect_says "…and the file a 📎 item must lead to" "$OUT" "the first link of a 📎 item leading to a folder"
+rm -f "$LTL"
+
+echo ""
+echo "== a short reply in one call: comms-new writes the text too =="
+# The access layer, 2026-11-03, with the owner's word of 2026-10-29: a «Thanks,
+# received» took three steps — the scaffold, an edit by hand, the mail draft.
+# The file is made by the tool; the friction of a short reply is the template's.
+NEWBIN="${COMMS_NEW_BIN:-$P/scripts/comms-new.py}"
+lt_new() { OUT=$(cd "$LT" && env -u ECHELON_BIN -u ECHELON_HOME VDM_INTERCOM_ROOT="$TMP/lt-store" COMMS_TODAY="$TODAY" python3 "$NEWBIN" --project-root "$LT" "$@" 2>&1); return $?; }
+printf -- '---\ntrust: team\nidentity:\n  email: anna@their.example\n---\n# Anna\n' > "$LT/people/anna.md"
+printf '{"comms": {"letter-form": {"*": ["channel", "separator", "goal", "recipients"], "email": ["subject"]}}}\n' > "$LT/.claude/vdm-plugins.json"
+SC="$LT/tracks/camp/comms/$TODAY-anna-out.md"; rm -f "$SC"
+lt_new --channel email --to anna --name "Anna" --track tracks/camp --subject "RE: Access for the pilot" \
+       --goal "Anna knows the access request reached us" --text "Thanks, received."; rc=$?
+expect_exit "RED: a reply with its text, goal and subject is written in one call ⇒ exit 0" 0 "$rc"
+body="$(cat "$SC" 2>/dev/null)"
+expect_says "RED: …the text lies below the separator" "$body" $'\n---\n\nThanks, received.'
+expect_not_says "RED: …in place of the placeholder" "$body" "Text to send, as it will go out."
+expect_says "RED: …the goal is in the frontmatter" "$body" "goal: Anna knows the access request reached us"
+expect_says "RED: …and so is the recipient, where a reader of the file finds it" "$body" $'\nto: anna\n'
+expect_says "RED: …and the linter's verdict comes with the same call" "$OUT" "tracks/camp/comms/$TODAY-anna-out.md: ok"
+expect_says "…the checklist and the recipient's level are printed as before" "$OUT" "trust: team"
+lt_lint "$SC"; rc=$?
+expect_exit "…a second run of the linter agrees ⇒ exit 0" 0 "$rc"
+expect_says "RED: the file passes the linter with no edit by hand — checked, not skipped" "$OUT" "tracks/camp/comms/$TODAY-anna-out.md: ok"
+
+rm -f "$SC"
+lt_new --channel email --to anna --track tracks/camp --subject "RE: Access" --text "Thanks, received."; rc=$?
+expect_exit "RED: written, and the form still owes a goal ⇒ exit 3" 3 "$rc"
+expect_says "RED: …the linter says what is owed, in the same call" "$OUT" 'no `goal:`'
+[ -f "$SC" ] && ok "…the file is there to be finished" || bad "…the file is there to be finished"
+
+printf '{"comms": {}}\n' > "$LT/.claude/vdm-plugins.json"   # the default form: no separator asked
+rm -f "$SC"
+lt_new --channel telegram --to anna --track tracks/camp --text "Thanks, received."; rc=$?
+expect_exit "GREEN: a channel whose form asks no separator ⇒ exit 0" 0 "$rc"
+expect_says "RED: …a text is still set off by one: without it the heading would be sent too" "$(cat "$SC" 2>/dev/null)" $'# → anna\n\n---\n\nThanks, received.'
+
+rm -f "$SC"
+printf 'First paragraph, one line.\n\nSecond: with a colon and a # sign.\n\n' > "$TMP/lt-body.txt"
+lt_new --channel email --to anna --track tracks/camp --subject "RE: Access" --goal "Why: the pilot starts #soon" --body "$TMP/lt-body.txt"; rc=$?
+expect_exit "RED: a text of several paragraphs comes from a file ⇒ exit 0" 0 "$rc"
+expect_says "RED: …as it stands, without the blank lines at its end" "$(cat "$SC" 2>/dev/null)" $'\n---\n\nFirst paragraph, one line.\n\nSecond: with a colon and a # sign.'
+if python3 - "$P/scripts" "$SC" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import comms_frontmatter as fm
+fm_text, _ = fm.split_frontmatter(open(sys.argv[2], encoding="utf-8").read())
+sys.exit(0 if fm.parse(fm_text).get("goal") == "Why: the pilot starts #soon" else 1)
+PY
+then ok "RED: a goal with a colon and a # reads back word for word"; else bad "RED: a goal with a colon and a # reads back word for word" "$(head -8 "$SC" 2>/dev/null)"; fi
+rm -f "$SC"
+OUT=$(cd "$LT" && printf 'From stdin.\n' | env -u ECHELON_BIN VDM_INTERCOM_ROOT="$TMP/lt-store" COMMS_TODAY="$TODAY" python3 "$NEWBIN" --project-root "$LT" --channel email --to anna --track tracks/camp --subject "RE: x" --body - 2>&1); rc=$?
+expect_exit "RED: \`--body -\` reads the text from stdin ⇒ exit 0" 0 "$rc"
+expect_says "…and writes it" "$(cat "$SC" 2>/dev/null)" $'\n---\n\nFrom stdin.'
+rm -f "$SC"
+lt_new --channel email --to anna --track tracks/camp --text "a" --body "$TMP/lt-body.txt"; rc=$?
+expect_exit "--text and --body together ⇒ exit 2" 2 "$rc"
+expect_says "RED: …and it is said which" "$OUT" "--text or --body, not both"
+lt_new --channel email --to anna --track tracks/camp --text "   "; rc=$?
+expect_exit "an empty text ⇒ exit 2" 2 "$rc"
+expect_says "RED: …refused as empty, not written as a letter of blanks" "$OUT" "the text is empty"
+[ ! -e "$SC" ] && ok "…and nothing is written" || bad "…and nothing is written"
+lt_new --channel email --to anna --track tracks/camp --body "$TMP/no-such-body.txt"; rc=$?
+expect_exit "a body file that cannot be read ⇒ exit 2" 2 "$rc"
+expect_says "RED: …named" "$OUT" "cannot read the text from"
+[ ! -e "$SC" ] && ok "…and nothing is written" || bad "…and nothing is written"
+lt_new --channel email --to anna --track tracks/camp --subject "RE: x" --cc boris --cc "vera@their.example" --text "Thanks."; rc=$?
+expect_exit "GREEN: copies are named in the same call ⇒ exit 0" 0 "$rc"
+expect_says "RED: …and land in the frontmatter as a list" "$(cat "$SC" 2>/dev/null)" $'\ncc:\n  - boris\n  - vera@their.example\n'
+rm -f "$SC"
+lt_new --channel email --to anna --track tracks/camp --subject "x"; rc=$?
+expect_exit "GREEN: without a text the scaffold is what it was ⇒ exit 0" 0 "$rc"
+expect_says "…the goal empty" "$(cat "$SC" 2>/dev/null)" $'\ngoal:\n'
+expect_not_says "…and no linter verdict, since nothing is written to check yet" "$OUT" ": ok"
+rm -f "$SC" "$TMP/lt-body.txt"
+
+echo ""
+echo "== comms-letter: a letter's file read once — recipients, subject, text, attachments =="
+# The access layer, 2026-11-03: one contract, one parser. It read the file
+# itself, the subject from the frontmatter only — and two HQs of three write it
+# as a line of the body (212 letters of 315 and 76 of 236). Whoever sets the
+# forms (`comms.letter-form`) reads them for everyone.
+LETTERBIN="${COMMS_LETTER_BIN:-$P/scripts/comms-letter.py}"
+lt_read() { OUT=$(cd "$LT" && env -u ECHELON_BIN -u ECHELON_HOME VDM_INTERCOM_ROOT="$TMP/lt-store" python3 "$LETTERBIN" --json --project-root "$LT" "$@" 2>"$TMP/lt-err"); rc=$?; ERR=$(cat "$TMP/lt-err"); return $rc; }
+# The expression is a literal of this file, never data read from a letter.
+lt_json() { # lt_json <python expression over d> — prints its value
+  printf '%s' "$OUT" | python3 -c 'import json, sys; d = json.load(sys.stdin); print(eval(sys.argv[1]))' "$1" 2>&1
+}
+printf -- '---\ntrust: peer\nidentity:\n  email:\n    - boris@their.example\n    - b.second@their.example\n---\n# Boris\n' > "$LT/people/boris.md"
+printf -- '---\ntrust: team\nemail: Vera@their.example, vera.home@their.example  # the second is private\nphone: 555-0100\n---\n# Vera\n' > "$LT/people/vera.md"
+printf -- '---\ntrust: team\nemail: gleb@their.example\n---\n# Gleb\n' > "$LT/people/gleb.md"
+
+# The form with `to:` and the subject as a line of the body (two HQs of three).
+RL="$LT/tracks/camp/comms/2026-11-06-anna-out.md"
+cat > "$RL" <<'EOF'
+---
+draft: true
+channel: Email (the pilot thread)
+to: anna
+cc:
+  - "[[people/gleb|Gleb]]"
+  - Vera Petrova <vera.work@their.example>
+goal: Anna knows what we need
+---
+
+# → Anna
+
+**Subject**: RE: Access for the pilot
+**To:** Anna · **Cc:** Gleb, Vera · **Bcc:** —
+
+## 📎 Attach before sending
+
+- [ ] [[print/2026-11-07/sheet-one.pdf|sheet-one.pdf]] — made from [[print/adult-sheets|adult-sheets.md]]
+- [x] [Agenda for Monday.pdf](attachments/agenda.pdf) — the agenda
+- [ ] [The spec](https://example.com/spec.pdf) — a link
+
+---
+
+Hello Anna,
+
+The sheets are attached.
+
+---
+
+A rule inside the text stays in it.
+EOF
+lt_read "$RL"; rc=$?
+expect_exit "RED: a letter is read into JSON ⇒ exit 0" 0 "$rc"
+expect_says "RED: the key set is the contract with whoever reads it" "$(lt_json 'sorted(d)')" \
+  "['attachment_links', 'attachments', 'bcc', 'cc', 'channel', 'draft', 'file', 'notes', 'problems', 'recipients_line', 'sent', 'separator', 'subject', 'text', 'to']"
+expect_says "…a recipient's keys" "$(lt_json 'sorted(d["to"][0])')" "['address', 'addresses', 'profile', 'slug', 'written']"
+expect_says "…an attachment's keys" "$(lt_json 'sorted(d["attachments"][0])')" "['checked', 'name', 'path']"
+expect_says "…a link's keys" "$(lt_json 'sorted(d["attachment_links"][0])')" "['checked', 'name', 'url']"
+expect_says "…the line's keys" "$(lt_json 'sorted(d["recipients_line"])')" "['bcc', 'cc', 'to']"
+expect_says "the file, from the project root" "$(lt_json 'd["file"]')" "tracks/camp/comms/2026-11-06-anna-out.md"
+expect_says "the channel by its first word" "$(lt_json 'd["channel"]')" "email"
+expect_says "a draft is said to be one" "$(lt_json '(d["draft"], d["sent"])')" "(True, None)"
+expect_says "RED: the subject written as a line of the body is found" "$(lt_json 'd["subject"]')" "RE: Access for the pilot"
+expect_says "RED: \`to:\` a slug — the address comes from the profile's identity.email" "$(lt_json '(d["to"][0]["slug"], d["to"][0]["address"], d["to"][0]["profile"])')" "('anna', 'anna@their.example', 'people/anna.md')"
+expect_says "RED: \`cc:\` a wikilink to a profile is its slug; the address a top-level \`email:\`" "$(lt_json '(d["cc"][0]["slug"], d["cc"][0]["address"])')" "('gleb', 'gleb@their.example')"
+expect_says "RED: \`cc:\` a name with an address is that address, and no slug" "$(lt_json '(d["cc"][1]["slug"], d["cc"][1]["address"], d["cc"][1]["written"])')" "(None, 'vera.work@their.example', 'Vera Petrova <vera.work@their.example>')"
+expect_says "the recipients line is handed over as written, a dash as nothing" "$(lt_json '(d["recipients_line"]["to"], d["recipients_line"]["cc"], d["recipients_line"]["bcc"])')" "('Anna', 'Gleb, Vera', None)"
+expect_says "RED: the text is what lies below the first separator, a later rule included" "$(lt_json 'd["text"]')" $'Hello Anna,\n\nThe sheets are attached.\n\n---\n\nA rule inside the text stays in it.'
+expect_says "…and the separator is said to be there" "$(lt_json 'd["separator"]')" "True"
+expect_says "RED: attachments come from 📎 — the first link of each item, from the project root" "$(lt_json '[a["path"] for a in d["attachments"]]')" "['print/2026-11-07/sheet-one.pdf', 'tracks/camp/comms/attachments/agenda.pdf']"
+expect_says "…under the name the link gives the file" "$(lt_json '[a["name"] for a in d["attachments"]]')" "['sheet-one.pdf', 'Agenda for Monday.pdf']"
+expect_says "…with the checkbox as it stands" "$(lt_json '[a["checked"] for a in d["attachments"]]')" "[False, True]"
+expect_says "…a URL item apart from the files" "$(lt_json 'd["attachment_links"][0]["url"]')" "https://example.com/spec.pdf"
+expect_says "…and nothing to report" "$(lt_json '(d["problems"], d["notes"])')" "([], [])"
+if python3 - "$P/scripts" "$RL" "$OUT" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import comms_unwrap
+lines = open(sys.argv[2], encoding="utf-8").read().split("\n")
+start, end = comms_unwrap.outgoing(lines)
+sys.exit(0 if json.loads(sys.argv[3])["text"] == "\n".join(lines[start:end]).strip("\n") else 1)
+PY
+then ok "RED: the cut is the one the wrapped-paragraph check and \`intercom send --body\` make"; else bad "RED: the cut is the one the wrapped-paragraph check and \`intercom send --body\` make"; fi
+
+# The form with `person:` and the subject in the frontmatter (the third HQ);
+# its frontmatter also keeps a record the vendored parser refuses.
+RP="$LT/tracks/camp/comms/2026-11-06-vera-out.md"
+cat > "$RP" <<'EOF'
+---
+sent: false
+channel: email
+person: vera
+subject: "Sheets for Saturday"
+bcc: boris
+record:
+  files:
+    sheet one.pdf: 5bb61d65dcd5
+---
+
+# → Vera
+
+**Тема**: Sheets for Saturday
+
+---
+
+Vera, the sheets are ready.
+EOF
+lt_read "$RP"; rc=$?
+expect_exit "RED: the \`person:\` form is read as well, past a key the parser refuses ⇒ exit 0" 0 "$rc"
+expect_says "RED: \`person:\` is the recipient where there is no \`to:\`" "$(lt_json '(d["to"][0]["slug"], d["to"][0]["profile"])')" "('vera', 'people/vera.md')"
+expect_says "RED: a profile with two addresses names both and picks neither" "$(lt_json '(d["to"][0]["address"], d["to"][0]["addresses"])')" "(None, ['vera@their.example', 'vera.home@their.example'])"
+expect_says "the subject of the frontmatter, the same as the line" "$(lt_json 'd["subject"]')" "Sheets for Saturday"
+expect_says "\`sent: false\` is a draft" "$(lt_json '(d["draft"], d["sent"])')" "(True, False)"
+expect_says "a blind copy of the frontmatter is handed over" "$(lt_json '(d["bcc"][0]["slug"], d["bcc"][0]["addresses"])')" "('boris', ['boris@their.example', 'b.second@their.example'])"
+expect_says "no 📎 section — no attachments" "$(lt_json '(d["attachments"], d["attachment_links"])')" "([], [])"
+python3 - "$RP" <<'PY'
+import sys
+p = sys.argv[1]; t = open(p, encoding="utf-8").read()
+open(p, "w", encoding="utf-8").write(t.replace("person: vera\n", "person: vera\nto: anna\n", 1))
+PY
+lt_read "$RP"; rc=$?
+expect_says "RED: with both keys \`to:\` is the recipient" "$(lt_json '[r["slug"] for r in d["to"]]')" "['anna']"
+
+# What makes a letter unfit to go out as read is a problem, and exit 1.
+sed -i.bak 's/^subject: .*/subject: "Another subject"/' "$RP" && rm -f "$RP.bak"
+lt_read "$RP"; rc=$?
+expect_exit "RED: the subject of the frontmatter and the line of the body differ ⇒ exit 1" 1 "$rc"
+expect_says "RED: …both are named, none is picked" "$(lt_json 'd["problems"]')" "«Another subject»"
+expect_says "…the JSON is still printed, with no subject" "$(lt_json 'd["subject"]')" "None"
+cat > "$RP" <<'EOF'
+---
+draft: true
+channel: email
+to: anna
+attachments:
+  - print/2026-11-07/sheet-two.pdf
+---
+
+# → Anna
+
+**Subject**: Sheets
+**To:** Anna · **Cc:** Gleb · **Bcc:** —
+
+## 📎 Attach
+
+- [ ] [[print/2026-11-07/sheet-one.pdf]] — one
+
+---
+
+Attached.
+EOF
+lt_read "$RP"; rc=$?
+expect_exit "RED: the frontmatter and 📎 name different files ⇒ exit 1" 1 "$rc"
+expect_says "RED: …the reader says what the linter says" "$(lt_json 'd["problems"]')" "name different files"
+expect_says "RED: a copy named in the line and absent from the frontmatter is a problem too" "$(lt_json 'd["problems"]')" 'cc'
+expect_says "…the files are still those of 📎" "$(lt_json '[a["path"] for a in d["attachments"]]')" "['print/2026-11-07/sheet-one.pdf']"
+lt_lint "$RP"; rc=$?
+expect_exit "…and the linter fails the same letter ⇒ exit 1" 1 "$rc"
+printf -- '---\ndraft: true\nchannel: email\nto: anna\n---\n\n# → Anna\n\n**Subject**: x\n\n## 📎 Attach\n\n- [ ] [[print/2026-11-07/sheet-one.pdf]] — ours\n- [ ] [[print/door.pdf]] — leads out of the project\n- [ ] [far.pdf](../../../../lt-outside/far.pdf) — outside it\n\n---\n\nAttached.\n' > "$RP"
+lt_read "$RP"; rc=$?
+expect_exit "RED: a 📎 item whose file lies outside the project ⇒ exit 1" 1 "$rc"
+expect_says "RED: …named in the problems, each of the two" "$(lt_json '"outside=%d" % len([p for p in d["problems"] if "which lies outside the project" in p])')" "outside=2"
+expect_says "RED: …and never among the files to attach" "$(lt_json '[a["path"] for a in d["attachments"]]')" "['print/2026-11-07/sheet-one.pdf']"
+printf -- '---\ndraft: true\nchannel: email\nto: anna\n---\n\n# → Anna\n\n**Subject**: x\n\n## 📎 Attach\n\n- [ ] [[print/2026-11-07/sheet-nine.pdf]] — never made\n\n---\n\nAttached.\n' > "$RP"
+lt_read "$RP"; rc=$?
+expect_exit "RED: a 📎 item with no file behind it ⇒ exit 1" 1 "$rc"
+expect_says "…named in problems" "$(lt_json 'd["problems"]')" "sheet-nine.pdf"
+expect_says "…and not among the attachments" "$(lt_json 'd["attachments"]')" "[]"
+printf -- '---\ndraft: true\nchannel: email\nto: anna\nattachments:\n  - print/2026-11-07/sheet-one.pdf\n---\n\n# → Anna\n\n**Subject**: x\n\n---\n\nAttached.\n' > "$RP"
+lt_read "$RP"; rc=$?
+expect_exit "RED: files named only in the frontmatter, no 📎 section ⇒ exit 1" 1 "$rc"
+expect_says "…the reader does not take them from there" "$(lt_json '(d["attachments"], "📎" in d["problems"][0])')" "([], True)"
+
+# Notes do not fail the read: they say what the caller may want to know.
+printf -- '---\ndraft: true\nchannel: telegram\nto:\n  - Nina from the board\n  - nobody-here\n---\n\nNo header and no separator: the whole body is the text.\n' > "$RP"
+lt_read "$RP"; rc=$?
+expect_exit "GREEN: a messenger note with a name for a recipient ⇒ exit 0" 0 "$rc"
+expect_says "a name that is neither a slug nor an address is handed over as written" "$(lt_json '(d["to"][0]["written"], d["to"][0]["slug"], d["to"][0]["address"])')" "('Nina from the board', None, None)"
+expect_says "a slug with no profile keeps the slug and has no address" "$(lt_json '(d["to"][1]["slug"], d["to"][1]["address"], d["to"][1]["profile"])')" "('nobody-here', None, None)"
+expect_says "no separator — said, and the text is the whole body" "$(lt_json '(d["separator"], d["text"])')" "(False, 'No header and no separator: the whole body is the text.')"
+rm -f "$SC"
+lt_new --channel email --to anna --track tracks/camp --subject "x"
+lt_read "$SC"; rc=$?
+expect_exit "RED: a scaffold with no separator: its heading and subject line would be the text ⇒ exit 1" 1 "$rc"
+expect_says "…said, with what to put where" "$(lt_json 'd["problems"]')" "no separator between the service lines"
+rm -f "$SC"
+printf '{"comms": {"labels": "ru", "letter-form": {"*": ["separator"]}}}\n' > "$LT/.claude/vdm-plugins.json"
+lt_new --channel email --to anna --track tracks/camp --subject "x"
+lt_read "$SC"; rc=$?
+expect_exit "RED: a scaffold nobody wrote a text into is not a letter to send ⇒ exit 1" 1 "$rc"
+expect_says "…the placeholder is named, in the project's wording" "$(lt_json 'd["problems"]')" "placeholder («Текст к отправке"
+printf '{"comms": {}}\n' > "$LT/.claude/vdm-plugins.json"
+rm -f "$SC"
+lt_new --channel email --to anna --track tracks/camp --subject "RE: Access" --text "Thanks, received."
+lt_read "$SC"; rc=$?
+expect_exit "RED: the letter of one call reads back whole ⇒ exit 0" 0 "$rc"
+expect_says "…its recipient, subject and text" "$(lt_json '(d["to"][0]["address"], d["subject"], d["text"])')" "('anna@their.example', 'RE: Access', 'Thanks, received.')"
+rm -f "$SC"
+
+printf 'No frontmatter here.\n' > "$RP"
+lt_read "$RP"; rc=$?
+expect_exit "a file with no frontmatter is not a letter ⇒ exit 2" 2 "$rc"
+expect_silent "…nothing on stdout to be taken for an answer" "$OUT"
+expect_says "RED: …the reason on stderr" "$ERR" "no frontmatter — a letter's file opens with one"
+lt_read "$LT/tracks/camp/comms/no-such-out.md"; rc=$?
+expect_exit "a file that is not there ⇒ exit 2" 2 "$rc"
+expect_says "RED: …said so" "$ERR" "no such file"
+OUT=$(cd "$TMP" && env -u ECHELON_BIN -u ECHELON_HOME VDM_INTERCOM_ROOT="$TMP/lt-store" python3 "$LETTERBIN" --json --project-root "$LT" "tracks/camp/comms/2026-11-06-anna-out.md" 2>/dev/null); rc=$?
+expect_exit "RED: a path from the project root is taken, whatever the caller's directory ⇒ exit 0" 0 "$rc"
+expect_says "…the same letter" "$(lt_json 'd["subject"]')" "RE: Access for the pilot"
+lt_read "$TMP/lt-err"; rc=$?
+expect_exit "a file outside the project ⇒ exit 2" 2 "$rc"
+expect_says "RED: …said so" "$ERR" "outside the project"
+rm -rf "$LT" "$TMP/lt-err" "$TMP/lt-outside"
+
 printf '\ncomms: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

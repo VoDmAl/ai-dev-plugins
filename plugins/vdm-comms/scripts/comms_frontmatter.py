@@ -375,6 +375,31 @@ def scalar_keys(fm_text):
     return out
 
 
+def key(fm_text, name):
+    """(found, value) of ONE top-level key, read by the full parser from that
+    key's own lines — from `name:` to the next top-level key.
+
+    `parse` refuses the whole frontmatter over one shape it does not know, and
+    a letter's frontmatter is the project's own: 176 letters of one HQ keep a
+    record there (a mapping of file names to hashes, a key holding a path)
+    that is outside the subset, and with it went their `attachments:`, `to:`
+    and `subject:` — read as absent, which a check then takes for "nothing to
+    compare" (measured 2026-12-24). Read by its own lines, a key is refused
+    only for what stands under it. Raises FrontmatterError then."""
+    block, on = [], False
+    for line in fm_text.split("\n"):
+        m = _KEY_RE.match(line)
+        if m and _indent_of(line) == 0:
+            if on:
+                break
+            on = m.group("key") == name
+        if on:
+            block.append(line)
+    if not block:
+        return False, None
+    return True, parse("\n".join(block)).get(name)
+
+
 def marks_unsent(keys):
     """Does a letter's frontmatter (from `scalar_keys`) say it has not gone out?
 

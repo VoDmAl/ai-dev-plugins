@@ -531,16 +531,36 @@ the heading says. A non-latin `--to` is refused rather than turned into a
 file name.
 
 It writes `<track>/comms/<today>-<slug>-out.md` with the header this project's
-`comms.letter-form` asks of that channel — `draft: true`, `channel:`, an empty
-`goal:`, the subject line and the separator where they are owed — and prints the
-path. Then write the goal and the text into that file. Do not copy the header of
-a neighbouring letter instead: a neighbour shows what someone once wrote, not
-what the project asks for, and the copy carries its habits along. An existing
-file is never overwritten.
+`comms.letter-form` asks of that channel — `draft: true`, `channel:`, `to:` with
+the recipient's slug, an empty `goal:`, the subject line and the separator where
+they are owed — and prints the path. Then write the goal and the text into that
+file. Do not copy the header of a neighbouring letter instead: a neighbour shows
+what someone once wrote, not what the project asks for, and the copy carries its
+habits along. An existing file is never overwritten.
 
 The empty `goal:` is deliberate: the goal is the one thing a scaffold cannot
 know, and in a project that switched on the `goal` element the linter reminds
 you of it at the first edit.
+
+**A short reply is one call.** When the text is already known — «Thanks,
+received», a date confirmed — give it to the scaffold with the goal, and the
+letter is written whole, with nothing left to edit by hand:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/comms-new.py" --channel email --to <slug> --track <track> --subject "RE: <subject of the thread>" --goal "<what changes once it is read>" --text "<the text>"
+```
+
+- `--text` is the text itself, for one line; `--body <file>` takes several
+  paragraphs from a file as they stand, and `--body -` from stdin;
+- `--cc <slug or address>`, once per copy, puts `cc:` into the frontmatter;
+- the text goes below a separator whether or not the project's form asks for
+  one: without it the heading and the subject line would be sent as text;
+- the linter reads the file in the same call, and its verdict is printed under
+  the path. Exit `3` means the file is written and the form still owes
+  something — the lines above it say what; `0` means it is ready to be shown.
+
+The checks before the draft is shown are the same as for any letter: the
+checklist the call prints, and what `people/` says about the recipient.
 
 ### The letter file is the record
 
@@ -721,7 +741,17 @@ itself:
 - [ ] [The name the file goes out under.pdf](attachments/<file>) — what it is, why the recipient needs it, and why now
 ```
 
-- one `- [ ]` per file; the link is relative to the letter and clickable;
+- one `- [ ]` per file, and **the first link of the item is the file**. A
+  second link in the same item — the note a sheet was made from — is context
+  and attaches nothing; a file that should go out gets an item of its own;
+- a markdown link is relative to the letter and clickable. A wikilink is looked
+  up from the letter's folder, then from the project root — as written, then
+  with `.md` added, the way Obsidian writes a note. It is not searched for by
+  bare name across the tree: write the path;
+- the link leads to a file. A folder is not something a letter attaches;
+- the file is the project's own. A link that leaves the project — by `..`, or
+  through a link inside it that leads out — attaches nothing and is an error:
+  copy the file in next to the letter;
 - the file lies where its subject lives — a meeting's handout in the meeting's
   folder — and in `attachments/` beside the letter when it has no other home;
 - the line says what the file is and why it goes **now** — e.g. «the recipient is
@@ -733,19 +763,73 @@ itself:
 - when you report the finished draft in chat, give the same files as `file://`
   links, so they open in one click.
 
-**Why not the frontmatter, and why not a path in backticks.** A letter is sent by
-a person, by hand, looking at the file in their editor. The frontmatter is the
-machine layer — nobody reads it while sending. A path in backticks does not
-click and blends into the header. Both were tried on a live letter, and the
-attachment got lost while the text already said "attached". `attachments:` in
-the frontmatter is fine as data; it does not replace the section.
+**The 📎 section is where a letter's attachments are read from** — by the
+person sending it and by the tool that builds the draft alike
+(`comms-letter.py`, below). `attachments:` in the frontmatter is optional: empty
+or absent it says nothing; with files in it, it names the same files as the
+section, compared by where each path leads (written from the project root or
+from the letter's folder). Two lists that differ are an error, not a choice
+between them: a letter once went to be sent with two files in the frontmatter
+and one in the section, and nothing compared them.
+
+**Why not the frontmatter alone, and why not a path in backticks.** A letter is
+sent by a person, by hand, looking at the file in their editor, and nobody reads
+the frontmatter while sending. A path in backticks does not click and blends
+into the header. Both were tried on a live letter, and the attachment got lost
+while the text already said "attached".
 
 The linter holds this for a letter not yet sent (`*/comms/*-out.md` without
 `sent:`), once the letter itself says it attaches something: `attachments:` in
 the frontmatter without a `📎` section, a section without checkboxes, an item
-that is not a link, or a link to a file that does not exist next to the letter —
-each comes back as feedback right after the write. A letter that attaches
-nothing is never asked about attachments.
+that is not a link, a first link that leads to no file, to a folder or out of
+the project, or an
+`attachments:` that names other files than the section — each comes back as
+feedback right after the write. A letter that attaches nothing is never asked
+about attachments.
+
+### Reading a letter's file: `comms-letter.py --json`
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/comms-letter.py" --json <letter.md> --project-root <project root>
+```
+
+One reading of a letter's file for every tool that needs it — the linter takes
+the same one. It exists so that the forms a project's letters take are read by
+the plugin that sets them, and not by each caller its own way: the access layer
+looked for the subject in the frontmatter, where two HQs of three do not write
+it, and built its draft from `attachments:` while the sender looked at 📎.
+
+| Key | What it holds |
+|---|---|
+| `file` | the letter, from the project root |
+| `channel` | `channel:` by its first word, lowercase; `null` when undeclared |
+| `draft`, `sent` | whether the letter says it has not gone out; `sent:` as written |
+| `subject` | `subject:` of the frontmatter, else the `**Subject**:` / `**Тема**:` line above the separator |
+| `to`, `cc`, `bcc` | the frontmatter's `to:` (`person:` where there is no `to:`), `cc:`, `bcc:` — a list of `{written, slug, address, addresses, profile}`. A value is a slug of `people/`, a wikilink to a profile, an address, or a name with an address. `addresses` is every mail address known — the value's own, or the profile's `identity.email`, else its top-level `email:`; `address` is the one address and `null` when there is none or several; `profile` is `null` when the people directory holds no `<slug>.md` |
+| `recipients_line` | `{to, cc, bcc}` — the segments of the body's `**To:** … · **Cc:** …` line as written, `null` for a dash. Never resolved: that line is written for a person |
+| `separator`, `text` | whether the body has a separator, and what goes out: below the first separator to the end of the file — the same cut the wrapped-paragraph check and `intercom send --body` make; without a separator, the whole body |
+| `attachments` | the files of the 📎 section, the first link of each item: `[{path, name, checked}]`, `path` from the project root, `name` the link's text |
+| `attachment_links` | the 📎 items that are a URL: `[{url, name, checked}]` |
+| `problems` | what the letter says in two places differently or leaves unfit to send |
+| `notes` | what a caller may want to know and what stops nothing |
+
+Exit `0` — read, no problems. Exit `1` — read, and `problems` is not empty: a
+subject that differs between the frontmatter and the line, a recipient named
+only in the line, the two attachment lists apart, a 📎 item with no file behind
+it, a body with service lines and no separator, a scaffold's placeholder for a
+text. The JSON is printed all the same. Exit `2` — not a letter's file: nothing
+on stdout, the reason on stderr.
+
+**Recipients are read from the frontmatter.** The line of the body says who the
+letter goes to in the words a person uses — a surname, «the adults on the
+trip» — and cannot be turned into an address. So `to:`, `cc:` and `bcc:` in the
+frontmatter are where a recipient is written for a tool, and a role the line
+fills and the frontmatter lacks is a problem, not a silent loss of the copy.
+
+**The JSON is a contract.** Other tools read it — echelon builds a mail draft
+from it — so a key is added freely, while a key renamed, dropped or given another
+meaning is announced to its readers first. Read it by key and skip the keys you
+do not know. The key sets are held by the plugin's tests.
 
 ### Writing to a colleague who helps voluntarily
 
