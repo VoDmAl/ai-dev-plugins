@@ -229,5 +229,14 @@ says "RED: …it is the gate" "$(err_of "$out")" "defect of the gate, not of thi
 says "RED: …with the error" "$(err_of "$out")" "ZeroDivisionError: boom"
 says_not "RED: …not «install»" "$(err_of "$out")" "install python3"
 
+echo "== a Syncthing conflict copy beside the workitem =="
+F="$TMP/copy"; fresh "$F"; CP="workitem.sync-conflict-20261103-143329-N223K43.md"
+printf 'theirs\n' > "$F/docs/tasks/demo/$CP"
+out=$(hook "$F" Bash "$PY")
+eq "RED: a copy beside it → named (exit 2)" "2" "$(rc_of "$out")"
+says "RED: …by its name" "$(err_of "$out")" "$CP"
+rm -f "$F/docs/tasks/demo/$CP"
+eq "…and with the copy gone, silence" "0|" "$(hook "$F" Bash "$PY")"
+
 printf '\ncrystal-lint-bash: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

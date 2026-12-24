@@ -596,6 +596,25 @@ expect_exit "RED: an example in a fence is not a marker ⇒ exit 2" 2 "$RC"
 expect_says "…and the message names what is not seen" "$OUT" "Sidetracks #1 и #2"
 expect_not_says "…and no longer calls a continuation unseen" "$OUT" "continuation line"
 
+# A Syncthing conflict copy, named at the next edit of the same file: both versions
+# are still in somebody's context then (git-guard-worktree-sync-conflict, DL #5).
+wi_cards '- [ ] x'
+CP="workitem.sync-conflict-20261103-143329-N223K43.md"
+printf 'theirs\n' > "$HR/docs/tasks/orph/$CP"
+hook_lint
+expect_exit "RED: a conflict copy beside the workitem ⇒ exit 2" 2 "$RC"
+expect_says "RED: …named"                     "$OUT" "$CP"
+expect_says "RED: …with when to delete it"    "$OUT" "delete the copy"
+wi_cards '- [ ] x' '1|open'
+hook_lint
+expect_says "RED: …beside an orphan card, the copy" "$OUT" "$CP"
+expect_says "…and the card"                    "$OUT" "#1. Card 1"
+rm -f "$HR/docs/tasks/orph/$CP"; mkdir -p "$HR/docs/tasks/other"; printf 'theirs\n' > "$HR/docs/tasks/other/$CP"
+wi_cards '- [ ] x'
+hook_lint
+expect_exit "a copy beside another crystal ⇒ exit 0" 0 "$RC"
+rm -rf "$HR/docs/tasks/other"
+
 # Two readers, one answer: the hook's bash and the done gate's python. Absolute
 # value first: two readers that both see nothing also agree.
 AGREE="$TMP/agree-markers.md"

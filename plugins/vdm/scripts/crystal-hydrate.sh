@@ -37,6 +37,8 @@ export GIT_OPTIONAL_LOCKS=0
 # shellcheck disable=SC1091
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/crystal-waits.sh" 2>/dev/null || true
 # shellcheck disable=SC1091
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/sync-copies.sh" 2>/dev/null || true
+# shellcheck disable=SC1091
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/reminder-emit.sh" 2>/dev/null || exit 0
 
 if command -v vdm_is_enabled >/dev/null 2>&1; then
@@ -249,6 +251,23 @@ if [ -z "$hq_quiet" ] && [ -n "$active" ] && command -v crystal_waits_text >/dev
   [ -z "$waits" ] || waits="${NL}${waits#"$NL"}${NL}"
 fi
 body="${body}${waits}"
+
+# A Syncthing conflict copy beside an active workitem: another machine's session edited
+# it at the same time, and one of the two versions is only in the copy. Said before the
+# first edit; the refusal of git-guard-prepare comes hours later, when nobody remembers
+# who wrote what (docs/tasks/git-guard-worktree-sync-conflict, DL #5).
+if [ -n "$active" ] && command -v sync_copies_of >/dev/null 2>&1; then
+  ctop=$(git rev-parse --show-toplevel 2>/dev/null) || ctop=$(pwd -P)
+  copies=""
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    while IFS= read -r c; do
+      [ -n "$c" ] || continue
+      c="${f%/*}/$c"; copies="${copies}  - ${c#"$ctop"/}${NL}"
+    done < <(sync_copies_of "$f")
+  done <<<"$active"
+  [ -z "$copies" ] || body="${body}${NL}⚠ A Syncthing conflict copy lies beside an active workitem: two machines edited it, and what one of them wrote may be only in the copy. Bring the two and HEAD together before you edit it, and delete the copy only then; look at \`git log\` and the other sessions first, one may be at it:${NL}${copies}"
+fi
 if [ -n "$parked_due" ]; then
   body="${body}${body:+${NL}}⏰ Not in work, with promises past due — a pause does not move a date: ${parked_due}. /vdm:crystal-cave shows the dates.${NL}"
 fi

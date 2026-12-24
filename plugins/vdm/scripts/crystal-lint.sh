@@ -77,6 +77,25 @@ esac
 . "$SELF_DIR/../lib/crystal-path.sh" 2>/dev/null || true
 # shellcheck disable=SC1091
 . "$SELF_DIR/../lib/gate-guard.sh" 2>/dev/null || true
+# shellcheck disable=SC1091
+. "$SELF_DIR/../lib/sync-copies.sh" 2>/dev/null || true
+
+# copies_beside <workitem> — what to say of the Syncthing conflict copies beside it;
+# nothing when there are none. Another machine's session edited the file at the same
+# time, and the copy comes some seconds after the edit, so the edit that caused it
+# cannot see it: the next one does, while both versions are still in somebody's
+# context (docs/tasks/git-guard-worktree-sync-conflict, DL #5).
+copies_beside() {
+  local c
+  command -v sync_copies_of >/dev/null 2>&1 || return 0
+  c=$(sync_copies_of "$1")
+  [ -n "$c" ] || return 0
+  printf 'A Syncthing conflict copy lies beside this workitem: two machines edited it, and what one of\n'
+  printf 'them wrote may be only in the copy.\n'
+  printf '%s\n' "$c" | sed 's/^/  /'
+  printf 'Bring HEAD, the file and the copy together now, while both edits can still be told apart; only when\n'
+  printf 'all that is wanted from it is in the file, delete the copy.\n'
+}
 
 if command -v vdm_is_enabled >/dev/null 2>&1; then
   vdm_is_enabled "crystal" || exit 0
@@ -161,9 +180,10 @@ run_linter() {
 # leave behind: the file's structure in full, and in the Decision Log and the
 # promises only what is new (DL #2, #6).
 #
-# --hook stays on PostToolUse for one thing: an open sidetrack this change
-# introduced without a checkbox. That is advice, and it arrives within one tool
-# call, whether or not the skill was ever invoked.
+# --hook stays on PostToolUse for two things: an open sidetrack this change
+# introduced without a checkbox, and a Syncthing conflict copy beside the file. That
+# is advice, and it arrives within one tool call, whether or not the skill was ever
+# invoked.
 # is_workitem_path <path> <root>
 #
 # True only for the two shapes `find_workitems` enumerates:
@@ -392,7 +412,9 @@ EOF
     fi
   fi
 
-  [ -z "$orphans_new" ] && exit 0
+  copies=$(copies_beside "$file_path")
+  [ -z "$orphans_new" ] && [ -z "$copies" ] && exit 0
+  [ -z "$copies" ] || printf '\n[crystal-lint] %s\n' "$copies" >&2
 
   if [ -n "$orphans_new" ]; then
     first_n=$(printf '%s\n' "$orphans_new" | head -n 1)
@@ -553,6 +575,9 @@ if [ "$mode" = "bash-hook" ]; then
         fi
       fi
     fi
+
+    out=$(copies_beside "$abs")
+    [ -z "$out" ] || found="${found}${out}"$'\n'
 
     # 3. A terminal status with obligations left, whether or not this change
     #    made it terminal — as the pre-commit completion gate asks it. The

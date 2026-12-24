@@ -294,6 +294,27 @@ before a new commit lands on top of it. For a copy of the index: compare
 `git status` with what was staged, fix the entry, delete the copy. Then prepare
 again. Field cases and the owner's decision: vdx, 2026-09-30.
 
+**A Syncthing conflict copy beside a file of the commit.** Two sessions on two machines
+edit one file within minutes; one version stays, the other lies beside it as
+`<stem>.sync-conflict-<date>-<time>-<device><ext>`, and nothing announces it. The one
+that stayed may stand on an older base: committed, it undoes entries of HEAD and loses
+the other session's work (field cases, 2026-10-30 and 11-11, the second one pushed).
+The prep and `--check` refuse while such a copy lies beside a file the commit takes — a
+deleted file, a rename's old name and a listed file with nothing staged included — and
+name the file and its copy. A copy beside a file the commit does not touch stops nothing.
+
+- Bring three versions together in the file: `git show HEAD:<path>`, the file as it is,
+  the copy. Look at `git log` and at who else works in the tree: the other edit has an author.
+- **Delete the copy only after that.** It may be the only one left of somebody's work.
+  Then `git add` the file and prepare again.
+- `--supersede` does not get past it, and the line that waits is not touched. A waiting
+  line does not look for a copy that comes later: `git-guard-prepare --check` does.
+
+**`git add` says `.git/index.lock` exists.** Git advises removing the file. In a
+repository synced with its `.git` the lock may have come from the other machine, where
+git is at work. Look for a git process here (`pgrep -fl git`) and ask what the other
+machine is doing before you remove it; a lock that goes by itself in a minute was live.
+
 **A commit that dropped out of the branch.** Both machines commit on one parent;
 minutes later the sync tool keeps one branch ref and lays the other beside it, and
 that commit is no longer in the branch. In two field cases (echelon, 2026-11-03 and
@@ -605,6 +626,13 @@ still stop at its first line.
   the owner ran the short call, the drift check stopped it on a neighbour's edit,
   the session staged the path, and the second run found no file. Until vdm-git
   2.28 the script removed itself whatever the outcome.
+- **Cut short, it says what is true** (vdm-git 2.39.0). A closed pane, Ctrl-C or a
+  timeout used to leave "already committed as `<sha>`" where nothing was committed: the
+  sha was the HEAD before it (a project's HQ session, 2026-11-27). Now the script says
+  "committed" only when HEAD moved during its run: `interrupted, nothing committed; the
+  same call still runs`, or, when the commit was made first, `the commit was made: <sha>;
+  do not run this again`. `HEAD moved to <sha> meanwhile` means somebody else committed:
+  read `git log`. A stub is never named as a waiting call.
 
 ### Where the files live
 
@@ -619,7 +647,8 @@ owner's machines sync, and not a cache, which anything may clean.
 
 - **What the OS cleaned, the helper cleans.** At every prep, another session's
   line unused for 30 days is retired as expired (`GIT_GUARD_EXPIRE_DAYS`), and
-  records of a line's death that old go. An empty session directory goes after
+  records of a line's death that old go. A line that was run is retired as committed,
+  with its sha, not as unused. An empty session directory goes after
   an hour, not at once: a neighbour's prep makes its own a moment before writing
   into it. Your own session's lines are not touched: a prep replaces them.
 - **A line that dies says why.** Whatever the helper deletes leaves a one-line

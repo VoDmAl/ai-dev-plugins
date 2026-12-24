@@ -473,5 +473,21 @@ out="$(week "$ST" "")"
 says "without the flag the list is as it was" "$out" "Open crystals: act"
 says_not "…and says nothing of waits" "$out" "⏳"
 
+echo "== a Syncthing conflict copy beside an active workitem =="
+# Field case (2026-11-17): two machines edited one crystal within a minute, one
+# version was laid beside it, and the copy was noticed by chance at the end of the
+# turn (docs/tasks/git-guard-worktree-sync-conflict, DL #5).
+Y="$TMP/copies"; mkdir -p "$Y"; git -C "$Y" init -q
+crystal "$Y" both in-progress "- [ ] x"; crystal "$Y" alone in-progress "- [ ] x"; crystal "$Y" rest dormant "- [ ] x"
+says_not "no copy: nothing about one" "$(hydrate "$Y")" "conflict copy"
+CP="workitem.sync-conflict-20261103-143329-N223K43.md"
+printf 'theirs\n' > "$Y/docs/tasks/both/$CP"; printf 'theirs\n' > "$Y/docs/tasks/rest/$CP"
+out="$(hydrate "$Y")"
+says "RED: the copy is named at the start" "$out" "docs/tasks/both/$CP"
+says "RED: …before the first edit" "$out" "before you edit it"
+says_not "…not one beside a crystal that is not in work" "$out" "docs/tasks/rest/$CP"
+if printf '%s' "$out" | jq -e '.hookSpecificOutput.additionalContext' >/dev/null 2>&1; then ok "…in valid hook JSON"
+else bad "…in valid hook JSON" "${out:0:300}"; fi
+
 printf '\ncrystal-hydrate: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

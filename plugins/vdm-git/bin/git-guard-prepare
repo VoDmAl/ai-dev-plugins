@@ -508,6 +508,27 @@ rm_trio() {
   fi
 }
 
+# retire_expired <stem> — retire another scope's old line, saying what became of it.
+# Its session may never have prepared again, so nobody asked until now: a line that
+# was run was written off as "unused" (docs/tasks/git-guard-short-call-tombstone,
+# DL #4). Asked where it was prepared; where that cannot answer — the directory gone,
+# another branch checked out, history rewritten — what the short call recorded does,
+# and with neither, whether it was run is not claimed.
+retire_expired() {
+  local stem="$1" st b="" ran="" why
+  st=$(state_where "$stem" < /dev/null); st=${st%%$'\t'*}
+  [ ! -f "$stem.base" ] || IFS= read -r b < "$stem.base" || true
+  [ ! -f "$stem.ran" ] || IFS= read -r ran < "$stem.ran" || true
+  case "$st" in
+    consumed\ *) st=${st#consumed }; rm_trio "$stem" "already committed as ${st:0:7}" ;;
+    dropped\ *)  why=$(cd "$b" && dropped_why "${st#dropped }"); rm_trio "$stem" "$why" "look at git log first" ;;
+    spent)       why=$(cd "$b" && spent_why "$stem"); rm_trio "$stem" "${why%%$'\n'*}" "${why#*$'\n'}" ;;
+    pending)     rm_trio "$stem" "expired: unused for $EXPIRE_DAYS days" ;;
+    *) if [ -n "$ran" ]; then rm_trio "$stem" "already committed as ${ran:0:7}"
+       else rm_trio "$stem" "expired after $EXPIRE_DAYS days, and whether it was run cannot be told any more"; fi ;;
+  esac
+}
+
 # housekeep <own scope> — the cleaning the OS did while the files lived in its
 # temporary directories (DL #3). Another scope's line unused for EXPIRE_DAYS is
 # retired with its reason; records of a death, a prep that died mid-write and a
@@ -520,7 +541,7 @@ housekeep() {
   while IFS= read -r f; do
     stem="${f%.meta}"
     [ "${stem%/*}" = "$own" ] && continue
-    rm_trio "$stem" "expired: unused for $EXPIRE_DAYS days"
+    retire_expired "$stem"
   done < <(find "$STATE_DIR" -maxdepth 2 -type f -name '*-commit-*.meta' -mtime +"$EXPIRE_DAYS" 2>/dev/null)
   while IFS= read -r f; do
     case "$f" in *.meta) continue ;; esac
@@ -624,13 +645,16 @@ prep_state() {
 # of those commits that carries the message, or to nothing.
 FOUND=""
 by_message() {
-  local want="$1" rec; shift
+  local want="$1" rec first; shift
   FOUND=""
+  # git narrows the history to the commits with the first line in them, so the
+  # ceiling counts candidates and not whatever was committed since.
+  first=${want#"${want%%[!$'\n']*}"}; first=${first%%$'\n'*}
   while IFS= read -r -d '' rec; do
     if [ "$(printf '%s' "${rec#*$'\n'}" | norm_msg)" = "$want" ]; then
       FOUND=${rec%%$'\n'*}; return 0
     fi
-  done < <(git log -z --max-count=200 --format='%H%n%B' "$@" 2>/dev/null || true)
+  done < <(git log -z --max-count=200 --fixed-strings --grep="$first" --format='%H%n%B' "$@" 2>/dev/null || true)
 }
 
 # on_a_branch <sha> — a live local branch holds the commit. A conflict copy lies in
@@ -1038,11 +1062,13 @@ lost_line() {
 }
 
 # short_call <stem> — the short call of that prep, `sh <script>`, or nothing
-# when it has no script (prepared before short calls, or its directory was not ours).
+# when it has no script (prepared before short calls, or its directory was not
+# ours), or what lies there is a stub: that commits nothing, whatever left it.
 short_call() {
   local s
   s=$(short_script "$1")
   short_dir_ok "${s%/*}" && [ -f "$s" ] && [ ! -L "$s" ] && [ -O "$s" ] || return 0
+  case "$(<"$s")" in *'git commit -F'*) ;; *) return 0 ;; esac
   case "$s" in
     *[!A-Za-z0-9_./-]*) printf 'sh %s' "$(shell_quote "$s")" ;;
     *)                  printf 'sh %s' "$s" ;;
@@ -2049,6 +2075,79 @@ path_file() {
   esac
 }
 
+# ------------------------------- Syncthing: a conflict copy beside these files
+#
+# Two sessions on two machines edit one file within minutes; Syncthing keeps one
+# version and lays the other beside it, and nobody is told. Field cases (2026-10-30,
+# 11-11): the version that stayed stood on an older base, and the commit lost the
+# other session's work and undid an entry of HEAD; one was pushed. This is the last
+# moment before that, so the prep refuses — over the files of this commit only: a
+# copy beside another file does it no harm (docs/tasks/git-guard-worktree-sync-
+# conflict, DL #1, #4). The rule of the names is lib/sync-copies.sh's.
+#
+# Asked about every file the commit takes — the staged ones under the listed paths,
+# a deleted one and a rename's old name included — and about a listed file that has
+# nothing staged: the version that stayed may equal HEAD, with this session's edit in
+# the copy. Each directory is read once. Before the comparison with the index, whose
+# advice, "git add accepts the work-tree version", is wrong while a copy lies there.
+real_base=$(real_dir "$path_base")
+beside_files=() beside_copies=()
+copies_lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/sync-copies.sh"
+if [ -f "$copies_lib" ]; then      # asked first: bash 3.2 ends here on `.` of a missing file
+  # shellcheck disable=SC1090
+  . "$copies_lib"
+  touched=()
+  for p in "${paths[@]}"; do
+    top_name "$repo_root" "$real_base" "$p"
+    case "$TOP_NAME" in ''|/*|:*) continue ;; esac
+    if [ -d "$repo_root/$TOP_NAME" ] && [ ! -L "$repo_root/$TOP_NAME" ]; then continue; fi
+    touched+=("$TOP_NAME")
+  done
+  while IFS= read -r -d '' p; do touched+=("$p"); done \
+    < <(git -C "$path_base" diff --cached --name-only -z --no-renames -- "${paths[@]}" 2>/dev/null || true)
+  dirs_read="//"
+  for p in ${touched[@]+"${touched[@]}"}; do
+    case "$p" in */*) d="${p%/*}/" ;; *) d="" ;; esac
+    case "$dirs_read" in *"//$d//"*) continue ;; esac
+    dirs_read="$dirs_read$d//"
+    sync_copies_in "$repo_root/${d%/}"
+    for i in ${SYNC_COPIES[@]+"${!SYNC_COPIES[@]}"}; do
+      for f in "${touched[@]}"; do
+        [ "${f%"${f##*/}"}" = "$d" ] && sync_copy_is_of "$repo_root/${d%/}" "${SYNC_OF[$i]}" "${f##*/}" || continue
+        beside_files+=("$f"); beside_copies+=("$d${SYNC_COPIES[$i]}")
+        break
+      done
+    done
+  done
+else
+  echo "git-guard-prepare: ⚠ conflict copies beside its files were not looked for: lib/sync-copies.sh is missing from the plugin." >&2
+fi
+
+if [ ${#beside_files[@]} -gt 0 ]; then
+  {
+    echo "git-guard-prepare: ✗ a Syncthing conflict copy lies beside a file of this commit — nothing prepared."
+    echo "  Two machines changed the file. One version stayed; the other is in the copy, and it may be the only one left"
+    echo "  of somebody's work. The one that stayed may be older than HEAD and undo what is committed."
+    for i in "${!beside_files[@]}"; do
+      f=${beside_files[$i]}; c=${beside_copies[$i]}
+      echo "  • $f"
+      echo "      its copy: $c"
+      if [ ! -e "$repo_root/$f" ] && [ ! -L "$repo_root/$f" ]; then
+        echo "      the file is deleted in this commit: read the copy before it goes too"
+      elif cmp -s "$repo_root/$f" "$repo_root/$c"; then
+        echo "      the same content as the file: nothing is lost in it"
+      else
+        echo "      diff $(shell_quote "$f") $(shell_quote "$c")"
+      fi
+      echo "      git show HEAD:$(shell_quote "$f")"
+    done
+    echo "  Paths are from $repo_root. Bring the three together in the file: HEAD, the file as it is, the copy."
+    echo "  Only when all that is wanted from the copy is in the file, delete the copy; then git add, and run"
+    echo "  git-guard-prepare again."
+  } >&2
+  exit 1
+fi
+
 # ------------------------------------------------- index vs worktree check
 #
 # `git commit -- <paths>` takes the working-tree content of those paths. If it
@@ -2154,6 +2253,7 @@ if [ ${#untracked[@]} -gt 0 ] || [ -n "$in_progress" ]; then
   # of the work tree; every check below then reads them from there.
   paths=(${ours[@]+"${ours[@]}"})
   path_base="$repo_root"
+  real_base=$(real_dir "$path_base")
   # The index this prep saw, as a tree the line compares with when it runs. An
   # unmerged index has none: git would refuse the commit as well.
   if ! index_tree=$(git -C "$repo_root" write-tree 2>/dev/null) || [ -z "$index_tree" ]; then
@@ -2260,7 +2360,6 @@ while IFS= read -r -d '' entry; do
 done < <(git -C "$path_base" diff --cached --numstat -z --no-renames \
            -- "${paths[@]}" 2>/dev/null || true)
 
-real_base=$(real_dir "$path_base")
 is_binary() {
   local b
   top_name "$repo_root" "$real_base" "$1"
@@ -2573,14 +2672,54 @@ short_dir=${short%/*}
 # the repository after the line ends. That sha is also kept beside the prep's
 # record (`.ran`), outside .git: it tells a commit that left the branch from a line
 # never run, even after the conflict copy is gone.
+#
+# "Committed" is said on evidence, not on the exit code. `sh` cut short by a signal
+# runs its exit trap with $? = 0, and the first form of this trap then wrote "already
+# committed as" the HEAD it found (a project's HQ session, 2026-11-27: no commit was
+# made). So the signals have traps of their own, which also make sh wait for the git
+# it started: whether a commit landed is known only then. HEAD is compared with what
+# it was when the call began — not with the prep's: a neighbour may have committed in
+# between. Moved and exit 0 — committed. Moved and any other exit — committed when
+# HEAD carries this message: the call was cut short after its commit, or git failed
+# after making it. Otherwise the script stays and says nothing was committed.
+# (docs/tasks/git-guard-short-call-tombstone, DL #3)
 if mkdir -p -m 700 "$short_dir" 2>/dev/null && short_dir_ok "$short_dir" \
    && {
         printf '#!/bin/sh\n# git-guard-prepare, %s: %s\n' "$(date '+%Y-%m-%d %H:%M')" "$subj"
-        # shellcheck disable=SC2016 # written for the script, expanded when it runs
-        printf '%s\n' 'git_guard_ran() { rc=$?; [ "$rc" -eq 0 ] || exit "$rc"; full=$(git rev-parse HEAD 2>/dev/null); sha=$(printf %.7s "$full"); [ -z "$full" ] || printf "%s\n" "$full" 2>/dev/null > "$git_guard_record"; printf '"'"'#!/bin/sh\necho %s >&2\nexit 1\n'"'"' "'"'"'git-guard: this line is void — already committed as ${sha:-a commit}; ask for a new one'"'"'" > "$0.tmp.$$" && mv -f "$0.tmp.$$" "$0"; exit 0; }'
-        printf 'git_guard_record=%s\n' "$(shell_quote "${stem}.ran")"
-        printf 'trap git_guard_ran EXIT\n'
-        printf 'cd %s || exit 1\n%s\n' "$(shell_quote "$path_base")" "$line"
+        printf 'git_guard_record=%s git_guard_msg=%s\n' "$(shell_quote "${stem}.ran")" "$msg_q"
+        cat <<'SCRIPT'
+git_guard_norm() { sed -e 's/[[:space:]]*$//' | cat -s | sed -e '/./,$!d'; }
+git_guard_ran() {
+  rc=$?
+  trap '' HUP INT TERM PIPE
+  full=$(git rev-parse -q --verify HEAD 2>/dev/null)
+  sha=$(printf %.7s "$full")
+  made='' moved=''
+  [ -z "$full" ] || [ "${git_guard_head-$full}" = "$full" ] || moved=1
+  if [ -n "$moved" ]; then
+    if [ "$rc" -eq 0 ] || [ "$(git log -1 --format=%B "$full" | git_guard_norm)" = "$(git_guard_norm < "$git_guard_msg")" ]; then made=1; fi
+  fi
+  if [ -n "$made" ]; then
+    printf '%s\n' "$full" 2>/dev/null > "$git_guard_record"
+    printf '#!/bin/sh\necho %s >&2\nexit 1\n' "'git-guard: this line is void — already committed as ${sha}; ask for a new one'" > "$0.tmp.$$" && mv -f "$0.tmp.$$" "$0"
+    [ "$rc" -eq 0 ] || echo "git-guard: ended with code $rc, but the commit was made: ${sha}; do not run this again" >&2
+    exit "$rc"
+  fi
+  if [ -n "$git_guard_cut" ]; then
+    if [ -n "$moved" ]; then echo "git-guard: interrupted, and HEAD moved to ${sha} meanwhile: look at git log before running this again" >&2
+    else echo 'git-guard: interrupted, nothing committed; the same call still runs' >&2; fi
+  fi
+  [ "$rc" -ne 0 ] || rc=1
+  exit "$rc"
+}
+git_guard_cut=''
+trap git_guard_ran EXIT
+trap 'git_guard_cut=1; exit 129' HUP
+trap 'git_guard_cut=1; exit 130' INT
+trap 'git_guard_cut=1; exit 141' PIPE
+trap 'git_guard_cut=1; exit 143' TERM
+SCRIPT
+        printf 'cd %s || exit 1\ngit_guard_head=$(git rev-parse -q --verify HEAD)\n%s\n' "$(shell_quote "$path_base")" "$line"
       } > "$short.tmp.$$" 2>/dev/null \
    && mv -f "$short.tmp.$$" "$short"; then
   :
@@ -2653,6 +2792,13 @@ if [ "$assist" -eq 1 ] && grant_has "$(grant_of HEAD:)" commit; then
     printf '%s\n' "$$" > "${stem}.running" 2>/dev/null || true
     if [ -f "$short" ]; then sh "$short" 3>&- 4>&- || sc_rc=$?; else sh -c "$line" 3>&- 4>&- || sc_rc=$?; fi
     rm -f "${stem}.running"
+    # A failing exit is not "nothing committed": the call may have been cut short
+    # after its commit. The history is asked.
+    if [ "$sc_rc" -ne 0 ]; then
+      case "$(prep_state "$stem" "$(git rev-parse --verify -q HEAD 2>/dev/null || true)")" in
+        consumed\ *) sc_rc=0 ;;
+      esac
+    fi
     if [ "$sc_rc" -eq 0 ]; then
       verify_dirty=0 verify_sha=""
       verify_last "$scope" "$base"
