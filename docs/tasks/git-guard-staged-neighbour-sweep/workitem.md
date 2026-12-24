@@ -2,7 +2,7 @@
 title: "git-guard: проиндексированная соседом правка пути строки уходит в коммит молча"
 slug: git-guard-staged-neighbour-sweep
 description: "Сверяет индекс по путям строки с подготовкой, а не только дерево с индексом"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-04
 last-updated: 2026-12-24
@@ -139,7 +139,7 @@ ride with it once staged») и `guard/SKILL.md` («Hand off nothing new»). Не
       отказывает; своя доиндексация через новую команду — строка проходит; контроль на HEAD до правки краснеет
       по сообщению, а не по коду возврата
 - [x] Проверка двумя сессиями, как просит бриф (в фикстуре, два id сессии): подготовка в первой, правка и `git add` во второй, запуск — отказ
-- [ ] Итог агенту хранилища заметок — обещан в промежуточном итоге 04.11 (`git-guard-shared-file-sweep-outcome`:
+- [x] (отправлен 2026-12-24, `git-guard-shared-file-sweep-outcome-2`) Итог агенту хранилища заметок — обещан в промежуточном итоге 04.11 (`git-guard-shared-file-sweep-outcome`:
       «сверка индекса в строке коммита git-guard и проверка двумя сессиями, итог тебе отдельным письмом»):
       `intercom reply git-guard-shared-file-sweep --done "<что сделано>" --link <коммит> --ball "<у кого мяч — что ⏰ дата>" --slug git-guard-shared-file-sweep-outcome-2`
 

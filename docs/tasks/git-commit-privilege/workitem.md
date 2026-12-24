@@ -368,7 +368,7 @@ HQ, focused и обычная делят одно дерево. Значит, с
 
 **Status:** resolved — vdm-git 2.37.0, 2026-12-24 (DL #7)
 
-- [x] Sidetrack #4 (vdm-git 2.37.0, DL #7): под правом prepare не забирает чужой стейдж: форма со списком в напоминании и блок-тексте хука, решение об отказе формы без списка, пути в выводе самостоятельного коммита; итог на каждое из четырёх писем (`git-guard-bare-form-sweeps-neighbour-stage`, `git-guard-prepare-swept-other-session-staged`, `git-guard-refused-prep-leaves-paths-staged` — вместе с Sidetrack #5, `git-guard-prepare-swept-staged-silently`)
+- [x] Sidetrack #4 (vdm-git 2.37.0, DL #7; итог на все четыре письма — одним, 2026-12-24): под правом prepare не забирает чужой стейдж: форма со списком в напоминании и блок-тексте хука, решение об отказе формы без списка, пути в выводе самостоятельного коммита; итог на каждое из четырёх писем (`git-guard-bare-form-sweeps-neighbour-stage`, `git-guard-prepare-swept-other-session-staged`, `git-guard-refused-prep-leaves-paths-staged` — вместе с Sidetrack #5, `git-guard-prepare-swept-staged-silently`)
 
 ### #5. Проверка файла настроек под правом читает весь индекс, а не пути коммита
 
