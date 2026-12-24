@@ -316,6 +316,12 @@ SHORT_DIR=${GIT_GUARD_SHORT_DIR:-$STATE_DIR/sh}
 # measured: the one field case waited five days (DL #3).
 EXPIRE_DAYS=${GIT_GUARD_EXPIRE_DAYS:-30}
 
+# An empty scope of another session is removed only once it is this old. A prep
+# makes its scope and writes into it seconds later, minutes on a loaded machine;
+# an hour is far past both, and an empty directory costs nothing meanwhile.
+# (docs/tasks/git-guard-prepare-scope-race, DL #2)
+EMPTY_SCOPE_MIN=60
+
 # Single-quote for the shell; a literal single quote inside a path closes the
 # quote, escapes itself, and reopens — the POSIX way.
 #
@@ -405,8 +411,9 @@ rm_trio() {
 # housekeep <own scope> — the cleaning the OS did while the files lived in its
 # temporary directories (DL #3). Another scope's line unused for EXPIRE_DAYS is
 # retired with its reason; records of a death, a prep that died mid-write and a
-# short call no line owns any more go once they are that old; so do empty
-# scopes. The caller's own scope keeps every live line: its prep replaces them.
+# short call no line owns any more go once they are that old; an empty scope
+# goes after EMPTY_SCOPE_MIN. The caller's own scope keeps every live line: its
+# prep replaces them.
 housekeep() {
   local own="$1" f stem tok
   [ -d "$STATE_DIR" ] || return 0
@@ -429,7 +436,9 @@ housekeep() {
     done < <(find "$SHORT_DIR" -maxdepth 1 -type f -name '*.sh' -mtime +"$EXPIRE_DAYS" 2>/dev/null)
   fi
   # Not the caller's own scope: it was made empty a moment ago, for this prep.
-  find "$STATE_DIR" -mindepth 1 -maxdepth 1 -type d -empty ! -path "$SHORT_DIR" ! -path "$own" -delete 2>/dev/null || true
+  # Nor a neighbour's made as recently: its prep is about to write there, and
+  # without its directory died on "No such file or directory".
+  find "$STATE_DIR" -mindepth 1 -maxdepth 1 -type d -empty -mmin +"$EMPTY_SCOPE_MIN" ! -path "$SHORT_DIR" ! -path "$own" -delete 2>/dev/null || true
 }
 
 # session_scope — the directory this caller's trios live in.
@@ -875,6 +884,51 @@ verify_last() {
   return 0
 }
 
+# top_name <top> <base> <path> — sets TOP_NAME to the path as a commit names it:
+# from the top of the work tree, empty for the top itself. The caller names it
+# as it likes — absolutely, or from <base>, the directory it stood in — and
+# compared as spelled, an absolute path was SWEPT IN and NOT COMMITTED at once
+# in a correct commit, which stops a session that commits itself (echelon,
+# 2026-12-22 and 12-23; docs/tasks/git-guard-prepare-scope-race, DL #3).
+#
+# The top is recognised the way git recognises it: by its spelling, then by
+# asking of each leading directory whether it IS the top (`-ef`, the same
+# directory on disk) — a project may be reached through a symlink. What follows
+# it is left as written, since a path inside need not exist any more. Outside
+# the work tree, a pathspec with magic (`:(…)`), a relative path with no <base>:
+# TOP_NAME is the path as given.
+TOP_NAME=""
+top_name() {
+  local top="$1" base="$2" full out="" pre="" rest seg
+  TOP_NAME="$3"
+  case "$3" in
+    :*) return 0 ;;
+    /*) full="$3" ;;
+    *)  [ -n "$base" ] || return 0
+        full="$base/$3" ;;
+  esac
+  rest="$full/"
+  while [ -n "$rest" ]; do
+    seg="${rest%%/*}"; rest="${rest#*/}"
+    case "$seg" in
+      ''|.) ;;
+      ..)   out="${out%/*}" ;;
+      *)    out="$out/$seg" ;;
+    esac
+  done
+  case "$out/" in "$top"/*) TOP_NAME="${out#"$top"}"; TOP_NAME="${TOP_NAME#/}"; return 0 ;; esac
+  rest="${out#/}/"
+  while [ -n "$rest" ]; do
+    pre="$pre/${rest%%/*}"; rest="${rest#*/}"
+    [ "$pre" -ef "$top" ] && { TOP_NAME="${rest%/}"; return 0; }
+  done
+  return 0
+}
+
+# real_dir <dir> — the directory without symlinks, as git sees the caller's; as
+# given when it is gone.
+real_dir() { (cd "$1" 2>/dev/null && pwd -P) || printf '%s' "$1"; }
+
 # _covers <named> <committed> — a path the prepared command named covers that
 # file of the commit: the same path, or a directory the file lies under. A
 # pathspec naming a directory commits every staged file below it. Field case
@@ -892,24 +946,35 @@ _covers() {
 
 _verify_one() {
   local pathsf="$1" parent="$2" head="$3" delsf="${4:-}" stem="${5:-}"
-  local intended=() actual=() extra=() missing=() kept=() changed=() p st
+  local intended=() named=() actual=() extra=() missing=() kept=() changed=() p st top base=""
 
-  while IFS= read -r -d '' p; do intended+=("$p"); done < "$pathsf"
+  # `intended` is what the caller wrote and what the report prints; `named` is
+  # the same path from the top, the way the commit and both other records
+  # (.dels, .blobs) name theirs.
+  top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+  if [ -n "$stem" ] && [ -f "$stem.base" ]; then
+    IFS= read -r base < "$stem.base" || true
+    [ -z "$base" ] || base=$(real_dir "$base")
+  fi
+  while IFS= read -r -d '' p; do
+    top_name "$top" "$base" "$p"
+    intended+=("$p"); named+=("$TOP_NAME")
+  done < "$pathsf"
   [ ${#intended[@]} -eq 0 ] && return 0
 
   while IFS= read -r -d '' p; do actual+=("$p"); done \
     < <(git diff-tree --no-commit-id -r -z --name-only --no-renames "$parent" "$head" 2>/dev/null)
 
-  local i a hit
+  local i a hit n
   for a in ${actual[@]+"${actual[@]}"}; do
     hit=0
-    for i in "${intended[@]}"; do _covers "$i" "$a" && { hit=1; break; }; done
+    for i in "${named[@]}"; do _covers "$i" "$a" && { hit=1; break; }; done
     [ "$hit" -eq 0 ] && extra+=("$a")
   done
-  for i in "${intended[@]}"; do
+  for n in "${!named[@]}"; do
     hit=0
-    for a in ${actual[@]+"${actual[@]}"}; do _covers "$i" "$a" && { hit=1; break; }; done
-    [ "$hit" -eq 0 ] && missing+=("$i")
+    for a in ${actual[@]+"${actual[@]}"}; do _covers "${named[$n]}" "$a" && { hit=1; break; }; done
+    [ "$hit" -eq 0 ] && missing+=("${intended[$n]}")
   done
 
   # An untracking the prep meant to commit must show as a deletion. A path
@@ -918,7 +983,7 @@ _verify_one() {
   if [ -n "$delsf" ] && [ -f "$delsf" ]; then
     while IFS= read -r -d '' p; do
       st=""
-      IFS= read -r -d '' st < <(git diff-tree --no-commit-id -r -z --name-status --no-renames "$parent" "$head" -- "$p" 2>/dev/null) || true
+      IFS= read -r -d '' st < <(git -C "$top" diff-tree --no-commit-id -r -z --name-status --no-renames "$parent" "$head" -- "$p" 2>/dev/null) || true
       [ "$st" = "D" ] || kept+=("$p")
     done < "$delsf"
   fi
@@ -936,8 +1001,7 @@ _verify_one() {
   [ -n "$stem" ] && [ -f "$stem.meta" ] && recorded=$(cat "$stem.meta" 2>/dev/null || echo "")
   if [ -n "$stem" ] && [ -f "$stem.blobs" ] && [ -n "$recorded" ] \
      && [ "$(git rev-parse --verify -q "$parent" 2>/dev/null)" != "$recorded" ]; then
-    local top rec want got
-    top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+    local rec want got
     while IFS= read -r -d '' rec; do
       p="${rec%%$'\t'*}"; want="${rec#*$'\t'}"
       got=""
@@ -1548,10 +1612,8 @@ fi
 # the U+FFFD check found no file and passed, and so did the check below.
 if [ ${#explicit_paths[@]} -gt 0 ] || [ "$check_base" = cwd ]; then
   path_base=$(pwd)
-  relative_flag=(--relative)
 else
   path_base="$repo_root"
-  relative_flag=()
 fi
 
 path_file() {
@@ -1670,7 +1732,6 @@ if [ ${#untracked[@]} -gt 0 ] || [ -n "$in_progress" ]; then
   # of the work tree; every check below then reads them from there.
   paths=(${ours[@]+"${ours[@]}"})
   path_base="$repo_root"
-  relative_flag=()
   # The index this prep saw, as a tree the line compares with when it runs. An
   # unmerged index has none: git would refuse the commit as well.
   if ! index_tree=$(git -C "$repo_root" write-tree 2>/dev/null) || [ -z "$index_tree" ]; then
@@ -1767,6 +1828,7 @@ fi
 # the bytes EF BF BD are data, and blocking the attachment teaches the habit of
 # going around the gate. If that lookup fails, the list stays empty and every
 # file is read — a broken lookup costs a false alarm, never a missed one.
+# git names them from the top, so the caller's path is brought there first.
 
 binary=()
 while IFS= read -r -d '' entry; do
@@ -1774,12 +1836,14 @@ while IFS= read -r -d '' entry; do
     -$'\t'-$'\t'*) binary+=("${entry#-$'\t'-$'\t'}") ;;
   esac
 done < <(git -C "$path_base" diff --cached --numstat -z --no-renames \
-           ${relative_flag[@]+"${relative_flag[@]}"} -- "${paths[@]}" 2>/dev/null || true)
+           -- "${paths[@]}" 2>/dev/null || true)
 
+real_base=$(real_dir "$path_base")
 is_binary() {
   local b
+  top_name "$repo_root" "$real_base" "$1"
   for b in ${binary[@]+"${binary[@]}"}; do
-    [ "$b" = "$1" ] && return 0
+    [ "$b" = "$TOP_NAME" ] && return 0
   done
   return 1
 }
@@ -1899,7 +1963,12 @@ paths_file="${stem}.paths"
 
 # Write the message (atomic via temp + rename to avoid torn reads if the user
 # is `cat`ing the file in another pane).
+#
+# The scope is made again first: it has stood empty since the top of this
+# section, and a neighbouring session on a version before 2.36.0 deletes any
+# empty scope but its own. With the message in it, it is not empty any more.
 tmpfile="${path}.tmp.$$"
+mkdir -p -m 700 "$scope" 2>/dev/null || true
 printf '%s\n' "$message" > "$tmpfile"
 mv -f "$tmpfile" "$path"
 

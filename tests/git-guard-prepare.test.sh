@@ -1785,6 +1785,155 @@ kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
 "$PREP" --pending >/dev/null 2>&1; rc=$?
 expect_exit "control: once that pid is gone, the line is named waiting again → 0" 0 "$rc"
 
+printf '\n=== detector: a path is the same path however it was named ===\n'
+# A commit names its paths from the top of the work tree; the caller may name
+# them absolutely, through a symlink to the project, or from a subdirectory.
+# Field case (echelon, 2026-12-22 and 12-23): two granted commits took exactly
+# the two files named by absolute path, and each was reported as SWEPT IN and
+# NOT COMMITTED at once — the session stopped to ask the owner about a correct
+# commit. Both real signals have to survive the comparison.
+matches() {
+  # matches <what> — the commit just made is audited, and clean.
+  local o; o=$("$PREP" --verify-last 2>&1)
+  expect_says "RED: $1 → the commit matches what was prepared" "$o" "matches what was prepared"
+}
+named_repo() { # a repository with docs/a.md staged; its physical path
+  local r; r=$(new_repo "$1"); r=$(cd "$r" && pwd -P)
+  ( cd "$r" && mkdir -p docs/sub && printf 'a\n' > docs/a.md && git add docs/a.md )
+  printf '%s' "$r"
+}
+
+d=$(named_repo named_abs); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+line=$("$PREP" "[*] absolute" -- "$d/docs/a.md" 2>/dev/null)
+run_emitted "$line" >/dev/null 2>&1; rc=$?
+expect_exit "a line naming an absolute path commits" 0 "$rc"
+matches "an absolute path"
+
+d=$(named_repo named_absdir); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+line=$("$PREP" "[*] absolute directory" -- "$d/docs/" 2>/dev/null)
+run_emitted "$line" >/dev/null 2>&1
+matches "an absolute directory"
+
+d=$(named_repo named_link); ln -s "$d" "$TMP/named_link_bridge"; cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+line=$("$PREP" "[*] through a link" -- "$TMP/named_link_bridge/docs/a.md" 2>/dev/null)
+run_emitted "$line" >/dev/null 2>&1; rc=$?
+expect_exit "a line naming a path through a symlink to the project commits" 0 "$rc"
+matches "a path through a symlink to the project"
+
+d=$(named_repo named_link_cwd); ln -s "$d" "$TMP/named_link_cwd_bridge"; cd "$TMP/named_link_cwd_bridge/docs" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+line=$("$PREP" "[*] from inside the link" -- a.md 2>/dev/null)
+run_emitted "$line" >/dev/null 2>&1
+matches "a relative path, standing inside the symlink"
+
+d=$(named_repo named_sub); cd "$d/docs/sub" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+line=$("$PREP" "[*] from a subdirectory" -- ../a.md 2>/dev/null)
+run_emitted "$line" >/dev/null 2>&1
+matches "a path named from a subdirectory, with .."
+
+d=$(named_repo named_inner_link); ln -s docs/sub "$d/shortcut"; cd "$d/shortcut" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+line=$("$PREP" "[*] from a shortcut" -- ../a.md 2>/dev/null)
+run_emitted "$line" >/dev/null 2>&1
+matches "a path with .. from a symlink inside the project"
+
+d=$(named_repo named_gone); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+git commit -qm "[*] a file to remove"; git rm -q docs/a.md; rm -rf docs
+line=$("$PREP" "[*] its directory is gone" -- "$TMP/named_gone/docs/a.md" 2>/dev/null)
+run_emitted "$line" >/dev/null 2>&1; rc=$?
+expect_exit "a line removing a file whose directory is gone commits" 0 "$rc"
+matches "an absolute path whose directory is gone"
+
+d=$(grant_repo named_grant '{"git-guard":{"assistant":["commit"]}}'); d=$(cd "$d" && pwd -P); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'a\n' > a.txt; git add a.txt
+out=$("$PREP" "[*] granted, absolute" -- "$d/a.txt" 2>&1); rc=$?
+expect_exit "RED: a granted commit of an absolute path → exit 0, no stop" 0 "$rc"
+expect_not_says "RED: …and nothing is said to differ" "$out" "does not match what was prepared"
+
+# The real signals, with the path named absolutely.
+d=$(named_repo named_abs_extra); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+"$PREP" "[*] only mine" -- "$d/docs/a.md" >/dev/null 2>&1
+printf 't\n' > theirs.txt; git add theirs.txt; git commit -qm "[*] only mine"
+out=$("$PREP" --verify-last 2>&1)
+expect_says "a neighbour's file is still SWEPT IN" "$out" "SWEPT IN"
+expect_says "…by its name" "$out" "      theirs.txt"
+expect_not_says "RED: …and the named file is not accused with it" "$out" "docs/a.md"
+
+d=$(named_repo named_abs_missing); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'b\n' > b.txt; git add b.txt
+"$PREP" "[*] both" -- "$d/docs/a.md" "$d/b.txt" >/dev/null 2>&1
+git reset -q b.txt; git commit -qm "[*] both"
+out=$("$PREP" --verify-last 2>&1)
+expect_says "a named file that fell out is still NOT COMMITTED" "$out" "NOT COMMITTED"
+expect_says "…by its name" "$out" "$d/b.txt"
+expect_not_says "RED: …and nothing is SWEPT IN beside it" "$out" "SWEPT IN"
+
+# `.` is the caller's directory, not the whole work tree.
+d=$(named_repo named_dot); cd "$d/docs" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+"$PREP" "[*] this directory" -- . >/dev/null 2>&1
+printf 't\n' > "$d/theirs.txt"; git add "$d/theirs.txt"; git commit -qm "[*] this directory"
+out=$("$PREP" --verify-last 2>&1)
+expect_says "RED: \`.\` named in a subdirectory does not cover a file above it" "$out" "      theirs.txt"
+expect_not_says "…and covers the one in it" "$out" "docs/a.md"
+
+# Outside the repository: a path that only shares the root's prefix is no path of it.
+d=$(named_repo named_outside); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+mkdir -p "${d}docs"; printf 'a\n' > "${d}docs/a.md"      # the root's spelling, then docs/a.md with no slash
+"$PREP" "[*] outside" -- "${d}docs/a.md" >/dev/null 2>&1
+git commit -qm "[*] outside"
+out=$("$PREP" --verify-last 2>&1)
+expect_says "a path outside the repository covers nothing in it" "$out" "SWEPT IN"
+expect_says "…and is reported as it was named" "$out" "${d}docs/a.md"
+
+# The other two records: content (.blobs) and untrackings (.dels).
+d=$(named_repo named_blobs); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+line=$("$PREP" "[*] late, same content" -- "$d/docs/a.md" 2>/dev/null)
+printf 'n\n' > n.txt; git add n.txt; git commit -qm "neighbour" -- n.txt
+run_emitted "$line" >/dev/null 2>&1
+matches "an absolute path after HEAD moved, content as staged"
+printf 'a2\n' > docs/a.md; git add docs/a.md
+line=$("$PREP" "[*] late, other content" -- "$d/docs/a.md" 2>/dev/null)
+printf 'n2\n' > n.txt; git add n.txt; git commit -qm "neighbour again" -- n.txt
+printf 'a3\n' > docs/a.md; git add docs/a.md
+run_emitted "$line" >/dev/null 2>&1
+out=$("$PREP" --verify-last 2>&1)
+expect_says "content rewritten since the prep is still CHANGED SINCE PREP" "$out" "CHANGED SINCE PREP"
+expect_not_says "RED: …and that alone" "$out" "SWEPT IN"
+
+d=$(named_repo named_dels); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+git commit -qm "[*] tracked"; git rm -q --cached docs/a.md
+line=$("$PREP" "[*] untracked" -- "$d/docs/a.md" 2>/dev/null)
+run_emitted "$line" >/dev/null 2>&1
+cd docs || exit 1
+matches "an untracking by absolute path, audited from a subdirectory"
+
+# U+FFFD: a binary file is let through however it is named.
+d=$(named_repo named_binary); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf '\000\001\357\277\275\000' > docs/x.bin; git add docs/x.bin
+out=$("$PREP" --check -- "$d/docs/x.bin" 2>&1); rc=$?
+expect_exit "RED: a binary file named by absolute path is not refused for U+FFFD" 0 "$rc"
+out=$(cd docs && "$PREP" --check -- ./x.bin 2>&1); rc=$?
+expect_exit "RED: …nor named with ./ from a subdirectory" 0 "$rc"
+printf 'x \357\277\275\n' > docs/t.md; git add docs/t.md
+out=$("$PREP" --check -- "$d/docs/t.md" 2>&1); rc=$?
+expect_exit "…while a text file with it still is" 1 "$rc"
+out=$("$PREP" --check -- "$d/docs/x.bin" "$d/docs/t.md" 2>&1); rc=$?
+expect_exit "…beside a binary one too" 1 "$rc"
+expect_not_says "…and only the text file is named" "$out" "x.bin"
+
 # ---------------------------------------------------------------------------
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

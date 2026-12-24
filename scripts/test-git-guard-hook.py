@@ -120,6 +120,31 @@ CASES = [
     (False, "bash -c with status",          "bash -c 'git status'"),
     (False, "$( ) with status",             'echo "$(git status)"'),
     (False, "quotes that never close, no git", 'echo "unclosed'),
+
+    # --- GIT-GUARD'S SHORT CALL, on this machine: it is a commit ---
+    (True,  "short call",                    "sh /u/.local/state/vdm-git/sh/1700000000-1.sh"),
+    (True,  "short call, piped, then a log", "sh ~/.local/state/vdm-git/sh/1700000000-1.sh 2>&1 | tail -4; git log -1"),
+    (True,  "short call run by its path",    "cd /x && ~/.local/state/vdm-git/sh/1700000000-1.sh"),
+    (True,  "short call inside bash -c",     "bash -c 'sh ~/.local/state/vdm-git/sh/1700000000-1.sh'"),
+    (False, "reading a short call",          "cat ~/.local/state/vdm-git/sh/1700000000-1.sh | head -30"),
+    (False, "a short call as text",          "echo 'sh ~/.local/state/vdm-git/sh/1700000000-1.sh'"),
+    (False, "a short call in a letter",      "cat > r.md <<'E'\nsh ~/.local/state/vdm-git/sh/1700000000-1.sh\nE"),
+    (False, "another script named so",       "sh /x/sh/1700000000-1.sh"),
+
+    # --- A DOT IS PART OF THE WORD, in a command that cannot be read ---
+    # Only a mention is left to go on there. A site's repository lay under a
+    # directory named like `git.example.org`, the command wrote a script with
+    # `rules.push(...)`, and that was a blocked push (2026-11-11).
+    (False, "dotted directory and .push(",   "cd /x/git.example.org/p && node -e 'rules.push(1)"),
+    (False, "dotted directory and .commit(", "cd /x/git.example.org/p && node -e 'tx.commit(1)"),
+    (False, "the word git and .push(",       "echo git; node -e 'rules.push(1)"),
+    (False, "dotted directory and the word push", "cd /x/git.example.org/p && echo 'push it"),
+    (False, "a config key, push.default",    "git config push.default 'simple"),
+    (True,  "real push after a dotted directory",   "cd /x/git.example.org/p && git push origin 'x"),
+    (True,  "real commit after a dotted directory", "cd /x/git.example.org/p && git commit -m 'x"),
+    (True,  "git by its path, unreadable",   "/usr/bin/git push 'x"),
+    (True,  "git -C . push, unreadable",     "git -C . push 'x"),
+    (True,  "push ended by a semicolon, unreadable", "git push; echo 'x"),
     # A newline ends a command (Sidetrack #19): `git` and `commit` on two lines
     # are two commands, and neither of them commits.
     (True,  "commit on the line after cd",  'cd /repo\ngit commit -m x'),

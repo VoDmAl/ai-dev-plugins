@@ -139,12 +139,48 @@ says "RED: …and says it expired" "$out" "expired: unused for 30 days"
 says "…its short call says the same" "$(sh "$oshort" 2>&1)" "expired"
 out="$(opening "$fline")"; rc=$?
 eq "RED: another session's fresh line is not touched" "$rc" "0"
-[ -d "$STATE/s-gone" ] && bad "RED: an old record of a death goes, and its empty scope with it" "$(ls "$STATE/s-gone")" \
-  || ok "RED: an old record of a death goes, and its empty scope with it"
+eq "RED: an old record of a death goes" "$(ls "$STATE/s-gone" 2>/dev/null | grep -c .)" "0"
+# Its scope became empty just now, by this very prep: from the outside that is a
+# neighbour's fresh one, so it goes with a later prep, an hour on.
+[ -d "$STATE/s-gone" ] && ok "…its scope, emptied a moment ago, waits its hour" \
+  || bad "…its scope, emptied a moment ago, waits its hour" "deleted at once"
+backdate 1 "$STATE/s-gone"
 backdate 40 "$STATE/s1/"*.meta "$STATE/s1/"*.txt
 ( cd "$RF" && CLAUDE_CODE_SESSION_ID=s-fresh "$PREP" --supersede "[*] fresh again" >/dev/null 2>&1 )
 out="$(cd "$R" && CLAUDE_CODE_SESSION_ID=s1 "$PREP" --pending 2>/dev/null)"; rc=$?
 eq "…a session's own old line is retired only by another session's prep" "$rc" "1"
+
+echo "== a neighbour's scope, made a moment ago and still empty =="
+# docs/tasks/git-guard-prepare-scope-race. A prep makes its scope, then audits
+# the previous commit, and only then writes into it; a neighbour's housekeep in
+# that window deleted the empty directory, and the prep died on its message file
+# ("No such file or directory", five field cases, 2026-11-27 to 12-18). The
+# window is made here, not raced for: the directory is simply there.
+mkdir -p "$STATE/s-window" "$STATE/s-long-empty"
+python3 -c 'import os,sys,time
+for f, m in ((sys.argv[1], 30), (sys.argv[2], 120)):
+    t = time.time() - m * 60; os.utime(f, (t, t))' "$STATE/s-window" "$STATE/s-long-empty"
+prep "$R" s1 --supersede "[*] beside a neighbour" >/dev/null
+[ -d "$STATE/s-window" ] && ok "RED: a neighbour's empty scope half an hour old stays" \
+  || bad "RED: a neighbour's empty scope half an hour old stays" "deleted"
+[ -d "$STATE/s-gone" ] && bad "…and a scope emptied by an earlier prep goes too" "still there" \
+  || ok "…and a scope emptied by an earlier prep goes too"
+[ -d "$STATE/s-long-empty" ] && bad "an empty scope two hours old goes" "still there" \
+  || ok "an empty scope two hours old goes"
+
+# The other half: a session on an older version still deletes without asking the
+# age, so the scope is made again right before the write. `find` is the last
+# thing a prep runs before it; the shim deletes the empty scope after it, as
+# such a neighbour would.
+RW="$TMP/r-window"; repo "$RW"
+SHIM="$TMP/shim"; mkdir -p "$SHIM"; REAL_FIND="$(type -P find)"
+printf '#!/bin/bash\n"%s" "$@"; rc=$?\nrmdir "%s" 2>/dev/null && echo x >> "%s"\nexit $rc\n' \
+  "$REAL_FIND" "$STATE/s-robbed" "$TMP/robbed" > "$SHIM/find"; chmod +x "$SHIM/find"
+line="$(cd "$RW" && PATH="$SHIM:$PATH" CLAUDE_CODE_SESSION_ID=s-robbed "$PREP" "[*] robbed" 2>&1)"; rc=$?
+[ -s "$TMP/robbed" ] && ok "canary: the scope was deleted under the prep" || bad "canary: the scope was deleted under the prep" "it was not"
+eq "RED: a prep whose empty scope was deleted under it still ends well" "$rc" "0"
+says "RED: …and prints its line" "$line" "git commit -F"
+eq "…its scope is the user's alone (700)" "$(mode_of "$STATE/s-robbed" 2>/dev/null)" "700"
 
 printf '\ngit-guard-line-lifetime: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

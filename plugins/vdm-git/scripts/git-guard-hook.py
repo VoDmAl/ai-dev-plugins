@@ -66,13 +66,16 @@ _SHORT_CALL = re.compile(r"(?:^|/)vdm-git/sh/[^/]+\.sh$")
 
 def _mentions(command, op_subcommand):
     """`git` followed somewhere by the subcommand, as words: what is left to go
-    on when the command cannot be read."""
+    on when the command cannot be read. A dot is part of a word on every side: a
+    directory `git.example.org`, a call `rules.push(…)` and the key
+    `push.default` name neither git nor its subcommand
+    (docs/tasks/git-guard-fallback-dotted-word)."""
     op = re.escape(op_subcommand)
-    return re.search(rf"(?<![\w.-])git(?![\w-])[\s\S]*?(?<![\w-]){op}(?![\w-])",
+    return re.search(rf"(?<![\w.-])git(?![\w.-])[\s\S]*?(?<![\w.-]){op}(?![\w.-])",
                      command) is not None
 
 
-def _operations(command, where="", depth=0):
+def _operations(command, where="", depth=0, seen=None):
     r"""What `command` would run, as a set of (blocked subcommand, where) —
     `where` is "" for this machine and `ssh <host>` for another. The command is
     read the way the shell reads it (lib/shellwords.py): split into simple
@@ -95,7 +98,8 @@ def _operations(command, where="", depth=0):
     On another machine git counts only as the command that is run. ssh joins its
     words with spaces, so `ssh host grep "git commit" f` arrives there as `grep
     git commit f`, and looking at every position would stop a search. The short
-    call is stopped there too: it is a commit, and its path says so.
+    call is stopped there and here: it is a commit, and its path says so. The
+    helper's own run of it under a grant is no tool call and never comes here.
 
     Until vdm-git 2.15.10 the matcher cut "inert" text with regexes that did not
     follow the quoting, and each cut could throw away the commit after it: a
@@ -103,7 +107,9 @@ def _operations(command, where="", depth=0):
     apostrophe inside "…" pairing with the next '…'. `git -C <dir> commit`,
     `'git' commit` and `bash -c 'git commit'` were never matched at all
     (Sidetrack #18, docs/tasks/crystal-wake/workitem.md). A command whose quotes
-    do not close cannot be split into words; then a mention is enough to stop.
+    do not close cannot be split into words; then a mention is enough to stop,
+    and ("unread", <subcommand>) goes into `seen`, a set, when the caller gives
+    one. A short call run here goes there as ("short", "commit").
     """
     ops = [op for op, _, _ in BLOCKED_OPERATIONS]
     try:
@@ -111,16 +117,22 @@ def _operations(command, where="", depth=0):
     except ValueError:
         commands = None
     if commands is None:
-        return {(op, where) for op in ops if _mentions(command, op)}
+        mentioned = {op for op in ops if _mentions(command, op)}
+        if seen is not None:
+            seen |= {("unread", op) for op in mentioned}
+        return {(op, where) for op in mentioned}
     found = set()
     for argv, fed in commands:
+        k = command_word(argv)[0]
+        if k is not None:  # None: assignments alone, their substitutions are read below
+            run = shell_source(argv, k) if os.path.basename(argv[k]) in SHELLS else ("file", argv[k])
+            if run[0] == "file" and _SHORT_CALL.search(run[1]):
+                found.add(("commit", where))
+                if seen is not None and not where:
+                    seen.add(("short", "commit"))
         if where:
-            at, k, subcommands = where, command_word(argv)[0], set()
-            if k is not None:  # None: assignments alone, their substitutions are read below
-                subcommands = set(_git_subcommands(argv, only=k))
-                run = shell_source(argv, k) if os.path.basename(argv[k]) in SHELLS else ("file", argv[k])
-                if run[0] == "file" and _SHORT_CALL.search(run[1]):
-                    found.add(("commit", where))
+            at = where
+            subcommands = set() if k is None else set(_git_subcommands(argv, only=k))
         else:
             # Bare words after the host are read at every position, as here: none
             # of them has lost its quotes yet. The joined text is read below.
@@ -129,7 +141,7 @@ def _operations(command, where="", depth=0):
             subcommands = set(_git_subcommands(call[1] if call else argv))
         found |= {(op, at) for op in ops if op in subcommands}
         for script, there in inner_scripts(argv, fed):
-            found |= _operations(script, there or where, depth + 1)
+            found |= _operations(script, there or where, depth + 1, seen)
     return found
 
 
@@ -766,6 +778,29 @@ def build_commit_granted(command):
     ])
 
 
+def build_short_refusal(granted, command):
+    """For git-guard's short call run by the assistant on this machine: it is the
+    commit the line was handed off for. Under a grant too — the prep commits
+    itself, and a line it left for the user changes the grant, or was left by a
+    prep that was cut short: field case 2026-12-20, twice, `git-guard-prepare … |
+    head` ended the helper before its commit, and the session ran the short call
+    (docs/tasks/bash-kill-guard, DL #13)."""
+    move = ([
+        "This project lets the assistant commit, and the prep makes that commit itself. A line is",
+        "left waiting when the prep was cut short — its output piped into `head` ends it before the",
+        "commit. Run it again, whole, with no pipe after it:",
+        "",
+        "    git-guard-prepare --supersede \"<subject>\" -- <paths>",
+        "",
+        "If it says the commit changes the grant, the line is the user's to run: hand it off.",
+    ] if granted else [
+        "A short call is the commit the user was handed: they run it, not the assistant. End the",
+        "turn with it, on a line of its own, and wait.",
+    ])
+    return "\n".join(["", "git-guard: BLOCKED — git-guard's short call is a `git commit`.", "",
+                      f"Command: {command}", "", *move, ""])
+
+
 def build_push_refusal(why, command):
     return "\n".join([
         "",
@@ -810,6 +845,19 @@ def build_ssh_refusal(op_name, where, command):
     ])
 
 
+def unread_note(op):
+    """The way out when the words alone stopped the command: they may be text in
+    an argument, and nothing here can tell — `bash -c` runs what is quoted
+    (docs/tasks/git-guard-fallback-dotted-word, DL #2)."""
+    return "\n".join([
+        "This command could not be read as the shell reads it (a quote that never closes, or too",
+        f"deep a nesting), so it was stopped by the words `git` and `{op}` in it. If they are only",
+        "text — a message, a letter, a note — write the text to a file and pass the file, so the",
+        "command does not carry the words; or close the quote.",
+        "",
+    ])
+
+
 def main():
     try:
         input_data = json.load(sys.stdin)
@@ -830,13 +878,15 @@ def main():
         cwd = None
 
     grant = None  # asked only when a commit or a push is in the command
-    operations = _operations(command)
+    seen = set()
+    operations = _operations(command, seen=seen)
     for op_subcommand, op_name, reason in BLOCKED_OPERATIONS:
         wheres = {where for op, where in operations if op == op_subcommand}
         if not wheres:
             continue
+        note = unread_note(op_subcommand) if ("unread", op_subcommand) in seen else ""
         if any(wheres):
-            print(build_ssh_refusal(op_name, max(wheres), command), file=sys.stderr)
+            print(build_ssh_refusal(op_name, max(wheres), command) + note, file=sys.stderr)
             sys.exit(2)
         if grant is None:
             grant = committed_grant(cwd)
@@ -844,12 +894,15 @@ def main():
             why = push_refusal(command) or push_target_refusal(command, cwd) or push_config_refusal(cwd)
             if why is None:
                 continue
-            print(build_push_refusal(why, command), file=sys.stderr)
+            print(build_push_refusal(why, command) + note, file=sys.stderr)
+            sys.exit(2)
+        if op_subcommand == "commit" and ("short", "commit") in seen:
+            print(build_short_refusal("commit" in grant, command) + note, file=sys.stderr)
             sys.exit(2)
         if op_subcommand == "commit" and "commit" in grant:
-            print(build_commit_granted(command), file=sys.stderr)
+            print(build_commit_granted(command) + note, file=sys.stderr)
             sys.exit(2)
-        print(build_block_message(op_name, reason, command), file=sys.stderr)
+        print(build_block_message(op_name, reason, command) + note, file=sys.stderr)
         sys.exit(2)
 
     sys.exit(0)

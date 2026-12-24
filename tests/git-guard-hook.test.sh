@@ -174,6 +174,32 @@ payload "ssh box.example.com 'cd /x && git status && git ls-remote origin'" "$FG
 OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-sshread.json" 2>&1); RC=$?
 eq "a read over ssh passes" 0 "$RC"
 
+# The short call run by the assistant here (2026-12-20, twice): a commit, under
+# the grant or not, and each refusal names its own move.
+payload "sh ~/.local/state/vdm-git/sh/1700000000-1.sh | tail -4" "$FX" "$TMP/p-short.json"
+OUT=$(cd "$FX" && bash "$HOOK" < "$TMP/p-short.json" 2>&1); RC=$?
+eq "RED: a short call run by the assistant is stopped" 2 "$RC"
+says "RED: …it is the user's to run" "$OUT" "they run it, not the assistant"
+payload "sh ~/.local/state/vdm-git/sh/1700000000-1.sh | tail -4" "$FG" "$TMP/p-gshort.json"
+OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-gshort.json" 2>&1); RC=$?
+eq "RED: …under the grant too" 2 "$RC"
+says "RED: …where the prep, run whole, commits itself" "$OUT" "git-guard-prepare --supersede"
+
+# A command that cannot be read is stopped by its words alone, and those may be
+# text: a message in an argument naming `git commit` (2026-11-16). The reading
+# stays — `bash -c` runs what is quoted — and the refusal names the way out.
+payload "notify --done 'fixed: $cmd now works" "$FX" "$TMP/p-unread.json"
+OUT=$(cd "$FX" && bash "$HOOK" < "$TMP/p-unread.json" 2>&1); RC=$?
+eq "a command that cannot be read and names a commit is stopped" 2 "$RC"
+says "RED: …saying it went by the words" "$OUT" "could not be read"
+says "RED: …and what to do when they are only text" "$OUT" "write the text to a file"
+payload "notify --done 'fixed: $pcmd now works" "$FG" "$TMP/p-unread-push.json"
+OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-unread-push.json" 2>&1); RC=$?
+eq "…a push too, under the grant" 2 "$RC"
+says "RED: …with the same way out" "$OUT" "write the text to a file"
+OUT=$(cd "$FX" && bash "$HOOK" < "$TMP/p-commit.json" 2>&1)
+says_not "a commit that was read gets no such advice" "$OUT" "write the text to a file"
+
 FW="$TMP/grant-tree"
 mkdir -p "$FW/.claude"
 ( cd "$FW" && git init -q . && git config user.email t@t && git config user.name t ) >/dev/null 2>&1

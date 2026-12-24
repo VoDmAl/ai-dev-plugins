@@ -127,7 +127,9 @@ user's word, never inferred: `git-guard.assistant` in `.claude/vdm-plugins.json`
   NOT COMMITTED, stop, show the user `git show --stat`, and make no commit of your own in this session until they
   say so. Never `--no-verify`. While it runs the line, the helper marks it with its pid (`.running`), and
   `--pending` and the reminder do not name it as waiting: hand nothing off while the prep is still running. In a project whose pre-commit hook is slow, give the prep's Bash call a long
-  timeout or run it in the background.
+  timeout or run it in the background. Read its output whole: piped into `head`, the prep is cut off before its
+  commit and leaves a line waiting. Then run it again with `--supersede` and no pipe; the short call it left is
+  refused to you, with the grant as without it.
 - **Push, granted:** a plain `git push [remote] [branch]` run as its own command goes through the hook. What it
   may carry is a list of what is allowed, because git takes any unambiguous prefix of a long option (`--forc` is
   `--force`): options only from `-u`/`--set-upstream`, `--tags`, `--follow-tags`, `-q`, `-v`, `-n`/`--dry-run`,
@@ -539,6 +541,8 @@ still stop at its first line.
   check dates from `/tmp`, where a directory found later may have been made by
   someone else, and stays for `GIT_GUARD_SHORT_DIR`, which moves it (tests).
   Failing it, no short call exists and the full line stands.
+- **You never run it.** The short call is a `git commit`, and the hook stops it
+  in your Bash call like one, naming the move. Reading the script passes.
 - **Once its commit lands, the script cannot run again** (the owner, 23.10: a
   script that removes itself once run). It puts a stub in its own place that
   prints `git-guard: this line is void — already committed as <sha>` and exits 1,
@@ -563,8 +567,9 @@ owner's machines sync, and not a cache, which anything may clean.
 
 - **What the OS cleaned, the helper cleans.** At every prep, another session's
   line unused for 30 days is retired as expired (`GIT_GUARD_EXPIRE_DAYS`), and
-  records of a line's death that old go. Your own session's lines are not
-  touched: a prep replaces them.
+  records of a line's death that old go. An empty session directory goes after
+  an hour, not at once: a neighbour's prep makes its own a moment before writing
+  into it. Your own session's lines are not touched: a prep replaces them.
 - **A line that dies says why.** Whatever the helper deletes leaves a one-line
   record beside it, and a stub in place of the short call prints the same line:
   replaced by a newer line, already committed as `<sha>`, nothing left to commit,
