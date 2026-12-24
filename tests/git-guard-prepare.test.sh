@@ -2039,6 +2039,15 @@ for bit in assume-unchanged skip-worktree; do
   expect_eq "RED: …and nothing is committed" "$before" "$(git rev-parse HEAD)"
   out=$("$PREP" --supersede "[*] beside it" -- a.txt 2>&1)
   expect_eq "…while a list without it commits" "a.txt" "$(changed_in_head)"
+  # A link to an identical copy: hash-object follows it, git commits the link.
+  before=$(git rev-parse HEAD)
+  git show HEAD:.claude/vdm-plugins.json > tmp/copy.json; ln -sf ../tmp/copy.json .claude/vdm-plugins.json
+  out=$("$PREP" --supersede "[*] a link under $bit" -- . 2>&1)
+  expect_says "RED: …a link to a copy of the config too" "$out" "the grant changes only by the user"
+  expect_eq "RED: …and nothing is committed" "$before" "$(git rev-parse HEAD)"
+  rm .claude/vdm-plugins.json; mv .claude tmp/claude; cp tmp/copy.json tmp/claude/vdm-plugins.json; ln -s tmp/claude .claude
+  out=$("$PREP" --supersede "[*] a linked directory under $bit" -- .claude/vdm-plugins.json theirs.txt 2>&1)
+  expect_eq "…nor is it when its directory is a link" "$before" "$(git rev-parse HEAD)"
 done
 
 printf '\n=== a cut output does not cut the commit ===\n'

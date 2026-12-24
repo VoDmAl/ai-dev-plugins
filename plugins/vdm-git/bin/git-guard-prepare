@@ -2365,6 +2365,8 @@ takes_config() {
   for cfg in .claude/vdm-plugins.json .qwen/vdm-plugins.json; do
     case $'\n'"$out"$'\n' in *$'\n'"$cfg"$'\n'*) ;; *) continue ;; esac
     want=$(git -C "$repo_root" rev-parse -q --verify "HEAD:$cfg" 2>/dev/null) || return 0
+    # A link is committed as a link, and hash-object reads what it points to.
+    { [ -f "$repo_root/$cfg" ] && [ ! -L "$repo_root/$cfg" ] && [ ! -L "$repo_root/${cfg%/*}" ]; } || return 0
     got=$(git -C "$repo_root" hash-object -- "$cfg" 2>/dev/null) || return 0
     [ "$got" = "$want" ] || return 0
   done
