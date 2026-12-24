@@ -144,6 +144,8 @@ CASES = [
     (True,  "short call in live backquotes, unreadable", "echo `sh ~/.local/state/vdm-git/sh/1700000000-1.sh` 'x"),
     (False, "a short call read on stdin",    "head -3 < ~/.local/state/vdm-git/sh/1700000000-1.sh"),
     (False, "listing its directory",         "cd ~/.local/state/vdm-git/sh && sh /x/list.sh"),
+    (True,  "short call named with its machine", "sh ~/.local/state/vdm-git/sh/1700000000-1.run-on-one.sh"),
+    (True,  "…from its directory",           "cd ~/.local/state/vdm-git/sh && sh ./1700000000-1.run-on-imac-one.sh"),
     (False, "reading a short call",          "cat ~/.local/state/vdm-git/sh/1700000000-1.sh | head -30"),
     (False, "a short call as text",          "echo 'sh ~/.local/state/vdm-git/sh/1700000000-1.sh'"),
     (False, "a short call in a letter",      "cat > r.md <<'E'\nsh ~/.local/state/vdm-git/sh/1700000000-1.sh\nE"),

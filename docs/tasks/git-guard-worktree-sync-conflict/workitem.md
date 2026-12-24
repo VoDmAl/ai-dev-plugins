@@ -5,7 +5,7 @@ description: "Подготовка коммита называет копию <�
 status: ready
 session-type: prd-work
 created: 2026-10-30
-last-updated: 2026-11-19
+last-updated: 2026-12-24
 relates-to:
   - "[[git-guard-sync-conflicts/workitem|git-guard-sync-conflicts]]"
   - "[[git-guard-sync-lag/workitem|git-guard-sync-lag]]"
@@ -105,7 +105,7 @@ Sidetrack #4.
 
 ### #1. Окно между подготовкой и запуском строки
 
-**Status:** open
+**Status:** resolved 2026-12-24 — vdm-git 2.38.0, `git-guard-commit-off-branch` DL #6: строка ищет копию ссылки ветки при запуске. Копию рядом с файлом рабочего дерева она не ищет: это Цель здесь
 **Возникло в:** разбор письма, 2026-10-30
 Строка коммита может ждать часами; копия, появившаяся после подготовки, её не остановит — в строке есть
 только `[ -f … ]` и `git diff --exit-code`. Решить, стоит ли окно отдельной проверки (в строке или в
@@ -122,7 +122,7 @@ Sidetrack #4.
 
 ### #3. Ссылку ветки унесло в копию уже после коммита — push ушёл без коммита
 
-**Status:** open
+**Status:** resolved 2026-12-24 — vdm-git 2.38.0, `git-guard-commit-off-branch` DL #4: вместо сверки сразу после коммита и перед push выпавший коммит называет напоминание на каждом сообщении. `index.lock` вынесен в Sidetrack #6
 **Возникло в:** письмо агента машин `git-guard-ref-sync-conflict`, 2026-11-03 (сессия intercom; письмо в
 `~/.claude/vdm/intercom/ai-dev-plugins/_done/` после ответа, пересказ)
 Соседний репозиторий, `.git` едет Syncthing'ом между двумя машинами. Владелец запустил выданную строку коммита
@@ -178,15 +178,23 @@ UserPromptSubmit по файлам, тронутым в сессии. У echelon
 
 **Status:** open
 
+### #6. `.git/index.lock`, приехавший с другой машины
+
+**Status:** open
+**Возникло в:** Sidetrack #3, третье предложение письма; отделено 2026-12-24, выпуск 2.38.0 его не трогает
+`git add` отказывает, как при живом git, а процесса git на этой машине нет. Решить, называть ли «замок с соседней машины» и где:
+хук на `git add`, `--check` или подготовка.
+
 ## Next actions
 
 - [ ] Сверить правило имён Syncthing (`<основа>.sync-conflict-…<расш>`; файл без расширения, dotfile, `a.tar.gz`) с исходником Syncthing до теста
 - [ ] Red-тесты в `tests/git-guard-prepare.test.sh`: копия рядом с коммитимым файлом → выход 1, копия названа; то же в `--check`; копия рядом с незатронутым файлом → как раньше; явный `-- <path>`; удалённый путь
 - [ ] Проверка в `git-guard-prepare` после сборки списка путей; цена — один глоб на каталог
 - [ ] Бамп vdm-git (MINOR), marketplace, `PROJECT_CHANGELOG.md`, дрейф `docs/model/suite.md`, текст скила guard
-- [ ] Sidetrack #1: решить, нужна ли проверка копии в окне между подготовкой и запуском строки
+- [x] Sidetrack #1: решить, нужна ли проверка копии в окне между подготовкой и запуском строки — 2026-12-24, vdm-git 2.38.0
 - [ ] Sidetrack #2: решить, называть ли копию рядом с активным workitem на старте сессии (`crystal-hydrate`)
-- [ ] Sidetrack #3: решить по трём открытым предложениям письма о ссылке ветки, унесённой в копию после коммита (сверка HEAD в строке, перед push, `index.lock` с другой машины)
+- [x] Sidetrack #3: решить по трём открытым предложениям письма о ссылке ветки, унесённой в копию после коммита (сверка HEAD в строке, перед push, `index.lock` с другой машины) — 2026-12-24, vdm-git 2.38.0; `index.lock` — Sidetrack #6
+- [ ] Sidetrack #6: решить, называть ли `index.lock` с другой машины и где
 - [ ] Outcome to агент машин after Sidetrack #3: intercom reply git-guard-ref-sync-conflict --slug git-guard-ref-sync-conflict-done --done "<what was done>" --link <commit> --ball "nobody — closed"
 - [ ] Sidetrack #4: решить, где закрывается ждущая строка другой машины по тем же путям — здесь, в `git-guard-staged-neighbour-sweep` или в `git-guard-line-other-machine`
 - [ ] Outcome to агент машин after the release: intercom reply git-guard-sync-conflict-sibling --slug git-guard-sync-conflict-sibling-done --done "<what was done>" --link <commit> --ball "nobody — closed"

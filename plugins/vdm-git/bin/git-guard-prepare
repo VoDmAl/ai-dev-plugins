@@ -68,6 +68,7 @@
 #     <scope>/<repo>-<branch>-commit-<token>.blobs   "<path>\t<staged blob>" per path, NUL-separated
 #     <scope>/<repo>-<branch>-commit-<token>.staged  what those paths have staged against HEAD (a session's prep)
 #     <scope>/<repo>-<branch>-commit-<token>.base    the directory the paths are named from
+#     <scope>/<repo>-<branch>-commit-<token>.ran     the commit its short call made
 #     <scope>/<repo>-<branch>-commit-<token>.running the helper's pid while it runs the line itself (a granted commit)
 #
 # One form without a pathspec. A path untracked with `git rm --cached` and still
@@ -259,7 +260,8 @@
 #   «если она дальше чем … сотня-полторы строк то ее надо упаковывать в
 #   короткий bash вызов и дублировать».
 #
-#   So every prep also writes the line into `$SHORT_DIR/<token>.sh`, whose call
+#   So every prep also writes the line into `$SHORT_DIR/<token>.run-on-<machine>.sh`
+#   (the name: "A line belongs to the machine it was prepared on"), whose call
 #   is `sh <that script>`, and prints the call on stdout as a second line, a
 #   shell comment (`# short call: sh …`): the assistant takes it from there and
 #   builds nothing (docs/tasks/git-guard-line-handoff, DL #1). Not on stderr: a
@@ -333,6 +335,37 @@
 #   the work tree only when every path is found there, and otherwise waits as it
 #   did. (docs/tasks/git-guard-line-taken-by-other-commit, DL #3)
 #
+# A commit that dropped out of the branch
+#   When .git travels between two machines, a commit can leave the branch minutes
+#   after it was made: both machines committed on one parent, Syncthing kept one
+#   branch ref and laid the other beside it as `refs/heads/<br>.sync-conflict-*`.
+#   Field cases (the access layer, 2026-11-03 and 11-05): the copy came 8.5 and 17
+#   minutes after the commits, so a check right after `git commit` answered "in the
+#   branch" and was right. The line's own message was then nowhere in the branch's
+#   history, and --pending, the reminder and --verify-last said the line had never
+#   been run; one that waited meanwhile committed on top.
+#
+#   So: (1) prep_state has a state of its own, `dropped <sha>`: the message is found
+#   in a conflict copy of a branch ref, or the short call recorded its commit
+#   (`.ran`) and that is not in HEAD — which still tells after the copy was removed
+#   by hand. --pending exits 6 with the commit and `git cherry-pick`. (2) The line
+#   looks for a copy when it runs, commits nothing and names it. (3) --ref-copies
+#   says what each copy holds; the reminder asks it on every prompt while a copy
+#   lies there, whether or not a line is on record — found by a glob, so without
+#   copies no process is added. (docs/tasks/git-guard-commit-off-branch, DL #4–#6)
+#
+# A line belongs to the machine it was prepared on
+#   Its files are in a state directory that is not synced, on purpose. Run on the
+#   owner's other machine, the short call ended in the shell's "No such file" and
+#   the full line said "deleted outside git-guard", which was false (the access
+#   layer, 2026-11-11, twice in a day). It does not commit there: a commit on the
+#   second machine while the first works on the same tree is the race above. The
+#   full line, its message file missing, compares machines before it blames anyone.
+#   The short call cannot run there at all, so the machine stands in the script's
+#   name, `<token>.run-on-<machine>.sh`, and the shell's own error names it. The
+#   name is the owner's for the machine (VDX_HOST), else the system's.
+#   (docs/tasks/git-guard-line-other-machine, DL #2)
+#
 # Exit codes:
 #   0 success
 #   1 missing message / not a git repo / write failed / nothing staged /
@@ -379,9 +412,32 @@ shell_quote() {
 
 # ------------------------------------------------------------ sidecar files
 #
+# machine_names — sets MACHINE to what the owner calls this machine (VDX_HOST,
+# else its system name) and NODE to the system name without the domain, which
+# changes with the network. Both end up in a path and in a shell pattern.
+MACHINE="" NODE=""
+machine_names() {
+  NODE=$(uname -n 2>/dev/null || true); NODE=${NODE%%.*}
+  NODE=${NODE//[!A-Za-z0-9_-]/-}
+  MACHINE=${VDX_HOST:-}
+  MACHINE=${MACHINE//[!A-Za-z0-9_-]/-}
+  MACHINE=${MACHINE:-${NODE:-another-machine}}
+}
+
 # short_script <stem> — the short call's script of that prep: named by the
-# prep's own token, so it is as unique as the message file and dies with it.
-short_script() { printf '%s/%s.sh' "$SHORT_DIR" "${1##*-commit-}"; }
+# prep's own token, so it is as unique as the message file and dies with it, and
+# by the machine it runs on ("A line belongs to the machine…" in the header). One
+# already there is found whatever machine name it carries: the environment of the
+# prep may have had VDX_HOST and the caller's not, and before vdm-git 2.38.0 the
+# name was the token alone.
+short_script() {
+  local root="$SHORT_DIR/${1##*-commit-}" f
+  for f in "$root".run-on-*.sh "$root.sh"; do
+    { [ -e "$f" ] || [ -L "$f" ]; } && { printf '%s' "$f"; return 0; }
+  done
+  [ -n "$MACHINE" ] || machine_names
+  printf '%s.run-on-%s.sh' "$root" "$MACHINE"
+}
 
 # short_dir_ok <dir> — the directory is this user's own: a real directory, not
 # a symlink, owned by the user, writable by nobody else. Asked by the writer
@@ -443,7 +499,7 @@ grant_has() { case $'\n'"$1"$'\n' in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 
 rm_trio() {
   local s why_line
   s=$(short_script "$1")
-  rm -f "$1.txt" "$1.paths" "$1.meta" "$1.dels" "$1.blobs" "$1.base" "$1.running" "$1.staged" "$1.before" "$s"
+  rm -f "$1.txt" "$1.paths" "$1.meta" "$1.dels" "$1.blobs" "$1.base" "$1.running" "$1.ran" "$1.staged" "$1.before" "$s"
   [ -n "${2:-}" ] || return 0
   why_line="git-guard: this line is void — $2; ${3:-ask for a new one}"
   printf '%s\n' "$why_line" > "$1.gone" 2>/dev/null || true
@@ -474,7 +530,7 @@ housekeep() {
   done < <(find "$STATE_DIR" -maxdepth 2 -type f -name '*-commit-*' -mtime +"$EXPIRE_DAYS" 2>/dev/null)
   if short_dir_ok "$SHORT_DIR"; then
     while IFS= read -r f; do
-      tok="${f##*/}"; tok="${tok%.sh}"
+      tok="${f##*/}"; tok="${tok%%.*}"
       [ -n "$(find "$STATE_DIR" -maxdepth 2 -type f -name "*-commit-$tok.txt" 2>/dev/null | head -n 1)" ] && continue
       rm -f "$f"
     done < <(find "$SHORT_DIR" -maxdepth 1 -type f -name '*.sh' -mtime +"$EXPIRE_DAYS" 2>/dev/null)
@@ -511,6 +567,8 @@ norm_msg() { sed -e 's/[[:space:]]*$//' | cat -s | sed -e '/./,$!d'; }
 # prep_state <stem> <head> — what became of one prep. Prints one of:
 #   pending         no commit carries its message yet: the line is unrun
 #   consumed <sha>  <sha> is the commit its line produced
+#   dropped <sha>   the line ran and made <sha>, and the branch does not have it
+#                   (see "A commit that dropped out of the branch")
 #   spent           no commit carries its message, and its line has nothing
 #                   left to commit (see "A line with nothing left to commit")
 #   unknown         cannot say — the record is incomplete, or history was
@@ -524,26 +582,163 @@ norm_msg() { sed -e 's/[[:space:]]*$//' | cat -s | sed -e '/./,$!d'; }
 # message, among the commits made on top of the prep's HEAD — before `spent` is
 # asked, which our own commit makes true as well.
 prep_state() {
-  local stem="$1" head="$2" recorded want rec sha body
+  local stem="$1" head="$2" recorded want ran="" in_head=1
   if [ ! -f "$stem.meta" ] || [ ! -f "$stem.txt" ] || [ ! -f "$stem.paths" ]; then
     echo unknown; return 0
   fi
   recorded=$(cat "$stem.meta" 2>/dev/null || echo "")
+  want=""
   if [ "$recorded" != "$head" ]; then
     [ -n "$recorded" ] || { echo unknown; return 0; }
-    git merge-base --is-ancestor "$recorded" HEAD 2>/dev/null || { echo unknown; return 0; }
-
+    git merge-base --is-ancestor "$recorded" HEAD 2>/dev/null || in_head=0
     want=$(norm_msg < "$stem.txt")
-    while IFS= read -r -d '' rec; do
-      sha=${rec%%$'\n'*}
-      body=${rec#*$'\n'}
-      if [ "$(printf '%s' "$body" | norm_msg)" = "$want" ]; then
-        echo "consumed $sha"; return 0
-      fi
-    done < <(git log -z --ancestry-path --max-count=200 --format='%H%n%B' \
-               "$recorded..HEAD" 2>/dev/null || true)
+    if [ "$in_head" -eq 1 ]; then
+      by_message "$want" --ancestry-path "$recorded..HEAD"
+      [ -z "$FOUND" ] || { echo "consumed $FOUND"; return 0; }
+    fi
   fi
+  ref_copies
+  if [ ${#COPIES[@]} -gt 0 ] && [ -n "$recorded" ]; then
+    [ -n "$want" ] || want=$(norm_msg < "$stem.txt")
+    in_copy "$want" "$recorded"
+    [ -z "$FOUND" ] || { echo "dropped $FOUND"; return 0; }
+  fi
+  # What the short call recorded. Outside HEAD, and not dropped: a commit another
+  # branch holds (the line ran after `git switch -c`), and one the user replaced —
+  # amended with other words, replayed on another parent — whose content, or whose
+  # message, is in HEAD.
+  if [ -f "$stem.ran" ]; then
+    IFS= read -r ran < "$stem.ran" || true
+    if [ -n "$ran" ] && [ "$ran" != "$recorded" ] && git cat-file -e "$ran^{commit}" 2>/dev/null \
+       && ! git merge-base --is-ancestor "$ran" HEAD 2>/dev/null && ! on_a_branch "$ran"; then
+      [ -n "$want" ] || want=$(norm_msg < "$stem.txt")
+      by_message "$want" "$ran..HEAD"
+      if [ -z "$FOUND" ] && ! landed "$stem"; then echo "dropped $ran"; return 0; fi
+    fi
+  fi
+  [ "$in_head" -eq 1 ] || { echo unknown; return 0; }
   if is_spent "$stem"; then echo spent; else echo pending; fi
+}
+
+# by_message <message, normalised> <git log arguments> — sets FOUND to the newest
+# of those commits that carries the message, or to nothing.
+FOUND=""
+by_message() {
+  local want="$1" rec; shift
+  FOUND=""
+  while IFS= read -r -d '' rec; do
+    if [ "$(printf '%s' "${rec#*$'\n'}" | norm_msg)" = "$want" ]; then
+      FOUND=${rec%%$'\n'*}; return 0
+    fi
+  done < <(git log -z --max-count=200 --format='%H%n%B' "$@" 2>/dev/null || true)
+}
+
+# on_a_branch <sha> — a live local branch holds the commit. A conflict copy lies in
+# refs/heads and reads as a branch to git; it is none.
+on_a_branch() {
+  git for-each-ref --contains "$1" --format='%(refname)' refs/heads 2>/dev/null | grep -qv '\.sync-conflict-'
+}
+
+# common_at <top> — sets GIT_COMMON to the .git that work tree shares with its
+# worktrees, read from the files git itself reads: no process, since the reminder
+# asks on every prompt.
+GIT_COMMON=""
+common_at() {
+  local g="$1/.git" l=""
+  if [ -f "$g" ]; then
+    IFS= read -r l < "$g" || true
+    g=${l#gitdir: }
+    case "$g" in /*) ;; *) g="$1/$g" ;; esac
+  fi
+  if [ -f "$g/commondir" ]; then
+    IFS= read -r l < "$g/commondir" || true
+    case "$l" in /*) g=$l ;; *) g="$g/$l" ;; esac
+  fi
+  GIT_COMMON=$g
+}
+
+# ref_copies — sets COPIES to the Syncthing conflict copies of branch refs in
+# GIT_COMMON. A glob, for the same reason; a branch name has at most three slashes
+# here, a deeper one is still seen by the prep and by the line, which use find.
+COPIES=()
+ref_copies() {
+  local f h
+  COPIES=()
+  [ -n "$GIT_COMMON" ] || return 0
+  h="$GIT_COMMON/refs/heads"
+  for f in "$h"/*.sync-conflict-* "$h"/*/*.sync-conflict-* "$h"/*/*/*.sync-conflict-* "$h"/*/*/*/*.sync-conflict-*; do
+    [ -f "$f" ] && COPIES+=("$f")
+  done
+  return 0
+}
+
+# in_copy <message> <recorded HEAD> — sets FOUND to the commit with that message
+# which a conflict copy of the CURRENT branch's ref holds and the branch does not.
+# Another branch's copy is not asked: a commit it holds may be in that branch.
+in_copy() {
+  local f sha br
+  FOUND=""
+  br=$(git symbolic-ref --quiet --short HEAD 2>/dev/null) || return 0
+  for f in "${COPIES[@]}"; do
+    case "$f" in "$GIT_COMMON/refs/heads/$br.sync-conflict-"*) ;; *) continue ;; esac
+    sha=""; IFS= read -r sha < "$f" || true
+    case "$sha" in ''|*[!0-9a-f]*) continue ;; esac
+    by_message "$1" --ancestry-path "$2..$sha" --not HEAD
+    [ -z "$FOUND" ] || return 0
+  done
+}
+
+# ref_copy_says <copy> — what a conflict copy of a branch ref holds and what to do
+# with it, two lines: the commit and where it stands, and the move. One reading for
+# the prep's refusal, --ref-copies and the reminder. The commits missing from the
+# branch are listed, not the copy's tip alone: one machine may have made several,
+# and a cherry-pick of the last leaves the rest behind. `git cherry` knows one
+# already brought back by its patch.
+ref_copy_says() {
+  local copy="$1" rel br sha short subject live lost n
+  rel=${copy#"$GIT_COMMON"/}
+  br="${rel#refs/heads/}"; br="${br%%.sync-conflict-*}"
+  sha=$(head -n 1 "$copy" 2>/dev/null | tr -d '[:space:]')
+  if [ -z "$sha" ] || ! git cat-file -e "$sha^{commit}" 2>/dev/null; then
+    printf 'holds no commit this repository knows\ncompare it with refs/heads/%s, then delete it\n' "$br"
+    return 0
+  fi
+  short=$(git rev-parse --short "$sha")
+  subject=$(git log -1 --format=%s "$sha" 2>/dev/null)
+  # Existence by `rev-parse --verify`, not `show-ref --verify`: the latter also
+  # fails — loudly, past --quiet — on a branch whose own commit has not arrived
+  # yet, and that is not a branch that is gone.
+  live=$(git rev-parse --verify -q "refs/heads/$br" 2>/dev/null || true)
+  if [ -z "$live" ]; then
+    printf 'commit %s "%s" — branch %s no longer exists\nrecover it: git branch <name> %s, then delete the copy\n' "$short" "$subject" "$br" "$short"
+  elif ! git cat-file -e "$live^{commit}" 2>/dev/null; then
+    printf 'commit %s "%s" — branch %s points to %s, which has not arrived yet\nwait until `git cat-file -e %s` succeeds and run again; only then can this copy be judged\n' "$short" "$subject" "$br" "${live:0:7}" "$live"
+  elif git merge-base --is-ancestor "$sha" "refs/heads/$br" 2>/dev/null; then
+    printf 'commit %s "%s" — in %s: nothing lost\ndelete the copy\n' "$short" "$subject" "$br"
+  else
+    lost=$(git cherry "refs/heads/$br" "$sha" 2>/dev/null || true)
+    if [ -n "$lost" ] && ! printf '%s\n' "$lost" | grep -q '^+'; then
+      printf 'commit %s "%s" — already back in %s, as another commit with the same change\ndelete the copy\n' "$short" "$subject" "$br"
+      return 0
+    fi
+    lost=$(printf '%s\n' "$lost" | sed -n 's/^+ //p' | while IFS= read -r n; do git rev-parse --short "$n"; done | tr '\n' ' ')
+    lost=${lost% }
+    printf 'commit %s "%s" — not in %s: a dropped commit\n' "$short" "$subject" "$br"
+    # `git cherry` lists no merge commit; then only a merge brings it back.
+    if [ -n "$lost" ]; then
+      printf 'bring it back before a new one lands on top: on %s, git cherry-pick %s   (or git merge %s), then delete the copy\n' "$br" "$lost" "$short"
+    else
+      printf 'bring it back before a new one lands on top: on %s, git merge %s, then delete the copy\n' "$br" "$short"
+    fi
+  fi
+}
+
+# dropped_why <sha> — the third state in words, for --pending and --verify-last.
+dropped_why() {
+  local short br
+  short=$(git rev-parse --short "$1" 2>/dev/null || printf '%.7s' "$1")
+  br=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || echo HEAD)
+  printf 'it was run, and its commit %s is not in %s: another machine'"'"'s commit took its place in the branch, unless it was undone on purpose. Bring it back: git cherry-pick %s. Do not run the line again' "$short" "$br" "$short"
 }
 
 # spent_base <stem> — the directory the prep's paths are named from: its `.base`,
@@ -597,27 +792,34 @@ is_spent() {
   return 0
 }
 
-# spent_why <stem> — why a spent line is void, two lines: the reason, and what
-# to do next (for rm_trio). Its content is in HEAD when every blob it staged is
-# HEAD's and every path it untracked is gone from HEAD; then the commit named is
-# the one that last changed its paths. Otherwise the content went elsewhere.
-spent_why() {
-  local stem="$1" b top rec p want got landed=1 last ps=()
+# landed <stem> — true when what the prep staged is in HEAD: every blob it staged
+# is HEAD's, and every path it untracked is gone from there.
+landed() {
+  local stem="$1" b top rec p want got
   b=$(spent_base "$stem"); [ -n "$b" ] || b=$(pwd)
   top=$(git -C "$b" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$b")
   if [ -f "$stem.blobs" ]; then
     while IFS= read -r -d '' rec; do
       p="${rec%%$'\t'*}"; want="${rec#*$'\t'}"
       got=$(git -C "$top" rev-parse -q --verify "HEAD:$p" 2>/dev/null || true)
-      [ "$got" = "$want" ] || { landed=0; break; }
+      [ "$got" = "$want" ] || return 1
     done < "$stem.blobs"
   fi
-  if [ "$landed" -eq 1 ] && [ -f "$stem.dels" ]; then
+  if [ -f "$stem.dels" ]; then
     while IFS= read -r -d '' p; do
-      git -C "$top" cat-file -e "HEAD:$p" 2>/dev/null && { landed=0; break; }
+      git -C "$top" cat-file -e "HEAD:$p" 2>/dev/null && return 1
     done < "$stem.dels"
   fi
-  if [ "$landed" -eq 1 ]; then
+  return 0
+}
+
+# spent_why <stem> — why a spent line is void, two lines: the reason, and what
+# to do next (for rm_trio). Its content is in HEAD (landed): the commit named is
+# the one that last changed its paths. Otherwise the content went elsewhere.
+spent_why() {
+  local stem="$1" b p last ps=()
+  b=$(spent_base "$stem"); [ -n "$b" ] || b=$(pwd)
+  if landed "$stem"; then
     while IFS= read -r -d '' p; do ps+=("$p"); done < "$stem.paths"
     last=$(git -C "$b" log -1 --format='%h «%s»' HEAD -- ${ps[@]+"${ps[@]}"} 2>/dev/null || true)
     printf 'nothing left to commit: what it prepared is in HEAD already%s\n' "${last:+, last changed by $last}"
@@ -668,6 +870,7 @@ state_where() {
   ( cd "$b" 2>/dev/null || exit 0
     hb=$(here_base); [ -n "$hb" ] || exit 0
     case "${stem##*/}" in "${hb#*$'\t'}"-*) ;; *) exit 0 ;; esac
+    common_at "${hb%%$'\t'*}"
     printf '%s\t%s' "$(prep_state "$stem" "$(git rev-parse --verify -q HEAD 2>/dev/null || true)")" "${hb%%$'\t'*}" )
 }
 
@@ -727,6 +930,9 @@ sweep_superseded() {
         # verify_last retires these first; one seen here still says its own reason.
         why=$(spent_why "$stem")
         rm_trio "$stem" "${why%%$'\n'*}" "${why#*$'\n'}" ;;
+      dropped\ *)
+        # verify_last said it a moment ago; the line itself keeps saying it.
+        rm_trio "$stem" "$(dropped_why "${st#dropped }")" "a later line was prepared since" ;;
       *)
         rm_trio "$stem" "retired by a later prep: its commit cannot be traced (history rewritten, or its record incomplete)" ;;
     esac
@@ -763,19 +969,24 @@ prep_running() {
 # scan_scope <dir> <base> <head> — one pass over this scope's preps: sets
 # SCAN_WAITING to the line not yet run, as "<epoch>\t<stem>\t<subject>" (empty
 # when there is none), and SCAN_SPENT to the stems whose line has nothing left
-# to commit. Called outside a subshell, so the caller reads both from one pass:
+# to commit, and SCAN_DROPPED to the first whose commit is outside the branch, as
+# "<epoch>\t<sha>\t<subject>". Called outside a subshell, so the caller reads both from one pass:
 # the reminder asks --pending at every prompt, and a second pass would ask git
 # about the same prep twice.
-SCAN_WAITING="" SCAN_SPENT=()
+SCAN_WAITING="" SCAN_DROPPED="" SCAN_SPENT=()
 scan_scope() {
   local dir="$1" base="$2" head="$3" f stem tok epoch st
-  SCAN_WAITING="" SCAN_SPENT=()
+  SCAN_WAITING="" SCAN_DROPPED="" SCAN_SPENT=()
   for f in "$dir/$base"*.txt; do
     [ -f "$f" ] || continue
     stem="${f%.txt}"
     st=$(prep_state "$stem" "$head")
     case "$st" in
       spent) SCAN_SPENT+=("$stem") ;;
+      dropped\ *)
+        tok="${stem##*/}"; tok="${tok#"$base"-}"; epoch="${tok%%-*}"
+        case "$epoch" in ''|*[!0-9]*) epoch="" ;; esac
+        SCAN_DROPPED=$(printf '%s\t%s\t%s' "$epoch" "${st#dropped }" "$(head -n 1 "$f")") ;;
       pending)
         [ -z "$SCAN_WAITING" ] || continue
         ! prep_running "$stem" || continue
@@ -868,7 +1079,7 @@ mint_stem() {
 # for ours nor allowed to hide ours.
 #
 # Leaves counts behind for --verify-last's summary: verify_clean,
-# verify_dirty, verify_pending, verify_spent, verify_unknown, and the last audited sha.
+# verify_dirty, verify_pending, verify_spent, verify_dropped, verify_unknown, and the last audited sha.
 #
 # Two directions, and they are not symmetric:
 #   EXTRA   — in the commit, never named. Always wrong. Something else wrote to
@@ -881,7 +1092,7 @@ mint_stem() {
 # Fail-open everywhere: an unreadable sidecar, a rebase, a squash, anything
 # unexpected — say nothing. A detector that cries wolf on ordinary git usage
 # gets ignored, and then it is worse than absent.
-verify_clean=0 verify_dirty=0 verify_pending=0 verify_spent=0 verify_unknown=0 verify_sha=""
+verify_clean=0 verify_dirty=0 verify_pending=0 verify_spent=0 verify_unknown=0 verify_dropped=0 verify_sha=""
 
 verify_last() {
   local dir="$1" base="$2"
@@ -897,6 +1108,11 @@ verify_last() {
       pending)
         # Its line has not run. Leave it for the sweep, which says so.
         verify_pending=$((verify_pending + 1)) ;;
+      dropped\ *)
+        # Its commit is outside the branch. Said, and the record left: the answer
+        # is the same until the commit is back, and a prep's sweep retires it.
+        verify_dropped=$((verify_dropped + 1))
+        echo "git-guard-prepare: ⚠ $(head -n 1 "$stem.txt"): $(dropped_why "${state#dropped }")." >&2 ;;
       spent)
         # Nothing left for its line to commit, and no commit of its own to
         # audit: another commit took its paths, or it ran on another branch.
@@ -1159,6 +1375,7 @@ Usage: git-guard-prepare "<commit message>" [-- <path>...]
        git-guard-prepare --check ["<commit message>"] [-- <path>...]
        <answer> | git-guard-prepare --check-handoff
        git-guard-prepare --grant
+       git-guard-prepare --ref-copies
 
 Where the project grants the assistant commit — `git-guard.assistant` naming
 `commit` in the COMMITTED vdm-plugins.json — a prep makes the commit itself, with
@@ -1174,13 +1391,14 @@ Writes the message to a per-prep file under ${XDG_STATE_HOME:-~/.local/state}/vd
 (GIT_GUARD_STATE_DIR overrides) and prints a single-line
 `git commit -F <path> -- <paths>` command for the user to run, in a subshell that
 first changes into the directory its paths are named from. The same commit is
-kept as a short call, `sh <state>/sh/<token>.sh`, printed as a second line,
+kept as a short call, `sh <state>/sh/<token>.run-on-<machine>.sh`, printed as a second line,
 `# short call: sh …`; --pending prints the call
 of the line still waiting (exit 0), its subject alone when it has no script
 (exit 3), why it is lost when its message file was deleted outside git-guard
 (exit 4), why it is void when it has nothing left to commit — another commit
 took its paths, or it ran on another branch — retiring it as it says so
-(exit 5, once), or nothing (exit 1). With no line waiting in this repository,
+(exit 5, once), which commit it made when that is no longer in the branch — with
+the git cherry-pick that brings it back (exit 6), or nothing (exit 1). With no line waiting in this repository,
 it names this session's line waiting in another repository or a worktree,
 saying where. --check-handoff takes such a line as this session's too.
 
@@ -1193,7 +1411,10 @@ line is never touched.
 
 The line opens with a check that its message file still exists, so a
 superseded or already-run line stops there, before any git hook runs, and
-says why it died. Another session's line unused for 30 days is retired as
+says why it died. On another machine it names the one it was prepared on, and it
+stops at a Syncthing conflict copy of a branch ref (refs/heads/*.sync-conflict-*):
+a commit may have dropped out of the branch. --ref-copies says what each such copy
+holds and what to do with it; exit 1, silent, when there is none. Another session's line unused for 30 days is retired as
 expired (GIT_GUARD_EXPIRE_DAYS).
 
 Paths come from the explicit `--` list when given, otherwise from a snapshot
@@ -1232,12 +1453,29 @@ if [ "$1" = "--grant" ]; then
   exit 0
 fi
 
+# --ref-copies: every Syncthing conflict copy of a branch ref in this repository,
+# with the commit it holds, whether the branch has it, and the move — a line each;
+# exit 1, silent, when there is none. The reminder asks it when its own glob finds
+# a copy (header, "A commit that dropped out of the branch").
+if [ "$1" = "--ref-copies" ]; then
+  rc_root=$(git rev-parse --show-toplevel 2>/dev/null || true)
+  [ -n "$rc_root" ] || exit 1
+  common_at "$rc_root"; ref_copies
+  [ ${#COPIES[@]} -gt 0 ] || exit 1
+  for f in "${COPIES[@]}"; do
+    says=$(ref_copy_says "$f")
+    printf '.git/%s: %s; %s\n' "${f#"$GIT_COMMON"/}" "${says%%$'\n'*}" "${says#*$'\n'}"
+  done
+  exit 0
+fi
+
 # --pending: the line of this scope still waiting to be run, for handing it off
 # again without remembering it. Exit 0 and two lines on stdout — its short call,
 # then its subject and when it was prepared; exit 3 and the second line alone
 # when it has no short call; exit 4 and one line when the line is lost — its
 # message file deleted outside git-guard (DL #4); exit 5 and one line when the
-# line had nothing left to commit and is retired now — said once; exit 1,
+# line had nothing left to commit and is retired now — said once; exit 6 and one
+# line when it ran and its commit is not in the branch, said until it is; exit 1,
 # silent, when no line waits. With none waiting in this repository, a line of
 # this session waiting in another one or in a worktree is named the same way,
 # its subject followed by ", in <its top>". The reminder asks it on every
@@ -1251,6 +1489,7 @@ if [ "$1" = "--pending" ]; then
     | sed -e 's|[^A-Za-z0-9_-]|-|g' -e 's|-\{2,\}|-|g' -e 's|^-||' -e 's|-$||')
   [ -n "$pd_branch" ] || pd_branch=detached
   pd_scope=$(session_scope)
+  common_at "$pd_root"
   pd_base="$(basename "$pd_root")-${pd_branch}-commit"
   scan_scope "$pd_scope" "$pd_base" "$(git rev-parse --verify -q HEAD 2>/dev/null || true)"
   waiting=$SCAN_WAITING
@@ -1265,6 +1504,11 @@ if [ "$1" = "--pending" ]; then
   if [ -z "$waiting" ] && [ -n "$pd_said" ]; then
     printf '%s\n' "$pd_said"
     exit 5
+  fi
+  if [ -z "$waiting" ] && [ -n "$SCAN_DROPPED" ]; then
+    pd_epoch="${SCAN_DROPPED%%$'\t'*}"; pd_rest="${SCAN_DROPPED#*$'\t'}"
+    printf '%s%s: %s\n' "${pd_rest#*$'\t'}" "$(when_said "$pd_epoch")" "$(dropped_why "${pd_rest%%$'\t'*}")"
+    exit 6
   fi
   pd_where=""
   if [ -z "$waiting" ]; then
@@ -1299,16 +1543,17 @@ fi
 # the shared sh/ directory, another project's commit, and handed it to the owner
 # as this one's. A line is known by its prep's token, `<epoch>-<pid>[-<n>]`,
 # which names its message file (`…-commit-<token>.txt`) and its short call
-# (`<token>.sh`) alike, whatever directory the text spells.
+# (`<token>.run-on-<machine>.sh`) alike, whatever directory the text spells.
 # (docs/tasks/git-guard-line-handoff)
 if [ "$1" = "--check-handoff" ]; then
   ch_named=$(grep -oE -e '-commit-[0-9]{9,11}-[0-9]+(-[0-9]+)?\.(txt|paths|gone)' \
-                      -e '/[0-9]{9,11}-[0-9]+(-[0-9]+)?\.sh' 2>/dev/null \
-    | sed -E -e 's/^-commit-//' -e 's/^\///' -e 's/\.(txt|paths|gone|sh)$//' | sort -u)
+                      -e '/[0-9]{9,11}-[0-9]+(-[0-9]+)?(\.run-on-[A-Za-z0-9_-]+)?\.sh' 2>/dev/null \
+    | sed -E -e 's/^-commit-//' -e 's/^\///' -e 's/\..*$//' | sort -u)
   [ -n "$ch_named" ] || exit 0
   ch_root=$(git rev-parse --show-toplevel 2>/dev/null || true)
   ch_tok=""; ch_waiting=""
   if [ -n "$ch_root" ]; then
+    common_at "$ch_root"
     ch_branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null \
       || git rev-parse --short HEAD 2>/dev/null || echo detached)
     ch_branch=$(printf '%s' "$ch_branch" \
@@ -1359,14 +1604,22 @@ if [ "$1" = "--verify-last" ]; then
   vr_branch=$(printf '%s' "$vr_branch" \
     | sed -e 's|[^A-Za-z0-9_-]|-|g' -e 's|-\{2,\}|-|g' -e 's|^-||' -e 's|-$||')
   [ -z "$vr_branch" ] && vr_branch=detached
+  common_at "$vr_root"
   verify_last "$(session_scope)" "$(basename "$vr_root")-${vr_branch}-commit"
+  # A commit of nobody's record can be outside the branch as well: a granted
+  # commit leaves none. What the copies hold is said with whatever follows.
+  ref_copies
+  for f in ${COPIES[@]+"${COPIES[@]}"}; do
+    says=$(ref_copy_says "$f")
+    echo "git-guard-prepare: ⚠ .git/${f#"$GIT_COMMON"/}: ${says%%$'\n'*}; ${says#*$'\n'}" >&2
+  done
 
   # Asked for by name, so every outcome is stated — silence would read the same
   # whether the commit matched, whether nothing of ours was there to check, and
   # whether the check never ran. A mismatch has already been reported on stderr;
   # the rest goes to stdout, so a post-commit hook can still `>/dev/null` it.
   if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then vr_scope="this session"; else vr_scope="this branch"; fi
-  if [ "$verify_dirty" -gt 0 ]; then
+  if [ "$verify_dirty" -gt 0 ] || [ "$verify_dropped" -gt 0 ]; then
     :
   elif [ "$verify_clean" -gt 0 ]; then
     echo "git-guard-prepare: ✓ $(git rev-parse --short "$verify_sha") matches what was prepared."
@@ -1540,6 +1793,7 @@ if [ -n "$sync_common" ]; then
     *)  sync_common=$(cd "$sync_common" 2>/dev/null && pwd -P || true) ;;
   esac
 fi
+GIT_COMMON="$sync_common"
 sync_found=""
 for gd in "$sync_common" "$sync_dirs"; do
   [ -n "$gd" ] && [ -d "$gd" ] || continue
@@ -1590,29 +1844,9 @@ if [ -n "$sync_found" ]; then
       echo "  • $rel"
       case "$rel" in
         refs/heads/*.sync-conflict-*)
-          ref_branch="${rel#refs/heads/}"; ref_branch="${ref_branch%%.sync-conflict-*}"
-          sha=$(head -n 1 "$copy" 2>/dev/null | tr -d '[:space:]')
-          if [ -n "$sha" ] && git cat-file -e "$sha^{commit}" 2>/dev/null; then
-            short=$(git rev-parse --short "$sha")
-            subject=$(git log -1 --format=%s "$sha" 2>/dev/null)
-            # Existence by `rev-parse --verify`, not `show-ref --verify`: the
-            # latter also fails — loudly, past --quiet — on a branch whose own
-            # commit has not arrived yet, and that is not a branch that is gone.
-            live=$(git rev-parse --verify -q "refs/heads/$ref_branch" 2>/dev/null || true)
-            if [ -z "$live" ]; then
-              echo "      → commit $short \"$subject\" — branch $ref_branch no longer exists; recover it: git branch <name> $short, then delete the copy"
-            elif ! git cat-file -e "$live^{commit}" 2>/dev/null; then
-              echo "      → commit $short \"$subject\" — branch $ref_branch points to ${live:0:7}, which has not arrived yet:"
-              echo "          wait until \`git cat-file -e $live\` succeeds and run again; only then can this copy be judged"
-            elif git merge-base --is-ancestor "$sha" "refs/heads/$ref_branch" 2>/dev/null; then
-              echo "      → commit $short \"$subject\" — in $ref_branch: nothing lost; delete the copy"
-            else
-              echo "      → commit $short \"$subject\" — not in $ref_branch: a dropped commit. Bring it back before a new one lands on top:"
-              echo "          git cherry-pick $short   (or git merge $short), then delete the copy"
-            fi
-          else
-            echo "      → holds no commit this repository knows; compare it with refs/heads/$ref_branch, then delete it"
-          fi
+          says=$(ref_copy_says "$copy")
+          echo "      → ${says%%$'\n'*}:"
+          echo "          ${says#*$'\n'}"
           ;;
         index.sync-conflict-*|worktrees/*/index.sync-conflict-*)
           echo "      → a copy of the index: the live index may have lost an update. Compare \`git status\` with what"
@@ -2161,7 +2395,13 @@ gone_q=$(shell_quote "${stem}.gone")
 # fails before the hooks" in the header. A dead line prints why it died, from
 # the record the helper left; with no record, the file went outside git-guard
 # (see "A line that dies says why").
-void_check="[ -f $msg_q ] || { { cat $gone_q 2>/dev/null || echo 'git-guard: this line is void — its message file was deleted outside git-guard; ask for a new one'; } >&2; false; } &&"
+#
+# On another machine none of these files exist and nobody deleted them, so the
+# machine is asked first — by the owner's name for it or by the system's, since
+# either may be missing where the line runs ("A line belongs to the machine it was
+# prepared on" in the header). Asked only here: a live line pays nothing for it.
+machine_names
+void_check="[ -f $msg_q ] || { { cat $gone_q 2>/dev/null || case \" \${VDX_HOST:-} \$(uname -n | cut -d. -f1) \" in (*' $MACHINE '*|*' ${NODE:-$MACHINE} '*) echo 'git-guard: this line is void — its message file was deleted outside git-guard; ask for a new one' ;; (*) echo 'git-guard: this line was prepared on the machine $MACHINE and runs only there; nothing committed — run it there, or ask for a new line here' ;; esac; } >&2; false; } &&"
 
 # Then the step before the commit, where a hook is assigned to it — see "A step
 # before the commit (pre-commit-line)" in the header. Asked once, here; the line
@@ -2170,6 +2410,12 @@ pre_line="$void_check"
 if git -C "$path_base" hook list --allow-unknown-hook-name pre-commit-line >/dev/null 2>&1; then
   pre_line="$pre_line git hook run --allow-unknown-hook-name --ignore-missing pre-commit-line &&"
 fi
+
+# Then the copy of a branch ref the prep refuses on, looked for again: it may have
+# come while the line waited — see "A commit that dropped out of the branch" in the
+# header. After the step above, which may wait for the other machine and see one
+# arrive. The line itself stays good: once the copy is dealt with, it runs.
+pre_line="$pre_line { c=\$(find \"\$(git rev-parse --git-common-dir)/refs/heads\" -name '*.sync-conflict-*' 2>/dev/null); [ -z \"\$c\" ] || { printf '%s\n' \"\$c\" 'git-guard: a Syncthing conflict copy of a branch (above): another machine committed at the same time, and a commit may have dropped out of the branch; nothing committed - ask for a check before running it again' >&2; false; }; } &&"
 
 # The pathspec forms then repeat, at run time, the refusal this prep made on the
 # same paths: index and worktree must agree, or the commit takes an edit nobody
@@ -2314,12 +2560,15 @@ short_dir=${short%/*}
 # owner ran the short call, the drift check stopped it, the session staged the
 # path, and the second run of the same call found no file.
 # The cd is the script's own as well as the line's: the stub's sha is read from
-# the repository after the line ends.
+# the repository after the line ends. That sha is also kept beside the prep's
+# record (`.ran`), outside .git: it tells a commit that left the branch from a line
+# never run, even after the conflict copy is gone.
 if mkdir -p -m 700 "$short_dir" 2>/dev/null && short_dir_ok "$short_dir" \
    && {
         printf '#!/bin/sh\n# git-guard-prepare, %s: %s\n' "$(date '+%Y-%m-%d %H:%M')" "$subj"
         # shellcheck disable=SC2016 # written for the script, expanded when it runs
-        printf '%s\n' 'git_guard_ran() { rc=$?; [ "$rc" -eq 0 ] || exit "$rc"; sha=$(git rev-parse --short=7 HEAD 2>/dev/null); printf '"'"'#!/bin/sh\necho %s >&2\nexit 1\n'"'"' "'"'"'git-guard: this line is void — already committed as ${sha:-a commit}; ask for a new one'"'"'" > "$0.tmp.$$" && mv -f "$0.tmp.$$" "$0"; exit 0; }'
+        printf '%s\n' 'git_guard_ran() { rc=$?; [ "$rc" -eq 0 ] || exit "$rc"; full=$(git rev-parse HEAD 2>/dev/null); sha=$(printf %.7s "$full"); [ -z "$full" ] || printf "%s\n" "$full" 2>/dev/null > "$git_guard_record"; printf '"'"'#!/bin/sh\necho %s >&2\nexit 1\n'"'"' "'"'"'git-guard: this line is void — already committed as ${sha:-a commit}; ask for a new one'"'"'" > "$0.tmp.$$" && mv -f "$0.tmp.$$" "$0"; exit 0; }'
+        printf 'git_guard_record=%s\n' "$(shell_quote "${stem}.ran")"
         printf 'trap git_guard_ran EXIT\n'
         printf 'cd %s || exit 1\n%s\n' "$(shell_quote "$path_base")" "$line"
       } > "$short.tmp.$$" 2>/dev/null \

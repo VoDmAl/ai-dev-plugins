@@ -172,9 +172,11 @@ When the assistant has finished work that warrants a commit — implementation d
 
 3. **Write the message via the helper.** The plugin ships `git-guard-prepare` on the PATH:
 
-       git-guard-prepare "[+] Add foo helper"
+       git-guard-prepare "[+] Add foo helper" -- <files>
 
-   Where the project grants commit, the files are named: `git-guard-prepare "<subject>" -- <files>` (see [A project that grants commit or push](#a-project-that-grants-commit-or-push)).
+   Name the files this session staged. Without a list the line takes the whole index as it is, with whatever a
+   neighbour staged or a sync tool brought from the other machine; the paths then stand in the line, and nobody reads
+   them if the output is cut. Where the project grants commit, the list is required: `git-guard-prepare "<subject>" -- <files>` (see [A project that grants commit or push](#a-project-that-grants-commit-or-push)).
 
    It writes the message to a per-prep file under `${XDG_STATE_HOME:-~/.local/state}/vdm-git` (see [Where the files live](#where-the-files-live)) and prints a single-line `git commit -F <path> -- <paths>` command on stdout, followed by its short call as a second line, a shell comment: `# short call: sh <script>` (see [The short call](#the-short-call)). The line runs in a subshell that first changes into the directory its paths are named from (`( cd '<dir>' || exit 1; … )`), so it commits where it was prepared from whatever directory it is run, and leaves the user's shell where it stood. Inside, it opens with a check that its message file still exists (`[ -f <path> ] || { echo …; false; } &&`) and then, in the pathspec forms, a check that the listed paths still match the index (`{ git --no-pager … diff --stat --exit-code -- <paths> >&2 || …; } &&`). Capture it and hand it off **verbatim** — the explicit pathspec is the point (see [Why the pathspec](#why-the-pathspec-is-not-optional)), the first check is what stops a dead line before any hook runs (see [A line that is still waiting](#a-line-that-is-still-waiting)), and the second stops an edit nobody staged; a third stops what someone else staged since (see [A file someone else staged](#a-file-someone-else-staged-is-not-yours-to-edit)).
 
@@ -196,7 +198,7 @@ When the assistant has finished work that warrants a commit — implementation d
 
    Write the full path verbatim — never abbreviate it with `…` or `~/.local/state/...` in your narration. The path is long (`/Users/<you>/.local/state/vdm-git/<session>/<repo>-<branch>-commit-<token>.txt`) and that is fine; the user copies the command line, they don't retype it.
 
-5. **While it waits, end every turn with its short call.** Besides the line, the helper keeps the same commit as a short call, `sh ~/.local/state/vdm-git/sh/<token>.sh` (see [The short call](#the-short-call)), and prints it as the second line of its output. Hand off the full line first. On every later turn until the user runs it, end the turn with the short call, as inline code on its own line. The reminder names it at the start of each such turn, and `git-guard-prepare --pending` prints it. Take the call only from those three — the prep's second line, the reminder, `--pending` — and never build its name or pick a file from `sh/`: the directory holds the calls of every project on the machine. Field cases (2026-11-17): a name built from the message file's gave the owner "No such file"; the newest file in `sh/` was another project's commit.
+5. **While it waits, end every turn with its short call.** Besides the line, the helper keeps the same commit as a short call, `sh ~/.local/state/vdm-git/sh/<token>.run-on-<machine>.sh` (see [The short call](#the-short-call)), and prints it as the second line of its output. Hand off the full line first. On every later turn until the user runs it, end the turn with the short call, as inline code on its own line. The reminder names it at the start of each such turn, and `git-guard-prepare --pending` prints it. Take the call only from those three — the prep's second line, the reminder, `--pending` — and never build its name or pick a file from `sh/`: the directory holds the calls of every project on the machine. Field cases (2026-11-17): a name built from the message file's gave the owner "No such file"; the newest file in `sh/` was another project's commit.
 
    **The end of the turn checks it.** A `Stop` hook reads your answer and compares every commit line or short call in it with the line waiting in this session and repository — a line is known by its prep's token, `<epoch>-<pid>`, in its message file's name and its script's alike. One that is not that line — another project's, another session's, one already run, or any line while nothing waits because the prep refused — is named back to you with the right one, and the turn goes on: say the right line to the user right under the wrong one. Naming a line only to call it void is fine; leave its command out, so it cannot be copied.
 
@@ -291,6 +293,25 @@ a commit that is not is a dropped commit — bring it back (`git cherry-pick`)
 before a new commit lands on top of it. For a copy of the index: compare
 `git status` with what was staged, fix the entry, delete the copy. Then prepare
 again. Field cases and the owner's decision: vdx, 2026-09-30.
+
+**A commit that dropped out of the branch.** Both machines commit on one parent;
+minutes later the sync tool keeps one branch ref and lays the other beside it, and
+that commit is no longer in the branch. In two field cases (echelon, 2026-11-03 and
+11-05) the copy came 8.5 and 17 minutes after the commits, so a check right after
+`git commit` says "in the branch" and is right. Three places name it later:
+
+- **The reminder, on every prompt while a copy of a branch ref lies in `.git`**, in
+  any session, with or without a line on record: the commit, `git cherry-pick`, and
+  the copy to delete. Do it before any new commit and tell the user in one line;
+  look at `git log` first, another session may be at it. `git-guard-prepare
+  --ref-copies` prints the same. Delete a copy only when its commit is in the branch.
+- **`--pending` (exit 6), the reminder and `--verify-last`** tell a line that was
+  never run from one whose commit is outside the branch. Such a line is not repeated
+  and not run again: bring the commit back. The short call records the commit it
+  made, so this holds after the copy was removed by hand; the full line records
+  nothing, and once the copy is gone it reads as waiting again.
+- **The line itself, when it runs:** a copy that came while it waited stops it. It
+  names the copy and commits nothing. Deal with the copy; the same line then runs.
 
 **A branch that arrived before its commit.** Syncthing carries `.git` file by
 file, so a commit made on the other machine can land as its branch ref first and
@@ -427,10 +448,11 @@ The check fails open — an amend, a rebase onto something else, a reset, an
 unreadable sidecar all produce silence. A detector that fires on ordinary git
 usage gets ignored, and an ignored detector is worse than none.
 
-Called by name, `--verify-last` states which of three things happened, on
-stdout: `✓ <sha> matches what was prepared`, `nothing to verify` (with why — not
-committed yet, history rewritten, nothing on record), or the mismatch report on
-stderr. Silence would read the same for all three.
+Called by name, `--verify-last` states which of four things happened: `✓ <sha>
+matches what was prepared` or `nothing to verify` (with why — not committed yet,
+history rewritten, nothing on record) on stdout; the mismatch report, or a commit
+that is outside the branch with the way back, on stderr. Silence would read the
+same for all.
 
 ### Superseding a prepared line
 
@@ -534,7 +556,7 @@ then gave a new task, and when the line was due it lay hundreds of lines up. The
 owner: past a hundred lines or so, pack it into a short call, and repeat that.
 
 So every prep also writes the line into a script named by the prep's own token,
-`<state>/sh/<token>.sh`, whose call is `sh <that script>`. The prep prints the
+`<state>/sh/<token>.run-on-<machine>.sh`, whose call is `sh <that script>`. The prep prints the
 call on stdout, after the line, as a shell comment — `# short call: sh <script>`
 — so stdout pasted whole or run through `eval` does no more than the line. Not
 on stderr: that stays silent after a clean prep, because the silence is how the
@@ -550,8 +572,20 @@ still stop at its first line.
   prompt, with no throttle. When it finds one, it names the call and says to end
   the turn with it. `git-guard-prepare --pending` prints the call (exit 0), or
   the subject alone when the line has no script (exit 3), or why a line with
-  nothing left to commit is void, once, as it retires it (exit 5), or nothing
-  when no line waits (exit 1).
+  nothing left to commit is void, once, as it retires it (exit 5), or which commit
+  it made when that one is outside the branch (exit 6), or nothing when no line
+  waits (exit 1).
+- **A line runs on the machine it was prepared on, and only there.** Its files are
+  not synced. The machine stands in the script's name — the owner's name for it
+  (`VDX_HOST`), else the system's — so on another machine the shell's own "No such
+  file" names it. The full line says `prepared on the machine <name> and runs only
+  there` and commits nothing. When you hand a line to someone who may sit at another
+  machine, say which one; when they are not at it, prepare a new line where they are.
+  Committing there with the same line is not offered: a commit on the second machine
+  while the first works on the same tree is how a commit drops out of the branch.
+  Field case (echelon, 2026-11-11): a line prepared by a session on one machine,
+  passed on by a session on the other, failed twice in a day with a bare "No such
+  file".
 - The script lives in `<state>/sh/` (see [Where the files live](#where-the-files-live)).
   The directory must be the user's own — a real directory, not a symlink, owned
   by them, writable by nobody else — and the script the user's own regular file.
@@ -592,7 +626,8 @@ owner's machines sync, and not a cache, which anything may clean.
   record beside it, and a stub in place of the short call prints the same line:
   replaced by a newer line, already committed as `<sha>`, nothing left to commit,
   untraceable after a rewrite of history, expired. A dead line with no record had its message file
-  deleted outside git-guard, and says that.
+  deleted outside git-guard, and says that — or it was run on another machine, and
+  then it names the one it was prepared on.
 - **A lost line is named.** When a line's record is there and its message file
   is not, `--pending` exits 4 with the reason and the reminder says to prepare
   the line again — no `--supersede` needed — and to tell the user the earlier

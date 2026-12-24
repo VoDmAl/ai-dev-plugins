@@ -752,7 +752,7 @@ export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
 printf 'a\n' > a.txt; git add a.txt
 line=$("$PREP" "[*] no step" 2>/dev/null)
 expect_not_says "no hook on pre-commit-line → no step in the line" "$line" "pre-commit-line"
-expect_says "…the message-file check runs straight into the drift check, as before" "$line" "false; } && { git --no-pager"
+expect_says "…the message-file check is followed by the look for a conflict copy, with nothing in between" "$line" "false; } && { c="
 
 d=$(new_repo step_hook); cd "$d" || exit 1
 export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
@@ -1478,13 +1478,14 @@ expect_not_says "…and hands out no line" "$out" "git commit -F"
 expect_says "the command is asked in its cheap form" "$(cat "$STUB_LOG")" "--fast"
 expect_says "…about the commit's file, by its full path" "$(cat "$STUB_LOG")" "$d/x.md"
 
-out=$(GIT_GUARD_SYNC_CHECK="$stub" STUB_RC=0 "$PREP" "[*] x" 2>&1); rc=$?
+out=$(GIT_GUARD_SYNC_CHECK="$stub" STUB_RC=0 "$PREP" "[*] x" 2>&1 >/dev/null); rc=$?
 expect_exit "nothing coming → prepared" 0 "$rc"
-expect_not_says "…without a word about Syncthing" "$out" "Syncthing"
+expect_silent "…without a word" "$out"
 
 out=$(GIT_GUARD_SYNC_CHECK="$stub" STUB_RC=2 "$PREP" --supersede "[*] x" 2>&1); rc=$?
 expect_exit "not in Syncthing → prepared" 0 "$rc"
-expect_not_says "…without a word about Syncthing" "$out" "Syncthing"
+# The line itself names Syncthing, where it looks for a conflict copy.
+expect_not_says "…without a word about Syncthing" "$(printf '%s\n' "$out" | grep -v 'git commit -F')" "Syncthing"
 
 out=$(GIT_GUARD_SYNC_CHECK="$stub" STUB_RC=3 "$PREP" --supersede "[*] x" 2>&1); rc=$?
 expect_exit "Syncthing cannot tell → still prepared" 0 "$rc"

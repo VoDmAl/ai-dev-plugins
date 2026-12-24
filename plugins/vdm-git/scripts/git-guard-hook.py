@@ -66,7 +66,7 @@ _SHORT_CALL = re.compile(r"(?:^|/)vdm-git/sh/[^/]+\.sh$")
 # fed to a shell on stdin, and run in a command that cannot be read: there the path
 # has to stand where a command does, or after a shell, `.` or `source`. An escaped
 # backquote opens no command: a letter names a short call that way.
-_SHORT_NAME = re.compile(r"(?:^|/)\d{9,11}-\d+(?:-\d+)?\.sh$")
+_SHORT_NAME = re.compile(r"(?:^|/)\d{9,11}-\d+(?:-\d+)?(?:\.run-on-[\w-]+)?\.sh$")
 _SHORT_STDIN = re.compile(r"<\s*[\"']?[^\s\"'<>|;&]*vdm-git/sh/[^\s/\"']+\.sh")
 _SHORT_RAW = re.compile(r"(?:^|[;&|(\n]|(?<!\\)`(?:(?:sh|bash|zsh|dash|ksh)\s)?|(?<![\w./`-])(?:sh|bash|zsh|dash|ksh|\.|source)\s)"
                         r"\s*[\"']?[^\s\"';&|]*vdm-git/sh/[^\s/\"']+\.sh")
