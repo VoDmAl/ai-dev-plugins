@@ -2,7 +2,7 @@
 title: "Отсутствие человека с датами в профиле people/ — один разбираемый вид для всех штабов"
 slug: people-away-format
 description: "Даёт профилю people/ поле отсутствий с датами, которое echelon читает в проверке даты"
-status: in-progress
+status: done
 session-type: other
 created: 2026-11-25
 last-updated: 2026-12-24
@@ -139,9 +139,10 @@ Mother's Day и встречу в Thanksgiving. 2026-11-25 владелец в �
 - [x] Тесты: красный без правила, на запись не того вида и на пустой профиль без поля
 - [x] vdm-comms 0.51.0: версия в `plugin.json`, зеркало в `marketplace.json`, запись в
       `PROJECT_CHANGELOG.md`
-- [ ] Outcome to `echelon`: продолжение его письма — `intercom send echelon <slug>
+- [x] Outcome to `echelon`: продолжение его письма — `intercom send echelon <slug>
       --reply-to ai-dev-plugins/date-check-people-away`, вид и где он описан, что echelon может
-      добавлять чтение в `day` (due: 2026-12-09)
+      добавлять чтение в `day` (due: 2026-12-09) — ушло 2026-12-24, `date-check-people-away-form`;
+      чтение в `day` — за echelon
 
 ## References
 

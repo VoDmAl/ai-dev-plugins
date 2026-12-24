@@ -311,12 +311,13 @@ intercom. Внести `zulip` в умолчание — значит смени
       держит хук ключей echelon (`runtime/echelon/keylinks.py`) — при смене письмо echelon.
       Так обещание из `echelon-email-links-real` держит место правки, а не память
       (Текущая модель)
-- [ ] версия vdm-comms с проверкой и памяткой, итогом сюда же — второй итог отправителю
+- [x] версия vdm-comms с проверкой и памяткой, итогом сюда же — второй итог отправителю
       брифа (агент проекта, где случилось; первый, «что берём», ушёл 2026-11-12 как
       `email-body-markup-unchecked-outcome`): intercom reply email-body-markup-unchecked
       --slug email-body-markup-unchecked-version --done "<версия, что вошло>" --link
       <коммит> --ball "<чей мяч дальше>" (due: 2026-11-19). В том же ответе — мяч из письма echelon
-      `echelon-email-renders-emphasis`: почта через echelon показывает жирный и курсив (DL #3)
+      `echelon-email-renders-emphasis`: почта через echelon показывает жирный и курсив (DL #3) — ушло 2026-12-24,
+      `email-body-markup-unchecked-version`, коммит `1f25235`
 
 ## References
 
