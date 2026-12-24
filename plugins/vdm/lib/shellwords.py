@@ -34,7 +34,8 @@ kill-guard had a copy each until vdm-git 2.35.0, and only one of them knew `ssh`
 
 Not modelled: `$'…'` quoting, aliases and functions; a script that reaches a
 shell through a pipe or a file (`echo … | bash`, `bash < f`, `bash f`) — the
-separators are dropped and files are not opened; ssh's own `-o RemoteCommand=`.
+separators are dropped and files are not opened; ssh's own `-o RemoteCommand=`;
+a number right before a redirection (`timeout 5 </dev/null x`) is taken for its fd.
 """
 import os
 import re
@@ -51,7 +52,7 @@ SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 # only through `=` (`--replace`, `--max-lines`) is not here.
 _PREFIX = {
     "sudo": "ughpCDrtTURa user group host prompt close-from chdir role type command-timeout other-user chroot",
-    "env": "uCPS unset chdir split-string",
+    "env": "uCP unset chdir",  # -S is a command: _env_script
     "nice": "n adjustment",
     "ionice": "cnp class classdata pid",
     "stdbuf": "ioe input output error",
@@ -241,20 +242,22 @@ def _past_options(argv, i, valued):
     letter in `valued` takes the rest of its word, or the next word (`-p 22`,
     `-p22`, `-tp 22`). Long names follow the letters in `valued`; a unique
     beginning of one stands for it, as getopt_long has it."""
-    letters, *names = valued.split(" ")
     while i < len(argv) and argv[i].startswith("-") and argv[i] != "-":
-        word = argv[i]
-        i += 1
-        if word == "--":
-            break
-        if word.startswith("--"):
-            i += "=" not in word and any(name.startswith(word[2:]) for name in names)
-            continue
-        for n, c in enumerate(word[1:], 2):
-            if c in letters:
-                i += n == len(word)
-                break
+        if argv[i] == "--":
+            return i + 1
+        i += _option_width(argv[i], valued)
     return i
+
+
+def _option_width(word, valued):
+    """2 when the option `word` takes the next word for its value, else 1."""
+    letters, *names = valued.split(" ")
+    if word.startswith("--"):
+        return 2 if "=" not in word and any(name.startswith(word[2:]) for name in names) else 1
+    for n, c in enumerate(word[1:], 2):
+        if c in letters:
+            return 2 if n == len(word) else 1
+    return 1
 
 
 def command_word(argv, start=0):
@@ -271,7 +274,7 @@ def command_word(argv, start=0):
             return k, passed
         passed.add(base)
         k = _past_options(argv, k + 1, _PREFIX[base])
-        if base in _PREFIX_OPERAND:
+        if base in _PREFIX_OPERAND or argv[k:k + 1] == ["-"]:  # `env - x`
             k += 1
     return None, passed
 
@@ -318,6 +321,26 @@ def _takes_script(argv):
     return k is not None and os.path.basename(argv[k]) in SHELLS and shell_source(argv, k)[0] == "stdin"
 
 
+def _env_script(argv, i):
+    """The command `env` at `argv[i]` splits out of one word (`-S 'a b'`, `-vS'a b'`,
+    `--split-string='a b'`), with the words after it, or None."""
+    j = i + 1
+    while j < len(argv) and argv[j].startswith("-") and argv[j] not in ("-", "--"):
+        word, text = argv[j], None
+        if word.startswith("--"):
+            name, eq, value = word[2:].partition("=")
+            if name and "split-string".startswith(name):
+                text = [value] if eq else []
+        else:
+            letters = word[1:].partition("S")
+            if letters[1] and not set(letters[0]) & set("uCP"):
+                text = [letters[2]] if letters[2] else []
+        if text is not None:
+            return " ".join(text + argv[j + 1:])
+        j += _option_width(word, _PREFIX["env"])
+    return None
+
+
 def substitutions(word):
     """Command text inside `$( … )` and backticks in one quoted word. Unquoted,
     the reader has split them into commands of their own already; inside "…"
@@ -339,7 +362,7 @@ def substitutions(word):
 
 def inner_scripts(argv, fed=None):
     """Command text this command will run: `bash -c '…'` (`-lc`, `-ec`, `-o
-    pipefail -c`), the words of `eval`, the remote command of `ssh`, the text
+    pipefail -c`), the words of `eval` and `env -S`, the remote command of `ssh`, the text
     `fed` to a shell (read_commands gives it), and substitutions in quoted words.
     Yields (script, where): `ssh <host>` for what runs there, None for what runs
     where the command itself does.
@@ -360,6 +383,10 @@ def inner_scripts(argv, fed=None):
         if os.path.basename(word) in SHELLS:
             kind, text = shell_source(argv, i)
             if kind == "-c":
+                yield text, where
+        elif os.path.basename(word) == "env":
+            text = _env_script(argv, i)
+            if text:
                 yield text, where
         elif word == "eval":
             yield " ".join(argv[i + 1:]), where
