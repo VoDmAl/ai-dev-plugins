@@ -26,13 +26,37 @@ is cut only when a line closes it, and a command whose quotes do not close
 raises ValueError rather than being guessed at — each guard decides what "could
 not read" means for it.
 
-Not modelled: `$'…'` quoting, aliases and functions.
+A command also carries commands: `bash -c '…'`, `eval`, `$( … )` in a quoted
+word, a script fed to a shell by a heredoc, the remote command of `ssh`.
+inner_scripts() gives their text, each guard reads it again. git-guard and
+kill-guard had a copy each until vdm-git 2.35.0, and only one of them knew `ssh`
+(docs/tasks/bash-kill-guard/workitem.md, Sidetrack #2).
+
+Not modelled: `$'…'` quoting, aliases and functions; a script that reaches a
+shell through a pipe or a file (`echo … | bash`, `bash < f`, `bash f`) — the
+separators are dropped and files are not opened; ssh's own `-o RemoteCommand=`.
 """
+import os
+import re
 import shlex
 
 # Tokens that end a simple command. Redirections (`>`, `<`, `<<`) do not: they
 # stay in the argv, where a guard can read them.
 _SEPARATORS = set(";&|()`")
+_REDIR = re.compile(r"^(\d*)(>>?|<<?<?|>&|<&|&>>?|>\||<>)$")
+
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
+# Words that stand before the command they run, each with its option letters
+# that take a value.
+_PREFIX = {
+    "sudo": "ughpCDrtTU", "doas": "uC", "env": "uCPS", "nohup": "", "command": "", "exec": "a",
+    "time": "", "nice": "n", "ionice": "cnp", "stdbuf": "ioe", "setsid": "", "caffeinate": "tw",
+    "xargs": "IJLnPRSsdE", "timeout": "sk", "gtimeout": "sk", "flock": "wE", "sshpass": "pfdP",
+    "watch": "n", "!": "", "then": "", "do": "", "else": "", "elif": "", "if": "", "while": "",
+    "until": "", "{": "",
+}
+_PREFIX_OPERAND = {"timeout", "gtimeout", "flock"}  # one word of their own first
+_SSH_VALUE = "BbcDEeFIiJLlmOoPpQRSWw"
 
 
 def _heredoc_word(command, j):
@@ -66,21 +90,24 @@ def _heredoc_word(command, j):
 
 
 def _past_bodies(command, i, heredocs):
-    """Where the bodies of `heredocs` end, read one after another from `i`, as
-    the shell reads them. A body that no line closes cuts nothing: `$((1<<2))`
-    looks like a heredoc, and taking the rest of the command for its body would
-    hide every command after it."""
-    n, j = len(command), i
+    """(where the bodies of `heredocs` end, the bodies), read one after another
+    from `i`, as the shell reads them. A body that no line closes cuts nothing:
+    `$((1<<2))` looks like a heredoc, and taking the rest of the command for its
+    body would hide every command after it."""
+    n, j, bodies = len(command), i, []
     for word, strip in heredocs:
+        start = j
         while True:
             if j >= n:
-                return i
+                return i, []
+            at = j
             k = command.find("\n", j)
             line = command[j:] if k < 0 else command[j:k]
             j = n if k < 0 else k + 1
             if (line.lstrip("\t") if strip else line) == word:
+                bodies.append(command[start:at])
                 break
-    return j
+    return j, bodies
 
 
 def shell_text(command):
@@ -92,10 +119,12 @@ def shell_text(command):
     return _read(command, "\n")
 
 
-def _read(command, newline):
+def _read(command, newline, bodies=None):
     """shell_text, with every newline outside quotes written as `newline`:
     itself for shell_text, `;` for simple_commands — the shell ends a command
-    there, and shlex would take it for a space."""
+    there, and shlex would take it for a space. Given a list for `bodies`, it
+    fills it with the heredoc bodies (None for one no line closes) and writes
+    each delimiter as NUL and the body's index — no command can hold a NUL."""
     out, heredocs = [], []
     i, n = 0, len(command)
     quote, word_start = None, True
@@ -126,7 +155,11 @@ def _read(command, newline):
             j, word, strip = _heredoc_word(command, i + 2)
             if word:
                 heredocs.append((word, strip))
-            out.append(command[i:j])
+            if word and bodies is not None:
+                out.append("<< \0%d" % len(bodies))
+                bodies.append(None)
+            else:
+                out.append(command[i:j])
             i, word_start = j, False
             continue
         if c in "'\"":
@@ -134,7 +167,9 @@ def _read(command, newline):
         out.append(newline if c == "\n" else c)
         i += 1
         if c == "\n" and heredocs:
-            i = _past_bodies(command, i, heredocs)
+            i, read = _past_bodies(command, i, heredocs)
+            if read and bodies is not None:
+                bodies[len(bodies) - len(read):] = read
             heredocs = []
         word_start = quote is None and c in " \t\n;&|()<>`"
     return "".join(out)
@@ -145,7 +180,11 @@ def simple_commands(command):
     A newline outside quotes ends a command, as `;` does. Redirection operators
     stay in the argv. Raises ValueError when the quotes do not close — nothing
     can be said then about where one word ends."""
-    lex = shlex.shlex(_read(command, ";"), posix=True, punctuation_chars=";&|()<>`")
+    return _split(_read(command, ";"))
+
+
+def _split(text):
+    lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>`")
     lex.whitespace_split = True
     lex.commenters = ""
     cmds, cur = [], []
@@ -159,3 +198,157 @@ def simple_commands(command):
     if cur:
         cmds.append(cur)
     return cmds
+
+
+def read_commands(command):
+    """simple_commands without the redirections, each argv paired with the text
+    fed to it: a heredoc body, a here-string, or None. `2>/dev/null` reaches the
+    argv as `2`, `>`, `/dev/null`, and none of them is an argument."""
+    bodies, pairs = [], []
+    for argv in _split(_read(command, ";", bodies)):
+        out, fed, i = [], None, 0
+        while i < len(argv):
+            m = _REDIR.match(argv[i])
+            if not m:
+                out.append(argv[i])
+                i += 1
+                continue
+            if out and out[-1].isdigit():
+                out.pop()
+            word = argv[i + 1] if i + 1 < len(argv) else ""
+            if m.group(2) == "<<<":
+                fed = word
+            elif m.group(2) == "<<" and word.startswith("\0"):
+                fed = bodies[int(word[1:])]
+            i += 2
+        if out:
+            pairs.append((out, fed))
+    return pairs
+
+
+def _past_options(argv, i, valued):
+    """The index past the options that start at `i`, read as getopt reads them: a
+    letter in `valued` takes the rest of its word, or the next word (`-p 22`,
+    `-p22`, `-tp 22`)."""
+    while i < len(argv) and argv[i].startswith("-") and argv[i] != "-":
+        word = argv[i]
+        i += 1
+        if word == "--":
+            break
+        if word.startswith("--"):
+            continue
+        for n, c in enumerate(word[1:], 2):
+            if c in valued:
+                i += n == len(word)
+                break
+    return i
+
+
+def command_word(argv, start=0):
+    """(index of the word the shell runs, or None; the prefixes passed on the
+    way): past assignments (`X=1`) and the words that run the word after them
+    (`sudo`, `timeout 5`, `xargs -n1`)."""
+    k, passed = start, set()
+    while k < len(argv):
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", argv[k]):
+            k += 1
+            continue
+        base = os.path.basename(argv[k])
+        if base not in _PREFIX:
+            return k, passed
+        passed.add(base)
+        k = _past_options(argv, k + 1, _PREFIX[base])
+        if base in _PREFIX_OPERAND:
+            k += 1
+    return None, passed
+
+
+def ssh_call(argv, start=0):
+    """(host, the words of the remote command) when `argv` runs ssh, else None.
+    ssh reads options after the host too."""
+    k, _ = command_word(argv, start)
+    if k is None or os.path.basename(argv[k]) != "ssh":
+        return None
+    k = _past_options(argv, k + 1, _SSH_VALUE)
+    if k >= len(argv):
+        return None
+    return argv[k], argv[_past_options(argv, k + 1, _SSH_VALUE):]
+
+
+def shell_source(argv, i):
+    """Where the shell at `argv[i]` takes its script from: ("-c", the text),
+    ("file", the path) or ("stdin", None)."""
+    j, stdin = i + 1, False
+    while j < len(argv) and argv[j][:1] in ("-", "+") and argv[j] not in ("-", "--"):
+        if not argv[j].startswith("--"):
+            if "c" in argv[j][1:]:
+                return "-c", argv[j + 1] if j + 1 < len(argv) else ""
+            stdin = stdin or "s" in argv[j][1:]
+        j += 2 if argv[j] in ("-o", "+o") else 1
+    if j < len(argv) and argv[j] == "--":
+        j += 1
+    if stdin or j >= len(argv) or argv[j] == "-":
+        return "stdin", None
+    return "file", argv[j]
+
+
+def _takes_script(argv):
+    """Does this command run what it is fed: a shell with no script of its own
+    (`bash`, `bash -s x`), or ssh whose remote side is one."""
+    call = ssh_call(argv)
+    if call:
+        try:
+            return not call[1] or any(_takes_script(a) for a, _ in read_commands(" ".join(call[1])))
+        except ValueError:
+            return False
+    k, _ = command_word(argv)
+    return k is not None and os.path.basename(argv[k]) in SHELLS and shell_source(argv, k)[0] == "stdin"
+
+
+def substitutions(word):
+    """Command text inside `$( … )` and backticks in one quoted word. Unquoted,
+    the reader has split them into commands of their own already; inside "…"
+    they are still one word, and the shell runs them all the same."""
+    found, i = [], 0
+    while True:
+        k = word.find("$(", i)
+        if k < 0:
+            break
+        depth, j = 1, k + 2
+        while j < len(word) and depth:
+            depth += {"(": 1, ")": -1}.get(word[j], 0)
+            j += 1
+        found.append(word[k + 2:j - 1] if depth == 0 else word[k + 2:])
+        i = j
+    found.extend(word.split("`")[1::2])
+    return found
+
+
+def inner_scripts(argv, fed=None):
+    """Command text this command will run: `bash -c '…'` (`-lc`, `-ec`, `-o
+    pipefail -c`), the words of `eval`, the remote command of `ssh`, the text
+    `fed` to a shell (read_commands gives it), and substitutions in quoted words.
+    Yields (script, where): `ssh <host>` for what runs there, None for what runs
+    where the command itself does.
+
+    The remote command is the words after the host joined with spaces, as ssh
+    joins them: quotes around one of them are gone on the other side. `ssh` counts
+    only as the command that is run, or `rsync -e ssh a b` would be a call."""
+    where = None
+    for start in [0] + [i + 1 for i, w in enumerate(argv) if w in ("<(", ">(")]:
+        call = ssh_call(argv, start)
+        if call:
+            where = "ssh " + call[0]
+            if call[1]:
+                yield " ".join(call[1]), where
+    if fed and _takes_script(argv):
+        yield fed, where
+    for i, word in enumerate(argv):
+        if os.path.basename(word) in SHELLS:
+            kind, text = shell_source(argv, i)
+            if kind == "-c":
+                yield text, where
+        elif word == "eval":
+            yield " ".join(argv[i + 1:]), where
+        for script in substitutions(word):
+            yield script, None

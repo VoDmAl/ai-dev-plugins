@@ -34,8 +34,9 @@ The refusal names the cause and the move: options before the pattern; for -f,
 The command is read the way the shell reads it (lib/shellwords.py): quotes,
 heredoc bodies and comments are not commands, so `echo "pkill -f x -n"` and a
 heredoc that mentions pkill pass. Read inside: `bash -c '…'`, `eval`, `$( … )`
-and backticks in quoted words, and the remote command of `ssh` — a pkill on
-the other machine hits the same kind of processes there.
+and backticks in quoted words, a script fed to a shell by a heredoc, and the
+remote command of `ssh` — a pkill on the other machine hits the same kind of
+processes there.
 
 The reader drops the separators, so a pipe is not told from `;`: after
 `pgrep -f`, any later `xargs … kill` of the same command is read as the end of
@@ -61,13 +62,12 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 
-from shellwords import simple_commands  # noqa: E402
+from shellwords import command_word, inner_scripts, read_commands, substitutions  # noqa: E402
 
 # Every harness tool whose `command` is handed to a shell — the same pair as
 # git-guard's SHELL_TOOLS, and the matcher in hooks.json names both.
 SHELL_TOOLS = ("Bash", "Monitor")
 
-_SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 _MAX_DEPTH = 4
 
 # BSD pgrep/pkill (macOS), option letters: without a value, and with one.
@@ -78,18 +78,6 @@ _PG_LONG_VALUE = {"signal", "delimiter", "pgroup", "group", "session", "terminal
                   "parent", "pidfile", "older", "ns", "nslist", "runstates", "env", "cgroup"}
 # BSD killall: options with a value.
 _KA_VALUE = {"-u", "-t", "-c"}
-
-# Words that stand before the command they run.
-_PREFIX = {"sudo", "env", "nohup", "command", "exec", "time", "!", "nice", "then", "do",
-           "else", "elif", "if", "while", "until", "{", "xargs", "caffeinate"}
-_PREFIX_VALUE = {
-    "sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-T", "-U"},
-    "nice": {"-n"},
-    "xargs": {"-I", "-J", "-L", "-n", "-P", "-R", "-S", "-s", "-d", "-E"},
-    "env": {"-u", "-C", "-P", "-S"},
-}
-_SSH_VALUE = set("BbcDEeFIiJLlmOoPpQRSWw")
-_REDIR = re.compile(r"^(\d*)(>>?|<<?<?|>&|<&|&>>?|>\||<>)$")
 
 # What a command whose quotes could not be read is still refused for: the
 # scope of the hook's prefilter — pkill, killall, or pgrep and kill together —
@@ -103,105 +91,11 @@ _UNREAD = re.compile("|".join([
 ]))
 
 
-def _strip_redirections(argv):
-    """argv without its redirections: `2>/dev/null` reaches here as `2`, `>`,
-    `/dev/null`, and the `2` is not a second pattern."""
-    out, i = [], 0
-    while i < len(argv):
-        m = _REDIR.match(argv[i])
-        if m:
-            if out and out[-1].isdigit():
-                out.pop()
-            i += 2
-            continue
-        out.append(argv[i])
-        i += 1
-    return out
-
-
-def _command_word(argv):
-    """Index of the word the shell runs: past assignments (`X=1`) and the
-    prefixes that run the word after them (`sudo`, `timeout 5`, `xargs -n1`)."""
-    return _walk(argv)[0]
-
-
 def _through_xargs(argv):
     """The command word, when `xargs` stands among the prefixes before it — `xargs
     kill`, `sudo xargs kill`, `xargs -I{} sudo kill {}` — else None."""
-    k, passed = _walk(argv)
+    k, passed = command_word(argv)
     return k if k is not None and "xargs" in passed else None
-
-
-def _walk(argv):
-    """(index of the command word or None, the prefixes passed on the way)."""
-    k, passed = 0, set()
-    while k < len(argv):
-        w = argv[k]
-        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w):
-            k += 1
-            continue
-        base = os.path.basename(w)
-        if base in _PREFIX or base == "timeout":
-            passed.add(base)
-            values = _PREFIX_VALUE.get(base, set())
-            k += 1
-            while k < len(argv) and argv[k].startswith("-") and argv[k] != "-":
-                k += 2 if argv[k] in values else 1
-            if base == "timeout" and k < len(argv):
-                k += 1  # the duration
-            continue
-        return k, passed
-    return None, passed
-
-
-def _substitutions(word):
-    """Command text inside `$( … )` and backticks in one quoted word. Unquoted,
-    the reader has split them into commands of their own already."""
-    found, i = [], 0
-    while True:
-        k = word.find("$(", i)
-        if k < 0:
-            break
-        depth, j = 1, k + 2
-        while j < len(word) and depth:
-            depth += {"(": 1, ")": -1}.get(word[j], 0)
-            j += 1
-        found.append(word[k + 2:j - 1] if depth == 0 else word[k + 2:])
-        i = j
-    found.extend(word.split("`")[1::2])
-    return found
-
-
-def _inner_scripts(argv):
-    """Command text this command will run: `bash -c '…'` (`-lc`, `-ec`, `-o
-    pipefail -c`), the words of `eval`, the remote command of `ssh`, and
-    substitutions inside quoted words. Yields (script, where) — `where` names the
-    wrapper for the refusal."""
-    for i, word in enumerate(argv):
-        base = os.path.basename(word)
-        if base in _SHELLS:
-            j = i + 1
-            while j < len(argv) and argv[j][:1] in "-+" and argv[j] not in ("-", "--"):
-                flag = argv[j]
-                if flag in ("-o", "+o"):
-                    j += 2
-                    continue
-                if not flag.startswith("--") and "c" in flag[1:]:
-                    if j + 1 < len(argv):
-                        yield argv[j + 1], None
-                    break
-                j += 1
-        elif base == "ssh":
-            j = i + 1
-            while j < len(argv) and argv[j].startswith("-") and argv[j] != "-":
-                flag = argv[j]
-                j += 2 if len(flag) == 2 and flag[1] in _SSH_VALUE else 1
-            if j + 1 < len(argv):
-                yield " ".join(argv[j + 1:]), "ssh " + argv[j]
-        elif word == "eval":
-            yield " ".join(argv[i + 1:]), None
-        for script in _substitutions(word):
-            yield script, None
 
 
 def _is_signal(word):
@@ -327,19 +221,20 @@ def _findings(command, where=None, depth=0):
     if depth > _MAX_DEPTH:
         return []
     try:
-        commands = [_strip_redirections(a) for a in simple_commands(command)]
+        pairs = read_commands(command)
     except ValueError:
         if _UNREAD.search(command):
             return [("unread", {"command": command, "where": where})]
         return []
     found = []
-    for n, argv in enumerate(commands):
-        k = _command_word(argv)
+    commands = [argv for argv, _ in pairs]
+    for n, (argv, fed) in enumerate(pairs):
+        k = command_word(argv)[0]
         if k is not None:
             tool = os.path.basename(argv[k])
             run = argv[k:]
             nxt = commands[n + 1] if n + 1 < len(commands) else []
-            nk = _command_word(nxt) if nxt else None
+            nk = command_word(nxt)[0]
             nxt_run = nxt[nk:] if nk is not None else []
             if tool in ("pkill", "killall"):
                 opts, pats, late = _read_options(tool, run[1:])
@@ -366,11 +261,10 @@ def _findings(command, where=None, depth=0):
                         and os.path.basename(nxt_run[0]) == "pgrep":
                     scripts.append(nxt_run)
                 for w in run[1:]:
-                    for s in _substitutions(w):
+                    for s in substitutions(w):
                         try:
-                            for a in simple_commands(s):
-                                a = _strip_redirections(a)
-                                ak = _command_word(a)
+                            for a, _ in read_commands(s):
+                                ak = command_word(a)[0]
                                 if ak is not None and os.path.basename(a[ak]) == "pgrep":
                                     scripts.append(a[ak:])
                         except ValueError:
@@ -399,7 +293,7 @@ def _findings(command, where=None, depth=0):
                                                       "command": shlex.join(run) + " | … " + shlex.join(later),
                                                       "where": where}))
                             break
-        for script, inner_where in _inner_scripts(argv):
+        for script, inner_where in inner_scripts(argv, fed):
             found.extend(_findings(script, inner_where or where, depth + 1))
     return found
 

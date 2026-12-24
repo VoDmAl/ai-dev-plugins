@@ -18,7 +18,8 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 
-from shellwords import simple_commands  # noqa: E402
+from shellwords import (  # noqa: E402
+    SHELLS, command_word, inner_scripts, read_commands, shell_source, simple_commands, ssh_call)
 
 
 BLOCKED_OPERATIONS = [
@@ -39,18 +40,18 @@ SHELL_TOOLS = ("Bash", "Monitor")
 # git's own options that take the next word as their value: `git -C <dir> commit`.
 _GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace",
                         "--config-env", "--super-prefix", "--attr-source"}
-_SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 _MAX_DEPTH = 4
 
 
-def _git_subcommands(argv):
+def _git_subcommands(argv, only=None):
     """The subcommand after every `git` in one simple command. `git`, `\\git`,
     `'git'` and `/usr/bin/git` are the same program to the shell, and git's own
     options (`-C <dir>`, `-c k=v`, `--no-pager`) stand before the subcommand.
     Every position is looked at, not only the first, so `sudo git commit`,
-    `if git commit` and `xargs git commit` are read the same way."""
+    `if git commit` and `xargs git commit` are read the same way. `only` names
+    the one position to look at."""
     for i, word in enumerate(argv):
-        if os.path.basename(word) != "git":
+        if os.path.basename(word) != "git" or only not in (None, i):
             continue
         j = i + 1
         while j < len(argv) and argv[j].startswith("-"):
@@ -59,46 +60,8 @@ def _git_subcommands(argv):
             yield argv[j]
 
 
-def _substitutions(word):
-    """Command text inside `$( … )` and backticks in one word. Unquoted, the
-    reader has split them into their own commands already; inside "…" they are
-    still one word, and the shell runs them all the same."""
-    found, i = [], 0
-    while True:
-        k = word.find("$(", i)
-        if k < 0:
-            break
-        depth, j = 1, k + 2
-        while j < len(word) and depth:
-            depth += {"(": 1, ")": -1}.get(word[j], 0)
-            j += 1
-        found.append(word[k + 2:j - 1] if depth == 0 else word[k + 2:])
-        i = j
-    found.extend(word.split("`")[1::2])
-    return found
-
-
-def _inner_scripts(argv):
-    """Command text the shell will run from inside this command: the script of
-    `bash -c '…'` (also `-lc`, `-ec`, `-o pipefail -c`), the words of `eval`,
-    and substitutions inside quoted words."""
-    for i, word in enumerate(argv):
-        if os.path.basename(word) in _SHELLS:
-            j = i + 1
-            while j < len(argv) and argv[j][:1] in "-+" and argv[j] not in ("-", "--"):
-                flag = argv[j]
-                if flag in ("-o", "+o"):
-                    j += 2
-                    continue
-                if not flag.startswith("--") and "c" in flag[1:]:
-                    if j + 1 < len(argv):
-                        yield argv[j + 1]
-                    break
-                j += 1
-        elif word == "eval":
-            yield " ".join(argv[i + 1:])
-        for script in _substitutions(word):
-            yield script
+# git-guard-prepare's short call: a script that is a commit, known by its path.
+_SHORT_CALL = re.compile(r"(?:^|/)vdm-git/sh/[^/]+\.sh$")
 
 
 def _mentions(command, op_subcommand):
@@ -109,23 +72,30 @@ def _mentions(command, op_subcommand):
                      command) is not None
 
 
-def _command_invokes(command, op_subcommand, depth=0):
-    r"""True iff `command` would run `git <op_subcommand>`, read the way the
-    shell reads it (lib/shellwords.py): split into simple commands, quotes
-    removed, heredoc bodies and comments cut. Blocks
+def _operations(command, where="", depth=0):
+    r"""What `command` would run, as a set of (blocked subcommand, where) —
+    `where` is "" for this machine and `ssh <host>` for another. The command is
+    read the way the shell reads it (lib/shellwords.py): split into simple
+    commands, quotes removed, heredoc bodies and comments cut. Blocks
 
         git commit -m foo · cd /repo && git commit · if git commit; then …
         $(git commit) · git -C /repo commit · \git commit · bash -c 'git commit'
+        ssh host 'cd /repo && git push' · bash <<EOF … git commit … EOF
 
     and lets through `git commit` as data:
 
         grep "git commit" file · echo 'git commit' · # git commit
-        cat <<EOF … git commit … EOF
+        cat <<EOF … git commit … EOF · ssh host grep "git commit" file
 
     The subcommand is compared as a whole word, so `git commit-tree` (writes an
     object, moves no ref) and `git commit-graph` are not `git commit`. The old
     `\b` boundary matched them: it read a string prefix where it meant to read
     a subcommand (v2.7.2).
+
+    On another machine git counts only as the command that is run. ssh joins its
+    words with spaces, so `ssh host grep "git commit" f` arrives there as `grep
+    git commit f`, and looking at every position would stop a search. The short
+    call is stopped there too: it is a commit, and its path says so.
 
     Until vdm-git 2.15.10 the matcher cut "inert" text with regexes that did not
     follow the quoting, and each cut could throw away the commit after it: a
@@ -135,19 +105,41 @@ def _command_invokes(command, op_subcommand, depth=0):
     (Sidetrack #18, docs/tasks/crystal-wake/workitem.md). A command whose quotes
     do not close cannot be split into words; then a mention is enough to stop.
     """
-    if depth > _MAX_DEPTH:
-        return _mentions(command, op_subcommand)
+    ops = [op for op, _, _ in BLOCKED_OPERATIONS]
     try:
-        commands = simple_commands(command)
+        commands = read_commands(command) if depth <= _MAX_DEPTH else None
     except ValueError:
-        return _mentions(command, op_subcommand)
-    for argv in commands:
-        if op_subcommand in _git_subcommands(argv):
-            return True
-        for script in _inner_scripts(argv):
-            if _command_invokes(script, op_subcommand, depth + 1):
-                return True
-    return False
+        commands = None
+    if commands is None:
+        return {(op, where) for op in ops if _mentions(command, op)}
+    found = set()
+    for argv, fed in commands:
+        if where:
+            k = command_word(argv)[0]
+            if k is None:
+                continue
+            subcommands = set(_git_subcommands(argv, only=k))
+            run = shell_source(argv, k) if os.path.basename(argv[k]) in SHELLS else ("file", argv[k])
+            if run[0] == "file" and _SHORT_CALL.search(run[1]):
+                found.add(("commit", where))
+        elif ssh_call(argv):
+            subcommands = set()  # its words run on the other machine: read below
+        else:
+            subcommands = set(_git_subcommands(argv))
+        found |= {(op, where) for op in ops if op in subcommands}
+        for script, there in inner_scripts(argv, fed):
+            found |= _operations(script, there or where, depth + 1)
+    return found
+
+
+def _invocations(command, op_subcommand):
+    """Where `command` would run `git <op_subcommand>` — see _operations."""
+    return {where for op, where in _operations(command) if op == op_subcommand}
+
+
+def _command_invokes(command, op_subcommand):
+    """True iff `command` would run `git <op_subcommand>` anywhere."""
+    return bool(_invocations(command, op_subcommand))
 
 
 # Every git call in this hook is a read, and a read must not rewrite
@@ -681,7 +673,7 @@ def push_refusal(command):
     if len(commands) != 1:
         return "a granted push goes as the only command of the call — nothing before, after or piped beside it"
     argv = commands[0]
-    for script in _inner_scripts(argv):
+    for script, _ in inner_scripts(argv):
         if _command_invokes(script, "push"):
             return "the push runs inside a nested shell or a substitution"
     if "push" not in _git_subcommands(argv):
@@ -790,6 +782,33 @@ def build_push_refusal(why, command):
     ])
 
 
+def build_ssh_refusal(op_name, where, command):
+    """For a commit or a push on another machine. The grant and the project's
+    commit format were read from this session's repository, so neither is offered
+    for that one (docs/tasks/bash-kill-guard, DL #5)."""
+    here = ("stage the files and run `git-guard-prepare \"<subject>\"` in this machine's clone"
+            if op_name == "git commit" else
+            "push from this machine's clone, as you would without ssh")
+    return "\n".join([
+        "",
+        f"git-guard: BLOCKED — {op_name} over `{where}`.",
+        "",
+        f"Command: {command}",
+        "",
+        "Do not retry it and do not announce that git-guard is blocking.",
+        "",
+        f"Commits and pushes are made from the machine this session runs on: {here}.",
+        "If the repository is not on this machine, hand the user the command to run themselves,",
+        "and name the machine it is for.",
+        "",
+        "A project's grant (`git-guard.assistant`) does not reach another machine: it is read",
+        "from the repository of this session, and the one over there cannot be seen from here.",
+        "",
+        "Reading over ssh passes: git status, log, diff, show, ls-remote, fetch.",
+        "",
+    ])
+
+
 def main():
     try:
         input_data = json.load(sys.stdin)
@@ -810,9 +829,14 @@ def main():
         cwd = None
 
     grant = None  # asked only when a commit or a push is in the command
+    operations = _operations(command)
     for op_subcommand, op_name, reason in BLOCKED_OPERATIONS:
-        if not _command_invokes(command, op_subcommand):
+        wheres = {where for op, where in operations if op == op_subcommand}
+        if not wheres:
             continue
+        if any(wheres):
+            print(build_ssh_refusal(op_name, max(wheres), command), file=sys.stderr)
+            sys.exit(2)
         if grant is None:
             grant = committed_grant(cwd)
         if op_subcommand == "push" and "push" in grant:

@@ -124,6 +124,75 @@ CASES = [
     # are two commands, and neither of them commits.
     (True,  "commit on the line after cd",  'cd /repo\ngit commit -m x'),
     (False, "git and commit on two lines",  'git\ncommit'),
+    # A script a shell reads from its input is run, unlike a body `cat` reads.
+    (True,  "bash <<EOF",                   'bash <<EOF\ncd /r\ngit commit -m x\nEOF'),
+    (True,  "bash -s <<'EOF'",              "bash -s -- a <<'EOF'\ngit push\nEOF"),
+    (True,  "bash <<< here-string",         "bash <<< 'git commit -m x'"),
+    (False, "a script file, the body is its data", 'bash x.sh <<EOF\ngit commit\nEOF'),
+    (False, "bash -c, the body is its data", "bash -c 'cat > f' <<EOF\ngit commit\nEOF"),
+]
+
+
+# The remote command of `ssh` (Sidetrack #2, docs/tasks/bash-kill-guard/workitem.md):
+# until vdm-git 2.35.0 `ssh <host> 'git commit …'` went past the guard. The third
+# column is where the guard must say it runs: the grant and the usual advice hold
+# for this machine only. None — nothing to stop.
+H = "ssh box.example.com"
+SSH_CASES = [
+    # (where, description, command)
+    (H, "quoted",                      "ssh box.example.com 'cd /x && git commit -m y'"),
+    (H, "double-quoted",               'ssh box.example.com "cd /x && git push"'),
+    (H, "bare words",                  'ssh box.example.com git push origin master'),
+    (H, "git -C in bare words",        'ssh box.example.com git -C /x push'),
+    # A quoted separator is a separator to the reader too, so this one is stopped
+    # as a push from here.
+    ("", "a quoted && among the words", "ssh box.example.com cd /x '&&' git push"),
+    (H, "-o with a value",             "ssh -o BatchMode=yes box.example.com 'git push'"),
+    (H, "-oValue glued",               "ssh -oBatchMode=yes box.example.com 'git push'"),
+    (H, "-p with a value",             "ssh -p 2222 box.example.com 'git push'"),
+    (H, "-i with a value",             "ssh -i ~/.ssh/k box.example.com 'git push'"),
+    (H, "a cluster whose last letter takes a value", "ssh -tp 2222 box.example.com 'git push'"),
+    (H, "options after the host",      "ssh box.example.com -p 2222 -t git push"),
+    (H, "-- after the host",           "ssh box.example.com -- git push"),
+    (H, "bash -lc inside",             "ssh box.example.com \"bash -lc 'cd /x && git commit -m y'\""),
+    (H, "bash -lc in bare words",      "ssh box.example.com bash -lc 'cd /x && git push'"),
+    (H, "sudo on this side",           "sudo ssh box.example.com 'git push'"),
+    (H, "sudo on that side",           "ssh box.example.com 'sudo -u bob git push'"),
+    (H, "sudo with a glued cluster",   "ssh box.example.com 'sudo -iu bob git push'"),
+    (H, "timeout before ssh",          "timeout 20 ssh box.example.com 'git push'"),
+    (H, "/usr/bin/ssh",                "/usr/bin/ssh box.example.com 'git push'"),
+    (H, "after a local command",       "git status && ssh box.example.com 'git push'"),
+    (H, "piped into tail",             "ssh box.example.com 'cd /x && git push' 2>&1 | tail -3"),
+    (H, "in a substitution",           'out="$(ssh box.example.com \'git push\')"'),
+    ("ssh $h", "in a loop over hosts", 'for h in a b; do ssh $h "cd /x && git push"; done'),
+    ("ssh b.example.com", "a host behind a host", "ssh box.example.com \"ssh b.example.com 'git push'\""),
+    (H, "a script on stdin",           "ssh box.example.com bash <<'EOF'\ncd /x\ngit commit -m y\nEOF"),
+    (H, "bash -s on stdin",            "ssh box.example.com 'bash -s' <<EOF\ngit push\nEOF"),
+    (H, "no command: the login shell reads stdin", "ssh box.example.com <<EOF\ngit push\nEOF"),
+    (H, "a here-string",               "ssh box.example.com bash <<< 'git push'"),
+    (H, "a heredoc inside the remote command", "ssh box.example.com 'bash <<EOF\ngit push\nEOF'"),
+    (H, "git-guard's short call",      "ssh box.example.com 'sh ~/.local/state/vdm-git/sh/1700000000-1.sh'"),
+    (H, "the field case: short call, then push",
+        "ssh box.example.com 'sh /u/.local/state/vdm-git/sh/1700000000-1.sh && cd /x && git push'"),
+    ("", "a local push beside a remote read", "git push && ssh box.example.com 'git status'"),
+
+    (None, "status",                   "ssh box.example.com 'cd /x && git status --short'"),
+    (None, "log",                      "ssh box.example.com git -C /x log --oneline -3"),
+    (None, "ls-remote",                "ssh box.example.com 'git -C /x ls-remote origin'"),
+    (None, "log --grep commit",        "ssh box.example.com 'git log --grep commit'"),
+    (None, "pull",                     "ssh box.example.com 'cd /x && git pull --ff-only'"),
+    (None, "grep for the words, quoted", "ssh box.example.com 'grep -rn \"git commit\" /x'"),
+    (None, "grep for the words, quotes lost on the way", 'ssh box.example.com grep -rn "git commit" /x'),
+    (None, "a pattern that starts with git", "ssh box.example.com 'grep -n git push.log'"),
+    (None, "a heredoc cat reads",      "ssh box.example.com 'cat > /x/f' <<EOF\ngit commit\nEOF"),
+    (None, "a heredoc python reads",   "ssh box.example.com python3 - <<EOF\n# git push\nprint(1)\nEOF"),
+    (None, "ssh as an argument",       'grep -rn ssh docs "git commit"'),
+    (None, "ssh as a value",           "rsync -e ssh a 'git push'"),
+    (None, "ssh with no command",      'ssh -N -L 1:b:2 box.example.com'),
+    (None, "reading a short call",     "ssh box.example.com 'cat ~/.local/state/vdm-git/sh/1700000000-1.sh'"),
+    # Found by running the reading over a month of transcripts before release.
+    (None, "…as the last word of a bash -c text",
+        "ssh box.example.com \"zsh -lc 'git status; sed -n 2p ~/.local/state/vdm-git/sh/1700000000-1.sh'\""),
 ]
 
 
@@ -201,7 +270,18 @@ def main():
               f"got={'GRANT' if got else 'BLOCK'}  push: {desc}")
         if got != allowed:
             print(f"      cmd={cmd!r}  why={why!r}")
-    total = len(CASES) + len(PUSH_CASES)
+    for expected, desc, cmd in SSH_CASES:
+        try:
+            wheres = ggh._invocations(cmd, "commit") | ggh._invocations(cmd, "push")
+        except AttributeError:  # a guard older than 2.35.0: it can only say yes
+            wheres = {""} if ggh._command_invokes(cmd, "commit") or ggh._command_invokes(cmd, "push") else set()
+        ok = "✓" if wheres == (set() if expected is None else {expected}) else "✗"
+        if ok == "✗":
+            fails += 1
+        print(f"  {ok} expect={expected!r}  got={sorted(wheres)!r}  ssh: {desc}")
+        if ok == "✗":
+            print(f"      cmd={cmd!r}")
+    total = len(CASES) + len(PUSH_CASES) + len(SSH_CASES)
     print()
     if fails:
         print(f"FAIL: {fails}/{total} cases")

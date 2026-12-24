@@ -142,6 +142,8 @@ refused "inside bash -c" 'bash -c "pkill -f x"'
 refused "inside ssh, steps run there" "ssh -o BatchMode=yes box.example.com 'pkill -f x'" \
   "ssh box.example.com 'pgrep -fl x'" "ssh box.example.com 'kill <pid>'"
 refused "inside ssh, unquoted" 'ssh box.example.com pkill -f x'
+refused "inside ssh, an option after the host" 'ssh box.example.com -p 22 pkill -f x' "ssh box.example.com 'pgrep -fl x'"
+refused "a script fed to a remote shell" $'ssh box.example.com bash <<EOF\npkill -f x\nEOF' "ssh box.example.com 'pgrep -fl x'"
 refused "inside \$( )" 'out=$(pkill -f x)'
 run 'pkill -f x'; ok_rc=$RC
 payload 'pkill -f x' Monitor > "$TMP/p.json"; bash "$HOOK" < "$TMP/p.json" >/dev/null 2>&1; m_rc=$?

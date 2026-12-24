@@ -137,6 +137,10 @@ user's word, never inferred: `git-guard.assistant` in `.claude/vdm-plugins.json`
   repository (`git config remote.x.mirror true && git push`). Refused too: `git -C` in front, a push inside
   `bash -c` or `$( )`, `GIT_DIR` / `GIT_WORK_TREE` / `GIT_CONFIG_*` in the environment, and any push from a
   repository whose config sets `remote.<x>.mirror` or a `+` push refspec — there even a plain push forces. Push once the commits of the block are in, and not for notes alone into a branch under review.
+- **Not over `ssh`.** The grant is read from the repository of the session, and the hook cannot see the one on the
+  other machine. So `ssh <host> 'git commit …'` and `ssh <host> 'git push'` are refused with or without a grant, and so
+  is a short call run there. Commit and push from the machine the session runs on; if the repository is not on it, hand
+  the user the command and name the machine. Reading over ssh (`git status`, `log`, `diff`, `ls-remote`, `fetch`) passes.
 - **Nothing marks the commit as the assistant's** — the author and the committer stay what git is configured with
   (decided with the user: docs/tasks/git-commit-privilege in the plugin repository, DL #2).
 

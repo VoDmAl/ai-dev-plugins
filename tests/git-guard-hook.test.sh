@@ -153,6 +153,27 @@ OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-gcommit.json" 2>&1); RC=$?
 eq "a raw commit under the grant is still blocked" 2 "$RC"
 says "RED: …and sent to the prep, which commits itself" "$OUT" "goes through the helper"
 
+# Over ssh the grant does not hold: it was read from this repository, and the
+# hook cannot see the one on the other machine (docs/tasks/bash-kill-guard, DL #5).
+payload "ssh box.example.com 'cd /x && $pcmd origin master'" "$FG" "$TMP/p-sshpush.json"
+OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-sshpush.json" 2>&1); RC=$?
+eq "RED: a push over ssh is stopped under the grant too" 2 "$RC"
+says "RED: …the refusal names the machine" "$OUT" 'over `ssh box.example.com`'
+says "RED: …and says the grant does not reach there" "$OUT" "does not reach another machine"
+says "RED: …and names the move" "$OUT" "from the machine this session runs on"
+says "RED: …and the way out when the repository is not here" "$OUT" "hand the user"
+says_not "…without the words about a plain push" "$OUT" "only a plain push"
+
+payload "ssh box.example.com 'cd /x && $cmd'" "$FG" "$TMP/p-sshcommit.json"
+OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-sshcommit.json" 2>&1); RC=$?
+eq "RED: a commit over ssh is stopped" 2 "$RC"
+says "RED: …and sent to the prep on this machine" "$OUT" "git-guard-prepare"
+says_not "…without this repository's staged list" "$OUT" "STAGED"
+
+payload "ssh box.example.com 'cd /x && git status && git ls-remote origin'" "$FG" "$TMP/p-sshread.json"
+OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-sshread.json" 2>&1); RC=$?
+eq "a read over ssh passes" 0 "$RC"
+
 FW="$TMP/grant-tree"
 mkdir -p "$FW/.claude"
 ( cd "$FW" && git init -q . && git config user.email t@t && git config user.name t ) >/dev/null 2>&1
@@ -173,7 +194,7 @@ printf '\nthe command matcher: every case in scripts/test-git-guard-hook.py\n'
 # here-string (Sidetrack #18, docs/tasks/crystal-wake/workitem.md).
 CASES_OUT=$(python3 "$REPO_ROOT/scripts/test-git-guard-hook.py" 2>&1); RC=$?
 n=$(printf '%s\n' "$CASES_OUT" | grep -cE '✓|✗')
-if [ "$n" -ge 70 ]; then ok "canary: the table ran ($n cases)"
+if [ "$n" -ge 160 ]; then ok "canary: the table ran ($n cases)"
 else bad "canary: the table ran" "only $n cases — the table was cut or did not load"; fi
 if [ "$RC" = 0 ]; then ok "RED: every case in the table holds"
 else bad "RED: every case in the table holds" "$(printf '%s\n' "$CASES_OUT" | grep -A1 '✗' | head -20)"; fi

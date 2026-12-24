@@ -54,6 +54,7 @@ cat > "$TMP/cases.py" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
 from shellwords import shell_text, simple_commands
+import shellwords
 
 TEXT = [  # (what, command, what the shell reads as words)
     ("a heredoc body is cut",
@@ -100,6 +101,46 @@ CMDS = [  # (what, command, the simple commands)
      "a |\nb &&\nc", [["a"], ["b"], ["c"]]),
 ]
 
+# read_commands: the argv without its redirections, and the text the command is
+# fed — a heredoc body or a here-string.
+FED = [
+    ("redirections come off, a heredoc body is what the command is fed",
+     "cat > f 2>&1 <<E\nx\nE\nnext a", [(["cat"], "x\n"), (["next", "a"], None)]),
+    ("two heredocs: the last one is the input",
+     "cat <<A <<B\na\nA\nb\nB", [(["cat"], "b\n")]),
+    ("a here-string", "cat <<< 'a b'", [(["cat"], "a b")]),
+    ("a << no line closes feeds nothing", "cat <<E\nx", [(["cat"], None), (["x"], None)]),
+    ("a quoted << is a word", "echo '<<x' y", [(["echo", "<<x", "y"], None)]),
+]
+# inner_scripts: command text run from inside a command, and where it runs.
+H = "ssh h"
+INNER = [
+    ("bash -c", "bash -lc 'a b'", [("a b", None)]),
+    ("bash -o pipefail -c", "bash -o pipefail -c a", [("a", None)]),
+    ("eval", "eval a 'b c'", [("a b c", None)]),
+    ("$( ) and backticks in a quoted word", 'x "$(a $(b)) `c`"', [("a $(b)", None), ("c", None)]),
+    ("ssh, quoted", "ssh h 'a && b'", [("a && b", H)]),
+    ("ssh, bare words are joined", "ssh h a 'b c'", [("a b c", H)]),
+    ("ssh, options with values", "ssh -o X=y -p2 -tp 22 -i k h a", [("a", H)]),
+    ("ssh, options after the host", "ssh h -p 22 -t a", [("a", H)]),
+    ("ssh behind sudo, an assignment, timeout", "X=1 sudo -u bob timeout 5 ssh h a", [("a", H)]),
+    ("ssh in <( )", "diff <(ssh h a) f", [("a", H)]),
+    ("ssh as an argument is no call", "grep ssh h a", []),
+    ("a shell fed a script", "sudo bash -s x <<E\na\nE", [("a\n", None)]),
+    ("ssh with a remote shell fed a script", "ssh h bash <<E\na\nE", [("bash", H), ("a\n", H)]),
+    ("ssh with no command, fed a script", "ssh h <<E\na\nE", [("a\n", H)]),
+    ("text fed to a reader is no script", "ssh h 'cat > f' <<E\na\nE", [("cat > f", H)]),
+    ("a script file: the input is its data", "bash f <<E\na\nE", []),
+]
+for what, cmd, want in FED:
+    try: got = shellwords.read_commands(cmd)
+    except AttributeError as e: got = e
+    print("ok\t" + what if got == want else "bad\t%s\tgot %r" % (what, got))
+for what, cmd, want in INNER:
+    try: got = [s for a, fed in shellwords.read_commands(cmd) for s in shellwords.inner_scripts(a, fed)]
+    except AttributeError as e: got = e
+    print("ok\t" + what if got == want else "bad\t%s\tgot %r" % (what, got))
+
 for what, cmd, want in TEXT:
     got = shell_text(cmd)
     print("ok\t" + what if got == want else "bad\t%s\tgot %r" % (what, got))
@@ -124,7 +165,7 @@ for lib in "$REPO_ROOT"/plugins/*/lib; do
     ran=$((ran + 1))
     if [ "$verdict" = ok ]; then ok "$what"; else bad "$verdict $what" "${detail:-}"; fi
   done < <(python3 "$TMP/cases.py" "$lib" 2>&1)
-  if [ "$ran" -ge 24 ]; then ok "canary: all $ran cases ran"
+  if [ "$ran" -ge 45 ]; then ok "canary: all $ran cases ran"
   else bad "canary: all cases ran" "only $ran — the cases were cut or the reader did not load"; fi
 done
 if [ "$copies" = 3 ]; then ok "canary: all three copies were read (vdm, vdm-git, vdm-comms)"
