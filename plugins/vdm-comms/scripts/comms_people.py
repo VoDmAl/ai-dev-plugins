@@ -68,6 +68,26 @@ A short form taken from the profile's title instead is a guess, and one that
 went out twice. No field — nothing is printed, and the form comes from how the
 person writes, not from their name.
 
+A fourth, `away`, is a dated absence, one form for every HQ, because the access
+layer reads it for its date check — what falls on a day, before it is proposed
+(crystal `people-away-format`):
+
+    away:
+      - from: 2027-01-10
+        to: 2027-01-24          # the last day away, included
+        kind: unavailable       # vacation | travel | unavailable; optional
+        what: "calls only after six"
+        source: "her SMS 2027-01-02"
+      - on: 2026-12-31          # one day
+        source: "her letter 2026-12-01"
+
+A block list only; dates are exact, `YYYY-MM-DD`. `from`, `to`, `on` and `kind`
+go out — the access layer hands them to every project that asks about the day;
+`what` and `source` are for the HQ and are read by nobody else. So `kind` is a
+closed list: a free label would carry the reason out, and the reason stays in
+the profile's prose, like a date nobody has named exactly. `absences` reads it;
+the linter reports what it could not.
+
 Not to be confused with `comms.register` (`letters` § 6). That one says how a
 request is made. `trust` says who may write at all, and how much checking it
 takes. `peer` exists on both axes and means different things on each; `exec`
@@ -80,6 +100,7 @@ in the same order as `intercom_store_root` in the vdm plugin
 """
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
@@ -102,6 +123,12 @@ MEANING = {
     "careful": "only the HQ writes; every word checked, the owner sees it before it goes",
     "exec": "leadership: only the HQ, and the owner decides whether to write at all",
 }
+
+# `away:` — what goes out is the dates and one of these; the keys are fixed.
+AWAY_KINDS = ("vacation", "travel", "unavailable")
+AWAY_KEYS = ("from", "to", "on", "kind", "what", "source")
+AWAY_HOW = ("a block list, one key per line: `away:`, then `  - from: YYYY-MM-DD` and "
+            "`    to: YYYY-MM-DD` under it, or `  - on: YYYY-MM-DD` for one day")
 
 # Shorter than this, a search would find a person in every profile's prose.
 MIN_SEARCH = 3
@@ -396,6 +423,104 @@ def read_profile(path):
             notes.append("mail_from is a list of `- to: … / from: …` pairs — not read")
     return {"trust": level, "trust_note": note, "addressed_as": addressed_as,
             "mail_from": pairs, "notes": notes}
+
+
+def _away_repeats(fm_text):
+    """(how many times `away:` is written, the keys written twice in one item).
+    The reader keeps the last of two equal keys, so a second absence whose dash
+    was forgotten would replace the first without a word."""
+    times, inside, column, seen, twice = 0, False, None, set(), []
+    for line in fm_text.split("\n"):
+        if re.match(r"[A-Za-z_][\w.-]*:", line):
+            inside = line.startswith("away:")
+            times += inside
+            continue
+        m = re.match(r"(\s*)(-\s+)?([A-Za-z_][\w-]*):", line) if inside else None
+        if not m:
+            continue
+        at = len(m.group(1)) + len(m.group(2) or "")
+        if m.group(2):
+            column, seen = at, set()
+        if at != column:
+            continue  # the text of a block value
+        if m.group(3) in seen and m.group(3) not in twice:
+            twice.append(m.group(3))
+        seen.add(m.group(3))
+    return times, twice
+
+
+def _away_date(value):
+    """A date written `YYYY-MM-DD` that the calendar has, or None."""
+    text = str(value).strip()
+    if not cfgmod.DATE_RE.match(text):
+        return None
+    try:
+        return datetime.date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def absences(fm_text):
+    """`away:` of a profile's frontmatter → {"entries": [{"from", "to", "kind"}],
+    "errors", "warnings"}; a single day has `from` equal to `to`, and an entry
+    that is not in the form is in `errors` and not in `entries`. The key is read
+    by its own lines, so a shape outside the reader's subset elsewhere in the
+    frontmatter does not hide it."""
+    out = {"entries": [], "errors": [], "warnings": []}
+    err = out["errors"].append
+    times, twice = _away_repeats(fm_text)
+    if times > 1:
+        err("`away:` is written %d times — a reader takes one of them; make it one list" % times)
+        return out
+    if twice:
+        err("`away:` has %s in one item — a second absence starts with its own dash"
+            % ", ".join("`%s` twice" % k for k in twice))
+        return out
+    try:
+        _found, value = fmmod.key(fm_text, "away")
+    except fmmod.FrontmatterError as exc:
+        err("`away:` cannot be read (%s) — it is %s" % (exc, AWAY_HOW))
+        return out
+    if value is None:
+        return out
+    if not isinstance(value, list):
+        err("`away:` is a list of absences, even for one — %s" % AWAY_HOW)
+        return out
+    for n, item in enumerate(value, 1):
+        if not isinstance(item, dict):
+            err("`away` item %d (%s) is not in the form — %s" % (n, item, AWAY_HOW))
+            continue
+        bad = len(out["errors"])
+        for key in item:
+            if key not in AWAY_KEYS:
+                err("`away` item %d: unknown key `%s` — the keys are %s; the reason stays in the "
+                    "profile's prose" % (n, key, ", ".join(AWAY_KEYS)))
+        has = [k for k in ("from", "to", "on") if item.get(k) is not None]
+        dates = {k: _away_date(item[k]) for k in has}
+        if has not in (["on"], ["from", "to"]):
+            if "on" in has:
+                err("`away` item %d: either `on` or `from` and `to`, not both" % n)
+            else:
+                err("`away` item %d: needs both `from` and `to`, or `on` for one day — a date not named "
+                    "yet stays in the profile's prose, with an open item to ask" % n)
+        for k in has:
+            if dates[k] is None:
+                err("`away` item %d: `%s: %s` is not a date (YYYY-MM-DD) — an inexact one stays in the "
+                    "profile's prose, with an open item to ask" % (n, k, item[k]))
+        if dates.get("from") and dates.get("to") and dates["to"] < dates["from"]:
+            err("`away` item %d: ends before it starts (%s … %s)" % (n, item["from"], item["to"]))
+        kind = item.get("kind")
+        if kind is not None and kind not in AWAY_KINDS:
+            err("`away` item %d: `kind: %s` — one of %s, or no `kind`: it goes out to other projects, "
+                "and the reason stays in the profile's prose" % (n, kind, ", ".join(AWAY_KINDS)))
+        if len(out["errors"]) > bad:
+            continue
+        if not str(item.get("source") or "").strip():
+            out["warnings"].append("`away` item %d has no `source` — who said it and when; without it "
+                                   "nobody can tell which of two dates is the later word" % n)
+        first, last = (dates["on"],) * 2 if "on" in dates else (dates["from"], dates["to"])
+        out["entries"].append({"from": first.isoformat(), "to": last.isoformat(), "kind": kind})
+    return out
 
 
 def addresses(path):

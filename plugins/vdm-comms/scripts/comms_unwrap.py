@@ -110,7 +110,11 @@ class Refused(Exception):
 
 def outgoing(lines):
     """(start, end) of the text a draft sends: after the `---` separator, or
-    the whole body when there is none. The frontmatter is never part of it."""
+    the whole body when there is none. The frontmatter is never part of it.
+
+    The access layer's ticket-key hook (`runtime/echelon/keylinks.py`) repeats
+    this cut, to leave a letter's text alone: change it here, and a letter goes
+    to that agent the same day (crystal `outgoing-text-markup`)."""
     start = 0
     if lines and lines[0].strip() == "---":
         for i in range(1, len(lines)):

@@ -376,7 +376,7 @@ X" — both are the access layer's.
 | `labels` | wording of the files the GENERATOR writes into your repository: `"en"` (default), `"ru"`, or an object overriding individual keys, merged over English. |
 | `link-style`, `registry-columns`, `series-columns`, `generate` | how the generated layer writes links, which columns it writes, and which of its three artefacts are this plugin's at all — see `/vdm-comms:index`. |
 | `letter-form` | what an outgoing **draft** must carry, per channel — see *The form of a draft* below. Merged over the default key by key. Default `{"email": ["subject"]}`. |
-| `markdown-channels` | channels whose receiver renders Markdown, so a line break inside a paragraph is joined there; a draft on any other channel is checked for hard-wrapped paragraphs — see *One paragraph, one line* below. Added to the default. Default `["intercom", "gitlab"]`. |
+| `markdown-channels` | channels whose receiver renders Markdown, so a line break inside a paragraph is joined there; a draft on any other channel is checked for hard-wrapped paragraphs and for markup it does not show — see *One paragraph, one line* and *Markup the channel does not show* below. Added to the default. Default `["intercom", "gitlab"]`. |
 | `register`, `language` | who the project usually writes to (`volunteer` \| `executor` \| `peer` \| `arbiter`) and in what language — see `/vdm-comms:letters`. A letter's own `register:` wins over the project's. |
 | `enabled` | `false` switches the whole plugin off. |
 
@@ -673,6 +673,25 @@ lines; otherwise it writes nothing and names the lines to join by hand.
 Detection keeps quiet about lines that end where their author meant them to: a
 heading, a `[x]` line, `label: value`, an identifier opening the line, a line
 ending with a link, a colon or an arrow.
+
+### Markup the channel does not show
+
+A draft is written in Markdown and arrives as typed wherever the channel does not
+render it. So the text it sends — the same cut — is checked against what its
+channel shows:
+
+| `channel:` | Shown | A finding |
+|---|---|---|
+| `email`, `mail` | `**bold**`, `*italics*`, `[text](https://…)`, `==highlight==`, a paired `<span>` / `<mark>` with a colour; a `<!-- comment -->` and a block id `^id` are dropped on the way | a `#` heading, backquotes, a link to a file, `mailto:` or an address with brackets, a wikilink, `__…__`, `~~…~~`, a table, any other tag |
+| `telegram`, `sms` | nothing | any markup |
+| `zulip` | Markdown | `__…__` |
+
+What a channel shows is known from the access layer, which builds the mail and
+sends the messages; mail sent past it may show less. A channel not in the table
+is not judged, and neither is one in `comms.markdown-channels`. The finding names
+the lines and what to write instead. `## Message 1` in a messenger's draft is the
+mark of a message's end and stays. In a draft with no `---` line the header it opens
+with (`# →`, the `>` block, the subject and recipients lines) is not judged.
 
 ### Outgoing text outside comms/
 

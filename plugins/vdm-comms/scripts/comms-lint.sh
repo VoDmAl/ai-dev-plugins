@@ -52,6 +52,8 @@ lint_in_scope() {
   printf '%s' "$payload" | grep -qE '/meetings/|/comms/[^"]*-out\.md' 2>/dev/null && return 0
   printf '%s' "$payload" | grep -qE '"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.md"' 2>/dev/null || return 1
   printf '%s' "$payload" | grep -qE '\\nchannel:[[:space:]]*[^[:space:]\\]' 2>/dev/null && return 0
+  # A profile with a dated absence (`<people-dir>/<slug>.md`, crystal people-away-format).
+  printf '%s' "$payload" | grep -qE '\\naway:' 2>/dev/null && return 0
   # An Edit carries no frontmatter in its payload. When the path is already
   # known (python3 missing, jq present), the file itself says whether it is a
   # letter — PostToolUse runs after the write, so it is on disk.
@@ -137,6 +139,8 @@ if [ "$rc" -eq 1 ]; then
     if case "$file_path" in */comms/*-out.md) true ;; *) false ;; esac ||
        head -n 40 "$file_path" 2>/dev/null | grep -qE '^channel:[[:space:]]*[^[:space:]]'; then
       printf '🚫 comms-lint: this outgoing letter does not meet the contract:\n'
+    elif head -n 60 "$file_path" 2>/dev/null | grep -qE '^away:'; then
+      printf '🚫 comms-lint: the `away:` of this profile does not meet the contract:\n'
     else
       printf '🚫 comms-lint: this file does not meet the meetings contract:\n'
     fi

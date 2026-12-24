@@ -94,6 +94,7 @@ import comms_config as cfgmod  # noqa: E402
 import comms_frontmatter as fm  # noqa: E402
 import comms_unwrap as unwrapmod  # noqa: E402
 import comms_letter as lettermod  # noqa: E402
+import comms_markup as markupmod  # noqa: E402
 
 DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-([^/]+)$")
 ROLE_RE = re.compile(r"^(index|prep|agenda|pitch(-v\d+)?)\.md$")
@@ -218,6 +219,14 @@ def lint_file(path, cfg, project_root):
     if LETTER_RE.search(rel_posix):
         return _lint_letter(rep, path, cfg, outside=False, project_root=project_root)
     kind, dir_name, leaf = _classify(rel, meetings_dir)
+    if kind is None and _is_profile(rel_posix, cfg):
+        absences = _profile_absences(path)
+        if absences is not None:
+            for msg in absences["errors"]:
+                rep.error(msg)
+            for msg in absences["warnings"]:
+                rep.warn(msg)
+            return rep
     if kind is None:
         # A file anywhere else is a letter when it SAYS so: `channel:` in its
         # frontmatter. Recognising outgoing text by folder alone left a board
@@ -277,6 +286,32 @@ def lint_file(path, cfg, project_root):
     rep.skip("not a role file, and `type: %s` carries no contract here — only its "
              "frontmatter was read" % (ftype if ftype is not None else "—"))
     return rep
+
+
+def _is_profile(rel_posix, cfg):
+    pdir = str(cfg.get("people-dir") or "people").strip("/")
+    return rel_posix.startswith(pdir + "/") and rel_posix.endswith(".md")
+
+
+def _profile_absences(path):
+    """What `away:` of a profile says, as `comms_people.absences` reads it; None
+    when the profile has no such field — it owes nothing then. The other fields
+    are not checked here: who reads them says what it could not read."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+    except (OSError, UnicodeDecodeError):
+        return None
+    try:
+        fm_text, _body = fm.split_frontmatter(text)
+    except fm.FrontmatterError as exc:
+        if re.search(r"(?m)^away:", text):
+            return {"entries": [], "errors": ["`away:` cannot be read: %s" % exc], "warnings": []}
+        return None
+    if not re.search(r"(?m)^away:", fm_text):
+        return None
+    import comms_people  # noqa: E402 — same directory; asked only when the field is there
+    return comms_people.absences(fm_text)
 
 
 def _goal_text(keys, fm_text):
@@ -470,6 +505,41 @@ def _lint_unwrapped(rep, path, text, keys, cfg):
     return True
 
 
+def _service_line(line):
+    """A line of the header a draft opens with: `# → …`, the `>` block, the
+    subject, the recipients."""
+    return bool(line.lstrip().startswith(">") or lettermod.HEADING_TO_RE.match(line)
+                or lettermod.RECIPIENTS_RE.match(line) or lettermod.SUBJECT_LINE_RE.match(line))
+
+
+def _lint_markup(rep, text, body, keys, cfg):
+    """Markup below the separator that the draft's channel does not show: the
+    text goes out as typed, and the reader sees the signs. What each channel
+    shows is `comms_markup.py`; a channel it does not know, and one in
+    `comms.markdown-channels`, is not judged. Returns whether the check applied."""
+    channel = channel_of(keys.get("channel"))
+    markdown = cfg.get("markdown-channels")
+    if markupmod.family(channel) is None or not isinstance(markdown, list):
+        return False
+    if channel in {channel_of(c) for c in markdown}:
+        return False
+    lines = text.split("\n")
+    start, end = unwrapmod.outgoing(lines)
+    if not any(SEPARATOR_RE.match(ln) for ln in body.split("\n")):
+        # The separator is a project's own convention (`comms.letter-form`), so
+        # its absence is not this check's to name — but the header above the
+        # text is ours, and its markup is no finding.
+        while start < end and (not lines[start].strip() or _service_line(lines[start])):
+            start += 1
+    found = markupmod.findings(lines, start, end, channel)
+    if found:
+        where, how = markupmod.describe(found, channel)
+        rep.error("a `channel: %s` draft carries markup the channel does not show, and the reader "
+                  "gets the signs as typed: %s. Instead: %s. If a render of the live receiver shows "
+                  "Markdown whole, name the channel in comms.markdown-channels" % (channel, where, how))
+    return True
+
+
 def _lint_letter(rep, path, cfg, outside=False, project_root=None):
     """An outgoing letter that attaches files lists them where the person who
     sends it will look: a `📎` section in the body, one `- [ ]` per file, each a
@@ -518,6 +588,7 @@ def _lint_letter(rep, path, cfg, outside=False, project_root=None):
     checked = _lint_letter_form(rep, keys, body, cfg, fm_text) if is_draft else False
     if is_draft:
         checked = _lint_unwrapped(rep, path, text, keys, cfg) or checked
+        checked = _lint_markup(rep, text, body, keys, cfg) or checked
     if outside:
         if not is_draft:
             rep.skip("declares a channel but is not a draft — nothing to check")
@@ -1296,6 +1367,7 @@ def iter_tree(project_root, cfg):
 
 
 def print_contract():
+    import comms_people  # noqa: E402 — same directory
     print("# comms contract — the floor, derived from three repositories")
     print("config\tmeetings-dir\tdefault: meetings")
     print("config\ttrack-roots\tdefault: any first segment accepted")
@@ -1367,6 +1439,14 @@ def print_contract():
     print("draft\t`channel:` + a draft marker outside comms/ — not tracked there\terror")
     print("config\tmarkdown-channels\tdefault: [\"intercom\", \"gitlab\"]; a project's list is added to it")
     print("draft\ta hard-wrapped paragraph after the separator, channel not in comms.markdown-channels\terror")
+    print("draft\tmarkup the channel does not show, after the separator — email: `#` headings, backquotes, links not "
+          "to a web address, wikilinks, `__…__`, `~~…~~`, tables, tags but a paired <span> / <mark>; telegram, sms: "
+          "any markup; zulip: `__…__`; another channel is not judged\terror")
+    print("# people profiles — <people-dir>/**.md that carry `away:`")
+    print("profile\taway: a block list — `from` + `to`, or `on`, dates YYYY-MM-DD; `kind` one of %s; `what`, "
+          "`source` for the HQ alone; another form, key or kind, an end before the start\terror"
+          % ", ".join(comms_people.AWAY_KINDS))
+    print("profile\taway: an absence with no `source`\twarning")
     print("never\ta letter already sent (`sent:`) — history is not refitted")
 
 

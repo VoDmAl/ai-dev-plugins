@@ -5,7 +5,7 @@ description: "Ловит Markdown под разделителем чернови
 status: ready
 session-type: short-bug
 created: 2026-11-12
-last-updated: 2026-11-20
+last-updated: 2026-12-24
 relates-to:
   - "[[outgoing-text-unwrapped/workitem|outgoing-text-unwrapped]]"
   - "[[vdm-comms-letter-form/workitem|vdm-comms-letter-form]]"
@@ -35,12 +35,18 @@ relates-to:
 - Правило записано: `plugins/vdm-comms/skills/meetings/SKILL.md`, элемент `separator` в
   таблице `comms.letter-form` — «everything below the line is pasted as it stands, so it
   carries no quote marks, bold or other markup the channel will not show».
-- Проверки нет: `plugins/vdm-comms/scripts/comms-lint.py` для черновика проверяет
-  наличие разделителя (`_lint_letter_form`) и жёсткие переносы (`_lint_unwrapped`, по
-  `comms.markdown-channels`, по умолчанию `intercom` и `gitlab`). Разметку под
-  разделителем не смотрит никто.
-- Навык `letters` § 2 «The channel» говорит о форме письма и об «one paragraph is one
-  line», о разметке — ничего.
+- **Проверка есть с vdm-comms 0.51.0** (2026-12-24, DL #5): `comms_markup.py` держит набор на
+  канал и находит остальное, `comms-lint.py` (`_lint_markup`) печатает находку с номерами строк и
+  заменой. Текст — тот же разрез `comms_unwrap.outgoing`, что у читателя письма. Наборы: почта
+  (`email`, `mail`), `telegram`, `sms`, `zulip`; остальные каналы не судятся.
+- Навык `letters` § 2, памятка при рождении черновика (`comms_checklist.py`), `--print-contract`,
+  README и `meetings` → *Markup the channel does not show* говорят то же.
+- **Сверено с кодом echelon 2026-12-24:** 13 примеров через его `mail.to_html` — набор почты
+  совпал на всех.
+- **Замер 2026-12-24, только чтением:** 108 неотправленных писем в каналах с известным набором, новую
+  ошибку дают 6 (почта — 1, таблица; Telegram — 5). Все верные: у двух разметка в
+  самом тексте, у четырёх в текст попадают свои заметки — черты нет вовсе (2) или заметки стоят
+  под ней (2).
 - **Канал показывает не «всё или ничего», а набор конструкций** (DL #3). Почта, которую
   собирает echelon (единственный путь почты у проектов владельца), с 2026-10-04 уходит
   двумя частями — text/plain и HTML из одного текста; Gmail открывает HTML. В HTML парные
@@ -53,7 +59,7 @@ relates-to:
   его кристалл `letter-body-markup` DL #2; письмо `echelon-email-links-real`). В HTML
   `[текст](http…)` — настоящая ссылка, в text/plain — «текст (адрес)», а если текст и есть
   адрес — один адрес. Ссылкой становится только то, что берёт `ownerword.LINK` в его коде:
-  `\[([^\]\n]+)\]\((https?://[^\s()<>]+)\)`. Ссылка на файл, `mailto:` и адрес со скобками
+  `\[([^\[\]\n]+)\]\((https?://[^\s()<>]+)\)` (перечитано 2026-12-24). Ссылка на файл, `mailto:` и адрес со скобками
   или пробелом остаются сырьём — это находка. Прочитано здесь в `runtime/echelon/mail.py`
   (`to_html`) и `ownerword.py` (`LINK`, `plain_links`). Оговорка echelon: сессия, чей
   MCP-сервер запущен до коммита, кладёт черновик старым кодом до `/mcp` → Reconnect (сервер
@@ -180,6 +186,23 @@ messages/render`) на сервере Zulip владельца 14.11 — две 
 смене копии не нужно. Для Zulip проверка переносов работает как для почты, а из разметки находка
 одна — `__…__` (набор канала, DL #3).
 
+### #5 / 2026-12-24 / Набор — в коде, по каналу; канал без факта не судится
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** прочитаны `ownerword.py` и `mail.py` echelon на `1803be6d`; каналы 154 неотправленных
+писем посчитаны скриптом; набор `comms` поймал отказ на письме из нашей же заготовки без черты.
+**Context:** где хранить набор (DL #3 оставила это основной сессии), что делать с каналами, о которых
+echelon не говорил, и с письмом без черты.
+**Why:** факт о канале один на все проекты, и конфиг каждого разошёлся бы с ним. Jira, портал и другие
+показывают своё, у Jira `# ` — нумерованный список: догадка запретила бы то, что читатель видит. `sms`
+добавлен без письма echelon: в протоколе разметки нет. К списку DL #3 для почты добавлены wikilink,
+`__…__`, `~~…~~` и таблица — `to_html` оставляет их знаками. Тегом считается только тег оформления:
+`<title>` в письме о странице — текст. Черта — выбор проекта (`letter-form`), поэтому без неё
+шапка пропускается, а не требуется черта.
+**Implication:** `## Message N` в мессенджере — граница сообщений, не находка. Новый факт о канале —
+письмо echelon и правка `HIDDEN` в `comms_markup.py`.
+
 ## Sidetracks
 
 ### #1. Каналы, показывающие разметку, — от слоя доступа
@@ -253,7 +276,7 @@ intercom. Внести `zulip` в умолчание — значит смени
 
 ## Next actions
 
-- [ ] `comms-lint.py`: в черновике с каналом вне `comms.markdown-channels` текст под
+- [x] `comms-lint.py`: в черновике с каналом вне `comms.markdown-channels` текст под
       разделителем проверяется на конструкции, которых канал не показывает (DL #3); для
       почты — строки-заголовки `#`, обратные кавычки, ссылки `[…](…)`, которые не берёт
       `ownerword.LINK` echelon (не `http`/`https`, скобки или пробел в адресе), а
@@ -266,11 +289,11 @@ intercom. Внести `zulip` в умолчание — значит смени
       с `**Цель**` — даёт; `channel: intercom` с `# Цель` — нет; `channel: email` с
       `[план](https://example.com/plan)` — нет, с `[план](plan.md)` — даёт;
       `channel: email` с `==важно==` или `<mark>важно</mark>` — нет, с `<div>` — даёт
-- [ ] Строка в `letters` § 2 «The channel» и в памятке при рождении черновика (найти,
+- [x] Строка в `letters` § 2 «The channel» и в памятке при рождении черновика (найти,
       где она печатается: `comms-new.py` или `comms-draft-guard.sh`): «в почте видны
       жирный, курсив и ссылки `[текст](https://…)`; заголовок раздела — жирная строка, не
       `#`; без обратных кавычек; ссылка на файл или `mailto:` — не ссылкой Markdown»
-- [ ] Строка в `--print-rules` линтера и в README vdm-comms рядом с «one paragraph, one
+- [x] Строка в `--print-rules` линтера и в README vdm-comms рядом с «one paragraph, one
       line»; bump vdm-comms, marketplace, changelog
 - [x] Sidetrack #1: спросить echelon, отправляет ли он почту как HTML и как проекту это
       узнать — echelon ответил 2026-11-12 сам (DL #3)
@@ -283,7 +306,7 @@ intercom. Внести `zulip` в умолчание — значит смени
       владельца при отправке; до ответа считать как `tg_send`
 - [x] Sidetrack #3: убрать ссылки из находок почты — echelon выпустил 2026-11-13
       (`5244f5b`, письмо `echelon-email-links-real`); поправка перенесена в первый пункт
-- [ ] Комментарий у умолчания `markdown-channels` (`plugins/vdm-comms/scripts/comms_config.py`,
+- [x] Комментарий у умолчания `markdown-channels` (`plugins/vdm-comms/scripts/comms_config.py`,
       `DEFAULTS`) и у `outgoing` (`plugins/vdm-comms/scripts/comms_unwrap.py`): копию
       держит хук ключей echelon (`runtime/echelon/keylinks.py`) — при смене письмо echelon.
       Так обещание из `echelon-email-links-real` держит место правки, а не память

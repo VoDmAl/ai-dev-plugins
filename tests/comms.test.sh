@@ -2176,7 +2176,7 @@ rm -f "$FX/.claude/vdm-plugins.json"
 # more met on the letters of three projects (2026-10-14). Each pair of lines is
 # 55–125 characters, within the spread, the first ending mid-sentence: what a
 # wrap looks like to the band alone.
-uw_quiet() { draft_text sms "$2" "$3"; run_skip "$UW"; rc=$?; expect_exit "GREEN: $1 ⇒ exit 0" 0 "$rc"; }
+uw_quiet() { draft_text chat "$2" "$3"; run_skip "$UW"; rc=$?; expect_exit "GREEN: $1 ⇒ exit 0" 0 "$rc"; }
 uw_quiet "class 1, a heading and the line under it" \
   "## The meeting moved to Thursday and the room changed as well" "$W1"
 uw_quiet "class 2, checklist lines with no list marker" \
@@ -2222,6 +2222,83 @@ expect_exit "RED: a label that detection does not know refuses the fix ⇒ exit 
 expect_says "…says it was not written" "$OUT" "not written"
 if cmp -s "$UW" "$TMP/uw-before.md"; then ok "…and the file is as it was"; else bad "…and the file is as it was" "the refused fix changed the file"; fi
 rm -f "$UW" "$TMP/uw-before.md"
+
+echo ""
+echo "== markup below the separator that the channel does not show =="
+# Field report (2026-11-12): a letter went to Drafts with headings and Markdown
+# links in it, and the linter had said `ok`. What a channel shows is a set, not
+# yes or no (crystal `outgoing-text-markup`, DL #3): mail built by the access
+# layer shows bold, italics, web links, highlight and colour; Telegram nothing.
+MK="$TMP/mk"; mkdir -p "$MK/.git" "$MK/.claude" "$MK/gaps/alpha/comms"
+MKF="$MK/gaps/alpha/comms/2026-11-12-plan-out.md"
+# mk_draft <channel> <line>... — the text starts at line 12, after the separator.
+mk_draft() { local ch="$1"; shift; { printf -- '---\ndraft: true\nchannel: %s\n---\n\n# → Anna\n**Subject**: Plan\n> `notes.md`, [ours](notes.md)\n\n---\n\n' "$ch"; printf '%s\n' "$@"; } > "$MKF"; }
+mk_lint() { OUT=$(cd "$MK" && COMMS_TODAY="$TODAY" python3 "$LINT" --project-root "$MK" "$MKF" 2>&1); return $?; }
+mk_red() { # mk_red <name> <channel> <what the finding names> <line>...
+  local name="$1" ch="$2" says="$3"; shift 3
+  mk_draft "$ch" "$@"; mk_lint; local rc=$?
+  expect_exit "RED: $ch: $name ⇒ exit 1" 1 "$rc"
+  expect_says "…named with its line" "$OUT" "$says"
+}
+mk_green() { # mk_green <name> <channel> <line>...
+  local name="$1" ch="$2"; shift 2
+  mk_draft "$ch" "$@"; mk_lint; local rc=$?
+  expect_exit "GREEN: $ch: $name ⇒ exit 0" 0 "$rc"
+}
+BT='`'
+mk_red   "a heading"                        email "heading \`#\` at L12" "# Goal" "" "We meet on Friday."
+expect_says "…and how to write it for this channel" "$OUT" "a bold line of its own"
+expect_says "…with the way out for a channel that renders Markdown" "$OUT" "comms.markdown-channels"
+mk_red   "inline code"                      email "backquotes at L13" "Hello," "Run ${BT}make all${BT} first."
+mk_red   "a fenced block, named once"       email "backquotes at L12" "${BT}${BT}${BT}sh" "# a comment, not a heading" "${BT}${BT}${BT}"
+expect_not_says "…what is inside the fence is not judged on its own" "$OUT" "heading"
+mk_red   "a link to a file"                 email "not to a web address at L12" "See [the plan](plan.md)."
+mk_red   "a mailto link"                    email "not to a web address at L12" "Write to [Anna](mailto:anna@example.com)."
+mk_red   "a web link the mail does not read (brackets in the address)" email "not to a web address at L12" "See [the page](https://example.com/a_(b))."
+mk_red   "a wikilink"                       email "wikilink at L12" "See [[notes/plan|the plan]]."
+mk_red   "a tag mail does not take"         email "HTML tag at L12" "<div>Important</div>"
+mk_red   "a colour tag with no pair"        email "HTML tag at L12" "<mark>Important"
+mk_green "bold and italics"                 email "**Goal**" "" "We meet on *Friday*, ***really***."
+mk_green "a web link, its underscores and all" email "See [the plan](https://example.com/__plan__/a_b_c#top)."
+mk_green "highlight and paired colour tags" email "==Important== and <mark>this</mark>, <span style=\"color: red\">that</span>."
+mk_green "an Obsidian block id and a comment, which the mail drops" email "We meet on Friday. ^when" "" "<!-- # not sent, ${BT}either${BT} -->"
+mk_green "signs that are no markup"         email "It is 5 * 3, a == b, #1 in the list, price*, <anna@example.com>." "- one" "- two" "2 < 3 > 1, the <title> of the page"
+mk_green "\`Mail\` is email under another name" Mail "**Goal**"
+mk_red   "\`Mail\` is email under another name" Mail "heading \`#\` at L12" "## Goal"
+mk_red   "bold"                             telegram "bold or italics at L12" "**Goal**"
+mk_red   "italics"                          telegram "bold or italics at L12" "We meet on *Friday*."
+mk_red   "a web link"                       telegram "link at L12" "See [the plan](https://example.com/plan)."
+mk_red   "highlight"                        telegram "highlight at L12" "==Important=="
+mk_red   "a heading"                        telegram "heading \`#\` at L12" "# Goal"
+mk_green "plain text and a bare address"    telegram "See https://example.com/__plan__/a?x=_b_&y=1 — 5 * 3." "- one"
+mk_green "\`## Message N\` marks where one message ends and is not pasted" telegram "## Message 1" "" "Hello" "" "## Сообщение 2" "" "Bye"
+mk_red   "bold"                             sms "bold or italics at L12" "**Goal**"
+mk_red   "double underscores"               zulip "underscores at L12" "This is __important__."
+mk_green "the rest of Markdown"             zulip "# Goal" "**bold** *it* ~~no~~ [a](b.md) ${BT}x${BT}"
+mk_green "Markdown is rendered"             intercom "# Goal" "**bold** [a](b.md) ${BT}x${BT} __u__"
+mk_green "what the channel shows is not known — nothing is claimed" jira "# Goal" "**bold** ${BT}x${BT}"
+printf '{"comms": {"markdown-channels": ["email"]}}\n' > "$MK/.claude/vdm-plugins.json"
+mk_green "a project whose mail renders Markdown says so" email "# Goal" "${BT}x${BT}"
+rm -f "$MK/.claude/vdm-plugins.json"
+mk_draft email "# Goal" "text" "## Data"; mk_lint
+expect_says "several lines of one kind are named together" "$OUT" "at L12, L14"
+{ printf -- '---\ndraft: true\nchannel: telegram\n---\n\n**Goal**\n'; } > "$MKF"; mk_lint; rc=$?
+expect_exit "RED: no separator — the whole body goes out and is checked ⇒ exit 1" 1 "$rc"
+{ printf -- '---\ndraft: true\nchannel: telegram\n---\n\n# → Anna\n**Subject**: Plan\n> `notes.md`\n\nHello\n'; } > "$MKF"; mk_lint; rc=$?
+expect_exit "GREEN: the header of a draft with no separator is ours, not the text's ⇒ exit 0" 0 "$rc"
+{ printf -- '---\ndraft: true\nchannel: telegram\n---\n\n# → Anna\n> `notes.md`\n\n**Hello**\n'; } > "$MKF"; mk_lint; rc=$?
+expect_exit "RED: …and the text under it is checked ⇒ exit 1" 1 "$rc"
+expect_says "…at its own line" "$OUT" "bold or italics at L9"
+{ printf -- '---\nsent: 2026-11-12\nchannel: telegram\n---\n\n---\n\n**Goal**\n'; } > "$MKF"; mk_lint; rc=$?
+expect_exit "GREEN: a letter already sent is history ⇒ exit 0" 0 "$rc"
+mk_draft email "# Goal"
+OUT=$(payload Write "$MKF" "x" | (cd "$MK" && bash "$LINTSH" --hook) 2>&1); rc=$?
+expect_exit "HOOK: it comes back at write time (exit 2)" 2 "$rc"
+OUT=$(python3 "$P/scripts/comms_checklist.py" --project-root "$MK" 2>&1)
+expect_says "the checklist at a draft's birth says what mail shows" "$OUT" "a heading is a bold line, not \`#\`"
+OUT=$(python3 "$LINT" --print-contract --project-root "$MK" 2>&1)
+expect_says "--print-contract names the check" "$OUT" "markup the channel does not show"
+rm -rf "$MK"
 
 echo ""
 echo "== an outgoing draft declared outside comms/ =="
@@ -2579,6 +2656,73 @@ hq_answer ""
 OUT=$(cd "$HAND" && env -u ECHELON_BIN -u ECHELON_HOME COMMS_TODAY="$TODAY" VDM_INTERCOM_ROOT="$STORE" python3 "$NEW" --project-root "$HAND" --channel email --to boris --track gaps/alpha 2>&1); rc=$?
 expect_exit "GREEN: a project with no people/ at all still gets its draft ⇒ exit 0" 0 "$rc"
 expect_says "…and is told why the recipient counts as careful" "$OUT" "people: unresolved"
+
+echo ""
+echo "== people/: a dated absence, one form for every HQ =="
+# Brief of the access layer (2026-11-25): HQs wrote absences as prose, and no
+# machine found them. It reads `away:` for its date check, so the form is fixed
+# here (crystal `people-away-format`), and a wrong one is named at the write.
+AW="$TMP/aw"; mkdir -p "$AW/.git" "$AW/.claude" "$AW/people/old"
+aw_lint() { OUT=$(cd "$AW" && COMMS_TODAY="$TODAY" python3 "$LINT" --project-root "$AW" "$AW/people/anna.md" 2>&1); return $?; }
+aw_profile() { { printf -- '---\ntrust: peer\n'; printf '%s\n' "$@"; printf -- '---\n# Anna\n'; } > "$AW/people/anna.md"; }
+aw_red() { # aw_red <name> <what it says> <frontmatter line>...
+  local name="$1" says="$2"; shift 2
+  aw_profile "$@"; aw_lint; local rc=$?
+  expect_exit "RED: $name ⇒ exit 1" 1 "$rc"; expect_says "…said so" "$OUT" "$says"
+}
+SRC='    source: "her SMS 2027-01-02"'
+aw_profile "away:" "  - from: 2027-01-10" "    to: 2027-01-24" "    kind: unavailable" "    what: \"calls only after six\"" "$SRC" "  - on: 2026-12-31   # one day" "$SRC"
+aw_lint; rc=$?
+expect_exit "GREEN: a range and a single day, in the form of the contract ⇒ exit 0" 0 "$rc"
+expect_says "…checked, not skipped" "$OUT" "people/anna.md: ok"
+aw_profile "away:" "- from: 2027-01-10" "  to: 2027-01-10" "  source: \"her SMS\""
+aw_lint; rc=$?
+expect_exit "GREEN: the list at the key's own indent, a range of one day ⇒ exit 0" 0 "$rc"
+aw_red "the end before the start" "ends before it starts" "away:" "  - from: 2027-01-24" "    to: 2027-01-10" "$SRC"
+aw_red "a key nothing reads" "unknown key \`until\`" "away:" "  - from: 2027-01-10" "    until: 2027-01-24" "$SRC"
+aw_red "the reason as a key" "the reason stays in the profile's prose" "away:" "  - on: 2027-01-10" "    reason: \"x\"" "$SRC"
+aw_red "a kind outside the list" "vacation, travel, unavailable" "away:" "  - on: 2027-01-10" "    kind: holiday" "$SRC"
+aw_red "a flow list of mappings" "one key per line" "away: [{from: 2027-01-10, to: 2027-01-24}]"
+aw_red "a mapping instead of a list" "a list" "away:" "  from: 2027-01-10" "  to: 2027-01-24"
+aw_red "a bare date" "a list" "away: 2027-01-10"
+aw_red "a list of bare dates" "one key per line" "away:" "  - 2027-01-10"
+aw_red "a date in words" "is not a date" "away:" "  - on: January 10" "$SRC"
+aw_red "a day the calendar has not" "is not a date" "away:" "  - on: 2027-02-30" "$SRC"
+aw_red "a start with no end" "both \`from\` and \`to\`" "away:" "  - from: 2027-01-10" "$SRC"
+aw_red "a day and a range at once" "either \`on\` or" "away:" "  - on: 2027-01-10" "    from: 2027-01-10" "    to: 2027-01-24" "$SRC"
+aw_red "a second absence with its dash forgotten" "\`from\` twice" "away:" "  - from: 2027-01-10" "    to: 2027-01-24" "    from: 2027-03-01" "    to: 2027-03-05" "$SRC"
+aw_red "the field written twice" "written 2 times" "away:" "  - on: 2027-01-10" "$SRC" "role: x" "away:" "  - on: 2027-02-10" "$SRC"
+aw_profile "away:" "  - on: 2027-01-10"; aw_lint; rc=$?
+expect_exit "no source — a warning, not a refusal ⇒ exit 0" 0 "$rc"
+expect_says "RED: …and it is asked for" "$OUT" "no \`source\`"
+aw_profile "links:" "  blocks:" "    - x: 1" "away:" "  - from: 2027-01-24" "    to: 2027-01-10" "$SRC"; aw_lint; rc=$?
+expect_exit "RED: another key outside the reader's subset does not hide the field ⇒ exit 1" 1 "$rc"
+aw_profile "role: x"; aw_lint; rc=$?
+expect_exit "GREEN: a profile with no \`away:\` owes nothing ⇒ exit 0" 0 "$rc"
+expect_says "…and is said to be skipped" "$OUT" "skipped"
+aw_profile "away:"; aw_lint; rc=$?
+expect_exit "GREEN: an empty \`away:\` is nobody away ⇒ exit 0" 0 "$rc"
+printf '# Anna\n\naway: from January\n' > "$AW/people/anna.md"; aw_lint; rc=$?
+expect_exit "GREEN: a profile with no frontmatter, the word in its prose ⇒ exit 0" 0 "$rc"
+aw_profile "away:" "  - from: 2027-01-24" "    to: 2027-01-10" "$SRC"
+cp "$AW/people/anna.md" "$AW/notes.md"
+OUT=$(cd "$AW" && python3 "$LINT" --project-root "$AW" "$AW/notes.md" 2>&1); rc=$?
+expect_exit "GREEN: the same key outside people/ is somebody else's ⇒ exit 0" 0 "$rc"
+OUT=$(payload Write "$AW/people/anna.md" "x" | (cd "$AW" && bash "$LINTSH" --hook) 2>&1); rc=$?
+expect_exit "HOOK: it comes back at write time (exit 2)" 2 "$rc"
+expect_says "HOOK: …as a profile, not as a meeting" "$OUT" "of this profile"
+cp "$AW/people/anna.md" "$AW/people/old/boris.md"
+OUT=$(cd "$AW" && python3 "$LINT" --project-root "$AW" "$AW/people/old/boris.md" 2>&1); rc=$?
+expect_exit "RED: a profile in a subfolder is a profile ⇒ exit 1" 1 "$rc"
+printf '{"comms": {"people-dir": "crew"}}\n' > "$AW/.claude/vdm-plugins.json"
+aw_lint; rc=$?
+expect_exit "GREEN: people/ is not the people directory of a project that named another ⇒ exit 0" 0 "$rc"
+mkdir -p "$AW/crew"; cp "$AW/people/anna.md" "$AW/crew/anna.md"
+OUT=$(cd "$AW" && python3 "$LINT" --project-root "$AW" "$AW/crew/anna.md" 2>&1); rc=$?
+expect_exit "RED: …and the one it named is ⇒ exit 1" 1 "$rc"
+OUT=$(python3 "$LINT" --print-contract --project-root "$AW" 2>&1)
+expect_says "--print-contract names the field" "$OUT" "away:"
+rm -rf "$AW"
 
 echo ""
 echo "== versions: every text an outgoing letter had, kept as it is written =="

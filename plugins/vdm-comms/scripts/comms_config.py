@@ -35,7 +35,8 @@ Config lives in `.claude/vdm-plugins.json` (or `.qwen/…`) under `comms`:
                       over the default key by key       (default {"email": ["subject"]})
     markdown-channels channels whose receiver renders Markdown, so a line break
                       inside a paragraph is joined there; a draft on any other
-                      channel is checked for hard-wrapped paragraphs (comms_unwrap.py);
+                      channel is checked for hard-wrapped paragraphs (comms_unwrap.py)
+                      and for markup it does not show (comms_markup.py);
                       added to the default     (default ["intercom", "gitlab"])
     now               the live signals/now.md (comms-now.py): {"owner": [names
                       that mean the owner], "instructions": path, "path":
@@ -108,6 +109,9 @@ DEFAULTS = {
     # memory: GitLab's own Markdown endpoint returned `<p>a\nb</p>` with no
     # `<br>` (the access layer, 2026-10-14). Mail, a chat and a Jira comment
     # rendered the break.
+    # The access layer keeps a copy of this default in its ticket-key hook
+    # (`runtime/echelon/keylinks.py`, MARKDOWN_CHANNELS): change it here, and a
+    # letter goes to that agent the same day (crystal `outgoing-text-markup`).
     "markdown-channels": ["intercom", "gitlab"],
     # Who the project usually writes to, and in what language (owner, 2026-09-28;
     # skill `letters` § 6). Undeclared = no profile: the rules for every register

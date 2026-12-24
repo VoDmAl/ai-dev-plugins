@@ -144,6 +144,12 @@ is shown to anyone, and open the sections below when a line does not settle.
   broken mid-sentence; only a receiver that renders Markdown joins the lines. A
   draft that declares its channel is checked for it at the write
   (`/vdm-comms:meetings` → *One paragraph, one line*).
+- **Markup is only what the channel shows.** Mail shows bold, italics and a link
+  `[text](https://…)`: a section's heading is a bold line, not `#`, and there are
+  no backquotes and no table; a file or an e-mail address is named in words, not
+  as a Markdown link. Telegram and SMS show none of it — plain text, and an
+  address as it is. The draft is checked for it at the write
+  (`/vdm-comms:meetings` → *Markup the channel does not show*).
 - **A signature only where the owner signs.** To people the owner knows well — a
   correspondence already running, a short form of the name, a profile in the
   HQ's `people/` — mail is like a message, and the owner does not sign it; a
@@ -871,7 +877,7 @@ values and names any other.
 ### People profiles
 
 The fields this skill reads from a profile's frontmatter, in
-`<people-dir>/<slug>.md` of the HQ; echelon reads `trust` and `mail_from` too. A
+`<people-dir>/<slug>.md` of the HQ; echelon reads `trust`, `mail_from` and `away` too. A
 profile with no frontmatter gets one; every other key stays as the HQ keeps it.
 
 ```yaml
@@ -881,8 +887,26 @@ addressed_as: "Mr. Smith"         # one line: the form of address in the text (�
 mail_from:                        # the owner's word on From, per address of theirs
   - to: ivan@their.example
     from: Our Name <me@ours.example>
+away:                             # dated absences, one item each
+  - from: 2027-01-10
+    to: 2027-01-24                # the last day away, included
+    kind: unavailable             # vacation | travel | unavailable; optional
+    what: "calls only after six"  # optional, for the HQ alone
+    source: "her SMS 2027-01-02"  # who said it and when
+  - on: 2026-12-31                # one day
+    source: "her letter 2026-12-01"
 ---
 ```
+
+`away` holds an absence with exact dates, the moment it is learned: echelon reads
+it when a date is checked, before it is proposed to anyone. Dates and `kind` go
+out to every project that asks about the day; `what` and `source` do not. So the
+reason — an illness, a family matter — stays in the profile's prose, never in
+`kind`, and so does a date nobody has named exactly («some time in December»),
+with an open item to ask. A date that moved replaces the old one. An absence
+learned about someone who is not in this project's `people/` goes by letter to
+the HQ that has them, and that HQ writes `away`. The linter names an item in
+another form at the write.
 
 `trust` is not `register` (§ 6). The register says how a request is made; trust
 says who may write at all, and how much checking the text takes. `peer` is a

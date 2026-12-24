@@ -24,6 +24,8 @@ files. One home for a tool three repositories had each copied and drifted.
 | who may write to a person | `scripts/comms-people.py` | on request: `trust` and the From pairs from the profile, and the next step for this project — a hand writes to `team` and `peer` only |
 | form of an outgoing draft | the meeting linter | after a write to a draft (`draft: true` or `sent: false`) — per `channel:`, from `comms.letter-form`; a declared draft outside `comms/` is named. The check before showing leaves its trace through two elements: `rests-on` (what the claim the reader acts on rests on) and `reviewed` (the second reader; its prompt — `templates/prompts/letter-review.md`) — warnings (v0.48.0) |
 | one paragraph, one line | the meeting linter + `scripts/comms-unwrap.py` | after a write to a draft whose channel keeps line breaks (every one but `comms.markdown-channels`, default `intercom` and `gitlab`): hard-wrapped paragraphs of the text it sends, with the command that joins them |
+| markup the channel does not show | the meeting linter | after a write to a draft: below the separator, mail takes bold, italics, web links, highlight and colour, Telegram and SMS nothing, Zulip all but `__…__`; the rest is named with its lines. A channel whose set is not known, and one in `comms.markdown-channels`, is not judged (v0.51.0) |
+| a person's dated absence | the meeting linter | after a write to a profile in `people-dir` that carries `away:` — a block list of `from` + `to` or `on`, with `kind` (`vacation`, `travel`, `unavailable`), `what` and `source`: another form, a wrong date or an end before the start is named. The access layer reads it when a date is checked (v0.51.0) |
 | raw `.eml` guard | `PreToolUse` hook | a `Write`, or a `cp`/`mv`/`>`/… in Bash, that puts an `.eml` into `comms/` or the meetings tree |
 | generated-layer drift signal | `SessionStart` hook | once per session, and only when something is behind |
 | overdue signal | `SessionStart` hook | once per session, and only when something is due, unsent or untranscribed |
@@ -119,7 +121,8 @@ directory, the directory name from the HQ's own `people-dir`. An empty answer,
 or no access layer on the machine, means the project is its own HQ; a layer that
 cannot answer makes everyone `careful` until it can. Two fields in a profile decide who may write and from which address —
 `trust: team | peer | careful | exec` (none = `careful`; the former `top` reads as `exec`) and `mail_from` pairs —
-and a third, `addressed_as`, is the form of address the draft is told when it is born;
+a third, `addressed_as`, is the form of address the draft is told when it is born;
+a fourth, `away`, is a dated absence, which the access layer reads when a date is checked;
 the format is in `/vdm-comms:letters` → *People profiles*.
 
 `labels` is the wording of the files the generator writes **into your
