@@ -415,9 +415,7 @@ echelon не хочет — это счёт цепочки и побудка. П
 - [x] Слово владельца по DL #11 — 2026-12-24: только явно; vdm 2.105.0
 - [x] см. Sidetrack #2 — машина в конверте `send --at`, `open-set` отдаёт письмо часам только на ней — vdm 2.105.0
 - [x] см. Sidetrack #3 — `send --at --on <host>|any`, машина в конверте — vdm 2.105.0
-- [ ] Итоги о vdm 2.105.0 после push: echelon (ответом на `ai-dev-plugins/dated-letter-machine-field-held-outcome`), штабу
-      `hq` (`--reply-to ai-dev-plugins/scheduled-letter-wakes-both-machines`), агенту рабочего проекта
-      (`--reply-to ai-dev-plugins/wake-at-letter-started-on-wrong-machine`)
+- [x] Итоги о vdm 2.105.0 (`3652324`) — 2026-12-24: echelon, штабу `hq` и агенту рабочего проекта, ответами на их письма
 - [ ] Живой подъём письма с `--on` часами echelon: в срок поднята только названная машина, спящую через час сменила другая
       — when: echelon прислал итог о чтении `wake-on`; check: его письмо в ящике и журнал его часов на обеих машинах
 - [ ] см. Sidetrack #4 — флаг `send` для письма программы (признак в конверте по образцу `session: mail`): решить
