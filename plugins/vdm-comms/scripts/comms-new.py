@@ -123,6 +123,10 @@ def yaml_lines(key, value):
 def render(cfg, channel, to, subject, slug=None, goal="", cc=(), text=None):
     lab = cfgmod.labels(cfg)
     need = cfgmod.form_need(cfg, channel) or []
+    # One line each, whatever was passed: a subject is often the one of a letter
+    # that came, and a line break in it would open a line of its own in the file
+    # — a second separator, a 📎 section, a recipients line.
+    to, subject = " ".join(str(to).split()), " ".join(str(subject or "").split())
     lines = ["---", "draft: true", "channel: %s" % channel]
     if slug:
         lines.append("to: %s" % slug)   # where a reader of the file finds the recipient

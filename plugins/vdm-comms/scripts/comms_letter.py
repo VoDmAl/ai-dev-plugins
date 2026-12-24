@@ -50,7 +50,10 @@ HOW A LINK OF A 📎 ITEM IS RESOLVED:
   * and to a file of the PROJECT, judged by where it really lies, links
     followed. A link is all it takes to name a file, and the caller attaches
     what it is handed: one that leaves the project would put any file of the
-    machine into a letter. In the field none does (395 of 395, 2026-12-24).
+    machine into a letter. In the field none does (395 of 395, 2026-12-24);
+  * a link outward is `http` or `https`; any other scheme is an error;
+  * the section is read above the first separator — in the field it stands
+    there in 210 letters of 210. Below it lies the text that goes out.
 
 Stdlib only, like the rest of the plugin.
 """
@@ -88,6 +91,7 @@ WIKI_HOW = ("a wikilink is looked up from the letter's folder, then from the pro
             "written and with `.md` added; a bare name is not searched for across the tree, so "
             "write the path")
 ONE_FILE = "an item leads to one file; give each file its own item"
+WEB_SCHEMES = ("http", "https")
 OWN_FILES = ("a letter attaches files of its own project, and whoever builds the draft takes the "
              "file from where the link really leads: copy the file in next to the letter")
 
@@ -100,9 +104,16 @@ class NotALetter(Exception):
 
 def attachment_section(body):
     """(has_section, items): the checkbox lines under a heading that carries 📎,
-    each `(checked, text)`. Another heading closes the section."""
+    each `(checked, text)`. Another heading closes the section.
+
+    Read ABOVE the first separator: below it lies the text that goes out, and
+    a text may quote anything — a 📎 heading and a checkbox from a letter that
+    came must not name the files this one attaches. With no separator the whole
+    body is read, as it always was."""
     has_section, in_section, items = False, False, []
     for line in body.split("\n"):
+        if SEPARATOR_RE.match(line):
+            break
         if HEADING_ANY_RE.match(line):
             in_section = bool(ATTACH_HEAD_RE.match(line))
             has_section = has_section or in_section
@@ -112,6 +123,17 @@ def attachment_section(body):
             if m:
                 items.append((m.group(1) != " ", m.group(2)))
     return has_section, items
+
+
+def attachment_heading_in_text(body):
+    """Whether a 📎 heading lies below the first separator — in the text."""
+    below = False
+    for line in body.split("\n"):
+        if not below:
+            below = bool(SEPARATOR_RE.match(line))
+        elif ATTACH_HEAD_RE.match(line):
+            return True
+    return False
 
 
 def resolve_wikilink(target, letter_dir, project_root):
@@ -151,8 +173,13 @@ def resolve_item(text, letter_dir, project_root):
         return {"kind": "wiki", "written": "[[%s]]" % inner, "name": name, "path": path, "fault": fault}
     label, target = m.group(2), m.group(3)
     if SCHEME_RE.match(target):
+        # A web address is somebody else's to keep alive. Any other scheme is a
+        # file named past the check of where it lies (`file:` is a path in
+        # another spelling), and a caller that follows what it is handed would
+        # fetch it.
+        web = target.split(":", 1)[0].lower() in WEB_SCHEMES
         return {"kind": "url", "written": target, "name": label.strip() or target, "path": None,
-                "fault": None}  # a URL is somebody else's to keep alive
+                "fault": None if web else "scheme"}
     local = urllib.parse.unquote(target.split("#", 1)[0])
     path = os.path.normpath(os.path.join(letter_dir, local))
     fault = None if local and os.path.isfile(path) else "folder" if local and os.path.isdir(path) else "missing"
@@ -219,6 +246,10 @@ def attachments(fm_text, body, letter_dir, project_root):
     if fault:
         out["errors"].append("`attachments:` in the frontmatter cannot be read (%s) — and the files a "
                              "letter attaches are compared with it" % fault)
+    if attachment_heading_in_text(body):
+        out["errors"].append("a 📎 heading lies below the separator — there it is part of the text that "
+                             "goes out, and its items attach nothing: the section belongs above the "
+                             "separator, before the text")
     if declared and not has_section:
         out["errors"].append(
             "`attachments:` names %d file(s), but the body has no `## 📎 …` section — "
@@ -238,6 +269,10 @@ def attachments(fm_text, body, letter_dir, project_root):
         if item["fault"] == "no-link":
             out["errors"].append("a 📎 item is not a link to the file: %r — a path in backticks does "
                                  "not open" % text[:80])
+            continue
+        if item["fault"] == "scheme":
+            out["errors"].append("a 📎 item links %s, which is neither a file of the project nor a web "
+                                 "address — a file is linked by its path, a page by http(s)" % item["written"])
             continue
         if item["kind"] == "url":
             out["links"].append({"url": item["written"], "name": item["name"], "checked": checked})
@@ -407,7 +442,8 @@ def read(path, project_root, cfg):
     # With no separator the whole body goes out, and so would the service lines.
     service_lines = [w for w, hit in (("a `# →` heading", any(HEADING_TO_RE.match(ln) for ln in body_lines)),
                                       ("the subject line", bool(in_body)),
-                                      ("the recipients line", any(RECIPIENTS_RE.match(ln) for ln in body_lines)))
+                                      ("the recipients line", any(RECIPIENTS_RE.match(ln) for ln in body_lines)),
+                                      ("the 📎 section", any(ATTACH_HEAD_RE.match(ln) for ln in body_lines)))
                      if hit]
     if sep is None and service_lines:
         problems.append("no separator between the service lines (%s) and the text — without a "

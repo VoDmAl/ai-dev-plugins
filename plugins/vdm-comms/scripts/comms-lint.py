@@ -489,7 +489,9 @@ def _lint_letter(rep, path, cfg, outside=False, project_root=None):
     A link leads to a file: a markdown link from the letter's folder, a wikilink
     from the letter's folder, then from the project root, as written and with
     `.md` added. A folder is not a file, and neither is a file that really lies
-    outside the project, links followed. The reading is `comms_letter.py`.
+    outside the project, links followed. A link outward is http or https. The
+    section is read above the separator: below it lies the text, and a 📎
+    heading there is an error. The reading is `comms_letter.py`.
 
     Soft until named: checked only for a letter not yet sent, and only once the
     letter itself says it attaches something (`attachments:` in its
@@ -1347,6 +1349,8 @@ def print_contract():
     print("letter\tthe first link of a 📎 item leading to a file that does not exist — a markdown link from the letter's folder; a wikilink from the letter's folder, then the project root, as written and with `.md`\terror")
     print("letter\tthe first link of a 📎 item leading to a folder\terror")
     print("letter\tthe first link of a 📎 item leading to a file outside the project, links followed\terror")
+    print("letter\tthe first link of a 📎 item with a scheme other than http or https\terror")
+    print("letter\ta 📎 heading below the separator — the section is read above it\terror")
     print("letter\ta non-empty `attachments:` that names other files than the 📎 items, compared by where they resolve\terror")
     print("# outgoing drafts — `draft: true` or `sent: false`, form per `channel:` (comms.letter-form)")
     print("config\tletter-form\tdefault: {\"email\": [\"subject\"]}; `*` applies to every draft")

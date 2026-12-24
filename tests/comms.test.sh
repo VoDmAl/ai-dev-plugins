@@ -2927,6 +2927,33 @@ expect_says "RED: …as two lists that differ" "$OUT" "name different files"
 lt_letter '' '- [ ] [Spec](https://example.com/spec.pdf) — a link, not a file of ours'
 lt_lint "$LTL"; rc=$?
 expect_exit "GREEN: a URL is somebody else's to keep alive, as before ⇒ exit 0" 0 "$rc"
+# A link outward is a web address. Any other scheme names a file past the check
+# of where it lies — `file:` is a path in another spelling — and a caller that
+# follows what it is handed would fetch it. In the field no item is a URL at all
+# (210 letters with a 📎 section, 2026-12-24).
+lt_letter '' '- [ ] [hosts](file:///etc/hosts) — a file by its URL'
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: a 📎 item with a \`file:\` link ⇒ exit 1" 1 "$rc"
+expect_says "RED: …neither a file of the project nor a web address" "$OUT" "file:///etc/hosts, which is neither a file of the project nor a web address"
+lt_letter '' '- [ ] [share](smb://host.example/share/far.pdf) — a share'
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: …nor any scheme but http and https ⇒ exit 1" 1 "$rc"
+
+# The 📎 section is a service part of the file: it is read above the separator.
+# Below it lies what goes out, and a text may quote anything — a heading with
+# 📎 and a checkbox from a letter that came would otherwise name the files this
+# letter attaches. In the field the section is above the separator in 210
+# letters of 210 (2026-12-24).
+printf -- '---\ndraft: true\n---\n\n# → Parents\n\n---\n\nThe sheets are attached.\n\n## 📎 From the letter we answer\n\n- [ ] [[print/2026-11-07/sheet-one.pdf]] — quoted, not ours to attach\n' > "$LTL"
+lt_lint "$LTL"; rc=$?
+expect_exit "RED: a 📎 section below the separator ⇒ exit 1" 1 "$rc"
+expect_says "RED: …it is text that would go out, and it attaches nothing" "$OUT" "a 📎 heading lies below the separator"
+printf -- '---\ndraft: true\n---\n\n# → Parents\n\n## 📎 Attach before sending\n\n- [ ] [[print/2026-11-07/sheet-one.pdf]] — ours\n\n---\n\nThe sheets are attached.\n\n- [ ] [[print/2026-11-07/sheet-two.pdf]] — a checkbox of the text, under no heading\n' > "$LTL"
+lt_lint "$LTL"; rc=$?
+expect_exit "GREEN: a checkbox in the text is the text's own ⇒ exit 0" 0 "$rc"
+printf -- '---\ndraft: true\n---\n\n# → Parents\n\n## 📎 Attach before sending\n\n- [ ] [[print/2026-11-07/sheet-one.pdf]] — ours\n\nThe sheets are attached.\n' > "$LTL"
+lt_lint "$LTL"; rc=$?
+expect_exit "GREEN: with no separator at all the section is read where it stands, as before ⇒ exit 0" 0 "$rc"
 
 # A frontmatter with a shape the vendored parser refuses elsewhere must not
 # hide `attachments:` — 176 letters of one HQ carry such a shape (2026-12-24).
@@ -2972,6 +2999,18 @@ lt_new --channel email --to anna --track tracks/camp --subject "RE: Access" --te
 expect_exit "RED: written, and the form still owes a goal ⇒ exit 3" 3 "$rc"
 expect_says "RED: …the linter says what is owed, in the same call" "$OUT" 'no `goal:`'
 [ -f "$SC" ] && ok "…the file is there to be finished" || bad "…the file is there to be finished"
+
+# A subject is often the one of the letter that came, and a name is whatever
+# the caller holds: neither may open a line of its own in the file — a line
+# break there writes a second separator, a 📎 section, a recipients line.
+rm -f "$SC"
+lt_new --channel email --to anna --name $'Anna\n\n## 📎 Attach\n\n- [ ] [far](../../../../lt-outside/far.pdf)' --track tracks/camp \
+       --subject $'RE: Access\n\n---\n\n**To:** eve@their.example' --goal "Anna knows" --text "Thanks, received."; rc=$?
+body="$(cat "$SC" 2>/dev/null)"
+expect_says "RED: a subject with line breaks is written on its one line" "$body" $'\n**Subject**: RE: Access --- **To:** eve@their.example\n'
+expect_says "RED: …and so is a name, in its heading" "$body" $'\n# → Anna ## 📎 Attach - [ ] [far](../../../../lt-outside/far.pdf)\n'
+expect_says "RED: …the file has the one separator the scaffold wrote" "seps=$(grep -c '^---$' "$SC" 2>/dev/null)" "seps=3"
+expect_says "RED: …and no 📎 section the caller did not write" "heads=$(grep -c '^## 📎' "$SC" 2>/dev/null)" "heads=0"
 
 printf '{"comms": {}}\n' > "$LT/.claude/vdm-plugins.json"   # the default form: no separator asked
 rm -f "$SC"
@@ -3180,6 +3219,17 @@ lt_read "$RP"; rc=$?
 expect_exit "RED: a 📎 item whose file lies outside the project ⇒ exit 1" 1 "$rc"
 expect_says "RED: …named in the problems, each of the two" "$(lt_json '"outside=%d" % len([p for p in d["problems"] if "which lies outside the project" in p])')" "outside=2"
 expect_says "RED: …and never among the files to attach" "$(lt_json '[a["path"] for a in d["attachments"]]')" "['print/2026-11-07/sheet-one.pdf']"
+printf -- '---\ndraft: true\nchannel: email\nto: anna\n---\n\n# → Anna\n\n**Subject**: x\n\n## 📎 Attach\n\n- [ ] [[print/2026-11-07/sheet-one.pdf]] — ours\n- [ ] [hosts](file:///etc/hosts) — a file by its URL\n\n---\n\nAttached.\n\n- [ ] [[print/2026-11-07/sheet-two.pdf]] — a checkbox of the text\n\n## 📎 From the letter we answer\n\n- [ ] [[tracks/camp/comms/attachments/agenda.pdf]] — quoted\n' > "$RP"
+lt_read "$RP"; rc=$?
+expect_exit "RED: a 📎 heading in the text, a \`file:\` link among the items ⇒ exit 1" 1 "$rc"
+expect_says "RED: …the files are those above the separator only" "$(lt_json '"files=%s" % [a["path"] for a in d["attachments"]]')" "files=['print/2026-11-07/sheet-one.pdf']"
+expect_says "RED: …a \`file:\` link is no link to hand over" "$(lt_json '"links=%s" % d["attachment_links"]')" "links=[]"
+expect_says "RED: …and both are named" "$(lt_json '"named=%d" % len([p for p in d["problems"] if "below the separator" in p or "nor a web address" in p])')" "named=2"
+expect_says "…the text keeps what was written below the separator" "$(lt_json 'd["text"]')" "From the letter we answer"
+printf -- '---\ndraft: true\nchannel: sms\nto: anna\n---\n\n## 📎 Attach\n\n- [ ] [[print/2026-11-07/sheet-one.pdf]] — ours\n\nAttached.\n' > "$RP"
+lt_read "$RP"; rc=$?
+expect_exit "RED: a 📎 section and no separator: the checklist would be sent as text ⇒ exit 1" 1 "$rc"
+expect_says "RED: …named among the service lines" "$(lt_json 'd["problems"]')" "the 📎 section"
 printf -- '---\ndraft: true\nchannel: email\nto: anna\n---\n\n# → Anna\n\n**Subject**: x\n\n## 📎 Attach\n\n- [ ] [[print/2026-11-07/sheet-nine.pdf]] — never made\n\n---\n\nAttached.\n' > "$RP"
 lt_read "$RP"; rc=$?
 expect_exit "RED: a 📎 item with no file behind it ⇒ exit 1" 1 "$rc"

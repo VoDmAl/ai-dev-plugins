@@ -38,7 +38,7 @@ skip the keys you do not know. The key sets are held by the plugin's tests.
                       [{path — from the project root, name — the link's text, checked}];
                       a file that really lies outside the project is never among them —
                       it is a problem
-    attachment_links  the 📎 items that are a URL: [{url, name, checked}]
+    attachment_links  the 📎 items that are a web address (http, https): [{url, name, checked}]
     problems          what the letter says in two places differently or leaves unfit to send;
                       non-empty ⇒ exit 1
     notes             what the caller may want to know and what stops nothing

@@ -749,6 +749,11 @@ itself:
   with `.md` added, the way Obsidian writes a note. It is not searched for by
   bare name across the tree: write the path;
 - the link leads to a file. A folder is not something a letter attaches;
+- the section stands above the separator, before the text. Below the separator
+  lies what goes out: a `📎` heading there is an error, and its items attach
+  nothing;
+- a link outward is a web address, `http` or `https`; any other scheme
+  (`file:`) is an error;
 - the file is the project's own. A link that leaves the project — by `..`, or
   through a link inside it that leads out — attaches nothing and is an error:
   copy the file in next to the letter;
