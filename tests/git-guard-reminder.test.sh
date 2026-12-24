@@ -166,6 +166,11 @@ out=$(grant_says commit)
 json_ok "commit granted ⇒ still a JSON answer" "$out"
 says "RED: commit granted ⇒ the prep makes the commit, no line" "$out" "makes the commit, and there is no line to hand off"
 says "…and push stays the user's" "$out" "Push stays with the user"
+# git-commit-privilege, Sidetrack #4: the reminder named the form without a list,
+# and that form committed what other sessions had staged.
+says "RED: …the prep named with its list" "$out" 'git-guard-prepare \"<subject>\" -- <files>'
+says_not_g "RED: …and never without one" "$out" 'git-guard-prepare \"<subject>\"`'
+says "RED: …a merge has its own move" "$out" "--whole-index"
 # notes-ride-unnamed-commit, DL #3: the next work commit takes only the paths it
 # names, so notes do not "ride with" it unless this session's commit names them.
 says "RED: …notes ride with a commit of this session, else alone before it ends" "$out" "ride with a commit of this session you can name, else alone before it ends"

@@ -120,16 +120,22 @@ user's word, never inferred: `git-guard.assistant` in `.claude/vdm-plugins.json`
 - **The grant changes only by the user's run.** Write the key when the user asks for it, then prepare the commit
   as usual: a commit whose index changes vdm-plugins.json at all — `.claude/` or `.qwen/`, any key — is always
   handed off as a line, even where commit is granted. The grant takes effect once the user runs that line.
-- **Commit, granted:** stage the block and run `git-guard-prepare "<subject>"`. The helper builds the same line,
-  with every check in it, runs it itself, prints git's output and `committed <sha> <subject>`, and leaves no line
-  to hand off. A raw `git commit` stays blocked: the hook sends it back to the prep. If the commit fails (a hook, a
+- **Commit, granted:** stage the block and run `git-guard-prepare "<subject>" -- <files>`. The helper builds the
+  same line, with every check in it, runs it itself, prints `committed <sha> <subject>`, the commit's paths and git's
+  output, and leaves no line to hand off. **The list is required.** The index is shared by every session of the work
+  tree and does not say who staged what; without a list the prep committed the neighbours' files too (three commits in
+  one project, 2026-11-23 and 11-24). So it refuses and shows what is staged. Name what this session staged, never the
+  whole list copied; a path you do not know stays out and stays staged. A path untracked with `git rm --cached` is
+  named like any other. A merge or a cherry-pick takes the whole index, and says so: read what is staged, then
+  `git-guard-prepare --whole-index "<subject>"`. A raw `git commit` stays blocked: the hook sends it back to the prep. If the commit fails (a hook, a
   check), the helper prints why, retires the line and exits 1: fix it and prepare again. If it prints SWEPT IN or
   NOT COMMITTED, stop, show the user `git show --stat`, and make no commit of your own in this session until they
   say so. Never `--no-verify`. While it runs the line, the helper marks it with its pid (`.running`), and
   `--pending` and the reminder do not name it as waiting: hand nothing off while the prep is still running. In a project whose pre-commit hook is slow, give the prep's Bash call a long
-  timeout or run it in the background. Read its output whole: piped into `head`, the prep is cut off before its
-  commit and leaves a line waiting. Then run it again with `--supersede` and no pipe; the short call it left is
-  refused to you, with the grant as without it.
+  timeout or run it in the background. The output comes when the commit is over, the outcome first: `committed …`,
+  `✗ nothing committed`, or `⚠ committed …, but it is not what was prepared`, and a bad outcome names the file with
+  the whole output. So `| head` or `| tail` cuts neither the commit nor what became of it; read the rest whenever the
+  outcome is not a plain `committed`. A prep started while another is committing is told so and refused: wait.
 - **Push, granted:** a plain `git push [remote] [branch]` run as its own command goes through the hook. What it
   may carry is a list of what is allowed, because git takes any unambiguous prefix of a long option (`--forc` is
   `--force`): options only from `-u`/`--set-upstream`, `--tags`, `--follow-tags`, `-q`, `-v`, `-n`/`--dry-run`,
@@ -168,7 +174,9 @@ When the assistant has finished work that warrants a commit — implementation d
 
        git-guard-prepare "[+] Add foo helper"
 
-   It writes the message to a per-prep file under `${XDG_STATE_HOME:-~/.local/state}/vdm-git` (see [Where the files live](#where-the-files-live)) and prints a single-line `git commit -F <path> -- <paths>` command on stdout, followed by its short call as a second line, a shell comment: `# short call: sh <script>` (see [The short call](#the-short-call)). The line runs in a subshell that first changes into the directory its paths are named from (`( cd '<dir>' || exit 1; … )`), so it commits where it was prepared from whatever directory it is run, and leaves the user's shell where it stood. Inside, it opens with a check that its message file still exists (`[ -f <path> ] || { echo …; false; } &&`) and then, in the pathspec forms, a check that the listed paths still match the index (`{ git --no-pager … diff --stat --exit-code -- <paths> >&2 || …; } &&`). Capture it and hand it off **verbatim** — the explicit pathspec is the point (see [Why the pathspec](#why-the-pathspec-is-not-optional)), the first check is what stops a dead line before any hook runs (see [A line that is still waiting](#a-line-that-is-still-waiting)), and the second stops an edit nobody staged (see [A file someone else staged](#a-file-someone-else-staged-is-not-yours-to-edit)).
+   Where the project grants commit, the files are named: `git-guard-prepare "<subject>" -- <files>` (see [A project that grants commit or push](#a-project-that-grants-commit-or-push)).
+
+   It writes the message to a per-prep file under `${XDG_STATE_HOME:-~/.local/state}/vdm-git` (see [Where the files live](#where-the-files-live)) and prints a single-line `git commit -F <path> -- <paths>` command on stdout, followed by its short call as a second line, a shell comment: `# short call: sh <script>` (see [The short call](#the-short-call)). The line runs in a subshell that first changes into the directory its paths are named from (`( cd '<dir>' || exit 1; … )`), so it commits where it was prepared from whatever directory it is run, and leaves the user's shell where it stood. Inside, it opens with a check that its message file still exists (`[ -f <path> ] || { echo …; false; } &&`) and then, in the pathspec forms, a check that the listed paths still match the index (`{ git --no-pager … diff --stat --exit-code -- <paths> >&2 || …; } &&`). Capture it and hand it off **verbatim** — the explicit pathspec is the point (see [Why the pathspec](#why-the-pathspec-is-not-optional)), the first check is what stops a dead line before any hook runs (see [A line that is still waiting](#a-line-that-is-still-waiting)), and the second stops an edit nobody staged; a third stops what someone else staged since (see [A file someone else staged](#a-file-someone-else-staged-is-not-yours-to-edit)).
 
    For a multi-line message (subject + body), pipe via `-`:
 
@@ -362,9 +370,19 @@ pushed, and in that repository a push is the deploy.
   Your own edit made after the prep → `git add` it; the same line then runs, with
   the edit. Someone else's → it is not yours to stage: leave the line waiting
   until the neighbour's commit lands, or supersede it without that path.
-- **It does not see a staged edit.** A neighbour's `git add` of a shared file
-  looks exactly like yours — the index holds content, not its author — and rides
-  in; the detector below reports it on the next prep.
+- **A staged edit is told apart by who ran `git add`.** The index holds content,
+  not its author, so the plugin's hook watches this session's own Bash calls: what
+  they stage in the line's paths rides with the line, as before, and you do nothing
+  for it. What anything else staged there — a neighbouring session, the user's
+  IDE — stops the line: `git-guard: staged by something other than this session
+  after the line was prepared (above); nothing committed`, the paths above it. Read
+  `git diff --cached -- <path>`: yours, staged by a script or a background command
+  the hook could not read, or the user's for this commit → `git add <path>` as a
+  call of its own, and the same line runs; a neighbour's → leave the line until
+  their commit lands (then the path no longer differs from HEAD and does not stop
+  it), or supersede it without that path. Field case (an agent's vault,
+  2026-11-04): a neighbour's changelog entry went out under another session's
+  message.
 
 ### The detector: did the commit match what was prepared?
 
@@ -953,6 +971,7 @@ command instead of letting it through silently); the guard itself, including
 `BLOCKED_PATTERNS`, is `${CLAUDE_PLUGIN_ROOT}/scripts/git-guard-hook.py`.
 Handoff check at the end of a turn: `${CLAUDE_PLUGIN_ROOT}/scripts/git-guard-stop-check.sh` — passes the answer to `git-guard-prepare --check-handoff`, which knows the waiting line.
 Reminder: `${CLAUDE_PLUGIN_ROOT}/scripts/git-guard-reminder.sh` — gated by `enabled` / `mode` in `.claude/vdm-plugins.json`.
+Own stage: `${CLAUDE_PLUGIN_ROOT}/scripts/git-guard-own-stage.sh` — around each Bash call, writes what this session staged into its waiting line's record; blocks nothing.
 Subject ceiling: `git-guard.subject-max` in `.claude/vdm-plugins.json` (default 72) — see [The subject has a ceiling](#the-subject-has-a-ceiling-held-by-the-helper).
 The assistant's grant: `git-guard.assistant` in the committed `.claude/vdm-plugins.json`, printed by `git-guard-prepare --grant` — see [A project that grants commit or push](#a-project-that-grants-commit-or-push).
 Crystal backup: `${CLAUDE_PLUGIN_ROOT}/scripts/crystal-precommit-check.sh` — see [Crystal pre-commit backup](#crystal-pre-commit-backup) above.

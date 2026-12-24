@@ -532,7 +532,7 @@ def build_block_message(op_name, reason, command):
         )
         lines.append("     bin/ directory):")
         lines.append("")
-        lines.append('       git-guard-prepare "<subject>"')
+        lines.append('       git-guard-prepare "<subject>" -- <file1> <file2> ...')
         lines.append("")
         lines.append(
             "     It writes a per-prep message file under ~/.local/state/vdm-git and"
@@ -544,10 +544,13 @@ def build_block_message(op_name, reason, command):
             "     command, opening with a check that its message file still"
         )
         lines.append(
-            "     exists. The pathspec keeps a parallel session's staged files"
+            "     exists. The list keeps a parallel session's staged files out"
         )
         lines.append(
-            "     out of your commit; the check stops a dead line before any"
+            "     of your commit: without one the prep takes everything staged"
+        )
+        lines.append(
+            "     at that moment, theirs too. The check stops a dead line before any"
         )
         lines.append(
             "     hook runs, and the `git diff` check after it stops an edit"
@@ -571,11 +574,6 @@ def build_block_message(op_name, reason, command):
         lines.append("     dies; tell the user it is void.")
         lines.append("")
         lines.append(
-            "     To commit a subset of what is staged, name it explicitly:"
-        )
-        lines.append('       git-guard-prepare "<subject>" -- <path>...')
-        lines.append("")
-        lines.append(
             "     It exits 1 if nothing is staged, or if the working tree"
         )
         lines.append(
@@ -591,7 +589,7 @@ def build_block_message(op_name, reason, command):
         )
         lines.append(
             "       printf '%s\\n\\n%s\\n' \"<subject>\" \"<body>\" | "
-            "git-guard-prepare -"
+            "git-guard-prepare - -- <file1> <file2> ..."
         )
         lines.append("")
         lines.append(
@@ -799,7 +797,10 @@ def build_commit_granted(command):
         "Stage the block and run the prep; it runs its checks and commits itself, and there is",
         "no line to hand off:",
         "",
-        "    git add <files> && git-guard-prepare \"<subject>\"",
+        "    git add <files> && git-guard-prepare \"<subject>\" -- <files>",
+        "",
+        "Name your own files: the index is shared, and what another session staged stays there.",
+        "A merge or a cherry-pick takes the whole index: git-guard-prepare --whole-index \"<subject>\".",
         "",
         "Do not retry `git commit`, and never with --no-verify.",
         "",
@@ -850,7 +851,7 @@ def build_ssh_refusal(op_name, where, command):
     """For a commit or a push on another machine. The grant and the project's
     commit format were read from this session's repository, so neither is offered
     for that one (docs/tasks/bash-kill-guard, DL #5)."""
-    here = ("stage the files and run `git-guard-prepare \"<subject>\"` in this machine's clone"
+    here = ("stage the files and run `git-guard-prepare \"<subject>\" -- <files>` in this machine's clone"
             if op_name == "git commit" else
             "push from this machine's clone, as you would without ssh")
     return "\n".join([

@@ -1527,7 +1527,7 @@ expect_eq "RED: --grant names both, one per line" "commit
 push" "$out"
 before=$(git rev-parse HEAD)
 printf 'a\n' > a.txt; git add a.txt
-out=$("$PREP" "[*] granted" 2>&1); rc=$?
+out=$("$PREP" "[*] granted" -- a.txt 2>&1); rc=$?
 expect_exit "RED: a granted prep → exit 0" 0 "$rc"
 expect_says "RED: …says it commits now" "$out" "committing now"
 expect_says "RED: …and prints what it committed" "$out" "committed $(git rev-parse --short=7 HEAD) [*] granted"
@@ -1554,7 +1554,7 @@ export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
 printf '{"git-guard":{"assistant":["commit","push"]}}\n' > .claude/vdm-plugins.json
 git add .claude/vdm-plugins.json
 before=$(git rev-parse HEAD)
-out=$("$PREP" "[*] widen the grant" 2>&1); rc=$?
+out=$("$PREP" "[*] widen the grant" -- .claude/vdm-plugins.json 2>&1); rc=$?
 expect_exit "a commit that changes the grant → exit 0" 0 "$rc"
 expect_says "RED: …says the grant changes only by the user's run" "$out" "the grant changes only by the user"
 expect_says "RED: …hands off the line" "$out" "git commit -F"
@@ -1565,7 +1565,7 @@ export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
 printf '{"git-guard":{"assistant":["commit"],"subject-max":60}}\n' > .claude/vdm-plugins.json
 git add .claude/vdm-plugins.json
 before=$(git rev-parse HEAD)
-out=$("$PREP" "[*] another key of the config" 2>&1); rc=$?
+out=$("$PREP" "[*] another key of the config" -- .claude/vdm-plugins.json 2>&1); rc=$?
 expect_exit "a commit that changes another key of the config → exit 0" 0 "$rc"
 expect_says "RED: …goes to the user too: the whole file is where the grant lives" "$out" "the grant changes only by the user"
 expect_eq "RED: …and commits nothing itself" "$before" "$(git rev-parse HEAD)"
@@ -1577,7 +1577,7 @@ printf '#!/bin/sh\necho "fixture hook refuses" >&2\nexit 1\n' > .git/hooks/pre-c
 chmod +x .git/hooks/pre-commit
 before=$(git rev-parse HEAD)
 printf 'a\n' > a.txt; git add a.txt
-out=$("$PREP" "[*] refused" 2>&1); rc=$?
+out=$("$PREP" "[*] refused" -- a.txt 2>&1); rc=$?
 expect_exit "RED: a granted commit the hook refuses → exit 1" 1 "$rc"
 expect_says "…git's refusal is shown" "$out" "fixture hook refuses"
 expect_says "RED: …and it says nothing was committed" "$out" "nothing committed"
@@ -1933,6 +1933,200 @@ expect_exit "…while a text file with it still is" 1 "$rc"
 out=$("$PREP" --check -- "$d/docs/x.bin" "$d/docs/t.md" 2>&1); rc=$?
 expect_exit "…beside a binary one too" 1 "$rc"
 expect_not_says "…and only the text file is named" "$out" "x.bin"
+
+printf '\n=== under the grant a commit names its paths ===\n'
+# docs/tasks/git-commit-privilege, Sidetracks #4, #5, #7. Without a list the prep
+# took a snapshot of the whole index, and under the grant committed it at once:
+# three commits in one project (2026-11-23, 11-24) carried what other sessions
+# of the same tree had staged. SWEPT IN was silent by construction — the
+# snapshot WAS the recorded intent.
+granted() { # granted <name> — a repository that grants commit, a.txt and a neighbour's theirs.txt staged
+  local r; r=$(grant_repo "$1" '{"git-guard":{"assistant":["commit"]}}'); r=$(cd "$r" && pwd -P)
+  ( cd "$r" && printf 'tmp/\n' > .git/info/exclude && printf 'a\n' > a.txt && printf 't\n' > theirs.txt && git add a.txt theirs.txt )
+  printf '%s' "$r"
+}
+staged_now() { git diff --cached --name-only | tr '\n' ' '; }
+
+d=$(granted list_missing); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+before=$(git rev-parse HEAD)
+out=$("$PREP" "[*] no list" 2>&1); rc=$?
+expect_says "RED: no list under the grant → refused, told to name the paths" "$out" "name the paths to commit"
+expect_exit "…exit 1" 1 "$rc"
+expect_eq "RED: …nothing committed" "$before" "$(git rev-parse HEAD)"
+expect_says "RED: …what is staged is shown" "$out" "theirs.txt"
+expect_says "RED: …with the word not to copy it whole" "$out" "not copy this list"
+expect_says "RED: …and the form with a list" "$out" 'git-guard-prepare "<subject>" -- <path>...'
+expect_eq "…the index is as it was" "a.txt theirs.txt " "$(staged_now)"
+out=$("$PREP" --check 2>&1); rc=$?
+expect_says "RED: --check without a list says the same" "$out" "name the paths to commit"
+expect_exit "…with the prep's exit" 1 "$rc"
+
+out=$("$PREP" "[*] with a list" -- a.txt 2>&1); rc=$?
+expect_exit "a list under the grant → exit 0" 0 "$rc"
+expect_eq "…takes only the named path" "a.txt" "$(changed_in_head)"
+expect_eq "…and leaves the neighbour's staged" "theirs.txt " "$(staged_now)"
+expect_says "RED: …the commit prints its paths" "$out" "  A	a.txt"
+
+# A merge takes the whole index, so it has a move of its own.
+d=$(grant_repo granted_merge '{"git-guard":{"assistant":["commit"]}}'); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'tmp/\n' > .git/info/exclude
+trunk=$(git symbolic-ref --short HEAD)
+git switch -qc side; printf 's\n' > side.txt; git add side.txt; git commit -qm side
+git switch -q "$trunk"; printf 'm\n' > main.txt; git add main.txt; git commit -qm main
+git merge -q --no-ff --no-commit side >/dev/null 2>&1
+out=$("$PREP" "[*] merge side" 2>&1); rc=$?
+expect_exit "a merge without a list under the grant → exit 1" 1 "$rc"
+expect_says "RED: …names the move for a merge" "$out" 'git-guard-prepare --whole-index "<subject>"'
+out=$("$PREP" "[*] merge side" -- main.txt 2>&1); rc=$?
+expect_says "RED: …and so does the refusal of a list that misses its paths" "$out" 'git-guard-prepare --whole-index "<subject>"'
+out=$("$PREP" --whole-index "[*] merge side" -- side.txt 2>&1); rc=$?
+expect_says "RED: --whole-index beside a list → refused" "$out" "takes no list"
+out=$("$PREP" --whole-index "[*] merge side" 2>&1); rc=$?
+expect_exit "RED: --whole-index commits the merge" 0 "$rc"
+expect_eq "RED: …with two parents" 2 "$(git log -1 --format=%P | wc -w | tr -d ' ')"
+expect_says "RED: …and prints what it brought" "$out" "  A	side.txt"
+printf 'x\n' > x.txt; git add x.txt
+out=$("$PREP" --whole-index "[*] no merge" 2>&1); rc=$?
+expect_says "RED: --whole-index with no merge in progress → refused" "$out" "no merge or cherry-pick is in progress"
+
+# An untracking is named like anything else.
+d=$(granted granted_untrack); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'k\n' > key.txt; git add key.txt; git commit -qm key -- key.txt
+printf 'key.txt\n' > .gitignore; git add .gitignore; git rm -q --cached key.txt
+out=$("$PREP" "[*] untrack" -- key.txt .gitignore 2>&1); rc=$?
+expect_exit "an untracking beside a neighbour's stage → exit 1" 1 "$rc"
+expect_not_says "RED: …not sent to the form without a list" "$out" "prepare without a list"
+expect_says "RED: …but told to name what is part of it" "$out" "name them too"
+git reset -q -- a.txt theirs.txt
+out=$("$PREP" "[*] untrack" -- key.txt .gitignore 2>&1); rc=$?
+expect_exit "alone in the index, a named untracking commits" 0 "$rc"
+expect_says "RED: …and is printed as a deletion" "$out" "  D	key.txt"
+
+printf '\n=== the config check reads what the commit takes ===\n'
+d=$(granted config_neighbour); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf '{"git-guard":{"assistant":["commit","push"]}}\n' > .claude/vdm-plugins.json; git add .claude/vdm-plugins.json
+out=$("$PREP" "[*] mine beside their config" -- a.txt 2>&1); rc=$?
+expect_not_says "RED: a neighbour's staged config does not stop a list without it" "$out" "the grant changes only by the user"
+expect_eq "RED: …the commit is made" "a.txt" "$(changed_in_head)"
+expect_eq "…and the config stays staged" ".claude/vdm-plugins.json theirs.txt " "$(staged_now)"
+before=$(git rev-parse HEAD)
+i=0
+for spec in .claude/vdm-plugins.json .claude . ':/' '*.json'; do
+  i=$((i+1))
+  out=$("$PREP" --supersede "[*] takes the config $i" -- "$spec" 2>&1)
+  expect_says "a list that takes the config ($spec) goes to the user" "$out" "the grant changes only by the user"
+  expect_eq "…and commits nothing" "$before" "$(git rev-parse HEAD)"
+done
+mkdir -p sub
+out=$(cd sub && "$PREP" --supersede "[*] from below" -- ../.claude 2>&1)
+expect_says "…named from a subdirectory too" "$out" "the grant changes only by the user"
+expect_eq "…and commits nothing" "$before" "$(git rev-parse HEAD)"
+
+printf '\n=== a cut output does not cut the commit ===\n'
+slow_hook() { # a pre-commit hook that writes after its reader is gone
+  mkdir -p .git/hooks
+  printf '#!/bin/sh\necho gate one\nsleep 1\necho gate two\necho gate three >&2\n%s\n' "$1" > .git/hooks/pre-commit
+  chmod +x .git/hooks/pre-commit
+}
+d=$(granted cut_head); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+slow_hook 'exit 0'
+# Lines of the helper's own before the commit, as in the field case (a list of
+# documents there): the first closes `head`, the next met a closed pipe.
+printf '#!/bin/sh\nexit 3\n' > tmp/sync-unsure; chmod +x tmp/sync-unsure
+export GIT_GUARD_SYNC_CHECK="$d/tmp/sync-unsure"
+before=$(git rev-parse HEAD)
+out=$("$PREP" "[*] cut" -- a.txt 2>&1 | head -1)
+if [ "$(git rev-parse HEAD)" != "$before" ]; then ok "RED: \`| head -1\` → the commit is made"
+else bad "RED: \`| head -1\` → the commit is made" "HEAD stayed; the reader got: $out"; fi
+expect_eq "RED: …and the one line says so" "committed $(git rev-parse --short=7 HEAD) [*] cut" "$out"
+"$PREP" --pending >/dev/null 2>&1; rc=$?
+expect_exit "RED: …and no line is left waiting" 1 "$rc"
+before=$(git rev-parse HEAD)
+"$PREP" "[*] nobody reads" -- theirs.txt 2>&1 | true
+if [ "$(git rev-parse HEAD)" != "$before" ]; then ok "RED: a reader gone at once → the commit is made"
+else bad "RED: a reader gone at once → the commit is made" "HEAD stayed"; fi
+export GIT_GUARD_SYNC_CHECK=off
+
+d=$(granted cut_refused); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+slow_hook 'exit 1'
+out=$("$PREP" "[*] cut" -- a.txt 2>&1 | head -1)
+expect_says "RED: a refused commit, \`| head -1\` → the line says nothing was committed" "$out" "nothing committed"
+log=$(printf '%s' "$out" | sed -n 's/.*whole output: \([^ ]*\).*/\1/p')
+expect_says "RED: …and names a file with the whole output" "$(cat "$log" 2>/dev/null)" "gate three"
+out=$("$PREP" "[*] cut" -- a.txt 2>/dev/null | head -1)
+expect_says "RED: …stderr thrown away as well" "$out" "nothing committed"
+out=$("$PREP" "[*] cut" -- a.txt 2>&1 | tail -1)
+expect_says "RED: …and in the last line, for \`| tail\`" "$out" "nothing committed"
+out=$("$PREP" "[*] cut" 2>&1 | head -1)
+expect_says "RED: a refusal before the commit, \`| head -1\` → says so too" "$out" "nothing committed"
+
+d=$(granted cut_swept); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+slow_hook 'printf h > hook.txt; git add hook.txt'
+out=$("$PREP" "[*] cut" -- a.txt 2>&1 | head -1)
+expect_says "RED: a commit with a swept-in path, \`| head -1\` → the line says SWEPT IN" "$out" "SWEPT IN"
+expect_says "RED: …and to stop" "$out" "make no commit"
+
+# A process the hook leaves behind does not hold the caller's output open.
+d=$(granted left_behind); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+slow_hook 'sleep 20 >/dev/null 2>&1 & echo $! > tmp/left.pid'
+out=$("$PREP" "[*] left behind" -- a.txt 2>&1)
+if kill -0 "$(cat tmp/left.pid)" 2>/dev/null; then ok "RED: the prep's output ends with the prep, not with what its hook left running"
+else bad "RED: the prep's output ends with the prep, not with what its hook left running" "the caller waited for it"; fi
+kill "$(cat tmp/left.pid)" 2>/dev/null
+expect_says "…and the commit is reported" "$out" "committed "
+
+# While the helper commits, its output is held back, so a second prep has to be
+# told what is going on rather than replace the line that is running.
+d=$(granted second_prep); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+slow_hook 'sleep 4'
+"$PREP" "[*] long" -- a.txt >/dev/null 2>&1 & bg=$!
+n=0; while [ $n -lt 100 ]; do ls "$d"/tmp/*.running >/dev/null 2>&1 && break; sleep 0.1; n=$((n+1)); done
+out=$("$PREP" --supersede "[*] second" -- theirs.txt 2>&1); rc=$?
+expect_says "RED: a prep beside a running commit → told it is running" "$out" "is being made right now"
+expect_exit "…exit 1" 1 "$rc"
+wait "$bg"; rc=$?
+expect_exit "RED: …and the running commit ends well" 0 "$rc"
+expect_eq "RED: …with its own message" "[*] long" "$(git log -1 --format=%s)"
+
+printf '\n=== a whole-index line after the branch moved ===\n'
+# Field case (echelon, 2026-12-21): Syncthing brings a branch ref past git, the
+# index stays the old HEAD's, and the tree check compares the index with itself.
+d=$(new_repo head_moved); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'tmp/\n' > .git/info/exclude
+printf 'k\n' > key.txt; printf 'm\n' > m.txt; git add key.txt m.txt; git commit -qm files
+printf 'key.txt\n' > .gitignore; git add .gitignore; git rm -q --cached key.txt
+line=$("$PREP" "[*] untrack" 2>/dev/null)
+old=$(git rev-parse HEAD)
+arrived=$( export GIT_INDEX_FILE="$d/tmp/other-index"; git read-tree HEAD; printf 'm2\n' > m.txt; git add m.txt
+           git commit-tree -p HEAD -m arrived "$(git write-tree)" )
+printf '%s\n' "$arrived" > ".git/$(git symbolic-ref HEAD)"
+out=$(run_emitted "$line" 2>&1); rc=$?
+expect_says "RED: the branch moved past git → the line says so" "$out" "the branch moved after this line was prepared"
+expect_eq "RED: …and commits nothing" "$arrived" "$(git rev-parse HEAD)"
+printf '%s\n' "$old" > ".git/$(git symbolic-ref HEAD)"
+run_emitted "$line" >/dev/null 2>&1; rc=$?
+expect_exit "control: on the HEAD it was prepared for, the same line commits" 0 "$rc"
+
+# Its second case: a commit that only added a file arrives, and the file — in
+# HEAD and on disk, not in the index — reads as an untracking.
+d=$(new_repo arrived_file); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'tmp/\n' > .git/info/exclude
+printf 'n\n' > n.txt; printf 'k\n' > key.txt; git add n.txt key.txt; git commit -qm files
+printf 'key.txt\n' > .gitignore; git add .gitignore; git rm -q --cached n.txt key.txt
+out=$("$PREP" "[*] untrack" 2>&1)
+expect_says "RED: an untracked path no .gitignore covers is named apart" "$out" "git reset -- 'n.txt'"
+expect_not_says "…and an ignored one is not" "$out" "git reset -- 'key.txt'"
 
 # ---------------------------------------------------------------------------
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"

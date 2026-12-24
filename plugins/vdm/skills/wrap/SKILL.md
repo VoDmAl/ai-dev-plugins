@@ -159,8 +159,9 @@ names the check: «продолжаем кристалл `<slug>`: сначал�
 
 Finish all writes first, then prepare one commit:
 
-- **With `vdm-git`:** run `git add <files>` and `git-guard-prepare "<subject>"`,
-  then hand off the printed line.
+- **With `vdm-git`:** run `git add <files>` and
+  `git-guard-prepare "<subject>" -- <files>`, then hand off the printed line —
+  or, where the project grants commit, read that it says `committed`.
 - **Without it:** list the files and let the user commit them.
 
 Memory and intercom notes live outside the repository and are not part of the

@@ -13,6 +13,8 @@
 #   git-guard-prepare --verify-last          # audit the previous prep only
 #   git-guard-prepare --supersede "<commit message>" [-- <path>...]
 #                                            # replace a line still waiting
+#   git-guard-prepare --whole-index "<commit message>"
+#                                            # a merge or cherry-pick, where the assistant commits
 #   git-guard-prepare --pending              # the waiting line's short call
 #   git-guard-prepare --check ["<message>"] [-- <path>...]
 #                                            # the prep's checks for a look only
@@ -64,6 +66,7 @@
 #     <scope>/<repo>-<branch>-commit-<token>.meta    the HEAD prepped against
 #     <scope>/<repo>-<branch>-commit-<token>.dels    NUL-separated untrackings (only when there are any)
 #     <scope>/<repo>-<branch>-commit-<token>.blobs   "<path>\t<staged blob>" per path, NUL-separated
+#     <scope>/<repo>-<branch>-commit-<token>.staged  what those paths have staged against HEAD (a session's prep)
 #     <scope>/<repo>-<branch>-commit-<token>.base    the directory the paths are named from
 #     <scope>/<repo>-<branch>-commit-<token>.running the helper's pid while it runs the line itself (a granted commit)
 #
@@ -158,11 +161,27 @@
 #   the message-file check, `git diff --stat --exit-code -- <paths>` names
 #   any listed path whose worktree differs from the index, and nothing is
 #   committed. An edit meant for this commit rides with it once staged — the
-#   same line then runs. What it does not catch is an edit that was staged as
-#   well: a neighbour's `git add` of a shared file looks like one's own, since
-#   the index holds content, not its author; the detector reports that one on
-#   the next prep. The whole-index form commits the index, not the worktree,
+#   same line then runs. The whole-index form commits the index, not the worktree,
 #   and has nothing to repeat.
+#
+# A path staged anew by someone else
+#   A neighbour's edit that was staged as well leaves the work tree and the index
+#   equal, and the check above passes. Field case (an agent's vault,
+#   2026-11-04): a parallel session added its entry to the shared changelog and
+#   staged it, and the waiting line committed that entry under its own message;
+#   HEAD had not moved, so the detector said nothing either.
+#
+#   So a prep records what its paths have staged against HEAD (`.staged`), and
+#   the line refuses an entry that is not in the record. An entry equal to HEAD
+#   is no entry: a neighbour's commit of a shared file does not stop the line.
+#   The index holds content, not its author, and the session's own edits are
+#   promised to ride once it stages them — so the plugin's hook on the session's
+#   Bash calls writes them into the record (scripts/git-guard-own-stage.sh).
+#   What else stages a path — another session, the user's IDE — is named, and
+#   nothing is committed; the session's own `git add` of the path takes it, and
+#   the same line runs. A prep with no session id has no hook to speak for it and
+#   makes the line without this check. (docs/tasks/git-guard-staged-neighbour-sweep,
+#   DL #3)
 #
 # During a merge or a cherry-pick
 #   A commit with a pathspec is a partial commit, and git refuses one while
@@ -180,7 +199,10 @@
 #   A line with no pathspec checks, when it runs, that the index is still the
 #   one this prep saw: `git diff --cached --stat --exit-code <tree>` against the
 #   tree written at the prep. Anything staged in between — a neighbour's
-#   `git add` — is named, and nothing is committed.
+#   `git add` — is named, and nothing is committed. It checks HEAD as well:
+#   Syncthing may bring a branch ref past git, and the index stays the old
+#   HEAD's, equal to the tree this prep wrote — the commit would undo all that
+#   arrived (the access layer, 2026-12-21).
 #
 # A step before the commit (pre-commit-line)
 #   When .git travels between two machines by Syncthing, two commits on one
@@ -207,6 +229,28 @@
 #   the hooks directory — puts the step in. Otherwise the line is the old one
 #   byte for byte: with no hook, and with a git that has no config hooks
 #   (before 2.54), whose `hook list` does not answer 0 either.
+#
+# Where the assistant commits, the paths are named and the output comes last
+#   Without a list the prep takes a snapshot of the index. For a line the user
+#   reads that is a proposal: the paths stand in it. Under the grant
+#   (git-guard.assistant) the prep commits at once, and in a tree shared by
+#   several sessions it committed what the others had staged — three commits in
+#   one project (2026-11-23, 11-24), SWEPT IN silent, since the snapshot was the
+#   recorded intent. The index does not say who staged an entry (its times are
+#   the file's, not the `git add`'s), and a letter with the advice reached one
+#   session and not its neighbour. So there the prep refuses without a list. A
+#   merge or a cherry-pick has to commit the whole index: `--whole-index` says it
+#   is meant. The commit's paths are printed.
+#
+#   There the output is also held in a file until the commit is over. Written as
+#   it went, `git-guard-prepare … | head` killed the prep on the first line after
+#   head had left: the record written, no commit, and the session ran the short
+#   call itself (2026-12-20, twice). Held back, nothing the reader does reaches
+#   the commit or its hooks. Then the outcome is printed first — committed,
+#   nothing committed, SWEPT IN — on stdout, and a bad one again as the last line
+#   on stderr: what a session sees through `| head`, `| tail` or `2>/dev/null`
+#   is how it ended. The file stays, named by a bad outcome, until the session's
+#   next prep. (docs/tasks/git-commit-privilege, DL #7, #8)
 #
 # The short call
 #   A line waits while the conversation moves on, and a long one gets buried.
@@ -399,7 +443,7 @@ grant_has() { case $'\n'"$1"$'\n' in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 
 rm_trio() {
   local s why_line
   s=$(short_script "$1")
-  rm -f "$1.txt" "$1.paths" "$1.meta" "$1.dels" "$1.blobs" "$1.base" "$1.running" "$s"
+  rm -f "$1.txt" "$1.paths" "$1.meta" "$1.dels" "$1.blobs" "$1.base" "$1.running" "$1.staged" "$1.before" "$s"
   [ -n "${2:-}" ] || return 0
   why_line="git-guard: this line is void — $2; ${3:-ask for a new one}"
   printf '%s\n' "$why_line" > "$1.gone" 2>/dev/null || true
@@ -1052,11 +1096,64 @@ _verify_one() {
   return 1
 }
 
+# ------------------------------------------------ output held until the end
+#
+# See "Where the assistant commits" in the header. capture_begin sends both
+# streams to a file; what belongs on stdout goes through say_out, the outcome in
+# one line into CAP_OUTCOME, and capture_end prints them when the helper exits,
+# whichever way it does. With no capture say_out prints, and nothing else changes.
+CAP_LOG="" CAP_OUTCOME="" CAP_SAID=""
+
+say_out() {
+  if [ -n "$CAP_LOG" ]; then CAP_SAID="$CAP_SAID$1"$'\n'; else printf '%s\n' "$1"; fi
+}
+
+capture_begin() {
+  local scope base f pid
+  scope=$(session_scope)
+  base=$(here_base); base=${base#*$'\t'}
+  { mkdir -p -m 700 "$STATE_DIR" && mkdir -p -m 700 "$scope"; } 2>/dev/null || return 0
+  # An earlier prep's output, unless that prep is still running.
+  for f in "$scope/$base"-output-*.log; do
+    [ -f "$f" ] || continue
+    pid=${f##*-output-}; pid=${pid%.log}
+    kill -0 "$pid" 2>/dev/null || rm -f "$f"
+  done
+  f="$scope/$base-output-$$.log"
+  ( umask 077; : > "$f" ) 2>/dev/null || return 0
+  CAP_LOG="$f"
+  exec 3>&1 4>&2 >> "$CAP_LOG" 2>&1
+  trap capture_end EXIT
+}
+
+capture_end() {
+  local rc=$?
+  trap - EXIT
+  trap '' PIPE            # the reader may be gone; the work is done
+  set +e
+  exec 1>&3 2>&4 3>&- 4>&-
+  if [ "$rc" -ne 0 ]; then
+    [ -n "$CAP_OUTCOME" ] || CAP_OUTCOME="git-guard-prepare: ✗ refused, nothing committed by this call — the reason is below"
+    CAP_OUTCOME="$CAP_OUTCOME; whole output: $CAP_LOG (exit $rc)"
+  fi
+  { [ -z "$CAP_OUTCOME" ] || printf '%s\n' "$CAP_OUTCOME"; printf '%s' "$CAP_SAID"; } 2>/dev/null
+  cat "$CAP_LOG" >&2 2>/dev/null
+  [ "$rc" -eq 0 ] || printf '%s\n' "$CAP_OUTCOME" >&2 2>/dev/null
+  exit "$rc"
+}
+
+# list_some — git's `--name-status -z` on stdin as "  <status>\t<path>" lines, no
+# more than 60 of them.
+list_some() {
+  LC_ALL=C tr '\0' '\n' | LC_ALL=C paste - - | LC_ALL=C awk 'NR <= 60 { print "  " $0 } END { if (NR > 60) printf "  … and %d more\n", NR - 60 }'
+}
+
 usage() {
   cat >&2 <<'USAGE'
 Usage: git-guard-prepare "<commit message>" [-- <path>...]
        echo "<message>" | git-guard-prepare - [-- <path>...]
        git-guard-prepare --supersede "<commit message>" [-- <path>...]
+       git-guard-prepare --whole-index "<commit message>"
        git-guard-prepare --verify-last
        git-guard-prepare --pending
        git-guard-prepare --check ["<commit message>"] [-- <path>...]
@@ -1067,7 +1164,11 @@ Where the project grants the assistant commit — `git-guard.assistant` naming
 `commit` in the COMMITTED vdm-plugins.json — a prep makes the commit itself, with
 the same line and checks, prints git's output and `committed <sha> <subject>`, and
 leaves no line to hand off; a commit that changes that grant always goes to the
-user as a line. --grant prints the grant, one word per line.
+user as a line. --grant prints the grant, one word per line. There the paths are
+named: without a list the prep refuses, since the index may hold what another
+session staged. A merge or a cherry-pick commits the whole index and says so:
+--whole-index. The first line of the output is the outcome, so `| head` cuts
+neither the commit nor what became of it.
 
 Writes the message to a per-prep file under ${XDG_STATE_HOME:-~/.local/state}/vdm-git
 (GIT_GUARD_STATE_DIR overrides) and prints a single-line
@@ -1308,12 +1409,18 @@ fi
 
 # --supersede: replace a line of this session that is still waiting to be run.
 # Accepted before the message or right after it.
-supersede=0
-if [ "$check" -eq 0 ] && [ "$1" = "--supersede" ]; then
-  supersede=1
+# --whole-index: the commit of a merge or a cherry-pick, where the assistant
+# commits itself — see "Where the assistant commits" in the header. The same places.
+supersede=0 whole_asked=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --supersede)   [ "$check" -eq 0 ] || break; supersede=1 ;;
+    --whole-index) whole_asked=1 ;;
+    *) break ;;
+  esac
   shift
-  [ $# -ge 1 ] || { usage; exit 1; }
-fi
+  [ $# -ge 1 ] || [ "$check" -eq 1 ] || { usage; exit 1; }
+done
 
 if [ "$check" -eq 1 ] && { [ $# -eq 0 ] || [ "$1" = "--" ]; }; then
   message=""
@@ -1325,10 +1432,14 @@ else
   shift
 fi
 
-if [ "$check" -eq 0 ] && [ $# -gt 0 ] && [ "$1" = "--supersede" ]; then
-  supersede=1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --supersede)   [ "$check" -eq 0 ] || break; supersede=1 ;;
+    --whole-index) whole_asked=1 ;;
+    *) break ;;
+  esac
   shift
-fi
+done
 
 # Remaining args, if any, must start with `--` and are the explicit path list.
 explicit_paths=()
@@ -1353,6 +1464,17 @@ if [ -z "$repo_root" ]; then
   exit 1
 fi
 repo_name=$(basename "$repo_root")
+
+# Does this project let the assistant commit? Asked first: from here on it
+# decides how the output is written and whether a list is owed.
+assist=0
+if grant_has "$(grant_of HEAD:)" commit; then assist=1; fi
+[ "$assist" -eq 0 ] || [ "$check" -eq 1 ] || capture_begin
+
+if [ "$whole_asked" -eq 1 ] && [ ${#explicit_paths[@]} -gt 0 ]; then
+  echo "git-guard-prepare: --whole-index takes no list: it commits everything staged. Drop one of the two." >&2
+  exit 1
+fi
 
 # ---------------------------------------------------------- subject length
 #
@@ -1510,6 +1632,23 @@ fi
 #
 # Decided before any other check: when a line is waiting, the answer is "hand
 # off nothing new" whatever the index looks like now. See the header.
+# A line the helper itself is running now is not replaced either, --supersede or
+# not: its commit reads the message file, and its output is held until the end,
+# so the session that started it may have seen nothing yet.
+if [ "$check" -eq 0 ]; then
+  for f in "$(session_scope)/${repo_name}-${branch_safe}-commit"*.running; do
+    [ -f "$f" ] && prep_running "${f%.running}" || continue
+    IFS= read -r run_pid < "$f" || true
+    {
+      echo "git-guard-prepare: a commit of this session is being made right now, by the prep with pid $run_pid:"
+      echo "                     $(head -n 1 "${f%.running}.txt" 2>/dev/null)"
+      echo "                   Wait until it ends, then prepare again. Its output so far:"
+      echo "                     $(session_scope)/${repo_name}-${branch_safe}-commit-output-$run_pid.log"
+    } >&2
+    exit 1
+  done
+fi
+
 check_subject="" check_stem=""
 if [ "$supersede" -eq 0 ]; then
   waiting=$(waiting_line "$(session_scope)" "${repo_name}-${branch_safe}-commit" \
@@ -1560,6 +1699,23 @@ fi
 # paths ("gaps/\320\272...") and separates on newlines, which a path may
 # legally contain.
 
+# A merge or a cherry-pick in progress: git refuses a partial commit then
+# (header, "During a merge or a cherry-pick").
+in_progress=""
+if git -C "$repo_root" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+  in_progress="merge"
+elif git -C "$repo_root" rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null 2>&1; then
+  in_progress="cherry-pick"
+fi
+
+if [ "$whole_asked" -eq 1 ] && [ -z "$in_progress" ]; then
+  {
+    echo "git-guard-prepare: --whole-index is for a merge or a cherry-pick, and no merge or cherry-pick is in progress."
+    echo "                   Name the paths: git-guard-prepare \"<subject>\" -- <path>..."
+  } >&2
+  exit 1
+fi
+
 paths=()
 check_base=""
 if [ ${#explicit_paths[@]} -gt 0 ]; then
@@ -1601,6 +1757,32 @@ fi
 if [ ${#paths[@]} -eq 0 ]; then
   echo "git-guard-prepare: nothing staged — run 'git add <file>...' first," >&2
   echo "                   or pass an explicit list: git-guard-prepare \"<msg>\" -- <path>..." >&2
+  exit 1
+fi
+
+# Where the assistant commits, a snapshot of the index is no list — see "Where
+# the assistant commits" in the header. Before the other checks: they would ask
+# this session to reconcile a neighbour's file.
+if [ "$assist" -eq 1 ] && [ ${#explicit_paths[@]} -eq 0 ] && [ -z "$check_stem" ] && [ "$whole_asked" -eq 0 ]; then
+  {
+    if [ -n "$in_progress" ]; then
+      echo "git-guard-prepare: a $in_progress is in progress, and its commit takes the whole index. Staged now:"
+    else
+      echo "git-guard-prepare: here the prep commits at once, so name the paths to commit. Staged now, by any"
+      echo "                   session of this work tree:"
+    fi
+    git -C "$repo_root" diff --cached --name-status -z --no-renames | list_some
+    echo
+    if [ -n "$in_progress" ]; then
+      echo "  Is there something here that is neither the $in_progress's nor yours? Another session staged it:"
+      echo "  sort that out first. Otherwise commit it all:"
+      echo "      git-guard-prepare --whole-index \"<subject>\""
+    else
+      echo "  Name what THIS session staged — do not copy this list. A path you do not know is another"
+      echo "  session's: leave it out, it stays staged. A file untracked with \`git rm --cached\` is named too."
+      echo "      git-guard-prepare \"<subject>\" -- <path>..."
+    fi
+  } >&2
   exit 1
 fi
 
@@ -1671,15 +1853,6 @@ fi
 # A deletion whose file is gone from disk is an ordinary `git rm`; the pathspec
 # form commits it correctly and stays.
 
-# A merge or a cherry-pick in progress: git refuses a partial commit then
-# (header, "During a merge or a cherry-pick").
-in_progress=""
-if git -C "$repo_root" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
-  in_progress="merge"
-elif git -C "$repo_root" rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null 2>&1; then
-  in_progress="cherry-pick"
-fi
-
 untracked=()
 while IFS= read -r -d '' st && IFS= read -r -d '' p; do
   [ "$st" = "D" ] || continue
@@ -1705,7 +1878,8 @@ if [ ${#untracked[@]} -gt 0 ] || [ -n "$in_progress" ]; then
       for p in "${others[@]}"; do echo "                     $p"; done
       echo
       echo "  If they are part of this $in_progress, prepare without a list:"
-      echo "    git-guard-prepare \"<msg>\""
+      if [ "$assist" -eq 1 ]; then echo "    git-guard-prepare --whole-index \"<subject>\""
+      else echo "    git-guard-prepare \"<msg>\""; fi
       echo "  If they belong to someone else, the $in_progress commit would take them: sort that out first."
     } >&2
     exit 1
@@ -1721,8 +1895,12 @@ if [ ${#untracked[@]} -gt 0 ] || [ -n "$in_progress" ]; then
       echo "  is staged and was never named here:"
       for p in "${others[@]}"; do echo "                     $p"; done
       echo
-      echo "  If those are part of this commit, prepare without a list:"
-      echo "    git-guard-prepare \"<msg>\""
+      if [ "$assist" -eq 1 ]; then
+        echo "  If those are part of this commit, name them too."
+      else
+        echo "  If those are part of this commit, prepare without a list:"
+        echo "    git-guard-prepare \"<msg>\""
+      fi
       echo "  If they belong to someone else, commit the untracking after theirs."
     } >&2
     exit 1
@@ -2003,6 +2181,15 @@ fi
 drift_msg="echo 'git-guard: the paths above changed after they were staged; nothing committed - ask for a check before running it again' >&2; false;"
 drift_diff="git --no-pager -c core.quotePath=false diff --stat --exit-code --"
 
+# …and that nobody else staged them anew: every entry these paths have staged
+# against HEAD is in the record — see "A path staged anew by someone else" in the
+# header. grep exits 1 when nothing is left over; 0, or an error, refuses.
+own_diff="git -c core.quotePath=false diff-index --cached --no-renames HEAD --"
+own_tail="" own_file="${stem}.staged"
+if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+  own_tail="| cut -d' ' -f2,4- | { grep -vxFf $(shell_quote "$own_file") >&2; [ \$? -eq 1 ]; } || { echo 'git-guard: staged by something other than this session after the line was prepared (above); nothing committed - ask for a check before running it again' >&2; false; }; } &&"
+fi
+
 # The paths file is written on EVERY prep, not only for long lists: it is both
 # the pathspec source for the long form and the record the detector compares
 # the resulting commit against. A short prep that kept no record would be a
@@ -2047,6 +2234,11 @@ mv -f "$tmpfile" "${stem}.blobs"
 # to commit" in the header).
 printf '%s\n' "$path_base" > "${stem}.base"
 
+if [ -n "$own_tail" ]; then
+  xargs -0 git -C "$path_base" -c core.quotePath=false diff-index --cached --no-renames HEAD -- \
+    < "$paths_file" 2>/dev/null | cut -d' ' -f2,4- > "$own_file" || true
+fi
+
 printf '%s\n' "${head_sha:-}" > "${stem}.meta"
 
 if [ "$whole_index" -eq 1 ]; then
@@ -2060,6 +2252,14 @@ if [ "$whole_index" -eq 1 ]; then
       echo "git-guard-prepare: no pathspec in this command — it commits the whole index. Untracked"
       echo "                   with \`git rm --cached\` and still on disk, so a pathspec would put them back:"
       for p in "${untracked[@]}"; do echo "                     $p"; done
+      # A commit that only added a file and came by Syncthing past git looks the
+      # same: in HEAD, on disk, not in the index (the access layer, 2026-12-21).
+      # What is untracked on purpose is mostly in .gitignore.
+      for p in "${untracked[@]}"; do
+        git -C "$repo_root" check-ignore -q -- "$p" 2>/dev/null && continue
+        echo "                   ⚠ no .gitignore covers $(shell_quote "$p"). If you did not untrack it, it came with a"
+        echo "                     commit from another machine: git reset -- $(shell_quote "$p"), and prepare again."
+      done
     fi
     echo "                   The index holds only this commit's paths now; the line checks it is unchanged"
     echo "                   when it runs, and commits nothing if anything else was staged in between."
@@ -2067,18 +2267,20 @@ if [ "$whole_index" -eq 1 ]; then
   # `--cached <tree>`: the index against the tree this prep wrote. `--stat`, for
   # the person who runs the line, as in the pathspec forms.
   index_msg="echo 'git-guard: the index changed after this line was prepared (above); nothing committed - ask for a check before running it again' >&2; false;"
-  line="$pre_line { git --no-pager -c core.quotePath=false diff --cached --stat --exit-code $index_tree >&2 || { $index_msg }; } && git commit -F $msg_q"
+  # HEAD as well: see "During a merge or a cherry-pick" in the header.
+  head_msg="echo 'git-guard: the branch moved after this line was prepared, and the index may be older than it: this commit would undo what arrived; nothing committed - ask for a new line' >&2; false;"
+  line="$pre_line { [ \"\$(git rev-parse -q --verify HEAD)\" = '$head_sha' ] || { $head_msg }; } && { git --no-pager -c core.quotePath=false diff --cached --stat --exit-code $index_tree >&2 || { $index_msg }; } && git commit -F $msg_q"
 elif [ ${#paths[@]} -gt "$PATHSPEC_INLINE_MAX" ]; then
   # Long list: hand git a NUL-separated file instead of an unreadable line.
   # --pathspec-from-file requires git >= 2.25.
   pf_q=$(shell_quote "$paths_file")
-  line="$pre_line { xargs -0 $drift_diff < $pf_q >&2 || { $drift_msg }; } && git commit -F $msg_q --pathspec-from-file=$pf_q --pathspec-file-nul"
+  line="$pre_line { xargs -0 $drift_diff < $pf_q >&2 || { $drift_msg }; } &&${own_tail:+ { xargs -0 $own_diff < $pf_q $own_tail} git commit -F $msg_q --pathspec-from-file=$pf_q --pathspec-file-nul"
 else
   pathspec=""
   for p in "${paths[@]}"; do
     pathspec="$pathspec $(shell_quote "$p")"
   done
-  line="$pre_line { $drift_diff$pathspec >&2 || { $drift_msg }; } && git commit -F $msg_q --$pathspec"
+  line="$pre_line { $drift_diff$pathspec >&2 || { $drift_msg }; } &&${own_tail:+ { $own_diff$pathspec $own_tail} git commit -F $msg_q --$pathspec"
 fi
 
 # The line works from any directory: it changes into the one its paths are named
@@ -2135,29 +2337,58 @@ fi
 # not the one key at the one path resolve_config_path picks: a commit that
 # touches either goes to the user (automated security review of 9a7b5c1,
 # 2026-11-20). `diff-index`, not `git diff --cached`, so the read writes no index.
-grant_now=$(grant_of HEAD:)
-if grant_has "$grant_now" commit; then
-  grant_top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-  if ! git -C "$grant_top" diff-index --cached --quiet HEAD -- \
-       .claude/vdm-plugins.json .qwen/vdm-plugins.json 2>/dev/null; then
+#
+# What is compared is what the commit takes: the paths of a list, the whole index
+# otherwise. Read over the whole index, a neighbour's staged config refused a
+# commit that did not hold it, and its paths waited staged for the next session
+# to sweep up (2026-11-24; docs/tasks/git-commit-privilege, Sidetrack #5). A list
+# such as `.` or `.claude` takes the file, and git expands it here as the commit
+# would. A comparison that fails counts as a change.
+takes_config() {
+  local out
+  if [ "$whole_index" -eq 1 ]; then
+    ! git -C "$repo_root" diff-index --cached --quiet HEAD -- \
+        .claude/vdm-plugins.json .qwen/vdm-plugins.json 2>/dev/null
+    return
+  fi
+  out=$(set -o pipefail; git -C "$path_base" diff-index --cached --name-only -z --no-renames HEAD -- "${paths[@]}" 2>/dev/null | LC_ALL=C tr '\0' '\n') || return 0
+  case $'\n'"$out"$'\n' in
+    *$'\n'.claude/vdm-plugins.json$'\n'*|*$'\n'.qwen/vdm-plugins.json$'\n'*) return 0 ;;
+  esac
+  return 1
+}
+
+# The grant is read again: checks and a wait may lie between the first reading
+# and here.
+if [ "$assist" -eq 1 ] && grant_has "$(grant_of HEAD:)" commit; then
+  if takes_config; then
     {
       echo "git-guard-prepare: this commit changes vdm-plugins.json, where \`git-guard.assistant\` lives:"
-      echo "                   the grant changes only by the user's own run of the line. Hand off the line below;"
+      echo "                   the grant changes only by the user's own run of the line. Hand off the line;"
       echo "                   no commit was made."
     } >&2
   else
     echo "git-guard-prepare: this project grants the assistant commit (git-guard.assistant, committed) — committing now" >&2
+    # A mismatch found above is about the commit before this one.
+    prev_said=""
+    [ "$verify_dirty" -eq 0 ] || prev_said=" — ⚠ but the PREVIOUS prepared commit is not what was prepared (SWEPT IN / NOT COMMITTED, below): show the user"
     sc_rc=0
     # While it runs, the line is the helper's: --pending and the reminder do not
-    # hand it off (prep_running).
+    # hand it off (prep_running). The caller's streams are closed to it: a hook
+    # that leaves a process behind would hold them open.
     printf '%s\n' "$$" > "${stem}.running" 2>/dev/null || true
-    if [ -f "$short" ]; then sh "$short" || sc_rc=$?; else sh -c "$line" || sc_rc=$?; fi
+    if [ -f "$short" ]; then sh "$short" 3>&- 4>&- || sc_rc=$?; else sh -c "$line" 3>&- 4>&- || sc_rc=$?; fi
     rm -f "${stem}.running"
     if [ "$sc_rc" -eq 0 ]; then
-      verify_dirty=0
+      verify_dirty=0 verify_sha=""
       verify_last "$scope" "$base"
-      printf 'committed %s %s\n' "$(git rev-parse --short=7 HEAD 2>/dev/null)" "$subj"
+      done_sha=${verify_sha:-$(git rev-parse HEAD 2>/dev/null)}
+      done_short=$(git rev-parse --short=7 "$done_sha" 2>/dev/null)
+      CAP_OUTCOME="committed $done_short $subj$prev_said"
+      [ -n "$CAP_LOG" ] || say_out "$CAP_OUTCOME"
+      say_out "$(git diff-tree -r --name-status -z --no-renames "$done_sha^" "$done_sha" 2>/dev/null | list_some)"
       if [ "$verify_dirty" -ne 0 ]; then
+        CAP_OUTCOME="git-guard-prepare: ⚠ committed $done_short, but it is not what was prepared (SWEPT IN / NOT COMMITTED, below): show the user \`git show --stat $done_short\` and make no commit of your own in this session until they say so"
         {
           echo "git-guard-prepare: the commit does not match what was prepared (above). Show the user \`git show --stat\`"
           echo "                   and make no commit of your own in this session until they say so."
@@ -2167,6 +2398,7 @@ if grant_has "$grant_now" commit; then
       exit 0
     else
       rm_trio "$stem" "the assistant's own commit failed (exit $sc_rc); prepare again after the fix"
+      CAP_OUTCOME="git-guard-prepare: ✗ nothing committed — a check or a hook refused; fix it and prepare again"
       {
         echo "git-guard-prepare: nothing committed (exit $sc_rc) — the output above says why. Fix it and prepare again;"
         echo "                   there is no line to hand off."
@@ -2184,6 +2416,6 @@ fi
 # handed the owner another project's commit (docs/tasks/git-guard-line-handoff,
 # DL #1). Not on stderr: stderr after a clean prep stays silent, since that
 # silence is how the detector says the previous commit matched.
-printf '%s\n' "$line"
+say_out "$line"
 short_now=$(short_call "$stem")
-[ -z "$short_now" ] || printf '# short call: %s\n' "$short_now"
+[ -z "$short_now" ] || say_out "# short call: $short_now"

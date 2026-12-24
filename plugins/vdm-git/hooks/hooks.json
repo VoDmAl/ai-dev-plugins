@@ -1,5 +1,5 @@
 {
-  "description": "VDM git hooks - commit/push safety guard",
+  "description": "VDM git hooks - commit/push safety guard, and what the session stages while its line waits",
   "hooks": {
     "PreToolUse": [
       {
@@ -9,6 +9,40 @@
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/git-guard-hook.sh\"",
             "timeout": 60
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/git-guard-own-stage.sh\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/git-guard-own-stage.sh\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/git-guard-own-stage.sh\"",
+            "timeout": 30
           }
         ]
       }

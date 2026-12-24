@@ -152,6 +152,7 @@ payload "$cmd" "$FG" "$TMP/p-gcommit.json"
 OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-gcommit.json" 2>&1); RC=$?
 eq "a raw commit under the grant is still blocked" 2 "$RC"
 says "RED: …and sent to the prep, which commits itself" "$OUT" "goes through the helper"
+says "RED: …named with the list of paths" "$OUT" 'git-guard-prepare "<subject>" -- <files>'
 
 # Over ssh the grant does not hold: it was read from this repository, and the
 # hook cannot see the one on the other machine (docs/tasks/bash-kill-guard, DL #5).
@@ -167,7 +168,7 @@ says_not "…without the words about a plain push" "$OUT" "only a plain push"
 payload "ssh box.example.com 'cd /x && $cmd'" "$FG" "$TMP/p-sshcommit.json"
 OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-sshcommit.json" 2>&1); RC=$?
 eq "RED: a commit over ssh is stopped" 2 "$RC"
-says "RED: …and sent to the prep on this machine" "$OUT" "git-guard-prepare"
+says "RED: …and sent to the prep on this machine, with a list" "$OUT" 'git-guard-prepare "<subject>" -- <files>'
 says_not "…without this repository's staged list" "$OUT" "STAGED"
 
 payload "ssh box.example.com 'cd /x && git status && git ls-remote origin'" "$FG" "$TMP/p-sshread.json"
@@ -205,6 +206,8 @@ eq "…a push too, under the grant" 2 "$RC"
 says "RED: …with the same way out" "$OUT" "write the text to a file"
 OUT=$(cd "$FX" && bash "$HOOK" < "$TMP/p-commit.json" 2>&1)
 says_not "a commit that was read gets no such advice" "$OUT" "write the text to a file"
+says "RED: the block text names the prep with a list" "$OUT" 'git-guard-prepare "<subject>" -- <file1> <file2>'
+says "RED: …and says what a prep without one takes" "$OUT" "everything staged"
 
 FW="$TMP/grant-tree"
 mkdir -p "$FW/.claude"
