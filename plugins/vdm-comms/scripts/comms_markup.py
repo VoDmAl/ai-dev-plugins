@@ -71,9 +71,12 @@ HOW_EMAIL = {HEADING: "a heading is a bold line of its own, not `#`",
              FILE_LINK: "a link is `[text](https://…)` with no brackets or spaces in the address; a file is "
                         "named in words and attached, an e-mail address stands as it is"}
 
-COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+# The longest pair looked for. With no bound every unpaired sign reads on to the
+# end of its line, and a line of thousands of them (a pasted log, a data URL)
+# took the check past its hook's timeout (2026-12-24).
+SPAN = 2000
 FENCE_RE = re.compile(r"^[ \t]{0,3}(```|~~~).*?(?:^[ \t]{0,3}\1[ \t]*$|\Z)", re.S | re.M)
-INLINE_CODE_RE = re.compile(r"(`+)(?!`)[^\n]*?(?<!`)\1(?!`)")
+INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`)[^\n]{0,%d}?(?<!`)\1(?!`)" % SPAN)
 # What the access layer turns into a real link in mail — its `ownerword.LINK`, word for word.
 WEB_LINK_RE = re.compile(r"\[([^\[\]\n]+)\]\((https?://[^\s()<>]+)\)")
 ANY_LINK_RE = re.compile(r"!?\[[^\[\]\n]*\]\((?:[^()\n]|\([^()\n]*\))+\)")
@@ -88,12 +91,12 @@ TAG_RE = re.compile(r"<(/?)(span|mark|div|p|br|hr|b|i|u|s|a|em|strong|del|ins|su
                     r"(?:\s[^<>]*)?/?>", re.I)
 COLOUR_TAGS = ("span", "mark")
 # Paired, within a line, not inside a word: `5 * 3`, `a == b`, `x**2` are signs.
-EMPHASIS_RE = re.compile(r"(?<![*\w])(\*{1,3})(?=[^\s*])[^\n]*?(?<=[^\s*])\1(?![*\w])")
-UNDERSCORE_RE = re.compile(r"(?<![\w/])(_{1,3})(?=[^\s_])[^\n]*?(?<=[^\s_])\1(?![\w/])")
-STRIKE_RE = re.compile(r"(?<![\w~])~~(?=[^\s~])[^\n]*?(?<=[^\s~])~~(?![\w~])")
-HIGHLIGHT_RE = re.compile(r"(?<![=\w])==(?=[^\s=])[^\n]+?(?<=[^\s=])==(?![=\w])")
-TABLE_RE = re.compile(r"^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*\|[ \t|:-]*$", re.M)
-BLOCK_ID_RE = re.compile(r"(?:^[ \t]*|[ \t]+)\^[A-Za-z0-9-]+[ \t]*$", re.M)
+EMPHASIS_RE = re.compile(r"(?<![*\w])(\*{1,3})(?=[^\s*])[^\n]{0,%d}?(?<=[^\s*])\1(?![*\w])" % SPAN)
+UNDERSCORE_RE = re.compile(r"(?<![\w/])(_{1,3})(?=[^\s_])[^\n]{0,%d}?(?<=[^\s_])\1(?![\w/])" % SPAN)
+STRIKE_RE = re.compile(r"(?<![\w~])~~(?=[^\s~])[^\n]{0,%d}?(?<=[^\s~])~~(?![\w~])" % SPAN)
+HIGHLIGHT_RE = re.compile(r"(?<![=\w])==(?=[^\s=])[^\n]{1,%d}?(?<=[^\s=])==(?![=\w])" % SPAN)
+TABLE_RE = re.compile(r"^[ \t]*(?:\|[ \t]*)?:?-{3,}:?[ \t]*\|[ \t|:-]*$", re.M)
+BLOCK_ID_RE = re.compile(r"(?<!\S)\^[A-Za-z0-9-]+[ \t]*$", re.M)
 
 MAX_LINES = 8
 
@@ -107,6 +110,19 @@ def family(channel):
 def _blank(m):
     """What was read is masked: neither a word nor a space, its lines kept."""
     return "".join("\n" if c == "\n" else "·" for c in m.group(0))
+
+
+def _uncommented(text):
+    """`<!-- … -->` blanked, its lines kept; an unclosed one stays as written.
+    By `find`, not by a pattern: that would read to the end from every `<!--`."""
+    out, pos = [], 0
+    while True:
+        a = text.find("<!--", pos)
+        b = text.find("-->", a + 4) if a >= 0 else -1
+        if b < 0:
+            return "".join(out) + text[pos:]
+        out += [text[pos:a], re.sub(r"[^\n]", " ", text[a:b + 3])]
+        pos = b + 3
 
 
 def _lone_tags(text):
@@ -148,7 +164,7 @@ def findings(lines, start, end, channel):
         if not keep:
             text = regex.sub(_blank, text)
 
-    text = COMMENT_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+    text = _uncommented(text)
     take(FENCE_RE, CODE)
     take(INLINE_CODE_RE, CODE)
     # The text of a link stays: bold around it or in it is judged on its own.
