@@ -10,6 +10,12 @@ This file tracks significant changes: features, bugs, architecture decisions, an
 
 ## 2026-12-24
 
+### 🔒 SEC — `vdm-git`: чужая тема коммита не попадает в указание ассистенту (vdm-git 2.38.1)
+
+Ревью безопасности пуша 2.38.0. Напоминание о выпавшем коммите вставляло его тему рядом с указаниями. Теперь там только id коммита,
+а в именах ветки и копии знаки оболочки замаскированы; тема — по `git show`. Кристалл `git-guard-commit-off-branch`, DL #8.
+Проверка: красный тест до правки.
+
 ### ✨ FEATURE — `vdm-git`: коммит не теряется между двумя машинами (vdm-git 2.38.0)
 
 Шаг 15 очереди. Кристаллы `git-guard-commit-off-branch` (DL #4–#7) и `git-guard-line-other-machine` (DL #2).

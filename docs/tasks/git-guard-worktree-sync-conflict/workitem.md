@@ -195,7 +195,7 @@ UserPromptSubmit по файлам, тронутым в сессии. У echelon
 - [ ] Sidetrack #2: решить, называть ли копию рядом с активным workitem на старте сессии (`crystal-hydrate`)
 - [x] Sidetrack #3: решить по трём открытым предложениям письма о ссылке ветки, унесённой в копию после коммита (сверка HEAD в строке, перед push, `index.lock` с другой машины) — 2026-12-24, vdm-git 2.38.0; `index.lock` — Sidetrack #6
 - [ ] Sidetrack #6: решить, называть ли `index.lock` с другой машины и где
-- [ ] Outcome to агент машин after Sidetrack #3: intercom reply git-guard-ref-sync-conflict --slug git-guard-ref-sync-conflict-done --done "<what was done>" --link <commit> --ball "nobody — closed"
+- [x] Outcome to агент машин after Sidetrack #3: intercom reply git-guard-ref-sync-conflict --slug git-guard-ref-sync-conflict-done --done "<what was done>" --link <commit> --ball "nobody — closed" — 2026-12-24, `git-guard-ref-sync-conflict-done`
 - [ ] Sidetrack #4: решить, где закрывается ждущая строка другой машины по тем же путям — здесь, в `git-guard-staged-neighbour-sweep` или в `git-guard-line-other-machine`
 - [ ] Outcome to агент машин after the release: intercom reply git-guard-sync-conflict-sibling --slug git-guard-sync-conflict-sibling-done --done "<what was done>" --link <commit> --ball "nobody — closed"
 - [ ] Outcome to `executor` after the release: intercom reply git-guard-worktree-sync-conflict --slug git-guard-worktree-sync-conflict-done --done "<what was done>" --link <commit> --ball "nobody — closed"

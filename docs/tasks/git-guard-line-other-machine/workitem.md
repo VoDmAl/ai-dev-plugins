@@ -2,7 +2,7 @@
 title: "git-guard: строка коммита, запущенная на другой машине владельца, падает с «No such file» или врёт"
 slug: git-guard-line-other-machine
 description: "Строка со второй машины коммитит те же пути или называет машину, где её готовили"
-status: in-progress
+status: done
 session-type: prd-work
 created: 2026-11-11
 last-updated: 2026-12-24
@@ -126,7 +126,7 @@ relates-to:
 - [x] Решить форму записью DL: строка со второй машины коммитит или отказывает с названием машины; как короткий вызов называет машину, не запускаясь; какое имя машины печатать — 2026-12-24, vdm-git 2.38.0
 - [x] Красный тест: строка, подготовленная с одним `GIT_GUARD_STATE_DIR`, запускается с другим при общем репозитории — коммитит те же пути или печатает причину, но не «No such file» и не «deleted outside git-guard» — 2026-12-24, vdm-git 2.38.0
 - [x] Правка `plugins/vdm-git/bin/git-guard-prepare` (короткий вызов и `void_check`), SKILL.md guard, версия vdm-git + marketplace, `PROJECT_CHANGELOG.md` — 2026-12-24, vdm-git 2.38.0
-- [ ] Итог echelon — версия vdm-git, где строка со второй машины коммитит те же пути или называет машину подготовки: `intercom.sh send echelon <slug> --reply-to echelon/vdm-git-short-call-other-machine-outcome` (промежуточный итог ушёл 2026-11-11)
+- [x] Итог echelon — версия vdm-git, где строка со второй машины коммитит те же пути или называет машину подготовки: `intercom.sh send echelon <slug> --reply-to echelon/vdm-git-short-call-other-machine-outcome` (промежуточный итог ушёл 2026-11-11) — 2026-12-24, `vdm-git-short-call-other-machine-done`
 
 ## References
 

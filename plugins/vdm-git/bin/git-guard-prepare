@@ -694,36 +694,41 @@ in_copy() {
 # branch are listed, not the copy's tip alone: one machine may have made several,
 # and a cherry-pick of the last leaves the rest behind. `git cherry` knows one
 # already brought back by its patch.
+#
+# <copy> plain: for text that goes to the assistant among directives. A commit's
+# subject is whatever its author wrote, so it is left out, and a branch name is
+# masked to characters that mean nothing to a shell or a reader of instructions.
 ref_copy_says() {
-  local copy="$1" rel br sha short subject live lost n
+  local copy="$1" plain="${2:-}" rel br sha short subject="" live lost n
   rel=${copy#"$GIT_COMMON"/}
   br="${rel#refs/heads/}"; br="${br%%.sync-conflict-*}"
   sha=$(head -n 1 "$copy" 2>/dev/null | tr -d '[:space:]')
   if [ -z "$sha" ] || ! git cat-file -e "$sha^{commit}" 2>/dev/null; then
-    printf 'holds no commit this repository knows\ncompare it with refs/heads/%s, then delete it\n' "$br"
+    printf 'holds no commit this repository knows\ncompare it with refs/heads/%s, then delete it\n' "$(shown "$br" "$plain")"
     return 0
   fi
   short=$(git rev-parse --short "$sha")
-  subject=$(git log -1 --format=%s "$sha" 2>/dev/null)
+  [ -n "$plain" ] || subject=" \"$(git log -1 --format=%s "$sha" 2>/dev/null)\""
   # Existence by `rev-parse --verify`, not `show-ref --verify`: the latter also
   # fails — loudly, past --quiet — on a branch whose own commit has not arrived
   # yet, and that is not a branch that is gone.
   live=$(git rev-parse --verify -q "refs/heads/$br" 2>/dev/null || true)
+  rel=$br; br=$(shown "$br" "$plain")          # from here br is what is printed
   if [ -z "$live" ]; then
-    printf 'commit %s "%s" — branch %s no longer exists\nrecover it: git branch <name> %s, then delete the copy\n' "$short" "$subject" "$br" "$short"
+    printf 'commit %s%s — branch %s no longer exists\nrecover it: git branch <name> %s, then delete the copy\n' "$short" "$subject" "$br" "$short"
   elif ! git cat-file -e "$live^{commit}" 2>/dev/null; then
-    printf 'commit %s "%s" — branch %s points to %s, which has not arrived yet\nwait until `git cat-file -e %s` succeeds and run again; only then can this copy be judged\n' "$short" "$subject" "$br" "${live:0:7}" "$live"
-  elif git merge-base --is-ancestor "$sha" "refs/heads/$br" 2>/dev/null; then
-    printf 'commit %s "%s" — in %s: nothing lost\ndelete the copy\n' "$short" "$subject" "$br"
+    printf 'commit %s%s — branch %s points to %s, which has not arrived yet\nwait until `git cat-file -e %s` succeeds and run again; only then can this copy be judged\n' "$short" "$subject" "$br" "${live:0:7}" "$live"
+  elif git merge-base --is-ancestor "$sha" "refs/heads/$rel" 2>/dev/null; then
+    printf 'commit %s%s — in %s: nothing lost\ndelete the copy\n' "$short" "$subject" "$br"
   else
-    lost=$(git cherry "refs/heads/$br" "$sha" 2>/dev/null || true)
+    lost=$(git cherry "refs/heads/$rel" "$sha" 2>/dev/null || true)
     if [ -n "$lost" ] && ! printf '%s\n' "$lost" | grep -q '^+'; then
-      printf 'commit %s "%s" — already back in %s, as another commit with the same change\ndelete the copy\n' "$short" "$subject" "$br"
+      printf 'commit %s%s — already back in %s, as another commit with the same change\ndelete the copy\n' "$short" "$subject" "$br"
       return 0
     fi
     lost=$(printf '%s\n' "$lost" | sed -n 's/^+ //p' | while IFS= read -r n; do git rev-parse --short "$n"; done | tr '\n' ' ')
     lost=${lost% }
-    printf 'commit %s "%s" — not in %s: a dropped commit\n' "$short" "$subject" "$br"
+    printf 'commit %s%s — not in %s: a dropped commit\n' "$short" "$subject" "$br"
     # `git cherry` lists no merge commit; then only a merge brings it back.
     if [ -n "$lost" ]; then
       printf 'bring it back before a new one lands on top: on %s, git cherry-pick %s   (or git merge %s), then delete the copy\n' "$br" "$lost" "$short"
@@ -733,11 +738,16 @@ ref_copy_says() {
   fi
 }
 
+# shown <name> <plain> — a branch or file name as it is printed.
+shown() {
+  if [ -n "$2" ]; then printf '%s' "$1" | LC_ALL=C tr -c 'A-Za-z0-9._/-' '?'; else printf '%s' "$1"; fi
+}
+
 # dropped_why <sha> — the third state in words, for --pending and --verify-last.
 dropped_why() {
   local short br
   short=$(git rev-parse --short "$1" 2>/dev/null || printf '%.7s' "$1")
-  br=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || echo HEAD)
+  br=$(shown "$(git symbolic-ref --quiet --short HEAD 2>/dev/null || echo HEAD)" plain)
   printf 'it was run, and its commit %s is not in %s: another machine'"'"'s commit took its place in the branch, unless it was undone on purpose. Bring it back: git cherry-pick %s. Do not run the line again' "$short" "$br" "$short"
 }
 
@@ -1463,8 +1473,8 @@ if [ "$1" = "--ref-copies" ]; then
   common_at "$rc_root"; ref_copies
   [ ${#COPIES[@]} -gt 0 ] || exit 1
   for f in "${COPIES[@]}"; do
-    says=$(ref_copy_says "$f")
-    printf '.git/%s: %s; %s\n' "${f#"$GIT_COMMON"/}" "${says%%$'\n'*}" "${says#*$'\n'}"
+    says=$(ref_copy_says "$f" plain)
+    printf '.git/%s: %s; %s\n' "$(shown "${f#"$GIT_COMMON"/}" plain)" "${says%%$'\n'*}" "${says#*$'\n'}"
   done
   exit 0
 fi

@@ -2,7 +2,7 @@
 title: "git-guard: коммит выпал из ветки при гонке двух машин — сказать прямо и не дать строке забрать его файлы"
 slug: git-guard-commit-off-branch
 description: "Отличает «строку не запускали» от «коммит вне ветки» и проверяет копию ссылки при запуске строки"
-status: in-progress
+status: done
 session-type: prd-work
 created: 2026-11-03
 last-updated: 2026-12-24
@@ -204,6 +204,16 @@ HEAD, и лежит вне `.git`, куда Syncthing не дотянется. �
 напоминание теперь советуют форму со списком и там.
 **Implication:** отдельной работы не остаётся.
 
+### #8 / 2026-12-24 / Напоминание называет выпавший коммит по id, без темы
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** автоматическое ревью безопасности пуша `48aa6df`; красный тест — часть `reminder` набора.
+**Context:** `--ref-copies` отдавал напоминанию тему коммита, и она стояла перед словами «сделай это сейчас».
+**Why:** тему пишет автор коммита, а текст хука ассистент читает как указание. Для возврата достаточно id.
+**Implication:** vdm-git 2.38.1. Отказ подготовки тему по-прежнему печатает: он показывает коммит, а не велит. Имена ветки и копии
+в тексте для ассистента — только `A-Za-z0-9._/-`, прочее заменено на `?`.
+
 ## Sidetracks
 
 ### #1. Сессия вывела короткий вызов через `ls -t` и получила скрипт другого проекта
@@ -248,7 +258,7 @@ HEAD, и лежит вне `.git`, куда Syncthing не дотянется. �
 - [x] Sidetrack #2: решить, нужен ли общий ответ на подготовку без путей при индексе, приехавшем с другой машины — 2026-12-24, vdm-git 2.38.0
 - [x] Бамп vdm-git (MINOR), marketplace, `PROJECT_CHANGELOG.md`, текст скила guard, дрейф `docs/model/suite.md` — 2026-12-24, vdm-git 2.38.0
 - [x] Закрыть Sidetrack #1 и #3 кристалла `git-guard-worktree-sync-conflict` ссылкой на этот выпуск; оттуда уходит ответ агенту машин — 2026-12-24, vdm-git 2.38.0
-- [ ] Outcome to `echelon` (оба письма, 03.11 и 05.11): intercom reply git-guard-commit-off-main --slug git-guard-commit-off-main-done --done "<what was done, vdm-git version>; закрывает и git-guard-sync-conflict-ref" --link <commit> --ball "nobody — closed"
+- [x] Outcome to `echelon` (оба письма, 03.11 и 05.11): intercom reply git-guard-commit-off-main --slug git-guard-commit-off-main-done --done "<what was done, vdm-git version>; закрывает и git-guard-sync-conflict-ref" --link <commit> --ball "nobody — closed" — 2026-12-24, `git-guard-commit-off-main-done`
 
 ## References
 

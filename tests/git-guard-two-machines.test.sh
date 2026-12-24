@@ -255,7 +255,9 @@ git reset -q --hard
 out=$(remind stranger)
 json_ok "a JSON answer" "$out"
 says "RED: a dropped commit with no line of ours, the tree clean ⇒ named" "$out" "commit $SHORT_LOST"
-says "RED: …by its subject" "$out" "by nobody's line"
+# The subject is someone's text, and this goes to the assistant among directives
+# (automated security review of 48aa6df): the id is enough, git show has the rest.
+says_not "RED: …without its subject" "$out" "by nobody"
 says "RED: …with git cherry-pick" "$out" "git cherry-pick $SHORT_LOST"
 says "RED: …and the copy to delete" "$out" "refs/heads/main.$STAMP"
 says "RED: --verify-last names it with no line on record" "$(mine --verify-last 2>&1)" "git cherry-pick $SHORT_LOST"
@@ -280,6 +282,13 @@ printf 'mine\n' > a.txt; git add a.txt; git commit -qm "deep"; race; git reset -
 says "RED: a branch with slashes" "$(remind)" "not in feature/deep/x"
 git switch -q main
 says "RED: …and from another branch, where to bring it back" "$(remind)" "on feature/deep/x"
+
+fresh odd-branch; git switch -q -c 'x;$(id)`id`"y'
+printf 'mine\n' > a.txt; git add a.txt; git commit -qm "odd"; race; git reset -q --hard
+out=$(remind)
+json_ok "a branch with shell characters in its name: a JSON answer" "$out"
+says "RED: …the characters are masked" "$out" "not in x???id??id??y"
+says_not "RED: …in the copy's name too" "$out" '$(id)'
 
 fresh with-waiting; printf 'mine\n' > a.txt; prepare "[*] mine" a.txt
 printf '%s\n' "$BASE" > ".git/refs/heads/main.$STAMP"
