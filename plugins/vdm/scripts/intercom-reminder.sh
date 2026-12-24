@@ -44,7 +44,7 @@ command -v _vdm_json_escape >/dev/null 2>&1 \
 payload=$(cat 2>/dev/null || true)
 
 # intercom-common must be present to know the inbox; fail open (silent) if not.
-command -v intercom_inbox_count >/dev/null 2>&1 || exit 0
+command -v intercom_pending_count >/dev/null 2>&1 || exit 0
 
 # ---------------------------------------------------------------------------
 # Arrivals — ON BY DEFAULT, unlike the reminder further down
@@ -128,6 +128,12 @@ _ic_arrivals() {
       printf '%s\n' "$base" >> "$seen" 2>/dev/null
       continue
     fi
+    # Closed already, and sync brought the file back: no arrival
+    # (letter-back-after-archive, Sidetrack #1).
+    if intercom_leftover "$f"; then
+      printf '%s\n' "$base" >> "$seen" 2>/dev/null
+      continue
+    fi
     if [ -n "$hq" ] && _intercom_note_fields "$from" "$sess" "$ask" "$id"; then
       printf '%s\n' "$base" >> "$seen" 2>/dev/null
       continue
@@ -150,10 +156,10 @@ _ic_arrivals() {
       [ "$kind" != mail ] || kind=own
     elif [ -n "$topic" ]; then
       ts="$(intercom_letter_topic "$f")"
-      if [ "${ts%%$'\037'*}" = held ]; then
+      case "${ts%%$'\037'*}" in held|away)
         printf '%s\n' "$base" >> "$seen" 2>/dev/null
-        continue
-      fi
+        continue ;;
+      esac
     fi
     # In an HQ session, a letter the intercom session takes is not named: send
     # gave it to that session, and naming it here starts a race for `take`
@@ -262,7 +268,7 @@ enabled="$(vdm_config_read intercom enabled false)"
 [ "$arrival_on" = "true" ] || [ "$enabled" = "true" ] || exit 0
 
 id="$(intercom_identity 2>/dev/null)"
-count="$(intercom_inbox_count "$id" 2>/dev/null)"
+count="$(intercom_pending_count "$id" 2>/dev/null)"
 case "$count" in ''|*[!0-9]*) count=0 ;; esac
 
 # A mention gone stale is not mail: it is this session's own sentence, so it is said

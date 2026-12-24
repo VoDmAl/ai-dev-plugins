@@ -138,7 +138,7 @@ fi
 aliases="$(intercom_registry_get "$id" '(.aliases // []) | join(", ")')"
 missing="$(intercom_registration_missing "$id")"
 mismatch="$(intercom_remote_mismatch "$id" 2>/dev/null || true)"
-pending="$(intercom_inbox_count "$id" 2>/dev/null)"
+pending="$(intercom_pending_count "$id" 2>/dev/null)"
 case "$pending" in ''|*[!0-9]*) pending=0 ;; esac
 
 # Defaults for the incomplete-registration notice (see the comment where they

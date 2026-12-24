@@ -181,7 +181,7 @@ cmd_whoami() {
   printf '   description:  %s\n' "${desc:-(none)}"
   [ -n "$roles" ] && printf '   roles:        %s\n' "$roles"
   printf '   remotes:      %s\n' "${remotes:-(none)}"
-  n="$(intercom_inbox_count "$id")"; [ -n "$n" ] || n=0
+  n="$(intercom_pending_count "$id")"; [ -n "$n" ] || n=0
   printf '   inbox:        %s   (%s pending)\n' "$(intercom_inbox_dir "$id")" "$n"
   missing="$(intercom_registration_missing "$id")"
   if [ -z "$missing" ]; then
@@ -383,7 +383,7 @@ cmd_directory() {
   while IFS= read -r id; do
     [ -n "$id" ] || continue
     line="$(intercom_directory_line "$id")"
-    count="$(intercom_inbox_count "$id")"; [ -n "$count" ] || count=0
+    count="$(intercom_pending_count "$id")"; [ -n "$count" ] || count=0
     if [ "$count" -gt 0 ]; then
       printf '%s   [📬 %s pending]\n' "$line" "$count"
     else
@@ -445,11 +445,11 @@ cmd_check() {
   intercom_register --implicit 2>/dev/null   # checking your inbox is the natural "I exist" moment
   local id n
   id="$(intercom_identity)"
-  n="$(intercom_inbox_count "$id")"; [ -n "$n" ] || n=0
   if [ "$count_only" -eq 1 ]; then
-    printf '%s\n' "$n"
+    intercom_pending_count "$id"
     return 0
   fi
+  n="$(intercom_inbox_count "$id")"; [ -n "$n" ] || n=0
   if [ "$n" -eq 0 ]; then
     printf '📭 intercom: no pending messages for `%s`.\n' "$id"
     _ic_print_unclaimed "$id" "   "
@@ -463,7 +463,10 @@ cmd_check() {
     _ic_work_list "$id" "$n"
     return 0
   fi
-  printf '📬 intercom: %s pending message(s) for `%s`\n   inbox: %s\n\n' "$n" "$id" "$(intercom_inbox_dir "$id")"
+  local waiting left=""
+  waiting="$(intercom_pending_count "$id")"
+  [ "$waiting" -eq "$n" ] || left=", and $((n - waiting)) closed already, to clear"
+  printf '📬 intercom: %s pending message(s) for `%s`%s\n   inbox: %s\n\n' "$waiting" "$id" "$left" "$(intercom_inbox_dir "$id")"
   _ic_stays_line
   local f hq=""
   intercom_hq_session && hq=1
@@ -485,7 +488,7 @@ _ic_stays_line() {
 # it, what it is to this session, and the command for it.
 _ic_check_entry() {
   local f="$1" id="$2" hq="$3"
-  local from created slug title prev taken deferred waits tstate ttopic tname trest fstate fa fb fc owner_word mst mby mat mx my
+  local from created slug title prev taken deferred waits tstate ttopic tname trest tmins fstate fa fb fc owner_word mst mby mat mx my
   from="$(intercom_fm_field "$f" from)"
   created="$(intercom_fm_field "$f" created)"
   slug="$(intercom_fm_field "$f" slug)"
@@ -501,6 +504,7 @@ _ic_check_entry() {
     printf '    🧹 closed already — %s. This file is a copy sync brought back: no work in it. Clear it: /vdm:intercom pickup %s\n\n' "$(_ic_closed_by "$closed")" "$(basename "$f" .md)"
     return 0
   fi
+  _ic_earlier_lines "$f" "    "
   copies="$(intercom_letter_copies "$f")"
   taken="$(intercom_letter_mark "$f")"
   if [ -n "$copies" ]; then
@@ -544,6 +548,8 @@ _ic_check_entry() {
     self) printf '    on this session'"'"'s topic «%s» — yours. Not on it after all? Give it back: /vdm:intercom topic %s --miss "<why>"\n' \
             "$ttopic" "$(basename "$f" .md)" ;;
     held) printf '    on the topic «%s» of the focused session %s, live here — leave it to that session\n' "$ttopic" "$tname" ;;
+    away) IFS=$'\037' read -r _ tmins <<<"$trest"
+          printf '    on the topic «%s» of a focused session on `%s`, active %s ago — not checked from here; leave it to that session\n' "$ttopic" "$tname" "$(_intercom_ago "$tmins")" ;;
     free) printf '    topic «%s» — no live focused session here is on it: an ordinary letter\n' "$ttopic" ;;
   esac
   # By the session it answers (intercom-hitl-via-initiator, DL #4).
@@ -593,7 +599,7 @@ _ic_check_entry() {
     esac
   elif [ -n "$deferred" ]; then
     printf '    when the wait is over: /vdm:intercom take %s\n' "$(basename "$f" .md)"
-  elif [ "$tstate" = held ] || [ "$fstate" = live ] || [ "$fstate" = away ] || [ "$wkind" = elsewhere ]; then
+  elif [ "$tstate" = held ] || [ "$tstate" = away ] || [ "$fstate" = live ] || [ "$fstate" = away ] || [ "$wkind" = elsewhere ]; then
     :
   else
     # The mark from the other machine arrives about a minute after it is set,
@@ -638,6 +644,17 @@ _ic_check_entry() {
   waits="$(intercom_fm_field "$f" waits)"
   [ -z "$waits" ] || printf '    ⏱ waited on: %s\n' "$waits"
   printf '    pickup: /vdm:intercom pickup %s\n\n' "$(basename "$f" .md)"
+}
+
+# _ic_earlier_lines <letter> <indent> — the letter was closed once and came back with new
+# text (letter-back-after-archive, DL #1): what closed it, and the line that shows what
+# was added. Silent for any other.
+_ic_earlier_lines() {
+  local old
+  old="$(intercom_done_earlier "$1")"
+  [ -n "$old" ] || return 0
+  printf '%s🔁 came back with new text: an earlier text of this letter was closed — %s. What it asked is done;\n' "$2" "$(_ic_closed_by "$old")"
+  printf '%s   the work is what was added since, and it is written nowhere else: diff %s %s\n' "$2" "$(_ic_sq "$old")" "$(_ic_sq "$1")"
 }
 
 # _ic_on_name <letter> — the machine it names, as printed: an envelope may be written
@@ -1459,7 +1476,12 @@ cmd_send() {
       fi
       return 0
     fi
-    printf '    🎯 topic «%s»: no live focused session of `%s` on this machine is on it — an ordinary letter here; a session on another machine compares it with its own topic.\n' "$topic" "$canon"
+    holder="$(intercom_topic_away "$canon" "$topic")"
+    if [ -n "$holder" ]; then
+      _ic_topic_away_lines "$canon" "$topic" "$holder"
+      return 0
+    fi
+    printf '    🎯 topic «%s»: no live focused session of `%s` on this machine is on it, and none was active on another in the last %s h — an ordinary letter.\n' "$topic" "$canon" "$INTERCOM_PRESENCE_WINDOW_H"
   else
     # The sender who did not name a topic is shown the ones there are, before
     # any wake: a letter on one of them goes to that session alone (DL #2).
@@ -1711,6 +1733,16 @@ _ic_wake_lines() {
   printf '         %s\n' "$(_ic_pointer "$3" "$4" "$5" "$6" "${8:-}")"
 }
 
+# _ic_topic_away_lines <identity> <topic> <intercom_topic_away line> — the letter is on the
+# topic of a focused session on another machine: nobody is woken or started here for it
+# (intercom-topic-other-machine, DL #2).
+_ic_topic_away_lines() {
+  local m sid mins
+  IFS=$'\037' read -r m sid mins <<<"$3"
+  printf '    🎯 on the topic «%s» of a focused session of `%s` on `%s`, active %s ago — the letter is that session'"'"'s alone;\n' "$2" "$1" "$m" "$(_intercom_ago "$mins")"
+  printf '       it cannot be woken from here: the letter reaches it as one line with the next message there, or at its next `check`.\n'
+}
+
 # _ic_held_line <session> <reason> — why the one session a letter is for is not
 # woken, and how the letter reaches it all the same (_intercom_hold, which words the
 # reason). With the owner there: their next message. In a session nobody sits at that
@@ -1873,7 +1905,7 @@ cmd_sent() {
         "$wake" "$(_ic_on_name "$file")" "$_IC_WAKE_HERE"
       continue
     fi
-    taken="$(intercom_fm_field "$file" taken)"
+    taken="$(intercom_letter_mark "$file")"
     if [ -n "$taken" ]; then
       # A letter whose session is gone waits for nobody: the wake below goes on,
       # and the session it reaches takes the letter over.
@@ -1928,6 +1960,10 @@ cmd_sent() {
           printf '      on the topic «%s» of the focused session %s%s → wake it with SendMessage: %s\n' \
             "$ttopic" "$(_ic_addr "$hname" "$hsid")" "${engaged:+ ($engaged)}" "$(_ic_pointer "$slug" "$id" "$title" topic "$ttopic")"
         fi
+        continue ;;
+      away)
+        IFS=$'\037' read -r tstate ttopic hname hsid hupd <<<"$ts"
+        printf '      on the topic «%s» of a focused session on `%s`, active %s ago — it cannot be woken from here\n' "$ttopic" "$hname" "$(_intercom_ago "$hupd")"
         continue ;;
       free)
         printf '      topic «%s» — no live focused session here is on it: an ordinary letter\n' "${ts#free$'\037'}" ;;
@@ -2156,10 +2192,11 @@ cmd_close() {
 # ---------------------------------------------------------------------------
 
 # `topics [<agent>]` — the topics of that agent's live focused sessions on this
-# machine (this repository's without an argument, this session included).
+# machine (this repository's without an argument, this session included), and of those
+# active on another one.
 cmd_topics() {
   [ $# -le 1 ] || _ic_die "topics: one agent at most. Usage: intercom topics [<agent>]"
-  local canon rc lines own=""
+  local canon rc lines own="" far m sid mins topic
   if [ -n "${1:-}" ]; then
     canon="$(intercom_resolve_target "$1")"; rc=$?
     [ "$rc" -eq 0 ] || _ic_die "topics: \"$1\" does not resolve to exactly one registered agent (intercom directory)."
@@ -2168,13 +2205,17 @@ cmd_topics() {
     own="$(intercom_own_topic)"
   fi
   lines="$(intercom_focused_sessions "$canon")"
-  if [ -z "$lines" ] && [ -z "$own" ]; then
+  far="$(intercom_topics_elsewhere "$canon")"
+  if [ -z "$lines" ] && [ -z "$own" ] && [ -z "$far" ]; then
     printf '🎯 intercom: no live focused session of `%s` on this machine — a letter to it goes as an ordinary one here.\n' "$canon"
     return 0
   fi
-  printf '🎯 intercom: focused sessions of `%s` on this machine, by topic:\n' "$canon"
+  printf '🎯 intercom: focused sessions of `%s`, by topic:\n' "$canon"
   [ -z "$own" ] || printf '  • this session — «%s»\n' "$own"
   printf '%s\n' "$lines" | awk -F '\037' 'NF { if ($5 != "") printf "  • %s — «%s»\n", $1, $5; else printf "  • %s — no topic: deaf to every letter\n", $1 }'
+  while IFS=$'\037' read -r m sid mins topic; do
+    [ -z "$m" ] || printf '  • on `%s`, active %s ago — «%s»; it cannot be woken from here\n' "$m" "$(_intercom_ago "$mins")" "$topic"
+  done <<<"$far"
   printf '   A topic is compared whole: send --topic "<as printed>", or afterwards: intercom topic <letter> "<topic>"\n'
 }
 
@@ -2197,6 +2238,8 @@ _ic_topic_letter() {
     else _ic_die "$1: '$2' names $n letters — qualify it: <identity>/<slug>."
     fi
   fi
+  # Closed there, and sync brought the file back: nothing to route, nobody to reach.
+  ! intercom_leftover "$hits" || _ic_die "$1: '$2' is closed already — $(_ic_closed_by "$_IC_DONE_SAME"). The file in the inbox is a copy sync brought back."
   printf '%s' "$hits"
 }
 
@@ -2222,9 +2265,13 @@ _ic_topic_route() {
         _ic_wake_lines "$(_ic_addr "$hname" "$hsid")" "the focused session on «${ttopic}»${engaged:+ — $engaged}" "$slug" "$from" "$title" topic 1 "$ttopic"
       fi
       return 0 ;;
+    away)
+      IFS=$'\037' read -r tstate ttopic hname <<<"$ts"
+      _ic_topic_away_lines "$id" "$ttopic" "$hname"
+      return 0 ;;
     free)
-      printf '    topic «%s»: no live focused session of `%s` on this machine is on it — an ordinary letter here; a session on another machine compares it with its own topic.\n' \
-        "${ts#free$'\037'}" "$id" ;;
+      printf '    topic «%s»: no live focused session of `%s` on this machine is on it, and none was active on another in the last %s h — an ordinary letter.\n' \
+        "${ts#free$'\037'}" "$id" "$INTERCOM_PRESENCE_WINDOW_H" ;;
   esac
   local live start choice verdict wname wstatus why wmode wsid
   # An ordinary letter nobody waits on is deferred here as in `send` (DL #3).
@@ -2571,7 +2618,12 @@ _ic_archive() {
   mkdir -p "$donedir" 2>/dev/null || _ic_die "cannot create $donedir"
   tmp="$(_intercom_mktemp 2>/dev/null || true)"
   if [ -n "$tmp" ]; then
-    if sed 's/^status: pending$/status: done/' "$msg" > "$tmp" 2>/dev/null; then
+    # In the envelope only: a line of the body changed here made the archived text differ
+    # from a copy sync brought back.
+    if awk 'NR == 1 && $0 == "---" { infm = 1; print; next }
+            infm && $0 == "---" { infm = 0 }
+            infm && $0 == "status: pending" { $0 = "status: done" }
+            { print }' "$msg" > "$tmp" 2>/dev/null; then
       mv "$tmp" "$msg" 2>/dev/null || rm -f "$tmp" 2>/dev/null
     else
       rm -f "$tmp" 2>/dev/null
@@ -2617,7 +2669,14 @@ _ic_refuse_if_taken() {
       away) _ic_die "$1: '$3' answers a letter of a session on \`$fa\`, active $(_intercom_ago "$fb") ago — the letter is that session's. If that session is over: intercom $1 $3 --force" ;;
     esac
     ts="$(intercom_letter_topic "$2")"
-    [ "${ts%%$'\037'*}" = held ] || return 0
+    case "${ts%%$'\037'*}" in
+      held) ;;
+      # Taken here before that session came to the topic: the work is under way in this one.
+      away) [ -z "$(intercom_letter_mark "$2")" ] || return 0
+            IFS=$'\037' read -r tstate ttopic fa _ fb <<<"$ts"
+            _ic_die "$1: '$3' is on the topic «${ttopic}» of a focused session on \`$fa\`, active $(_intercom_ago "$fb") ago — the letter is that session's. If that session is over: intercom $1 $3 --force" ;;
+      *)    return 0 ;;
+    esac
     IFS=$'\037' read -r tstate ttopic tname trest <<<"$ts"
     _ic_die "$1: '$3' is on the topic «${ttopic}» of the focused session $tname, live here — the letter is that session's. Not on that topic? That session gives it back: intercom topic $3 --miss \"<why>\". Past it only on the owner's word: intercom $1 $3 --force"
   fi
@@ -2674,12 +2733,14 @@ cmd_take() {
     [ -z "$note" ] || notes="${notes}   ⏸ it was released at ${note%% *} with a note — ${note#* }"$'\n'
   done <<<"$msg"$'\n'"$(intercom_letter_copies "$msg")"
   _ic_settle "$msg"
-  if [ "$force" -eq 1 ] || ! intercom_mark_mine "$(intercom_fm_field "$msg" taken)"; then
+  # Its own mark is kept, unless it came back with a letter it closed: that one is spent.
+  if [ "$force" -eq 1 ] || [ -z "$(intercom_letter_mark "$msg")" ] || ! intercom_mark_mine "$(intercom_fm_field "$msg" taken)"; then
     intercom_take "$msg" || _ic_die "take: could not write the mark into $msg"
   fi
   intercom_taken_note add "$id/$slug"
   printf '✋ intercom: %s taken by %s — work on it, then reply or pickup.\n   file: %s\n' "$slug" "$(intercom_fm_field "$msg" taken)" "$msg"
   printf '%s' "$notes"
+  _ic_earlier_lines "$msg" "   "
   _ic_standby_lines "$msg" "$id" "   "
   _ic_continues_lines "$id" "$msg"
   _ic_continuation_lines "$id" "$slug" "$msg"
@@ -2694,8 +2755,8 @@ _ic_continues_lines() {
   local ref prev mark slug
   ref="$(intercom_fm_field "$2" reply-to)"
   case "$ref" in "$1"/*) prev="$(intercom_inbox_dir "$1")/${ref##*/}.md" ;; *) return 0 ;; esac
-  [ -f "$prev" ] || return 0
-  mark="$(intercom_fm_field "$prev" taken)"
+  [ -f "$prev" ] && ! intercom_leftover "$prev" || return 0
+  mark="$(intercom_letter_mark "$prev")"
   slug="${ref##*/}"
   if ! intercom_plain_name "$slug"; then
     printf '   ⛓ it continues a letter that lies here, whose name is not in the usual form: intercom check\n'
@@ -2765,7 +2826,7 @@ _ic_stale_lines() {
 # `take` before it is taken all the same: the mark says who and when, in the archive
 # too, and that is what a session on the other machine compares its last answer with.
 _ic_mark_before_archive() {
-  [ -z "$(intercom_fm_field "$1" taken)" ] || return 0
+  [ -z "$(intercom_letter_mark "$1")" ] || return 0
   intercom_take "$1" 2>/dev/null || return 0
   _ic_stale_lines "$2" "$3" "was taken by $(_intercom_taker)"
 }
@@ -2869,6 +2930,8 @@ cmd_pickup() {
     return 0
   fi
 
+  # Said before it moves, and both texts stay: this one gets a name of its own there.
+  _ic_earlier_lines "$msg" ""
   _ic_mark_before_archive "$msg" "$id" "$slug"
   local dest
   dest="$(_ic_archive "$msg")" || exit 1

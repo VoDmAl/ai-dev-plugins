@@ -171,7 +171,7 @@ while IFS=$'\037' read -r f taken deferred created from topic forsid reply wake 
       ! intercom_plain_name "${reply#*/}" || what="continues \`${reply#*/}\`, which this session has taken"
     done < <(intercom_find_letter "$reply")
   fi
-  [ -n "$what" ] || continue
+  [ -n "$what" ] && ! intercom_leftover "$f" || continue
   # Its body is not written yet: looked at again at the next call.
   if [ -n "$scaffold" ]; then unfilled=1; continue; fi
   printf '%s\n' "$mark$base" >> "$seen" 2>/dev/null

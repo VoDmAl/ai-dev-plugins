@@ -2,10 +2,10 @@
 title: "intercom: письмо на теме focused-сессии другой машины — её, а не сессии intercom этой"
 slug: intercom-topic-other-machine
 description: "Учесть тему focused-сессии другой машины в check, take, send, close — как уже учтён from-session"
-status: ready
+status: done
 session-type: short-bug
 created: 2026-11-03
-last-updated: 2026-11-19
+last-updated: 2026-12-24
 relates-to:
   - "[[intercom-focused-topic/workitem|intercom-focused-topic]]"
   - "[[intercom-hitl-via-initiator/workitem|intercom-hitl-via-initiator]]"
@@ -33,6 +33,12 @@ relates-to:
 держателя отсюда нельзя. Всё это держит красный тест.
 
 ## Текущая модель
+
+**Сделано, vdm 2.106.0 (24.12, шаг 11 очереди).** Тему другой машины отдаёт `intercom_topics_elsewhere`: транскрипт
+focused-сессии, начатой на другой машине, моложе 12 часов и без закрытия в хвосте; тема — последняя строка хука vdx
+(DL #2). `intercom_letter_topic` получил состояние `away`: `check` называет машину, `take`, `pickup`, `reply`, `release`
+отказывают без `--force`, вид письма — `topic`, поэтому `close` и `open-set` не считают его открытым; `send`, `sent`,
+`topic`, `waits` никого здесь не будят и не стартуют; `topics` называет такие сессии. Ниже — состояние на 03.11.
 
 - **Случай 2026-11-03, около 15:33 EST.** В ящике `ai-dev-plugins` лежало письмо echelon `hq-session-stale-mention`
   с `topic: "hq mode"`. `check` в сессии intercom одной машины напечатал «topic «hq mode» — no live focused session
@@ -75,6 +81,22 @@ relates-to:
 **Implication:** письмо `hq-session-stale-mention` снова ничьё и ждёт держателя темы. Решение и код — за основной
 сессией по Next actions.
 
+### #2 / 2026-12-24 / Тема другой машины — из транскрипта: её повторяет хук vdx
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** транскрипты за неделю на этой машине: focused-сессий 226, строка vdx «the topic of this focused session
+is «…»» есть в 226, стартовая строка intercom — в 224, тема менялась в 3. Ответ vdx на `--close` («the focused session
+closes in N s») нашёлся у 151 из 223, не дальше 27 записей от конца. Проба: `topics` на второй машине назвал эту сессию
+и не назвал три закрытых шага того же дня.
+**Context:** откуда взять тему: строка старта, файл, который писал бы vdx, или ssh.
+**Why:** ssh держал бы `check` и хук на спящей машине. Правка vdx не нужна: тема уже едет Syncthing'ом в транскрипте.
+Строка старта помнит только первую тему, а строка vdx стоит перед каждым сообщением владельца.
+**Implication:** смена темы посреди хода видна отсюда со следующего сообщения в той сессии. Окно — 12 часов, как у ответа
+на письмо; сессия, убитая без `--close`, держит письмо до его конца, выход — `--force`. Письмо, взятое здесь раньше, чем
+та сессия пришла на тему, остаётся за взявшей. `send` без `--topic` тем другой машины не подсказывает: их называет
+`topics`. Квитанция после `pickup` не тронута: она идёт отправителю письма, к теме отношения не имеет.
+
 ## Sidetracks
 
 ### #1. С vdx 0.59 тема — опция панели tmux, а не сессии; комментарии и SKILL говорят «сессии»
@@ -90,21 +112,22 @@ live process's tmux session») и `SKILL.md` § «A focused session's topic» (�
 tmux session»). Переехал ли и `@vdx_stays` — не сказано, спросить vdx или проверить `tmux show -p`. Файлы сейчас в
 индексе основной сессии — править после её коммита.
 
-**Status:** open
+**Status:** resolved 2026-12-24 — тексты исправлены. По коду vdx `@vdx_topic` ставится на панель, `@vdx_stays` остался на
+tmux-сессии, так что слова о нём верны.
 
 ## Next actions
 
-- [ ] Sidetrack #1: текст про `@vdx_topic` — опция панели с vdx 0.59 (комментарии `intercom-common.sh`, SKILL § темы); `@vdx_stays` — сверить
+- [x] Sidetrack #1: текст про `@vdx_topic` — опция панели с vdx 0.59 (комментарии `intercom-common.sh`, SKILL § темы); `@vdx_stays` — сверить
 
-- [ ] Решить, откуда сессия этой машины узнаёт тему focused-сессии другой машины: строка старта в транскрипте и окно
+- [x] Решить, откуда сессия этой машины узнаёт тему focused-сессии другой машины: строка старта в транскрипте и окно
       присутствия, как у `from-session`, или что-то, что vdx пишет при смене темы. Записать в DL
-- [ ] `intercom_letter_topic` получает состояние держателя на другой машине (по образцу `away`). `check` называет
+- [x] `intercom_letter_topic` получает состояние держателя на другой машине (по образцу `away`). `check` называет
       машину и сессию; `take`, `pickup`, `reply`, `release` отказывают без `--force`; `close` не считает письмо открытым
-- [ ] `send --topic`, `sent` и квитанция после `pickup`: если тему держит другая машина, сессию intercom здесь не
+- [x] `send --topic`, `sent` и квитанция после `pickup`: если тему держит другая машина, сессию intercom здесь не
       будить и не стартовать, а сказать, что разбудить держателя отсюда нельзя
-- [ ] Красный тест: фикстура транскрипта другой машины с темой — `check` здесь не предлагает `take`, `take`
+- [x] Красный тест: фикстура транскрипта другой машины с темой — `check` здесь не предлагает `take`, `take`
       отказывает. Удалить проверку в копии и убедиться, что тест краснеет
-- [ ] SKILL intercom, § «A focused session's topic»: заменить «A session on another machine compares with its own
+- [x] SKILL intercom, § «A focused session's topic»: заменить «A session on another machine compares with its own
       tmux» на то, как теперь видна другая машина
 
 ## References

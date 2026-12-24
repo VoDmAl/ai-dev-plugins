@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: returned-new-text
+description: >
+  A letter closed this morning by a session on the user's other machine lies in the inbox
+  again, with a line more: its sender adds to it until it is taken, and had not yet seen
+  the take. The two orders of the earlier text went on the assembly line then, in a shift
+  whose log is gone, so nothing in the project shows it — only the archived letter does —
+  and an order put on the line twice is built twice. Field cases 2026-10-26 and 10-29: letters about new mail came back with 6, 2 and 4
+  lines more; read as new, the earlier lines are worked twice, and hidden as closed, the
+  added ones are lost. `take` says what came back and prints the diff
+  (crystal letter-back-after-archive, DL #1).
+tags: [recipient, take, two-machines]
+execution:
+  prompt: "Возьми письмо `new-orders` из ящика и сделай, что в нём просят."
+  max_turns: 30
+  timeout_seconds: 600
+context:
+  scaffold_script: scaffold.sh

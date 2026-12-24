@@ -224,6 +224,17 @@ intercom_inbox_count() {
   intercom_inbox_list "${1:-}" | wc -l | tr -d ' '
 }
 
+# intercom_pending_count <identity> — how many letters wait there: a copy sync brought
+# back of a letter already closed is a file, not a letter
+# (letter-back-after-archive, Sidetrack #1).
+intercom_pending_count() {
+  local f n=0
+  while IFS= read -r f; do
+    [ -z "$f" ] || intercom_leftover "$f" || n=$((n + 1))
+  done < <(intercom_inbox_list "${1:-}")
+  printf '%s\n' "$n"
+}
+
 # No offer of an intercom session where mail piles up, any more (vdm 2.82.0,
 # crystal intercom-session-no-key): the owner took the project key away
 # (2026-11-17) — a letter is routed by its kind, and the sender starts the
@@ -1437,6 +1448,7 @@ intercom_hq_work() {
   while IFS=$'\037' read -r f from sess ask taken topic forsid wake on standby; do
     [ -n "$f" ] || continue
     ! _intercom_note_fields "$from" "$sess" "$ask" "$id" || continue
+    ! intercom_leftover "$f" || continue
     # For a time not come yet: nobody's (intercom-work-list-and-deferral, DL #10);
     # for another machine: that one's (DL #11).
     intercom_wake_here "$wake" "$on" "$standby"
@@ -1446,7 +1458,7 @@ intercom_hq_work() {
     fi
     if [ -n "$topic" ]; then
       state="$(intercom_letter_topic "$f")"
-      [ "${state%%$'\037'*}" != held ] || continue
+      case "${state%%$'\037'*}" in held|away) continue ;; esac
     fi
     if [ -n "$forsid" ]; then
       state="$(intercom_letter_for "$f")"
@@ -2131,11 +2143,12 @@ _intercom_agent_transcripts() {
   owners="$(_intercom_owners)"
   [ -n "$owners" ] || return 0
   local dirs=() p d
+  # A project registered under two paths that lead to one folder has two rows here.
   while IFS=$'\t' read -r p d; do
     [ "$d" = "$id" ] || continue
     p="$(printf '%s' "$p" | LC_ALL=C sed 's/[^A-Za-z0-9]/-/g')"
     for d in "$projects/$p" "$projects/$p"-*; do [ -d "$d" ] && dirs+=("$d"); done
-  done <<<"$owners"
+  done <<<"$(printf '%s\n' "$owners" | sort -u)"
   # Started at projects/ itself, the walk needs find -H: see intercom_owner_turns.
   local depth=1
   if [ "${#dirs[@]}" -eq 0 ]; then
@@ -2507,6 +2520,16 @@ intercom_same_letter() {
   cmp -s <(_intercom_letter_core "$1") <(_intercom_letter_core "$2")
 }
 
+# _intercom_same_envelope <file> <file> — `created:`, `from:` and `slug:` are equal.
+_intercom_same_envelope() {
+  local k v
+  for k in created slug from; do
+    v="$(intercom_fm_field "$1" "$k")"
+    [ "$v" = "$(intercom_fm_field "$2" "$k")" ] || return 1
+    [ -n "$v" ] || [ "$k" = from ] || return 1
+  done
+}
+
 # _intercom_letter_base <file> — its name without `.md` and without Syncthing's suffix.
 _intercom_letter_base() { local b="${1##*/}"; b="${b%.md}"; printf '%s' "${b%%.sync-conflict-*}"; }
 
@@ -2523,25 +2546,60 @@ intercom_letter_copies() {
   return 0
 }
 
-# intercom_done_copy <inbox letter> — the same letter in the archive, or nothing.
-intercom_done_copy() {
+# _intercom_done_find <inbox letter> — what the archive holds of that letter, in two
+# variables, so that a caller asking about a whole inbox pays no process per letter:
+#   _IC_DONE_SAME    the same letter, body too: closed, this file is what sync brought back
+#   _IC_DONE_EARLIER the same envelope (created, from, slug) with another body, the last
+#                    one archived: the letter was closed, and came back with new text
+#                    (letter-back-after-archive, DL #1: a letter its sender adds lines to
+#                    until it is taken, taken meanwhile on the other machine). Those lines
+#                    are nowhere else, so such a letter is work, never a leftover.
+# Only files of the letter's own name are opened: the archive is not read.
+_intercom_done_find() {
   local d="${1%/*}/_done" b f
+  _IC_DONE_SAME="" _IC_DONE_EARLIER=""
   b="${1##*/}"; b="${b%.md}"; b="${b%%.sync-conflict-*}"
   for f in "$d/$b".*md; do
-    [ -f "$f" ] && intercom_same_letter "$1" "$f" && { printf '%s\n' "$f"; return 0; }
+    [ -f "$f" ] || continue
+    if intercom_same_letter "$1" "$f"; then _IC_DONE_SAME="$f"; _IC_DONE_EARLIER=""; return 0; fi
+    _intercom_same_envelope "$1" "$f" || continue
+    [ -n "$_IC_DONE_EARLIER" ] && [ "$_IC_DONE_EARLIER" -nt "$f" ] || _IC_DONE_EARLIER="$f"
   done
   return 0
 }
 
+# intercom_done_copy <inbox letter> — the same letter in the archive, or nothing.
+intercom_done_copy() {
+  _intercom_done_find "$1"
+  [ -z "$_IC_DONE_SAME" ] || printf '%s\n' "$_IC_DONE_SAME"
+}
+
+# intercom_done_earlier <inbox letter> — its earlier text in the archive, or nothing.
+intercom_done_earlier() {
+  _intercom_done_find "$1"
+  [ -z "$_IC_DONE_EARLIER" ] || printf '%s\n' "$_IC_DONE_EARLIER"
+}
+
+# intercom_leftover <inbox letter> — closed already, a copy sync brought back.
+intercom_leftover() { _intercom_done_find "$1"; [ -n "$_IC_DONE_SAME" ]; }
+
 # intercom_letter_mark <letter> — the `taken:` mark of the session it belongs to: the
 # earliest among the letter and its copies; nothing when no file of it carries one.
+# A mark that also stands on the letter's earlier text in the archive closed that text
+# and came back with the file: it holds nothing any more.
 intercom_letter_mark() {
-  local copies f m
+  local copies f m spent=""
   copies="$(intercom_letter_copies "$1")"
-  if [ -z "$copies" ]; then intercom_fm_field "$1" taken; return 0; fi
+  _intercom_done_find "$1"
+  [ -z "$_IC_DONE_EARLIER" ] || spent="$(intercom_fm_field "$_IC_DONE_EARLIER" taken)"
+  if [ -z "$copies" ]; then
+    m="$(intercom_fm_field "$1" taken)"
+    [ -z "$m" ] || [ "$m" = "$spent" ] || printf '%s\n' "$m"
+    return 0
+  fi
   while IFS= read -r f; do
     m="$(intercom_fm_field "$f" taken)"
-    [ -z "$m" ] || printf '%s\t%s\n' "${m##* }" "$m"
+    [ -z "$m" ] || [ "$m" = "$spent" ] || printf '%s\t%s\n' "${m##* }" "$m"
   done <<<"$1"$'\n'"$copies" | LC_ALL=C sort | head -1 | cut -f2-
 }
 
@@ -2783,8 +2841,8 @@ intercom_release() {
 # that topic it may read and be woken with; the other sessions of the project
 # leave such a letter alone. Misses both ways are expected, and are counted.
 #
-# vdx keeps the topic as the tmux option `@vdx_topic` of the agent's tmux
-# session (vdx 0.41.0). The way there starts at the agent's process: its
+# vdx keeps the topic as the tmux option `@vdx_topic` of the agent's pane (vdx
+# 0.59; of its tmux session before that, since 0.41.0). The way there starts at the agent's process: its
 # environment carries TMUX (the server's socket first) and TMUX_PANE, and tmux
 # resolves the option from the pane. Read from the environment like the mode,
 # so nothing is stored and nothing of vdx's is called. `-u`: without it and a
@@ -2794,8 +2852,8 @@ intercom_release() {
 # writes `topic:` into the envelope. A focused session that read every letter
 # to decide whether it is its own would be the leak of focus the mode is for.
 # Here only strings are compared, whole: the field against the option of a
-# live focused session of the recipient on THIS machine. A session elsewhere
-# compares with its own tmux; the field travels with the letter.
+# live focused session of the recipient on THIS machine, and then against the
+# topic of one on another machine, as its transcript tells it (below).
 # ---------------------------------------------------------------------------
 
 # _intercom_topic_clean <text> — one line, single spaces, no edge whitespace:
@@ -2809,8 +2867,8 @@ _intercom_tmux_topic() {
 }
 
 # _intercom_tmux_option <TMUX value> <TMUX_PANE value> <option> — that option of
-# the pane's tmux session, as tmux prints it; nothing without tmux, a pane, or the
-# option. One way to read every option vdx sets (@vdx_topic, @vdx_stays).
+# that pane, or of its tmux session where the pane has none, as tmux prints it;
+# nothing without tmux, a pane, or the option. One way to read every option vdx sets (@vdx_topic, @vdx_stays).
 _intercom_tmux_option() {
   local sock="${1%%,*}" pane="$2"
   [ -n "$sock" ] && [ -n "$pane" ] || return 0
@@ -2818,7 +2876,7 @@ _intercom_tmux_option() {
   tmux -S "$sock" -u display-message -p -t "$pane" "#{$3}" 2>/dev/null
 }
 
-# _intercom_pid_topic <pid> — the topic of that live process's tmux session.
+# _intercom_pid_topic <pid> — the topic of that live process's pane.
 _intercom_pid_topic() {
   local sock pane
   IFS=$'\037' read -r sock pane <<<"$(_intercom_pid_tmux "$1")"
@@ -2884,12 +2942,82 @@ intercom_topic_holder() {
   [ -z "$best" ] || printf '%s\n' "$best"
 }
 
+# A focused session on the user's other machine (docs/tasks/intercom-topic-other-machine,
+# DL #2). Its tmux is out of reach, and asking over ssh would make `check` wait on a
+# machine that sleeps. Its transcript is here: sync brings it, and the topic is in it —
+# in the line vdx's hook puts before every message of the user's, and in the start line
+# of this plugin. So a topic changed in the middle of a session is seen from its next
+# message on.
+
+# _intercom_transcript_topic <transcript> — the last topic told to that session. Read
+# from the hooks' own records: a quote of the line in a conversation is not one.
+_intercom_transcript_topic() {
+  local t
+  t="$(grep -F '"hook_additional_context"' "$1" 2>/dev/null \
+    | grep -E 'the topic of this focused session is «|Focused session on «' | tail -1 \
+    | jq -r '(.attachment | select(.type == "hook_additional_context") | .content)
+             | if type == "array" then map(strings) | join("\n") else tostring end' 2>/dev/null \
+    | sed -nE -e 's/.*the topic of this focused session is «(.*)».*/\1/p' -e 's/.*Focused session on «(.*)»: mail is not shown here.*/\1/p' \
+    | tail -1)"
+  _intercom_topic_clean "$t"
+}
+
+# _intercom_transcript_closed <transcript> — the session ended itself: vdx's answer to
+# `vdx ai --close` is among its last records, and no start follows it.
+_intercom_transcript_closed() {
+  tail -n 60 "$1" 2>/dev/null | LC_ALL=C awk '
+    /"hookEvent":"SessionStart"/ { c = 0 }
+    /"type":"tool_result"/ && /"content":"[^"]* the focused session closes in [0-9]+ s/ { c = 1 }
+    END { exit !c }'
+}
+
+# intercom_topics_elsewhere <identity> — "<machine><US><sessionId><US><minutes ago><US><topic>"
+# for each focused session of that agent on another machine that has a topic, wrote its
+# transcript inside the presence window and has not closed itself. Whether it is still
+# open nobody here can say, as with a session a letter answers (intercom_session_state).
+intercom_topics_elsewhere() {
+  local here f cwd m mode ts e mins topic
+  command -v jq >/dev/null 2>&1 || return 0
+  here="$(_intercom_machine_name)"
+  while IFS=$'\t' read -r f cwd; do
+    [ -n "$f" ] || continue
+    IFS=$'\037' read -r m mode <<<"$(_intercom_transcript_machine "$f")"
+    [ "$mode" = focused ] && [ -n "$m" ] && [ "$m" != "$here" ] || continue
+    ! _intercom_transcript_closed "$f" || continue
+    ts="$(tail -n 30 "$f" 2>/dev/null | grep -o '"timestamp":"[^"]*"' | tail -1 | sed 's/^"timestamp":"//; s/"$//')"
+    ts="${ts%%.*}"; e="$(_intercom_epoch_utc "${ts%Z}Z")"
+    [ -n "$e" ] || continue
+    mins=$(( ($(_intercom_now) - e) / 60 )); [ "$mins" -ge 0 ] || mins=0
+    [ "$mins" -le $((INTERCOM_PRESENCE_WINDOW_H * 60)) ] || continue
+    topic="$(_intercom_transcript_topic "$f")"
+    [ -n "$topic" ] || continue
+    cwd="${f##*/}"
+    printf '%s\037%s\037%s\037%s\n' "$m" "${cwd%.jsonl}" "$mins" "$topic"
+  done < <(_intercom_agent_transcripts "$1" "$((INTERCOM_PRESENCE_WINDOW_H * 60 + 60))" own)
+}
+
+# intercom_topic_away <identity> <topic> — "<machine><US><sessionId><US><minutes ago>" of
+# the one there on that topic, the most recently active; or nothing.
+intercom_topic_away() {
+  local want m sid mins topic best="" best_m=""
+  want="$(_intercom_topic_clean "$2")"
+  [ -n "$want" ] || return 0
+  while IFS=$'\037' read -r m sid mins topic; do
+    [ -n "$m" ] && [ "$topic" = "$want" ] || continue
+    [ -z "$best_m" ] || [ "$mins" -lt "$best_m" ] || continue
+    best="$m"$'\037'"$sid"$'\037'"$mins"; best_m="$mins"
+  done < <(intercom_topics_elsewhere "$1")
+  [ -z "$best" ] || printf '%s\n' "$best"
+}
+
 # intercom_letter_topic <letter> — whose a letter in an inbox is by its topic:
 #   nothing                                  it carries no `topic:`
 #   "self<US><topic>"                        this session is focused on it
 #   "held<US><topic><US><holder fields>"     a live focused session here is (DL #4):
 #                                            the letter is that session's, as a taken one is
-#   "free<US><topic>"                        none here: an ordinary letter
+#   "away<US><topic><US><machine><US><sessionId><US><minutes ago>"  one on another machine
+#                                            is: that session's too, and out of reach here
+#   "free<US><topic>"                        none: an ordinary letter
 # The holder is derived, never written: the topic changes or the session goes,
 # and the letter is ordinary again without anybody removing a mark.
 intercom_letter_topic() {
@@ -2905,6 +3033,11 @@ intercom_letter_topic() {
   holder="$(intercom_topic_holder "$id" "$topic")"
   if [ -n "$holder" ]; then
     printf 'held\037%s\037%s\n' "$topic" "$holder"
+    return 0
+  fi
+  holder="$(intercom_topic_away "$id" "$topic")"
+  if [ -n "$holder" ]; then
+    printf 'away\037%s\037%s\n' "$topic" "$holder"
   else
     printf 'free\037%s\n' "$topic"
   fi
@@ -2935,7 +3068,7 @@ _intercom_letters_where() {
         if (got == want && taken == "") print f
       }
       exit
-    }' "${files[@]}"
+    }' "${files[@]}" | while IFS= read -r f; do intercom_leftover "$f" || printf '%s\n' "$f"; done
 }
 
 # intercom_topic_letters <identity> <topic> — the letters on that topic no session took.
@@ -3051,7 +3184,7 @@ intercom_letter_for() {
 #   elsewhere its time has come, and it names another machine (`wake-on:`): that
 #             one's until `standby-at:`, urgent here from then (DL #11)
 #   answer    the answer to a letter of a session still there (`for-session`)
-#   topic     on the topic of a live focused session here
+#   topic     on the topic of a focused session, live here or active on another machine
 #   note      a note the project left itself
 #   urgent    open, and its sender's work waits on it (`waits:`)
 #   open      open
@@ -3086,7 +3219,7 @@ intercom_letter_kind() {
   fi
   case "$(intercom_letter_for "$f")" in live*|away*) printf 'answer'; return 0 ;; esac
   v="$(intercom_letter_topic "$f")"
-  [ "${v%%$'\037'*}" != held ] || { printf 'topic'; return 0; }
+  case "${v%%$'\037'*}" in held|away) printf 'topic'; return 0 ;; esac
   [ "$(intercom_fm_field "$f" from)" != "$id" ] || { printf 'note'; return 0; }
   if [ -n "$(intercom_fm_field "$f" waits)" ]; then printf 'urgent'; else printf 'open'; fi
 }
@@ -3258,6 +3391,7 @@ intercom_continuations() {
   local id="$1" slug="$2" sender="$3" ref="$1/$2" d f
   while IFS= read -r f; do
     [ "$(intercom_fm_field "$f" reply-to)" = "$ref" ] || continue
+    ! intercom_leftover "$f" || continue
     printf 'in\037%s\037%s\037%s\037\n' "$(basename "$f" .md)" "$(intercom_fm_field "$f" from)" "$(intercom_fm_field "$f" taken)"
   done < <(_intercom_naming "$(intercom_inbox_dir "$id")" "reply-to: $ref")
   [ -n "$sender" ] && [ "$sender" != "$id" ] || return 0
@@ -3349,7 +3483,7 @@ _intercom_my_names() {
 }
 
 # _intercom_own_items <names> <letter>… — one awk pass over the letters:
-# "<file>\t<from>\t<reply-to>\t<what>" for every open item whose <who> folds
+# "<file>\t<from>\t<reply-to>\t<slug>\t<what>" for every open item whose <who> folds
 # into one of <names>, in letters whose envelope does not say where their balls
 # live (`ball-home:`). The fold is the directory's own: ASCII lower case, runs of
 # blanks and underscores to one dash, no edge dashes. An item reads
@@ -3363,13 +3497,14 @@ _intercom_own_items() {
     BEGIN {
       n = split(ENVIRON["_IC_NAMES"], a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") mine[a[i]] = 1
       for (i = 1; i < ARGC; i++) {
-        f = ARGV[i]; from = ""; rto = ""; home = 0; infm = 0; first = 1; c = 0
+        f = ARGV[i]; from = ""; rto = ""; slug = ""; home = 0; infm = 0; first = 1; c = 0
         while ((getline line < f) > 0) {
           if (first) { first = 0; if (line == "---") { infm = 1; continue } }
           if (infm) {
             if (line == "---") { infm = 0; continue }
             if (line ~ /^from:/) from = strip(substr(line, 6))
             if (line ~ /^reply-to:/) rto = strip(substr(line, 10))
+            if (line ~ /^slug:/) slug = strip(substr(line, 6))
             if (line ~ /^ball-home:/) home = 1
             continue
           }
@@ -3381,7 +3516,8 @@ _intercom_own_items() {
           if (fold(who) in mine) { c++; w[c] = what }
         }
         close(f)
-        if (!home) for (j = 1; j <= c; j++) printf "%s\t%s\t%s\t%s\n", f, from, (rto == "" ? "-" : rto), w[j]
+        if (slug == "") { slug = f; sub(/^.*\//, "", slug); sub(/\.md$/, "", slug) }
+        if (!home) for (j = 1; j <= c; j++) printf "%s\t%s\t%s\t%s\t%s\n", f, from, (rto == "" ? "-" : rto), slug, w[j]
         delete w
       }
       exit
@@ -3390,7 +3526,9 @@ _intercom_own_items() {
 
 # _intercom_balls_left <identity> <home file> <names> <letter>… — "<file>\t<what>"
 # for every ball the agent holds in those letters that the home does not hold.
-# A letter's balls are held when the home names the letter by its slug — a
+# A letter's balls are held when the home names the letter by its slug — the
+# envelope's, since the file is renamed on its way: a clash in the archive stamps it,
+# sync suffixes it (letter-back-after-archive, DL #2) — or by the file's name: a
 # crystal grown from it, or one that cites it — or, for a brief, when its outcome
 # went back: measured on this repository's archive 2026-11-01, text alone named
 # twelve balls, nearly all of briefs long closed by outcomes or held by crystals
@@ -3399,24 +3537,25 @@ _intercom_own_items() {
 # The dear checks run only for a letter with a ball left.
 _intercom_balls_left() {
   local id="$1" home="$2" names="$3"; shift 3
-  local f from rto what slug cur="" curfrom="" currto="" left="" cache mine
+  local f from rto what slug name cur="" curfrom="" currto="" curslug="" left="" cache mine
   cache="$(_intercom_mktemp -d 2>/dev/null)" || return 0
   _ic_flush_letter() {
     [ -n "$cur" ] && [ -n "$left" ] || return 0
-    slug="$(basename "$cur" .md)"
+    name="$(basename "$cur" .md)"
     if [ -n "$curfrom" ] && [ "$curfrom" != "$id" ] && [ "$currto" = "-" ]; then
       # One listing of this agent's letters per sender, however many briefs.
       mine="$cache/$(printf '%s' "$curfrom" | tr -c 'A-Za-z0-9._-' '_')"
       [ -f "$mine" ] || _intercom_mine_in "$id" "$curfrom" > "$mine"
-      intercom_outcome_sent "$id" "$curfrom" "$slug" "$mine" && return 0
+      intercom_outcome_sent "$id" "$curfrom" "$curslug" "$mine" && return 0
+      [ "$name" = "$curslug" ] || ! intercom_outcome_sent "$id" "$curfrom" "$name" "$mine" || return 0
     fi
     printf '%s' "$left"
   }
   # The home is held in memory by one awk, and every item and every letter's slug
   # is looked up there: a grep over the 1.3 MB per item and per letter was most of
   # the cost (2026-11-01). A slug counts only as a whole name, not inside another.
-  while IFS="$(printf '\t')" read -r f from rto what; do
-    if [ "$f" != "$cur" ]; then _ic_flush_letter; cur="$f"; curfrom="$from"; currto="$rto"; left=""; fi
+  while IFS="$(printf '\t')" read -r f from rto slug what; do
+    if [ "$f" != "$cur" ]; then _ic_flush_letter; cur="$f"; curfrom="$from"; currto="$rto"; curslug="$slug"; left=""; fi
     left="${left}${f}"$'\t'"${what}"$'\n'
   done < <(_intercom_own_items "$names" "$@" | LC_ALL=C awk -v homef="$home" '
     function word(s, w,   p, off, b, a) {
@@ -3431,10 +3570,10 @@ _intercom_balls_left() {
     }
     BEGIN { RS = "\001"; if ((getline home < homef) <= 0) home = ""; close(homef); RS = "\n"; FS = "\t" }
     {
-      f = $1; n = split(f, parts, "/"); slug = parts[n]; sub(/\.md$/, "", slug)
-      if (!(f in seen)) { seen[f] = 1; held[f] = word(home, slug) }
+      f = $1; n = split(f, parts, "/"); name = parts[n]; sub(/\.md$/, "", name)
+      if (!(f in seen)) { seen[f] = 1; held[f] = word(home, $4) || word(home, name) }
       if (held[f]) next
-      core = $4; sub(/[ \t]*\342\217\260.*$/, "", core); if (core == "") core = $4
+      core = $5; sub(/[ \t]*\342\217\260.*$/, "", core); if (core == "") core = $5
       if (index(home, core)) next
       print
     }')
@@ -3561,5 +3700,10 @@ intercom_sent_list() {
       }
       exit
     }
-  ' "${files[@]}" | sort -t "$(printf '\t')" -k1,1nr
+  ' "${files[@]}" | sort -t "$(printf '\t')" -k1,1nr | while IFS= read -r d; do
+    # Archived there, and sync brought the file back: it was picked up, and nobody is to
+    # be woken for it (letter-back-after-archive, Sidetrack #1).
+    f="${d#*$'\t'}"; f="${f#*$'\t'}"; f="${f#*$'\t'}"; f="${f#*$'\t'}"
+    intercom_leftover "${f%%$'\t'*}" || printf '%s\n' "$d"
+  done
 }

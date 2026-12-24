@@ -54,7 +54,7 @@ done
 IN="$VDM_INTERCOM_ROOT/hop-b"
 utc() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
 NOW="$(date +%s)"
-EARLY="$(utc $((NOW - 60)))"; LATE="$(utc $((NOW + 60)))"
+EARLY="$(utc $((NOW - 60)))"; LATE="$(utc $((NOW + 3600)))"
 # letter <file> <slug> <extra envelope lines> [<body>] — moved in, as sync does.
 letter() {
   { printf -- '---\nintercom: v1\nfrom: hop-a\nto: hop-b\ncreated: 2026-11-16T21:00:00Z\nslug: %s\nwaits: "x"\nstatus: %s\n' "$2" "${5:-pending}"
@@ -162,14 +162,19 @@ says "RED: take names the note another session released it with" "$(b take noted
 
 echo "== case 2026-11-16: send, and an intercom session at work on the other machine =="
 PROJ="$CLAUDE_CONFIG_DIR/projects/$(printf '%s' "$TMP/hop-b" | sed 's/[^A-Za-z0-9]/-/g')"; mkdir -p "$PROJ"
+# From the clock of now, not of the suite's start: under a commit's load the suite ran past
+# a minute, and "5 min ago" was printed as 6 (2026-12-24). An age the output is matched
+# against is given in hours where the window allows it.
+ago() { utc $(( $(date +%s) - $1 * 60 )); }
 transcript() {  # transcript <minutes ago> [<last record>] [<vdx mark>]
-  { printf '{"type":"attachment","cwd":"%s","timestamp":"%s","attachment":{"type":"hook_success","hookEvent":"SessionStart","stdout":"[intercom] 🪪 You are `hop-b` on `farbox`%s. 📮 Intercom session"}}\n' "$TMP/hop-b" "$(utc $((NOW - $1 * 60)))" "${3- (vdx \`far\`)}"
-    printf '{"type":"user","cwd":"%s","timestamp":"%s","text":"%s"}\n' "$TMP/hop-b" "$(utc $((NOW - $1 * 60)))" "${2:-working}"; } > "$PROJ/s-far.jsonl"
+  { printf '{"type":"attachment","cwd":"%s","timestamp":"%s","attachment":{"type":"hook_success","hookEvent":"SessionStart","stdout":"[intercom] 🪪 You are `hop-b` on `farbox`%s. 📮 Intercom session"}}\n' "$TMP/hop-b" "$(ago "$1")" "${3- (vdx \`far\`)}"
+    printf '{"type":"user","cwd":"%s","timestamp":"%s","text":"%s"}\n' "$TMP/hop-b" "$(ago "$1")" "${2:-working}"; } > "$PROJ/s-far.jsonl"
 }
 send() { local n; n="$(ls "$IN" | wc -l | tr -d ' ')"; printf 'body\n' > "$TMP/body.md"; ( cd "$TMP/hop-a" && bash "$IC" send hop-b "s$n" --title t --body "$TMP/body.md" --waits "my work" 2>&1 ); }
 HERE="vdx ai --intercom --detach '$TMP/hop-b'"
 transcript 3; out="$(send)"
-says "RED: it is named" "$out" "the intercom session of \`hop-b\` was active 3 min ago on \`farbox\`"
+says "RED: it is named" "$out" "the intercom session of \`hop-b\` was active "
+says "…with its machine" "$out" " min ago on \`farbox\`"
 says "RED: the command goes to that machine first, here only if it fails" "$out" "vdx ai@far '$TMP/hop-b' --intercom --detach; case \$? in 0|3|5) ;; *) $HERE ;; esac"
 says_not "…no plain start here" "$out" "is live here — start it"
 says "RED: sent says the same" "$( cd "$TMP/hop-a" && bash "$IC" sent 2>&1)" "no second one here; with your shell tool: vdx ai@far"
@@ -185,6 +190,149 @@ for rc in 0 3 5 4 255; do
   case "$rc" in 0|3|5) want=1 ;; *) want=2 ;; esac
   eq "exit $rc there: $want start(s)" "$(grep -c . "$TMP/ran")" "$want"
 done
+
+echo "== a letter back after its archive (letter-back-after-archive) =="
+# Sync brings a file back beside its archived copy. The body the same: closed, no work,
+# and nobody is raised for it. The body another: the lines added since are nowhere else.
+back() {  # back <slug> <body here> <body archived> [<extra envelope lines here>] [<mark in the archive>]
+  letter "$IN/_done/$1.md" "$1" "taken: ${5:-far/other session:zz $EARLY}" "$3" done
+  letter "$IN/$1.md" "$1" "${4:-}" "$2"
+}
+a() { ( cd "$TMP/hop-a" && bash "$IC" "$@" 2>&1 ); }
+clean; back grown $'line one\nline two, new' "line one"
+out="$(b check)"
+says "RED: check: it came back with new text" "$out" "came back with new text"
+says "RED: …who closed the earlier text and where it lies" "$out" "by far/other, taken $EARLY, archived in $IN/_done/grown.md"
+says "RED: …and the line that shows what is new" "$out" "diff '$IN/_done/grown.md' '$IN/grown.md'"
+says "…it is work: take is offered" "$out" "take before work: /vdm:intercom take grown"
+out="$(b take grown)"
+says "RED: take passes and says the same" "$out" "came back with new text"
+says "…the letter is taken" "$out" "grown taken by"
+says "RED: pickup names the earlier text in the archive" "$(b pickup grown)" "came back with new text"
+eq "…both texts are kept" "$(ls "$IN/_done" | grep -c grown)" "2"
+eq "RED: …the archived letter is not touched" "$(tail -1 "$IN/_done/grown.md")" "line one"
+letter "$IN/grown.md" grown "" $'line one\nline two, new\nline three'
+last="$(ls "$IN"/_done/grown.[0-9]*.md)"
+cp "$IN/_done/grown.md" "$IN/_done/grown.1000000000.md"; touch -t 202001010000 "$IN/_done/grown.md" "$IN/_done/grown.1000000000.md"
+says "RED: a third text is compared with the last one archived" "$(b check)" "diff '$last' '$IN/grown.md'"
+clean; letter "$IN/_done/name.md" name "" "an old one" done
+sed 's/21:00:00Z/22:00:00Z/' "$IN/_done/name.md" > "$TMP/n"; sed 's/an old one/a new one/' "$TMP/n" > "$IN/name.md"
+says_not "RED-guard: a namesake written at another time did not come back" "$(b check)" "came back"
+clean; back marked $'one\ntwo' one "taken: far/other session:zz $EARLY"
+out="$(b check)"
+says "RED: the mark that came back with it closed the earlier text and holds nothing" "$out" "take before work: /vdm:intercom take marked"
+b take marked >/dev/null
+says "RED: …the take writes a mark of its own" "$(mark "$IN/marked.md")" "session:sb"
+says "…and that one holds" "$(SID=other-here; b take marked)" "is taken by"
+clean; back mineback $'one\ntwo' one "taken: here/sb session:sb $EARLY" "here/sb session:sb $EARLY"
+b take mineback >/dev/null
+says_not "RED: …its own earlier mark is written anew too" "$(mark "$IN/mineback.md")" "$EARLY"
+
+clean; letter "$IN/st.md" st "" $'text\nstatus: pending\nend'; b pickup st >/dev/null
+eq "RED: the archive changes the envelope's status, not a line of the body" "$(grep -c '^status: pending$' "$IN/_done/st.md")" "1"
+
+echo "-- who else reads the inbox: a copy with the same body raises nobody"
+clean; back copyb same same "topic: \"T one\""
+eq "RED: check --count does not count it" "$(b check --count)" "0"
+says "RED-guard: check still names it, to be cleared" "$(b check)" "closed already"
+says "RED: …its head line tells the two apart" "$(b check)" "0 pending message(s) for \`hop-b\`, and 1 closed already, to clear"
+says "RED: whoami does not count it" "$(b whoami)" "(0 pending)"
+says "RED: the sender's sent takes it for picked up" "$(a sent)" "every letter it sent has been picked up"
+says "RED: waits refuses: nobody to reach" "$(a waits hop-b/copyb "my work")" "closed already"
+says "RED: topic refuses: nothing to route" "$(a topic hop-b/copyb "T two")" "closed already"
+START="$SCRIPTS/intercom-identity-check.sh"
+start() { printf '{"session_id":"%s"}' "$SID" | ( cd "$TMP/hop-b" && bash "$START" 2>&1 ); }
+says_not "RED: the start line does not count it" "$(start)" "pending message(s) in your inbox"
+letter "$IN/real.md" real ""
+says "RED-guard: a letter beside it is counted" "$(start)" "1 pending message(s)"
+rm "$IN/real.md"
+lib() { ( cd "$TMP/hop-b" && . "$SCRIPTS/intercom-common.sh" && "$@" ); }
+eq "RED: nor among the letters on a topic" "$(lib intercom_topic_letters hop-b "T one")" ""
+eq "RED: nor in the work of an HQ session" "$(lib intercom_hq_work hop-b)" "0"
+clean; back fored same same "for-session: sb"
+eq "RED: the mid-turn hook of an intercom session does not bring it" "$(export VDX_INTERCOM=1; hook)" ""
+clean; back fored $'same\nnew' same "for-session: sb"
+says "RED-guard: with new text it does" "$(ctx "$(export VDX_INTERCOM=1; hook)")" '`fored`'
+printf '{"pid":%s,"sessionId":"sb","cwd":"%s","name":"sb","status":"busy","startedAt":1000}' "$$" "$TMP/hop-b" > "$SESS/sb.json"
+arrive() { rm -rf "$TMPDIR"/vdm-intercom-*; printf '{"session_id":"sb","prompt":"x"}' | ( cd "$TMP/hop-b" && CLAUDE_CODE_SESSION_ID=sb bash "$SCRIPTS/intercom-reminder.sh" 2>&1 ); }
+clean; back arr same same; eq "RED: the arrival line does not name it" "$(arrive)" ""
+letter "$IN/real.md" real ""; out="$(arrive)"
+says "…a letter beside it is named" "$out" '`real`'
+says_not "RED: …and it still is not" "$out" '`arr`'
+clean; back arr $'same\nnew' same; says "RED-guard: with new text it does" "$(arrive)" '`arr`'
+session sb
+clean; letter "$IN/brief.md" brief ""; back corr same same "reply-to: hop-b/brief"
+says_not "RED: take names no continuation that is closed" "$(b take brief)" "corr"
+
+echo "-- a ball is looked up by the letter's slug, not by its file name"
+W="$TMP/hop-b/docs/tasks/w"; mkdir -p "$W"
+crystal() { printf -- '---\ntitle: w\nslug: w\nstatus: in-progress\n---\n\n# w\n\n%s\n' "$1" > "$W/workitem.md"; }
+clean; crystal "grown from hop-b/_done/balled"
+letter "$IN/_done/balled.1790000000.md" balled "reply-to: hop-a/x" "- [ ] hop-b — count the crates ⏰ 2026-12-30" done
+eq "RED: held: the crystal names the slug, the file is stamped" "$(lib intercom_held_balls hop-b)" ""
+crystal "grown from hop-b/_done/balled.1790000000"
+eq "RED-guard: held by the file's own name too" "$(lib intercom_held_balls hop-b)" ""
+crystal "nothing of it"
+says "RED-guard: named by neither, the ball is named, with the reference that opens the letter" "$(lib intercom_held_balls hop-b)" "hop-b/balled.1790000000"$'\t'"count the crates"
+letter "$IN/_done/balled.1790000000.md" balled "" "- [ ] hop-b — count the crates ⏰ 2026-12-30" done
+printf -- '---\nintercom: v1\nfrom: hop-b\nto: hop-a\ncreated: 2026-11-16T22:00:00Z\nslug: balled-outcome\nreply-to: hop-b/balled\nstatus: done\n---\n\n# o\n' > "$VDM_INTERCOM_ROOT/hop-a/_done/balled-outcome.md"
+eq "RED: held: the outcome of that slug has gone" "$(lib intercom_held_balls hop-b)" ""
+rm -rf "$TMP/hop-b/docs" "$VDM_INTERCOM_ROOT/hop-a"/*.md "$VDM_INTERCOM_ROOT/hop-a/_done"/*.md
+
+echo "== the topic of a focused session on the other machine (intercom-topic-other-machine) =="
+# Its topic comes with the transcript, which sync brings: vdx's line at each message of
+# the user's, this plugin's start line before the first one. The records' shapes are those
+# of a transcript of 2026-12-24.
+far() {  # far <minutes ago> <topic at the start> [<topic at a later message>] [<last record>] [<machine>]
+  local when; when="$(ago "$1")"
+  jq -cn --arg c "$TMP/hop-b" --arg t "$when" --arg m "${5:-farbox}" --arg a "$2" --arg b "${3:-}" --arg s "${4:-}" '
+    def hook($e): {type:"attachment", cwd:$c, timestamp:$t, attachment:{type:"hook_success", hookEvent:$e}};
+    def ctx($e; $x): {type:"attachment", cwd:$c, timestamp:$t, attachment:{type:"hook_additional_context", hookEvent:$e, content:[$x]}};
+    ("[intercom] 🪪 You are `hop-b` on `" + $m + "`. 🔇 Focused session on «" + $a + "»: mail is not shown here") as $start
+    | (hook("SessionStart") | .attachment.stdout = $start), ctx("SessionStart"; $start),
+      (if $b == "" then empty else ctx("UserPromptSubmit"; "vdx ai: the topic of this focused session is «" + $b + "»\n· Keep the conversation in it.") end),
+      {type:"assistant", cwd:$c, timestamp:$t, message:{content:[{type:"text", text:"the topic of this focused session is «quoted»"}]}},
+      (if $s == "" then empty else {type:"user", cwd:$c, timestamp:$t, message:{role:"user", content:[{tool_use_id:"t", type:"tool_result", content:$s, is_error:false}]}} end)
+  ' > "$PROJ/f-far.jsonl"
+}
+rm -f "$PROJ/s-far.jsonl"; printf '#!/bin/sh\necho "vdx 0.85.0"\n' > "$TMP/bin/vdx"
+T='ревью "A\B"'
+topical() { clean; letter "$IN/tl.md" tl "topic: \"$T\""; }
+topical; far 190 "$T"
+out="$(b check)"
+says "RED: check: it is that session's, with its machine" "$out" "on the topic «${T}» of a focused session on \`farbox\`, active 3 h ago"
+says_not "RED: …no take offered" "$out" "take before work"
+for v in take pickup "reply tl --done x --ball y" release; do
+  case "$v" in reply*) out="$(b $v)" ;; *) out="$(b "$v" tl)" ;; esac
+  says "RED: ${v%% *} refuses it" "$out" "on \`farbox\`, active 3 h ago — the letter is that session's"
+done
+[ -f "$IN/tl.md" ] && ok "RED: …and it stays in the inbox" || bad "RED: …and it stays in the inbox"
+eq "RED: to close and open-set it is a topic's letter, not open" "$(lib intercom_letter_kind "$IN/tl.md" hop-b)" "topic"
+eq "RED: …not the HQ session's work" "$(lib intercom_hq_work hop-b)" "0"
+out="$(a sent)"
+says "RED: sent: it cannot be woken from here" "$out" "it cannot be woken from here"
+says_not "RED: …and starts no intercom session" "$out" "--intercom"
+printf 'body\n' > "$TMP/body.md"
+out="$(a send hop-b tl2 --title t --body "$TMP/body.md" --topic "$T" --waits "my work")"
+says "RED: send says whose it is" "$out" "a focused session of \`hop-b\` on \`farbox\`"
+says_not "RED: …and starts none either" "$out" "vdx ai --intercom"
+out="$(a topic hop-b/tl2 "$T")"
+says "RED: topic says the same" "$out" "on \`farbox\`"
+says "RED: topics names it" "$(a topics hop-b)" "on \`farbox\`, active 3 h ago — «${T}»"
+ln -s hop-b "$TMP/hop-b-link"; R="$VDM_INTERCOM_ROOT/_registry/hop-b.json"; cp "$R" "$TMP/reg"
+jq --arg p "$TMP/hop-b-link" '.paths += [$p]' "$TMP/reg" > "$R"
+eq "RED: …once, for a project registered under two paths of one folder" "$(a topics hop-b | grep -c farbox)" "1"
+cp "$TMP/reg" "$R"
+says "--force is the way past it" "$(b take tl --force)" "tl taken by"
+topical; rm "$PROJ/f-far.jsonl"; b take tl >/dev/null; far 5 "$T"
+says "RED: taken here before that session came to the topic: it goes on here" "$(b release tl)" "tl released"
+topical; far 5 "something else" "$T"; says "RED: the topic of the last message counts" "$(b check)" "on \`farbox\`"
+topical; far 5 "$T" "something else"; says "RED-guard: …not the one it left" "$(b check)" "take before work"
+topical; far 5 "$T" "" "✓ hop-b@far %1: the focused session closes in 2 s"
+says "RED-guard: one that closed itself holds nothing" "$(b check)" "take before work"
+topical; far 721 "$T"; says "RED-guard: 12 hours of silence: nobody's" "$(b check)" "take before work"
+topical; far 5 "$T" "" "" "$machine"; says "RED-guard: one of this machine that is not live: nobody's" "$(b check)" "take before work"
+rm -f "$PROJ/f-far.jsonl"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

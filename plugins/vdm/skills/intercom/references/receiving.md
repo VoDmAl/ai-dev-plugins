@@ -105,7 +105,12 @@ second: the smaller mark text). Nothing is asked of the network.
   copy with another body is a second letter that got the same name, and is said to be one.
 - **`🧹 closed already`**: the letter lies in `_done/` with the same `created:`, sender and
   body, and sync brought this file back. No work in it: `pickup <slug>` removes it, no
-  `--force`. A file whose body differs is not called that and is never removed.
+  `--force`. It raises nobody and is counted nowhere.
+- **`🔁 came back with new text`**: the same letter was closed, and this file holds more
+  than the archived one — its sender adds to a letter until it is taken, and had not seen
+  the take. Run the `diff` the line prints: what is only in this file is the work, and it
+  is written nowhere else; the rest is done, do not do it again. Then `reply` or `pickup`
+  as usual: both texts stay in the archive.
 
 Field cases: 2026-11-03, 11-09, 11-16 and 12-17 — the work done twice in two of them
 (crystal `intercom-take-race`).

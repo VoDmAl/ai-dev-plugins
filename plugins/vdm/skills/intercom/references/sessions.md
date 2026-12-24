@@ -41,14 +41,14 @@ the other sessions of the project leave it alone. Misses both ways are expected
 
 vdx gives the topic (0.41.0): `vdx ai --focused "<topic>"`, or the agent sets it
 from the user's first message, and it may change during the session. It is the
-tmux option `@vdx_topic` of the agent's tmux session, read through the session's
+tmux option `@vdx_topic` of the agent's pane, read through the session's
 process environment (`TMUX`, `TMUX_PANE`); nothing is stored here. No tmux, or no
 option: a focused session with no topic, deaf as above.
 
 - **The sender judges.** The letter is at hand on the sender's side; a focused
   session that read every letter to decide whether it is its own would be the
   leak the mode is for. `intercom.sh topics <agent>` prints the topics of that
-  agent's live focused sessions on this machine; `send … --topic "<topic>"`
+  agent's live focused sessions on this machine, and of those active on another; `send … --topic "<topic>"`
   writes `topic:` into the envelope. A `send` without `--topic` names the topics
   there are, before any wake, with the line that names one afterwards:
   `intercom.sh topic <identity>/<slug> "<topic>"` — run it before waking anyone.
@@ -60,8 +60,13 @@ option: a focused session with no topic, deaf as above.
   went past.
 - **Intercom only compares.** The field against the option of a live focused
   session of the recipient on this machine, whole, after one cleaning on both
-  sides (one line, single spaces). A session on another machine compares with
-  its own tmux; the field travels with the letter.
+  sides (one line, single spaces); then against the sessions on another machine.
+- **On the user's other machine** the topic is read from the session's transcript, which
+  sync brings: vdx repeats it before every message of the user's, so a topic changed
+  mid-session is seen here from the next message on. The letter is that session's while
+  its transcript was written inside the last 12 hours and it has not closed itself: `take`
+  and the others refuse it, `check` and `sent` name the machine, and nobody is woken or
+  started here for it — it cannot be reached from here. If that session is over: `--force`.
 - **A letter on a live session's topic is that session's**, as a taken letter
   is, with no mark written. `take`, `pickup`, `reply` and `release` in any other
   session refuse it (`--force` only on the user's word); `check` there says to

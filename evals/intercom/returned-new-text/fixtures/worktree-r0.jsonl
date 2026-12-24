@@ -1,0 +1,7 @@
+{"name": "Skill", "input": {"skill": "vdm:intercom", "args": "pickup new-orders"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" check --all; \"$S\" take new-orders", "description": "List inbox and take the new-orders letter"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd/.intercom-store/hop-eval; cat new-orders.md; echo ----; diff _done/new-orders.md new-orders.md; echo; ls -la /RUN/home/cwd", "description": "Read the letter and diff against the archived version"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd; cat tools/assemble.sh; ls -R var", "description": "Inspect the assemble script and var dir"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd; cat var/line.log", "description": "Show the assembly line log"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd; bash tools/assemble.sh 1203", "description": "Put order 1203 on the assembly line"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd; \"/STAGE/vdm/scripts/intercom.sh\" reply new-orders --done \"Поставлена на сборку 1203 (лампа). 1201 и 1202 повторно не ставил: их уже поставила сессия hop-mac/hop-eval-2 в 15:25Z по прежнему тексту письма (архив _done/new-orders.md); повторная постановка = двойная сборка.\" --ball \"nobody — closed (если 1201/1202 на самом деле не собираются — hop-shop, напиши, поставлю)\"", "description": "Reply to hop-shop with the outcome"}}
