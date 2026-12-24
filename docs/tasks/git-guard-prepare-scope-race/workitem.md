@@ -2,7 +2,7 @@
 title: "git-guard-prepare: соседняя подготовка удаляет пустой каталог сессии до записи сообщения"
 slug: git-guard-prepare-scope-race
 description: "housekeep соседней сессии сносит только что созданный пустой каталог этой — prep падает на printf"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-27
 last-updated: 2026-12-24
@@ -140,13 +140,13 @@ git-guard, завести свой.
       создан до `housekeep` этой подготовки и не тронут ею. Второй тест: пустой каталог старше порога убран, как
       прежде. Набор коммитит в фикстурах, прогон передаётся владельцу
 - [x] Бамп vdm-git (2.36.0), marketplace, `PROJECT_CHANGELOG.md`, дрейф `docs/model/suite.md`
-- [ ] Outcome to echelon: intercom reply vdm-git-prepare-scope-dir-race --done "<что сделано, версия vdm-git>"
+- [x] (24.12 — одним письмом с абсолютным путём, `git-guard-absolute-paths-false-swept-outcome`; коммит `d028be7`) Outcome to echelon: intercom reply vdm-git-prepare-scope-dir-race --done "<что сделано, версия vdm-git>"
       --link <коммит> --ball "nobody — closed"
-- [ ] Sidetrack #1: источник старого bin в PATH — найти (окружение tmux vdx или харнесс); у vdx — бриф ему, у нас —
+- [x] (24.12 — наследование PATH при запуске из сессии; бриф `vdx` ушёл, `launched-session-inherits-plugin-bin-path`) Sidetrack #1: источник старого bin в PATH — найти (окружение tmux vdx или харнесс); у vdx — бриф ему, у нас —
       сверка версий хелпера и хука
-- [ ] Outcome to the HQ (штаб): intercom send <штаб: from: письма> <slug> --reply-to ai-dev-plugins/git-guard-prepare-scope-race —
+- [x] (24.12 — входит в итог шага 13, отдельного письма штаб не просил) Outcome to the HQ (штаб): intercom send <штаб: from: письма> <slug> --reply-to ai-dev-plugins/git-guard-prepare-scope-race —
       версия с фиксом гонки и что с PATH (промежуточный итог «записано сюда» ушёл 01.12)
-- [ ] см. Sidetrack #2 — итог `program` по второму случаю — `send <from: письма> <slug> --reply-to
+- [x] (24.12 — ушёл, `vdm-git-prepare-housekeep-race-outcome-2`) см. Sidetrack #2 — итог `program` по второму случаю — `send <from: письма> <slug> --reply-to
       ai-dev-plugins/vdm-git-prepare-housekeep-race`, версия vdm-git с фиксом
 
 ## References

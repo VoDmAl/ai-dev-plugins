@@ -2,7 +2,7 @@
 title: "git-guard: запасной матчер не считает точку границей слова"
 slug: git-guard-fallback-dotted-word
 description: "_mentions() перестаёт читать `git.<домен>` в пути и `.push(` как `git push`"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-11
 last-updated: 2026-12-24
@@ -102,7 +102,7 @@ last-updated: 2026-12-24
       `.commit(` — не блок; настоящие `git push` / `git commit` в неразбираемой команде после `cd`
       в такую папку — блок. RED на HEAD до правки
 - [x] Версия vdm-git (2.36.0), строка в marketplace, запись в `PROJECT_CHANGELOG.md`
-- [ ] Итог агенту сайта (получатель — из конверта письма): intercom reply git-guard-mentions-dotted-git --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
+- [x] (24.12 — ушёл, `git-guard-mentions-dotted-git-outcome`) Итог агенту сайта (получатель — из конверта письма): intercom reply git-guard-mentions-dotted-git --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
 
 ## References
 
