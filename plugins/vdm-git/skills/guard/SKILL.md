@@ -745,7 +745,8 @@ If they decline, drop it — don't repeat. Don't add the section unilaterally; i
 (git's own documentation advises 50; a prefix and a scope need the margin).
 Characters, not bytes. The refusal names the length and where the detail goes:
 `PROJECT_CHANGELOG.md` when the project keeps one, otherwise a body after a blank
-line. Nothing is prepared; shorten the subject and run it again.
+line. Nothing is prepared; shorten the subject and run it again. The commit reminder
+names the number before the first prep.
 
 A ceiling in words did not hold. Measured 2026-10-08 on the last 40 commits of
 every repository on one machine: a median first line of 741 characters in one

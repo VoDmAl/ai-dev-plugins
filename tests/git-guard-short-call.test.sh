@@ -147,6 +147,9 @@ for s in HUP INT TERM PIPE; do
   rm -f .git/hooks/pre-commit
   sh "$CALL" >/dev/null 2>&1
   eq "RED ($s): run again, it commits" "$(git log -1 --format=%s)" "[*] mine"
+  # git-commit-privilege, Sidetrack #2: its record stays on disk until the session's next prep.
+  out=$(as me --pending 2>/dev/null); eq "($s) …and --pending no longer calls it waiting" "$?|$out" "1|"
+  out=$(as neighbour --pending 2>/dev/null); eq "($s) …nor does another session's" "$?|$out" "1|"
 done
 fresh cut-group; prepare me "[*] mine"; held_hook pre-commit 0
 out=$(cut_short HUP group)

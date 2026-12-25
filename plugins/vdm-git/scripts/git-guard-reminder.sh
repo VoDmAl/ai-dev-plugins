@@ -179,15 +179,22 @@ esac
 # reminder says to commit through the prep, not to hand off a line.
 grant=$("$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../bin/git-guard-prepare" --grant 2>/dev/null || true)
 grant_push=0
+# The subject's ceiling, before the first attempt: over 21 days the helper refused
+# 407 preps for length, and in 269 of the 327 sessions it was the session's first
+# one (docs/tasks/git-commit-privilege, Sidetrack #1). Read and defaulted as the
+# helper does it.
+subject_max=$(vdm_config_read "git-guard" "subject-max" "72")
+case "$subject_max" in ''|*[!0-9]*|0) subject_max=72 ;; esac
+subject_text="The subject is at most $subject_max characters: the helper refuses a longer one."
 case $'\n'"$grant"$'\n' in *$'\n'push$'\n'*) grant_push=1 ;; esac
 case $'\n'"$grant"$'\n' in
   *$'\n'commit$'\n'*)
     if [ "$grant_push" -eq 1 ]; then
-      push_text='Push is yours too: a plain `git push` once the commits of the block are in, never --force, never a deletion, never --no-verify.'
+      push_text='Push is yours too: a plain `git push` once the commits of the block are in, in a Bash call of its own with nothing before, after or piped beside it, never --force, never a deletion, never --no-verify.'
     else
       push_text='Push stays with the user: when the commits are in, hand them `git push`.'
     fi
-    text='[git-guard] This project lets the assistant commit itself (`git-guard.assistant` in the committed vdm-plugins.json). When a block of work is finished, run `git add <files>` and `git-guard-prepare "<subject>" -- <files>` via Bash: the helper runs its checks and makes the commit, and there is no line to hand off. Always name the files: the index is shared, and what another session staged is not yours to commit. A merge or a cherry-pick takes the whole index: `git-guard-prepare --whole-index "<subject>"`. One commit per finished block. Your notes (a crystal'"'"'s files, memory) ride with a commit of this session you can name, else alone before it ends: the next work commit takes only the paths it names, never what another session left. A raw `git commit` stays blocked, and never with --no-verify or a bare --amend. If the helper prints SWEPT IN / NOT COMMITTED, or a check or a hook refuses, stop and show the user rather than working around it. A change to `git-guard.assistant` itself is never yours to commit: the helper hands that line to the user. '"$push_text"
+    text='[git-guard] This project lets the assistant commit itself (`git-guard.assistant` in the committed vdm-plugins.json). When a block of work is finished, run `git add <files>` and `git-guard-prepare "<subject>" -- <files>` via Bash: the helper runs its checks and makes the commit, and there is no line to hand off. '"$subject_text"' Always name the files: the index is shared, and what another session staged is not yours to commit. A merge or a cherry-pick takes the whole index: `git-guard-prepare --whole-index "<subject>"`. One commit per finished block. Your notes (a crystal'"'"'s files, memory) ride with a commit of this session you can name, else alone before it ends: the next work commit takes only the paths it names, never what another session left. A raw `git commit` stays blocked, and never with --no-verify or a bare --amend. If the helper prints SWEPT IN / NOT COMMITTED, or a check or a hook refuses, stop and show the user rather than working around it. A change to `git-guard.assistant` itself is never yours to commit: the helper hands that line to the user. '"$push_text"
     text=${text//\\/\\\\}; text=${text//\"/\\\"}
     printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "UserPromptSubmit",\n    "additionalContext": "%s"\n  }\n}\n' "$text"
     exit 0 ;;
@@ -212,4 +219,6 @@ if [ "$grant_push" -eq 1 ]; then
   push_to='Do not run `git commit` yourself (a plain `git push` is yours here: this project grants push, never --force, never a deletion)'
   std=${std/"$push_from"/"$push_to"}
 fi
+list_from='without a list the line takes the whole index, a neighbour'"'"'s entries included.'
+std=${std/"$list_from"/"$list_from $subject_text"}
 printf '%s\n' "$std"

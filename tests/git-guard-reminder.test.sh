@@ -175,7 +175,19 @@ says "RED: …a merge has its own move" "$out" "--whole-index"
 # names, so notes do not "ride with" it unless this session's commit names them.
 says "RED: …notes ride with a commit of this session, else alone before it ends" "$out" "ride with a commit of this session you can name, else alone before it ends"
 says_not_g "RED: …never 'with the next work commit'" "$out" "notes alone ride with the next work commit"
+# git-commit-privilege, Sidetrack #1: 407 preps in 21 days refused for a long
+# subject, most of them a session's first; 433 pushes for company in their call.
+says "RED: …the subject's ceiling is said before the first prep" "$out" "at most 72 characters"
+printf '{"git-guard":{"mode":"proactive","subject-max":80}}\n' > "$G/.claude/vdm-plugins.json"
+says "RED: …the project's own number, where it sets one" "$(grant_says commit)" "at most 80 characters"
+says "RED: …and in the line reminder too" "$(grant_says "")" "at most 80 characters"
+printf '{"git-guard":{"mode":"proactive","subject-max":"long"}}\n' > "$G/.claude/vdm-plugins.json"
+says "a value that is no number ⇒ the helper's default" "$(grant_says commit)" "at most 72 characters"
+out=$(grant_says "")
+json_ok "the line reminder with the ceiling ⇒ still JSON" "$out"
 out=$(grant_says "commit push")
+says "RED: a granted push goes in a call of its own" "$out" "in a Bash call of its own"
+json_ok "…still a JSON answer" "$out"
 says "RED: commit and push granted ⇒ the push is the assistant's too" "$out" "Push is yours too"
 out=$(grant_says push)
 json_ok "push alone ⇒ still a JSON answer" "$out"
