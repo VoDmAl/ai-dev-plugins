@@ -2,10 +2,10 @@
 title: "intercom: письмо, названное путём `…/<slug>.md`, считается названным"
 slug: letter-named-by-path
 description: "Сторож мячей и проверка «итог ушёл» принимают путь к письму как его имя"
-status: ready
+status: in-progress
 session-type: short-bug
 created: 2026-11-24
-last-updated: 2026-11-24
+last-updated: 2026-12-25
 ---
 
 # intercom: письмо, названное путём `…/<slug>.md`, считается названным
@@ -27,6 +27,7 @@ hold…» его не называет. Slug внутри длинного им�
 
 ## Текущая модель
 
+- **Сделано 2026-12-25 (vdm 2.107.15), одним правилом на оба места (DL #3).** Пункты ниже описывают состояние до правки.
 - Дефект подтверждён по коду и по дому отправителя (DL #1). Сам вывод `pickup` не воспроизводился: отправитель уже
   записал `ball-home:` в письмо.
 - Та же граница стоит в `intercom_outcome_sent`: письмо назад, называющее бриф только путём `…/<slug>.md`, итогом не
@@ -72,23 +73,37 @@ hold…» его не называет. Slug внутри длинного им�
 соседней строке.
 **Implication:** граница меняется в обоих местах одним правилом; тест — на оба.
 
+### #3 / 2026-12-25 / Граница имени — две строки, общие для awk и grep
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** `_IC_NAME_HEAD` и `_IC_NAME_TAIL` в `plugins/vdm/scripts/intercom-common.sh`; тесты в `tests/intercom.test.sh`; замер на копии
+хранилища 2026-12-25, 39 проектов.
+**Context:** граница была описана дважды: `word()` признавала точку в конце предложения, регулярка `intercom_outcome_sent` — нет, `.md` — ни одна.
+**Why:** две записи одного правила уже разошлись. Теперь после имени допустимы `.md` и одна точка, дальше — знак не из имени или конец
+строки. `<slug>.1793580599.md`, `<slug>-outcome.md`, `<slug>.md.bak` и `a.b` в `a.b.c` — другие имена.
+**Implication:** перестали называться 14 мячей, 6 из них в окне 14 дней; все 14 прочитаны рядом со строкой дома, которая их держит: у каждого
+письмо названо путём. Письмом назад, назвавшим бриф только путём, не засчитан ни один: в хранилище таких нет, случай держит тест. Предупреждение `reply` о своём мяче
+читает то же правило. Второе письмо о том же дефекте пришло 2026-12-24 от того же штаба (`ball-hook-done-path-unseen`): 12 мячей на одном старте, три
+записаны путём.
+
 ## Sidetracks
 
 ## Next actions
 
-- [ ] Красный тест в `tests/intercom.test.sh` (секция `held-ball-after-pickup`): дом называет письмо только путём
+- [x] Красный тест в `tests/intercom.test.sh` (секция `held-ball-after-pickup`): дом называет письмо только путём
       `…/_done/<slug>.md` → `pickup` мяча не печатает, строка старта его не называет; `<slug>.1793580599.md` и
       `<slug>-outcome.md` мяч не держат. Второй случай: письмо назад называет бриф только путём `…/<slug>.md` → итог
       засчитан. RED проверять на сообщении, против копии `HEAD`. Набор коммитит в фикстуре — запускает владелец или
       фоновый прогон по правилу проекта
-- [ ] Граница справа в `word()` (`_intercom_balls_left`) и в регулярке `intercom_outcome_sent`: также `.md`, за которым
+- [x] Граница справа в `word()` (`_intercom_balls_left`) и в регулярке `intercom_outcome_sent`: также `.md`, за которым
       знак не из класса или конец строки; поправить комментарий «A slug counts only as a whole name»
-- [ ] Замер на сторе до и после: какие мячи и брифы станут засчитанными; каждый сверить с местом, которое его засчитало
+- [x] Замер на сторе до и после: какие мячи и брифы станут засчитанными; каждый сверить с местом, которое его засчитало
       (DL #2 — `inferred`)
-- [ ] SKILL.md intercom, § Closing a brief with its outcome: «when it names the letter by its slug» — назвать и путь
+- [x] (текст живёт в `references/receiving.md`) SKILL.md intercom, § Closing a brief with its outcome: «when it names the letter by its slug» — назвать и путь
       `…/<slug>.md`
-- [ ] Версия vdm (PATCH), `marketplace.json`, `PROJECT_CHANGELOG.md`
-- [ ] Outcome to the HQ (`hq`): intercom reply ball-slug-before-md --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
+- [x] Версия vdm (PATCH), `marketplace.json`, `PROJECT_CHANGELOG.md`
+- [ ] Outcome to the HQ (`hq`), одним письмом и на `ball-hook-done-path-unseen`: intercom reply ball-slug-before-md --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
 
 ## References
 

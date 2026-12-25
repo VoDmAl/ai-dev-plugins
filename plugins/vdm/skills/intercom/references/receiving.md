@@ -214,7 +214,7 @@ copy's own file name.
 
 **One answer closing several briefs** names each of them in its text. `reply-to`
 holds one link, and intercom counts a brief as answered when **a letter from you
-to its sender names its slug** — measured on the store 2026-09-29, a third of the
+to its sender names its slug** or its path — measured on the store 2026-09-29, a third of the
 briefs that no `reply-to` pointed at had been answered in exactly that way.
 
 Where intercom sees a brief taken without its outcome, it says so:
@@ -228,7 +228,7 @@ Where intercom sees a brief taken without its outcome, it says so:
 - **`reply`** whose ball you hold yourself — an item `<you> — <what>`, under any
   name the directory knows you by — prints that item to write into your
   crystal's Next actions, unless an open item of a crystal here already holds
-  it: has its text, or names the letter you answer by its slug. An item that only says
+  it: has its text, or names the letter you answer by its slug or path. An item that only says
   "outcome to the sender" is ticked by the last reply: a ball that outlives it needs an
   item of its own. The letter goes to the sender's store and nothing in your repository
   reminds you. Field case (2026-10-23): a promise made in a reply was found
@@ -239,8 +239,12 @@ Where intercom sees a brief taken without its outcome, it says so:
   hold it. The home is every crystal here, whatever its status, and the files
   `comms.pending-paths` declares. A ball counts as held when the home has the
   item's text (the date after ⏰ does not matter), when it names the letter by
-  its slug — a crystal grown from it or citing it — or, for a brief, when its
-  outcome went back. Only letters picked up in the last 14 days are read. A
+  its slug or its path, `…/_done/<slug>.md` — a crystal grown from it or citing
+  it — or when your answer went back: a brief's outcome, or an answer to an
+  outcome. That answer is a letter of yours to its sender, later than it, that
+  names it; a question or a step for the user is none, and one that leaves a ball
+  with you closes it only once your home holds that ball. Only letters picked up
+  in the last 14 days are read. A
   ball that lives somewhere this does not read (an HQ's track, another
   project's file): `ball-home <letter> '<where>'` says so in the letter's own
   envelope, and it is named no more. Field case (HQ, 2026-10-27): of 19

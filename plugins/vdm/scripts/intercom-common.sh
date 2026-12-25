@@ -3531,23 +3531,55 @@ _intercom_naming() {
 # VDM_INTERCOM_HELD_DAYS narrows it for tests: a file's ctime cannot be set back.
 INTERCOM_HELD_BALL_DAYS="${VDM_INTERCOM_HELD_DAYS:-14}"
 
+# What stands before and after a letter's name where a text names it: a name is whole, not
+# part of a longer one. Its path is its name too — `<project>/_done/<slug>.md` — and so is a
+# name with the full stop of its sentence; `<slug>.1793580599.md`, `<slug>-outcome.md` and
+# the a.b of a.b.c are other names (letter-named-by-path). One rule for awk and for grep.
+_IC_NAME_HEAD='(^|[^A-Za-z0-9._-])'
+_IC_NAME_TAIL='([.]md)?[.]?([^A-Za-z0-9._-]|$)'
+
+# _intercom_named_in <slug> <list file> — those of the listed letters that name <slug>.
+_intercom_named_in() {
+  local re
+  re="${_IC_NAME_HEAD}$(printf '%s' "$1" | sed 's/\./\\./g')${_IC_NAME_TAIL}"
+  tr '\n' '\0' < "$2" | LC_ALL=C xargs -0 grep -lE -- "$re" 2>/dev/null
+}
+
 # intercom_outcome_sent <me> <sender> <slug> [<mine>] — a letter from <me> that
 # names <slug> lies in <sender>'s inbox or archive: the brief's outcome went back.
 # <mine> is a file listing <me>'s letters there, one path per line, when the
 # caller asks for many slugs of one sender (see _intercom_mine_in).
 intercom_outcome_sent() {
-  local me="$1" sender="$2" slug="$3" mine="${4:-}" re
-  re="$(printf '%s' "$slug" | sed 's/\./\\./g')"
-  re="(^|[^A-Za-z0-9._-])${re}([^A-Za-z0-9._-]|\$)"
+  local me="$1" sender="$2" slug="$3" mine="${4:-}"
   if [ -z "$mine" ]; then
     mine="$(_intercom_mktemp 2>/dev/null)" || return 1
     _intercom_mine_in "$me" "$sender" > "$mine"
-    tr '\n' '\0' < "$mine" | xargs -0 grep -lE -- "$re" 2>/dev/null | grep -q .
+    _intercom_named_in "$slug" "$mine" | grep -q .
     local rc=$?
     rm -f "$mine"
     return "$rc"
   fi
-  tr '\n' '\0' < "$mine" | xargs -0 grep -lE -- "$re" 2>/dev/null | grep -q .
+  _intercom_named_in "$slug" "$mine" | grep -q .
+}
+
+# _intercom_answers <slug> <created> <mine> <names> — what answers the outcome <slug> among
+# <mine>: a line "closed" and nothing after it when a letter there closes the balls it
+# left, else the answers that leave a ball here themselves, one path per line: each
+# closes it once the home holds its own ball. More is asked than of a brief's outcome:
+# naming the slug is not enough (the store, 2026-12-25: 145 balls of outcomes named by a
+# letter back). Three were named by a letter written BEFORE them, a request that gave its
+# answer a slug in advance; one by a step for the user (`ask:`); 25 by an answer that
+# leaves a ball here itself, written nowhere at home
+# (ball-answered-on-outcome-letter, DL #3).
+_intercom_answers() {
+  local since="$2" names="$4" f at
+  while IFS= read -r f; do
+    [ -z "$(intercom_fm_field "$f" ask)" ] || continue
+    at="$(intercom_fm_field "$f" created)"
+    if [ -n "$since" ] && [ -n "$at" ] && [[ "$at" < "$since" ]]; then continue; fi
+    if [ -z "$(_intercom_own_items "$names" "$f")" ]; then echo closed; return 0; fi
+    printf '%s\n' "$f"
+  done < <(_intercom_named_in "$1" "$3")
 }
 
 # _intercom_mine_in <me> <sender> — the letters from <me> in <sender>'s inbox and
@@ -3632,15 +3664,14 @@ _intercom_own_items() {
     }' "$@"
 }
 
-# word(s, w) for awk: the text names the letter w — as a whole name, not inside a longer
-# one. A full stop that ends a sentence is no part of a name.
+# word(s, w) for awk: the text names the letter w (_IC_NAME_HEAD, _IC_NAME_TAIL).
 _IC_AWK_WORD='
     function word(s, w,   p, off, b, a) {
       off = 0
       while ((p = index(substr(s, off + 1), w)) > 0) {
         p += off
-        b = (p == 1) ? "" : substr(s, p - 1, 1); a = substr(s, p + length(w), 2)
-        if (b !~ /[A-Za-z0-9._-]/ && a !~ /^([A-Za-z0-9_-]|[.][A-Za-z0-9._-])/) return 1
+        b = (p == 1) ? "" : substr(s, p - 1, 1); a = substr(s, p + length(w), 5)
+        if (b ~ /^'"$_IC_NAME_HEAD"'$/ && a ~ /^'"$_IC_NAME_TAIL"'/) return 1
         off = p
       }
       return 0
@@ -3664,27 +3695,39 @@ _intercom_names_any() {
 # A letter's balls are held when the home names the letter by its slug — the
 # envelope's, since the file is renamed on its way: a clash in the archive stamps it,
 # sync suffixes it (letter-back-after-archive, DL #2) — or by the file's name: a
-# crystal grown from it, or one that cites it — or, for a brief, when its outcome
-# went back: measured on this repository's archive 2026-11-01, text alone named
-# twelve balls, nearly all of briefs long closed by outcomes or held by crystals
-# in their own words. Otherwise an item counts as held when the home has its text;
+# crystal grown from it, or one that cites it — or when the answer went back: a brief's
+# outcome, or an answer to an outcome (_intercom_answers). Measured on this
+# repository's archive 2026-11-01, text alone named twelve balls, nearly all of
+# briefs long closed by outcomes or held by crystals in their own words. Otherwise an item counts as held when the home has its text;
 # the date after ⏰ is not matched, so an item rewritten with another date counts.
 # The dear checks run only for a letter with a ball left.
 _intercom_balls_left() {
   local id="$1" home="$2" names="$3"; shift 3
-  local f from rto what slug name cur="" curfrom="" currto="" curslug="" left="" cache mine
+  local f from rto what slug name cur="" curfrom="" currto="" curslug="" left="" cache mine k=0
   cache="$(_intercom_mktemp -d 2>/dev/null)" || return 0
   _ic_flush_letter() {
+    local n ans all=""
     [ -n "$cur" ] && [ -n "$left" ] || return 0
     name="$(basename "$cur" .md)"
-    if [ -n "$curfrom" ] && [ "$curfrom" != "$id" ] && [ "$currto" = "-" ]; then
+    if [ -n "$curfrom" ] && [ "$curfrom" != "$id" ]; then
       # One listing of this agent's letters per sender, however many briefs.
-      mine="$cache/$(printf '%s' "$curfrom" | tr -c 'A-Za-z0-9._-' '_')"
+      mine="$cache/mine.$(printf '%s' "$curfrom" | tr -c 'A-Za-z0-9._-' '_')"
       [ -f "$mine" ] || _intercom_mine_in "$id" "$curfrom" > "$mine"
-      intercom_outcome_sent "$id" "$curfrom" "$curslug" "$mine" && return 0
-      [ "$name" = "$curslug" ] || ! intercom_outcome_sent "$id" "$curfrom" "$name" "$mine" || return 0
+      for n in "$curslug" "$name"; do
+        if [ "$currto" = "-" ]; then
+          intercom_outcome_sent "$id" "$curfrom" "$n" "$mine" && return 0
+        else
+          ans="$(_intercom_answers "$n" "$(intercom_fm_field "$cur" created)" "$mine" "$names")"
+          # A "closed" after other answers needs no case: no letter is called that, so
+          # it is never among the answers still open.
+          [ "$ans" != closed ] || return 0
+          [ -z "$ans" ] || all="${all}${ans}"$'\n'
+        fi
+        [ "$name" != "$curslug" ] || break
+      done
     fi
-    printf '%s' "$left"
+    [ -z "$all" ] || printf '%s' "$all" > "$cache/answers.$k"
+    printf '%s' "$left" > "$cache/left.$k"; k=$((k + 1))
   }
   # The home is held in memory by one awk, and every item and every letter's slug
   # is looked up there: a grep over the 1.3 MB per item and per letter was most of
@@ -3703,6 +3746,15 @@ _intercom_balls_left() {
       print
     }')
   _ic_flush_letter
+  # The answers that leave a ball here are looked up in the home together: one more
+  # reading of it, not one per answer (11 MB of crystals, 2026-12-25: 4.0 s of a start).
+  # They are this agent's own letters, so no answer is sought for them in turn.
+  local answers=() i
+  while IFS= read -r f; do answers+=("$f"); done < <(cat "$cache"/answers.* 2>/dev/null | sort -u)
+  [ ${#answers[@]} -eq 0 ] || ( _intercom_balls_left "$id" "$home" "$names" "${answers[@]}" ) | cut -f1 | sort -u > "$cache/open"
+  for ((i = 0; i < k; i++)); do
+    [ -f "$cache/answers.$i" ] && grep -qvxFf "$cache/open" "$cache/answers.$i" || cat "$cache/left.$i"
+  done
   rm -rf "$cache"
 }
 
