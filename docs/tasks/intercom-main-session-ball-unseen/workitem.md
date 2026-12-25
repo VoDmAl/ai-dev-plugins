@@ -2,7 +2,7 @@
 title: "intercom: мяч, отданный основной сессии своего проекта, до неё доходит"
 slug: intercom-main-session-ball-unseen
 description: "Сессия intercom не отправляет итог с мячом основной сессии, пока о нём не сказано владельцу"
-status: in-progress
+status: dormant
 session-type: short-bug
 created: 2026-12-25
 last-updated: 2026-12-25
@@ -105,7 +105,7 @@ relates-to:
 - [x] Замер после: сколько остановлено, сколько зря — DL #4
 - [x] Эвал: случай «ответ с мячом основной сессии» — `evals/intercom/reply-main-session-ball`, DL #4
 - [x] Выпуск: версия, marketplace, changelog, suite.md, queue.md, справка intercom — vdm 2.108.0
-- [ ] Outcome to агенту контента: `intercom reply intercom-main-session-ball-unseen …`
+- [x] Outcome to агенту контента — ушёл 2026-12-25, `intercom-main-session-ball-unseen-outcome`
 - [ ] Sidetrack #1 (следующий шаг очереди, где меняется линтер): решить про `when: основная сессия` в линтере кристаллов
 
 ## References
