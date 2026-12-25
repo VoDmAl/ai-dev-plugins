@@ -53,6 +53,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import comms_frontmatter as fmmod  # noqa: E402
+from comms_store import unreachable  # noqa: E402
 
 ROOT_ENV = "VDM_LETTER_VERSIONS_ROOT"
 LETTER = re.compile(r"/comms/[^/]*-out\.md$")
@@ -356,7 +357,7 @@ def save(path, how, payload=None, command=None, data=None):
             json.dump(meta, fh, ensure_ascii=False, indent=1)
         os.replace(tmp, name + ".json")
     except OSError as err:
-        return "%s: %s" % (folder, err.strerror or err)
+        return "%s: %s" % (folder, unreachable(folder) or err.strerror or err)
     return None
 
 

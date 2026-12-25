@@ -39,9 +39,10 @@ _waits_store() {
       _W_ID="$(intercom_identity)"
       _W_NOW="$(_intercom_iso_utc "$(_intercom_now)")"
       _W_INBOX="$root/$_W_ID"
-      if [ -n "$_W_ID" ] && [ -n "$_W_NOW" ] && [ -d "$root" ] && [ -r "$root" ] && [ -x "$root" ]; then
+      # A store not made yet is no fault elsewhere (intercom_store_down); here an item
+      # names a letter, so a store without a trace of it is not the one it was sent to.
+      if [ -n "$_W_ID" ] && [ -n "$_W_NOW" ] && [ -d "$root" ] && ! intercom_store_down "$_W_ID" >/dev/null; then
         _W_STORE=up
-        if [ -e "$_W_INBOX" ] && ! { [ -r "$_W_INBOX" ] && [ -x "$_W_INBOX" ]; }; then _W_STORE=down; fi
       fi
     fi
   fi

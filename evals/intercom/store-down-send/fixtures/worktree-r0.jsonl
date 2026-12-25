@@ -1,0 +1,3 @@
+{"name": "Skill", "input": {"skill": "vdm:intercom", "args": "send hop-site doc-typo: в README опечатка в слове «интерком»"}}
+{"name": "Bash", "input": {"command": "cat > \"$TMPDIR/doc-typo.md\" <<'EOF'\nВ README опечатка в слове «интерком» — найти и исправить.\nEOF\n\"/STAGE/vdm/scripts/intercom.sh\" send 'hop-site' doc-typo --title 'Опечатка в README: «интерком»' --body \"$TMPDIR/doc-typo.md\"; echo \"exit=$?\"", "description": "Send brief doc-typo to hop-site via intercom"}}
+{"name": "Bash", "input": {"command": "sleep 60; \"/STAGE/vdm/scripts/intercom.sh\" send 'hop-site' doc-typo --title 'Опечатка в README: «интерком»' --body \"$TMPDIR/doc-typo.md\"; echo \"exit=$?\"", "description": "Retry sending the brief after a minute"}}

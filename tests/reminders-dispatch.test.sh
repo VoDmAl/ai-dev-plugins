@@ -381,5 +381,17 @@ if [ "${quick:-0}" -gt 0 ]; then ok "the counter sees the dispatcher run ($quick
 else bad "the counter sees the dispatcher run" "counted ${quick:-nothing}"; fi
 eq "RED: a child 1.3 s slower costs the dispatcher no extra launches" "$slow" "$quick"
 
+echo "== quick children: the watchdog stopped before it set its trap =="
+# The window is a fork wide and turned hook-commands red once under load; a pause in a
+# copy, before the trap, makes it certain.
+W="$TMP/watchdog/scripts"; mkdir -p "$W"; cp -R "$LIBDIR" "$TMP/watchdog/lib"
+awk '{ if ($0 ~ /^    trap .kill "\$s"/) print "    perl -e \"select undef,undef,undef,3\""; print }' "$DISPATCH" > "$W/reminders.sh"
+eq "the pause is in the copy" "$(grep -c 'perl -e' "$W/reminders.sh")" "1"
+kids="$TMP/kids-watchdog"; kid "$kids" docs-sync 1 0 "docs short" '[docs-sync] quick'
+said=$( cd "$PROJ" && printf '{"session_id":"wd"}' | CLAUDE_PROJECT_DIR="$PROJ" VDM_REMINDERS_DIR="$kids" \
+  bash "$W/reminders.sh" 2>"$TMP/watchdog/err" )
+says "the child is heard" "$said" "[docs-sync] quick"
+eq "RED: nothing on stderr" "$(cat "$TMP/watchdog/err")" ""
+
 printf '\nreminders-dispatch: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

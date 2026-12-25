@@ -151,6 +151,9 @@ if [ -n "$pids" ]; then
   # shellcheck disable=SC2086
   wait $pids 2>/dev/null
   kill "$watchdog" 2>/dev/null
+  # Reaped here: stopped before its trap was set, it is a job killed by a signal, and
+  # under `set -m` this shell reports that on stderr at its next command.
+  wait "$watchdog" 2>/dev/null
   if [ "$timed_out" = 1 ]; then
     for pid in $(jobs -rp); do
       _stop_groups "$pid"

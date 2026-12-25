@@ -57,6 +57,22 @@ case "$PWD" in
   "$HOME"|"/") intercom_registry_repair 2>/dev/null; exit 0 ;;
 esac
 
+# (0) A store that is not there is not an empty one: nothing below can be asked of it.
+# «Registration INCOMPLETE … register before other work» was what a session got that
+# started before the store's volume was up (crystal vdm-store-unreachable). The first
+# words stay as they are: a sender elsewhere reads the machine from them.
+id="$(intercom_identity 2>/dev/null)"
+if [ -n "$id" ] && down="$(intercom_store_down "$id")"; then
+  msg="[intercom] 🪪 You are \`${id}\` on \`$(_intercom_machine_name)\`$(intercom_vdx_host_mark)$(intercom_by_mark "$(printf '%s' "$payload" | jq -r '.source // empty' 2>/dev/null)"). ⚠ The letter store is unavailable: ${down}. Letters, the directory of agents and this project's registration were NOT checked — not an empty inbox, not a missing registration: register nothing, and do not say there is no mail. Its volume may still be coming up; /vdm:intercom check says when it is back."
+  if intercom_mail_session; then
+    msg="${msg}
+📮 Intercom session of \`${id}\`: the inbox is your work, and it cannot be read yet. Do not end this session: wait a minute (a \`sleep 60\` in the background), then /vdm:intercom check again, for up to ten minutes. Still unavailable — say so with the path above as your last message, and leave the session open."
+  fi
+  intercom_down_note "$own_sid"
+  jq -c -n --arg c "$msg" '{hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:$c}}'
+  exit 0
+fi
+
 # (1) Mechanical registration — idempotent, deterministic, no LLM involved.
 # Implicit, like `check` and `send`: this session was opened here, which says
 # nothing about whether here is a project.

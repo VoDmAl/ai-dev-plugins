@@ -149,7 +149,7 @@ for p in "${plugins[@]}"; do
           ok "$label [$mode] behaves as from a plain root"
         else
           bad "$label [$mode] behaves as from a plain root" \
-              "exit $RC vs $base_rc; stdout/stderr $( [ "$OUT$ERR" = "$base_out$base_err" ] && echo equal || echo differ)"
+              "exit $RC vs $base_rc; stdout/stderr $( [ "$OUT$ERR" = "$base_out$base_err" ] && echo equal || { echo differ; diff <(printf '%s\n' "$base_out$base_err") <(printf '%s\n' "$OUT$ERR") | cut -c1-300 | head -6; })"
         fi
       done
     done < <(payloads "$ev")

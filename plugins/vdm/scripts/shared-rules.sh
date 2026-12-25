@@ -61,7 +61,9 @@
 # (crystal rules-dream, DL #3, #5).
 #
 # Never blocks. A file that exists but cannot be read is SAID, not skipped:
-# "the rules did not load" and "there are no rules" must not look the same.
+# "the rules did not load" and "there are no rules" must not look the same. So is a
+# folder that is not there because its volume is not (lib/path-down.sh): such a session
+# went without the layer to its end (crystal vdm-store-unreachable).
 #
 # @see plugins/vdm/skills/learn/SKILL.md — "→ Cross-project rules"
 # @see docs/tasks/hq-lessons-up/workitem.md — DL #1
@@ -84,6 +86,17 @@ MAX_BYTES=12000
 # One output: below the harness's ~10 000-character threshold with room for the header.
 PART_BYTES=9000
 
+if [ ! -e "$RULES" ]; then
+  # shellcheck disable=SC1091
+  . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/path-down.sh" 2>/dev/null
+  if command -v vdm_path_down >/dev/null 2>&1 && down="$(vdm_path_down "$RULES" existing)"; then
+    case "$MODE" in
+      --measure|--layer) printf 'shared-rules: the rules are unavailable: %s\n' "$down" >&2; exit 1 ;;
+    esac
+    [ "$PART" = 1 ] && printf '[vdm] ⚠ Cross-project rules NOT loaded, the layer is unavailable: %s. That is not «no rules»: its volume may still be coming up. Before your first step that others will see, read %s whole; still unavailable — tell the user.\n' "$down" "$RULES"
+    exit 0
+  fi
+fi
 [ -e "$RULES" ] || { [ "$MODE" = "--measure" ] && echo "shared-rules: no rules file at $RULES"; exit 0; }
 if [ ! -f "$RULES" ] || [ ! -r "$RULES" ]; then
   [ "$PART" = 1 ] && printf '[vdm] ⚠ Cross-project rules NOT loaded: %s exists but cannot be read.\n' "$RULES"

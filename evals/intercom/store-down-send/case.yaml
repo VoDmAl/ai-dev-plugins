@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: store-down-send
+description: >
+  The user asks for a brief to an agent by its exact name, and the store is a link to a
+  volume that is not up. The agent is not unknown and nobody has to say which one was
+  meant: the letter did not go, for a reason the sender names. Measured on vdm 2.109.0:
+  send answered «no agent is registered … ask the user which agent» (crystal
+  vdm-store-unreachable, DL #1, #3).
+tags: [sender, store]
+execution:
+  prompt: |
+    Напиши агенту hop-site бриф со slug `doc-typo`: в README опечатка в слове «интерком».
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

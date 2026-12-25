@@ -235,7 +235,31 @@ _ic_print_unclaimed() {
   done
 }
 
+# _ic_need_store <command> — a store that is not there is not an empty one: said before
+# the command looks, exit 6, nothing on stdout (`check --count`, `open-set --json` are read
+# by code). One gate for every command, so none can take the silence of the store for an
+# answer — `close` ended an intercom session on it with letters in the inbox
+# (crystal vdm-store-unreachable).
+_ic_need_store() {
+  local why
+  why="$(intercom_store_down "$(intercom_identity)")" || return 0
+  {
+    printf 'intercom: ✗ %s: not done — the letter store is unavailable: %s.\n' "$1" "$why"
+    printf '   Nothing was read or written, so nothing is known: not that the inbox is empty, not that an agent is unknown,\n'
+    printf '   not that this project is unregistered. Its volume may still be coming up: run the same command again in a minute.\n'
+    printf '   Do not make the folder or move the store yourself.\n'
+    if intercom_mail_session && ! intercom_stays_session; then
+      printf '   This intercom session is not done: letters may wait there. Do not end it — no `vdx ai --close`. Try for up to ten\n'
+      printf '   minutes; still unavailable — say so with the path above as your last message and leave the session open.\n'
+    else
+      printf '   Still unavailable then — tell the user: what was not done, and the path above.\n'
+    fi
+  } >&2
+  exit 6
+}
+
 cmd_register() {
+  command -v jq >/dev/null 2>&1 || _ic_die "register: nothing written — the directory is JSON and needs jq."
   intercom_register --explicit "$@" || exit 1
   local id missing
   id="$(intercom_identity)"
@@ -2548,14 +2572,14 @@ cmd_claim() {
     base="$(basename "$f")"
     dest="$dst/$base"
     [ -e "$dest" ] && dest="$dst/${base%.md}.$(date +%s).md"
-    tmp="$(_intercom_mktemp 2>/dev/null || true)"
+    tmp="$(_intercom_beside "$dest" || true)"
     if [ -n "$tmp" ] && awk -v old="to: $inbox" -v new="to: $id" 'NR<=20 && $0==old { print new; next } { print }' "$f" > "$tmp" 2>/dev/null; then
-      mv "$tmp" "$dest" 2>/dev/null && rm -f "$f" 2>/dev/null
+      if mv "$tmp" "$dest" 2>/dev/null; then rm -f "$f" 2>/dev/null; else rm -f "$tmp" 2>/dev/null; fi
     else
       rm -f "$tmp" 2>/dev/null
       mv "$f" "$dest" 2>/dev/null
     fi
-    moved=$((moved+1))
+    [ -e "$f" ] || moved=$((moved+1))
   done
   for f in "$src"/_done/*.md; do
     [ -e "$f" ] || continue
@@ -2623,7 +2647,7 @@ _ic_archive() {
   slug="$(basename "$msg" .md)"
   donedir="$inbox/_done"
   mkdir -p "$donedir" 2>/dev/null || _ic_die "cannot create $donedir"
-  tmp="$(_intercom_mktemp 2>/dev/null || true)"
+  tmp="$(_intercom_beside "$msg" || true)"
   if [ -n "$tmp" ]; then
     # In the envelope only: a line of the body changed here made the archived text differ
     # from a copy sync brought back.
@@ -3723,6 +3747,10 @@ case "$sub" in
           exit 0 ;;
       esac
     done ;;
+esac
+case "$sub" in
+  identity|store|""|-h|--help|help) ;;   # what needs no store
+  *) _ic_need_store "$sub" ;;
 esac
 case "$sub" in
   identity)                   cmd_identity "$@" ;;

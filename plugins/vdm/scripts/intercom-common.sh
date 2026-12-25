@@ -29,6 +29,8 @@ _INTERCOM_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$_INTERCOM_LIB_DIR/../lib/config-read.sh" 2>/dev/null || true
 # shellcheck disable=SC1091
 . "$_INTERCOM_LIB_DIR/../lib/hq-session.sh" 2>/dev/null || true
+# shellcheck disable=SC1091
+. "$_INTERCOM_LIB_DIR/../lib/path-down.sh" 2>/dev/null || true
 
 # The kind of a session — intercom, HQ, focused — is vdx's to say, in VDX_*. The
 # plugin's eval harness (`claude plugin eval`) passes a run only variables named
@@ -45,8 +47,36 @@ _INTERCOM_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # sandbox may close: under `claude plugin eval` every write of intercom — take,
 # reply, register — failed there with "Operation not permitted" (2026-12-02,
 # intercom-skill-weight). Some call sites already passed a template; now all do.
+# For what stays outside the store; what is moved into it is written beside its place
+# (_intercom_beside).
 _intercom_mktemp() {
   if [ "${1:-}" = -d ]; then mktemp -d "${TMPDIR:-/tmp}/intercom.XXXXXX"; else mktemp "${TMPDIR:-/tmp}/intercom.XXXXXX"; fi
+}
+
+# _intercom_beside <file> — a temporary file in the folder of the file it will replace:
+# `mv` is a rename only within one volume, and the store may lie on another than $TMPDIR,
+# where it becomes a copy over a file others read (crystal vdm-store-unreachable).
+# The name begins with a dot and has no `.md` or `.json` at its end: no reader of an
+# inbox or of the registry takes it. One left by a run cut short travels with the store
+# to every machine, holds nothing its letter or entry does not, and goes at the next
+# write into the same folder an hour later.
+_intercom_beside() {
+  local d="${1%/*}" t
+  for t in "$d"/.intercom-tmp.*; do
+    [ -e "$t" ] || break
+    find "$d" -maxdepth 1 -name '.intercom-tmp.*' -mmin +60 -exec rm -f {} + 2>/dev/null
+    break
+  done
+  mktemp "$d/.intercom-tmp.XXXXXX" 2>/dev/null
+}
+
+# _intercom_replace <file> <text> — the file becomes that text, whole or not at all.
+_intercom_replace() {
+  local tmp
+  tmp="$(_intercom_beside "$1")" && [ -n "$tmp" ] || return 1
+  printf '%s\n' "$2" > "$tmp" 2>/dev/null && mv -f "$tmp" "$1" 2>/dev/null && return 0
+  rm -f "$tmp" 2>/dev/null
+  return 1
 }
 
 # ---------------------------------------------------------------------------
@@ -80,6 +110,21 @@ intercom_store_root() {
 intercom_sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
 intercom_registry_dir() { printf '%s/_registry' "$(intercom_store_root)"; }
+
+# intercom_store_down [<identity>] — prints why the store cannot be read now, and fails
+# when it can: its root, its registry and that agent's inbox. Every reader asks before it
+# takes what it did not find for what is not there. A new machine's store, not made yet,
+# is not down (lib/path-down.sh).
+intercom_store_down() {
+  local root d
+  command -v vdm_path_down >/dev/null 2>&1 || return 1
+  root="$(intercom_store_root)"
+  vdm_path_down "$root" && return 0
+  for d in "$root/_registry" ${1:+"$root/$1"}; do
+    vdm_path_down "$d" existing && return 0
+  done
+  return 1
+}
 
 # ---------------------------------------------------------------------------
 # Identity resolution (DL #4): config override → git remote slug → basename.
@@ -438,20 +483,15 @@ intercom_registry_get() {
 # the home directory at a session start, a bare directory. An entry with nothing to
 # drop is not written.
 intercom_registry_repair() {
-  local id="${1:-}" rf tmp
+  local id="${1:-}" rf new
   command -v jq >/dev/null 2>&1 || return 0
   [ -n "$id" ] || id="$(intercom_identity)"
   rf="$(intercom_registry_file "$id")"
   [ -f "$rf" ] || return 0
-  tmp="$(_intercom_mktemp 2>/dev/null)" || return 0
-  if jq --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$_INTERCOM_JQ_PATHS"'
+  new="$(jq --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$_INTERCOM_JQ_PATHS"'
       abs_paths as $ok
       | if $ok == (.paths // []) then empty else .paths = $ok | .updated = $now end
-    ' "$rf" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
-    mv "$tmp" "$rf" 2>/dev/null || rm -f "$tmp" 2>/dev/null
-  else
-    rm -f "$tmp" 2>/dev/null
-  fi
+    ' "$rf" 2>/dev/null)" && [ -n "$new" ] && _intercom_replace "$rf" "$new"
   return 0
 }
 
@@ -608,9 +648,15 @@ intercom_register() {
     return 1
   fi
 
-  local regdir regfile url top basename_alias ownerrepo now tmp base aliasjson namesjson
+  # A registration that rides along fails in silence; one that was asked for says so.
+  _intercom_not_registered() {
+    [ "$implicit" -eq 0 ] || return 0
+    printf 'intercom: ✗ not registered — cannot read or write its entry in %s\n' "$regdir" >&2
+    return 1
+  }
+  local regdir regfile url top basename_alias ownerrepo now new base aliasjson namesjson
   regdir="$(intercom_registry_dir)"
-  mkdir -p "$regdir" 2>/dev/null || return 0
+  mkdir -p "$regdir" 2>/dev/null || { _intercom_not_registered; return $?; }
   regfile="$regdir/$id.json"
   url="$(intercom_remote_url)"
 
@@ -719,7 +765,6 @@ intercom_register() {
   fi
 
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
-  tmp="$(_intercom_mktemp 2>/dev/null)" || return 0
   base='{}'
   [ -f "$regfile" ] && base="$(cat "$regfile" 2>/dev/null || echo '{}')"
   # An entry that would change in nothing but its stamp is left alone: the jq
@@ -728,7 +773,7 @@ intercom_register() {
   # to, and rewriting an unchanged entry was how two machines came to edit one
   # file at once (see _intercom_registry_files). `.updated` is therefore the
   # time of the last change, which is all its name ever claimed.
-  if printf '%s' "$base" | jq \
+  new="$(printf '%s' "$base" | jq \
       --arg id "$id" \
       --arg remote "$url" \
       --arg path "$checkout" \
@@ -749,11 +794,15 @@ intercom_register() {
       | .paths       = ((abs_paths + (if $path == "" then [] else [$path] end)) | uniq_ord)
       | (if ($newroles | length) > 0 then .roles = (((.roles // []) + $newroles) | uniq_ord) else . end)
       | if del(.updated) == ($old | del(.updated)) then empty else .updated = $now end
-    ' > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
-    mv "$tmp" "$regfile" 2>/dev/null || rm -f "$tmp" 2>/dev/null
-  else
-    rm -f "$tmp" 2>/dev/null
-  fi
+    ' 2>/dev/null)" || { _intercom_not_registered; return $?; }
+  [ -z "$new" ] || _intercom_replace "$regfile" "$new" || { _intercom_not_registered; return $?; }
+}
+
+# _intercom_entry_put <entry> <text> — an edited entry in its place, or a word that it is not.
+_intercom_entry_put() {
+  _intercom_replace "$1" "$2" && return 0
+  printf 'intercom: ✗ nothing written — cannot write %s\n' "$1" >&2
+  return 1
 }
 
 # Edit the human names of a registration (own by default, or --for <identity>).
@@ -797,21 +846,17 @@ intercom_names_edit() {
     done
   fi
 
-  local namesjson tmp now
+  local namesjson new now
   namesjson="$(printf '%s\n' "${names[@]}" | jq -R . | jq -s . 2>/dev/null || echo '[]')"
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
-  tmp="$(_intercom_mktemp 2>/dev/null)" || return 1
   local prog
   case "$op" in
     add) prog="$_INTERCOM_JQ_UNIQ"'.names = (((.names // []) + $n) | uniq_ord) | .updated = $now' ;;
     rm)  prog="$_INTERCOM_JQ_FOLD"' ($n | map(fold)) as $drop | .names = ((.names // []) | map(select((fold) as $f | ($drop | index($f)) == null))) | .updated = $now' ;;
-    *)   rm -f "$tmp"; printf 'intercom: names: unknown op "%s" (add|rm).\n' "$op" >&2; return 1 ;;
+    *)   printf 'intercom: names: unknown op "%s" (add|rm).\n' "$op" >&2; return 1 ;;
   esac
-  if jq --argjson n "$namesjson" --arg now "$now" "$prog" "$rf" > "$tmp" 2>/dev/null; then
-    mv "$tmp" "$rf" 2>/dev/null || { rm -f "$tmp"; return 1; }
-  else
-    rm -f "$tmp"; return 1
-  fi
+  new="$(jq --argjson n "$namesjson" --arg now "$now" "$prog" "$rf" 2>/dev/null)" && [ -n "$new" ] || return 1
+  _intercom_entry_put "$rf" "$new"
 }
 
 # intercom_filed_but_pending
@@ -931,14 +976,10 @@ intercom_describe_edit() {
     return 1
   fi
 
-  local tmp now
+  local new now
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
-  tmp="$(_intercom_mktemp 2>/dev/null)" || return 1
-  if jq --arg d "$desc" --arg now "$now" '.description = $d | .updated = $now' "$rf" > "$tmp" 2>/dev/null; then
-    mv "$tmp" "$rf" 2>/dev/null || { rm -f "$tmp"; return 1; }
-  else
-    rm -f "$tmp"; return 1
-  fi
+  new="$(jq --arg d "$desc" --arg now "$now" '.description = $d | .updated = $now' "$rf" 2>/dev/null)" && [ -n "$new" ] || return 1
+  _intercom_entry_put "$rf" "$new"
 }
 
 # ---------------------------------------------------------------------------
@@ -1044,7 +1085,7 @@ intercom_roles_edit() {
       _intercom_role_free "$r" "$id" || return 1
     fi
   done
-  local rolesjson tmp now prog
+  local rolesjson new now prog
   rolesjson="$(printf '%s\n' "${roles[@]}" | jq -R . | jq -s . 2>/dev/null || echo '[]')"
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
   case "$op" in
@@ -1052,17 +1093,9 @@ intercom_roles_edit() {
     rm)  prog='.roles = ((.roles // []) | map(select(. as $x | ($r | index($x)) == null)))
                | if (.roles | length) == 0 then del(.roles) else . end' ;;
   esac
-  tmp="$(_intercom_mktemp 2>/dev/null)" || return 1
   # Same rule as intercom_register: an entry that would not change is not written.
-  if jq --argjson r "$rolesjson" --arg now "$now" '. as $old | '"$prog"' | if . == $old then empty else .updated = $now end' "$rf" > "$tmp" 2>/dev/null; then
-    if [ -s "$tmp" ]; then
-      mv "$tmp" "$rf" 2>/dev/null || { rm -f "$tmp"; return 1; }
-    else
-      rm -f "$tmp"
-    fi
-  else
-    rm -f "$tmp"; return 1
-  fi
+  new="$(jq --argjson r "$rolesjson" --arg now "$now" '. as $old | '"$prog"' | if . == $old then empty else .updated = $now end' "$rf" 2>/dev/null)" || return 1
+  [ -z "$new" ] || _intercom_entry_put "$rf" "$new"
 }
 
 # intercom_unregister <identity> [--force]
@@ -2066,6 +2099,27 @@ intercom_private_dir() {
 # context as a sentence of ours is printed only when it passes this.
 intercom_plain_name() {
   [ -n "$1" ] && [ "${#1}" -le 120 ] && case "$1" in *[!A-Za-z0-9._-]*|[._-]*) false ;; esac
+}
+
+# intercom_down_told <sessionId> [forget] — this session was told that the store is
+# unavailable; `forget` once it is back. Kept with the letters it was told of; no letter's
+# name holds a colon.
+intercom_down_told() {
+  local seen line rest=""
+  seen="$(intercom_arrivals_seen "$1")"
+  [ -f "$seen" ] && [ -O "$seen" ] || return 1
+  case $'\n'"$(<"$seen")"$'\n' in *$'\nstore:down\n'*) ;; *) return 1 ;; esac
+  [ "${2:-}" = forget ] || return 0
+  while IFS= read -r line; do [ "$line" = store:down ] || rest="$rest$line"$'\n'; done < "$seen"
+  printf '%s' "$rest" > "$seen" 2>/dev/null
+}
+
+# intercom_down_note <sessionId> — remember that it was; fails where nothing can be kept.
+intercom_down_note() {
+  local seen
+  _intercom_sid_ok "$1" || return 1
+  seen="$(intercom_arrivals_seen "$1")"
+  intercom_private_dir "${seen%/*}" && printf 'store:down\n' >> "$seen" 2>/dev/null
 }
 
 # intercom_midturn_listens <sessionId> — that session runs the mid-turn hook. The

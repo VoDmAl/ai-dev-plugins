@@ -19,6 +19,30 @@ runs these scripts (Claude Code, Qwen Code, …) resolves the same store, so the
 mailbox is shared across harnesses out of the box. (An env / global-config
 *override* lives under `~/.claude/` and is therefore Claude-scoped.)
 
+### When the store cannot be reached
+
+The store, or `~/.claude/vdm` above it, may be a link to a folder on another volume, and
+the volume may not be up: just after a login, or with the disk unplugged. What is not
+found there is not known to be absent, so nothing is concluded from it:
+
+- every command that needs the store prints `<command>: not done — the letter store is
+  unavailable: <path and where its link leads>`, exits 6 and puts nothing on stdout.
+  `check` does not say «no messages», `send` does not call an agent unknown, `register`
+  does not say registered, `close` does not end an intercom session;
+- the session-start line says the same instead of asking to register; the prompt
+  reminder says it once to a session the store left meanwhile, and once that it is back;
+- a bare `vdx ai --close` from a session nobody sits at is refused once.
+
+Run the command again in a minute; still unavailable — tell the user the path. An
+intercom session tries for up to ten minutes and stays open. Do not make the folder
+yourself. A new machine is not this case: a store nobody has made yet is made by its
+first writer. Two things are not recognised: a read that hangs in the kernel, and a
+mount point left behind as an ordinary empty folder.
+
+What a command moves into the store it writes in the same folder first, as
+`.intercom-tmp.*`: no reader takes that name, and one left by a run cut short is
+removed by a later write into that folder, once it is an hour old.
+
 ## Identity resolution
 
 The current project's canonical identity resolves as (DL #4, #7):

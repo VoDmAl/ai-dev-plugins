@@ -14,7 +14,8 @@ left (`letters` § 9): the last step of `diff` is what the owner changed in the
 mail client, and the steps before it, each after its turn, what they asked for
 in the conversation — the lines of the project's journal of cuts.
 
-Exit: 0 · 1 no versions kept for this letter · 2 bad arguments.
+Exit: 0 · 1 no versions kept for this letter · 2 bad arguments · 3 the folder of
+the versions cannot be reached, so whether any were kept is not known.
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import comms_versions as vermod  # noqa: E402
+from comms_store import unreachable  # noqa: E402
 
 RESCUED = "index.md"
 
@@ -151,6 +153,11 @@ def main(argv):
     path = os.path.abspath(args.letter)
     if args.cmd == "where":
         return cmd_where(path)
+    why = unreachable(vermod.letter_dir(path))
+    if why:
+        print("the kept versions are unavailable: %s — whether this letter has any is not known" % why,
+              file=sys.stderr)
+        return 3
     if args.cmd == "list":
         return cmd_list(path)
     return cmd_diff(path, args.a, args.b)

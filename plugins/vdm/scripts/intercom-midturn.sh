@@ -71,6 +71,30 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 id="$(intercom_identity 2>/dev/null)"
 [ -n "$id" ] || exit 0
+
+# unattended — whose turn this is: an intercom session's, or one nobody sits at.
+unattended() {
+  local by stays
+  ! intercom_mail_session || return 0
+  by="$(_intercom_tmux_option "${TMUX:-}" "${TMUX_PANE:-}" @vdx_by)"
+  case "${by//[[:space:]]/}" in ''|*[!a-z]*) return 1 ;; esac
+  stays="$(_intercom_tmux_option "${TMUX:-}" "${TMUX_PANE:-}" @vdx_stays)"
+  [ "${stays//[[:space:]]/}" != 1 ]
+}
+
+# The store is not there: nothing to look at, and the stamp stays as it was — moved, it
+# would pass over what came meanwhile once the store is back. The turn is not told: the
+# start line and the reminder say it. A close is held once: whether a letter waits for
+# this session is not known, and afterwards there is nobody to tell.
+if down="$(intercom_store_down "$id")"; then
+  [ -n "$closing" ] && [ "$(vdm_config_read intercom arrival-line true)" = true ] && unattended || exit 0
+  seen="$(intercom_arrivals_seen "$sid")"
+  intercom_private_dir "${seen%/*}" && ! grep -qxF close:store:down "$seen" 2>/dev/null || exit 0
+  printf 'close:store:down\n' >> "$seen" 2>/dev/null || exit 0
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' \
+    "[intercom] ⚠ Not closing yet — the letter store is unavailable: $(_vdm_json_escape "$down"). Whether a letter for this session waits there is not known. Wait a minute, run /vdm:intercom check, then close. The close is refused once for this."
+  exit 0
+fi
 inbox="$(intercom_inbox_dir "$id")"
 stamp="$(intercom_midturn_stamp "$sid")"
 # Before the look, so a letter that lands during it is newer than the stamp.
@@ -120,13 +144,7 @@ trap '[ -z "$lost" ] || say "$lost"' EXIT
 
 [ "$(vdm_config_read intercom arrival-line true)" = true ] || exit 0
 
-# Whose turn this is: an intercom session's, or one nobody sits at.
-if ! intercom_mail_session; then
-  by="$(_intercom_tmux_option "${TMUX:-}" "${TMUX_PANE:-}" @vdx_by)"
-  case "${by//[[:space:]]/}" in ''|*[!a-z]*) exit 0 ;; esac
-  stays="$(_intercom_tmux_option "${TMUX:-}" "${TMUX_PANE:-}" @vdx_stays)"
-  [ "${stays//[[:space:]]/}" != 1 ] || exit 0
-fi
+unattended || exit 0
 
 intercom_private_dir "${seen%/*}" || exit 0
 known=""

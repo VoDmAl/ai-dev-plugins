@@ -48,6 +48,16 @@ FACTS="$LIVE"
 [ "$MODE" = "--measure" ] && [ -n "${2:-}" ] && FACTS="$2"
 MAX_BYTES=2000
 
+if [ ! -e "$FACTS" ]; then
+  # Not there because its volume is not: said, as for the rules (lib/path-down.sh).
+  # shellcheck disable=SC1091
+  . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/path-down.sh" 2>/dev/null
+  if command -v vdm_path_down >/dev/null 2>&1 && down="$(vdm_path_down "$FACTS" existing)"; then
+    [ "$MODE" = "--measure" ] && { printf 'owner-facts: the facts are unavailable: %s\n' "$down" >&2; exit 1; }
+    printf '[vdm] ⚠ Facts about the owner NOT loaded, the file is unavailable: %s. Read %s once it can be reached.\n' "$down" "$FACTS"
+    exit 0
+  fi
+fi
 [ -e "$FACTS" ] || { [ "$MODE" = "--measure" ] && echo "owner-facts: no facts file at $FACTS"; exit 0; }
 if [ ! -f "$FACTS" ] || [ ! -r "$FACTS" ]; then
   printf '[vdm] ⚠ Facts about the owner NOT loaded: %s exists but cannot be read.\n' "$FACTS"

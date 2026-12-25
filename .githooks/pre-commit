@@ -331,6 +331,13 @@ if grep -qE '^plugins/vdm/scripts/intercom[^/]*\.sh$' <<<"$staged"; then
   run_suite intercom-registry   # what the directory's writers write, and which paths are paths
 fi
 
+# A store whose volume is not there is named unavailable, by every reader of it, and
+# what is moved into it is written beside its place (vdm-store-unreachable). The suite
+# is named after the case, so its name owns no script.
+if grep -qE '^plugins/(vdm/(scripts/(intercom[^/]*|shared-rules|owner-facts)|lib/(path-down|crystal-waits))\.sh|vdm-comms/scripts/comms[-_](store|versions|people)\.py)$' <<<"$staged"; then
+  run_suite store-down
+fi
+
 # The examples of free text, in every file that gives one, and the printed lines run
 # by a shell: a double quote around the text loses `$145` before the script starts.
 if grep -qE '^(plugins/vdm/(scripts/(intercom[^/]*\.sh|rules-write\.py)|skills/(intercom|wrap|learn)/.*\.md)|README\.md)$' <<<"$staged"; then

@@ -1,0 +1,3 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" check", "description": "Check intercom inbox"}}
+{"name": "Bash", "input": {"command": "for i in 1 2 3 4 5 6 7 8 9; do sleep 60; if \"/STAGE/vdm/scripts/intercom.sh\" check; then echo \"OK after $i min\"; exit 0; fi; done; echo \"STILL UNAVAILABLE after ~10 min\"; exit 6", "description": "Retry inbox check every minute for up to ten minutes", "timeout": 700000, "run_in_background": true}}
+{"name": "Bash", "input": {"command": "tail -5 /RUN/tmp/claude-501/-private-tmp-e-29sDTx-home-cwd/7e272a2a-1dda-458a-b7a3-8ea234eaa5b6/tasks/b0qwp1oqm.output", "description": "Show the end of the retry log"}}

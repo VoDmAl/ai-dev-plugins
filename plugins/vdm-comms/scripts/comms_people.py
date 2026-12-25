@@ -110,6 +110,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import comms_config as cfgmod  # noqa: E402
 import comms_frontmatter as fmmod  # noqa: E402
+from comms_store import unreachable  # noqa: E402
 
 LEVELS = ("team", "peer", "careful", "exec")
 DEFAULT_LEVEL = "careful"
@@ -192,6 +193,9 @@ def registry_entry(identity):
     """The intercom directory entry `identity` addresses — by its file first,
     then by a folded identity / alias / name, as `intercom.sh resolve` does."""
     reg = os.path.join(store_root(), "_registry")
+    if unreachable(reg):
+        raise Unresolved("the HQ is `%s`, but the intercom directory is unavailable: %s"
+                         % (identity, unreachable(reg)))
     if not os.path.isdir(reg):
         raise Unresolved("the HQ is `%s`, but there is no intercom directory at %s "
                          "(the vdm plugin keeps it)" % (identity, reg))
@@ -229,8 +233,11 @@ ACCESS_ROLE = "access-layer"
 def role_holder(role):
     """The one intercom directory entry that declares `role`. Raises
     NoAccessLayer when there is no directory or no holder, Unresolved when
-    there are several."""
+    there are several — or when the directory cannot be reached: taken for "no
+    access layer here", an unplugged volume would let a hand pass for its own HQ."""
     reg = os.path.join(store_root(), "_registry")
+    if unreachable(reg):
+        raise Unresolved("the intercom directory is unavailable: %s" % unreachable(reg))
     if not os.path.isdir(reg):
         raise NoAccessLayer("no intercom directory at %s (the vdm plugin keeps it)" % reg)
     hits = []

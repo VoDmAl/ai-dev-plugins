@@ -268,6 +268,25 @@ enabled="$(vdm_config_read intercom enabled false)"
 [ "$arrival_on" = "true" ] || [ "$enabled" = "true" ] || exit 0
 
 id="$(intercom_identity 2>/dev/null)"
+
+# The store may go away under a session, or come back to one that started without it:
+# each is said once, or the session goes on with what it was told last
+# (crystal vdm-store-unreachable).
+if [ "$arrival_on" = "true" ] && command -v intercom_store_down >/dev/null 2>&1; then
+  down_sid="$(printf '%s' "$payload" | _vdm_reminder_session_id 2>/dev/null)"
+  if down="$(intercom_store_down "$id")"; then
+    if ! intercom_down_told "$down_sid" && intercom_down_note "$down_sid"; then
+      _vdm_reminder_emit intercom 1 "⚠ intercom: the letter store is unavailable" \
+        "[intercom] ⚠ The letter store is unavailable: $(_vdm_json_escape "$down"). Letters are NOT checked, which is not «no letters»; no letter can be sent, taken or closed until it is back. Answer the user's message; if mail bears on it, say this in one line."
+    fi
+    exit 0
+  fi
+  if intercom_down_told "$down_sid" forget; then
+    _vdm_reminder_emit intercom 1 "intercom: the letter store is back" \
+      "[intercom] The letter store can be read again: what this session was told of it being unavailable no longer holds. Answer the user's message first, then run /vdm:intercom check."
+    exit 0
+  fi
+fi
 count="$(intercom_pending_count "$id" 2>/dev/null)"
 case "$count" in ''|*[!0-9]*) count=0 ;; esac
 

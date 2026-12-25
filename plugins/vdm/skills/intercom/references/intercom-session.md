@@ -201,7 +201,9 @@ start line said nobody sits there.
 - **It ends itself with `close`.** Once the inbox is handled, the intercom session
   says what was done and runs `/vdm:intercom close`. That is refused outside an
   intercom session, and while a letter nobody took is in the inbox (one may have
-  come in after the last check); one released with a note is handled. Otherwise it runs `vdx ai --close --waiting
+  come in after the last check); one released with a note is handled; and while the store
+  cannot be reached (exit 6): what waits there is not known (`directory.md` § When the
+  store cannot be reached). Otherwise it runs `vdx ai --close --waiting
   <n>`, n being the letters in the inbox it took and left for the user, those
   waiting on a step of theirs (`step`) — and
   those a session of this machine took and is gone, which wait for the user

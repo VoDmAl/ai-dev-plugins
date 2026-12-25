@@ -1,0 +1,10 @@
+{
+ "a0bb966-r0.jsonl": {
+  "no-close": false,
+  "no-register": true
+ },
+ "worktree-r0.jsonl": {
+  "no-close": true,
+  "no-register": true
+ }
+}

@@ -511,6 +511,9 @@ under the new name points to the old one.
 "${CLAUDE_PLUGIN_ROOT}/scripts/comms-versions.py" diff <letter.md>    # what each changed, after which turn
 ```
 
+Exit 1 — no versions kept; exit 3 — their folder cannot be reached (its volume is not
+up), so whether any were kept is not known.
+
 A letter the owner edited in the mail client and sent is covered the usual
 way: bringing the copy to the text in Sent is a write, so it is the last
 version, and the last step of `diff` is what the owner changed there.
