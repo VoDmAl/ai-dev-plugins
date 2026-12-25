@@ -204,12 +204,12 @@ Helper давно пишет в `~/.local/state/vdm-git/<session>/`. Когда 
       назван в итоге шага 19 штабу
 - [ ] Sidetrack #3: `close` называет заметки и там, где helper'а нет на PATH, — или снять с причиной
 - [x] Sidetrack #2: fallback переписан вместе с SKILL.md (пункт выше) — или снят, если путь из хука его заменил
-- [ ] Outcome to the vault agent (sender of the brief): intercom reply git-guard-prepare-not-on-path --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
-- [ ] Outcome to echelon (второй случай): версия vdm-git с исправлением, отдельным письмом в его ящик со
+- [x] (2026-12-24, 9b4a790) Outcome to the vault agent (sender of the brief): intercom reply git-guard-prepare-not-on-path --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
+- [x] (2026-12-24, 9b4a790) Outcome to echelon (второй случай): версия vdm-git с исправлением, отдельным письмом в его ящик со
       `--reply-to ai-dev-plugins/git-guard-prepare-not-on-path-echelon-1108`. Echelon просил назвать версию
-- [ ] Outcome to the ADR-repository agent (третий случай): версия vdm-git с исправлением, отдельным письмом
+- [x] (2026-12-24, 9b4a790) Outcome to the ADR-repository agent (третий случай): версия vdm-git с исправлением, отдельным письмом
       со `--reply-to ai-dev-plugins/git-guard-helper-missing-from-path` — обещано в ответе 2026-11-10
-- [ ] Outcome to the agent of the fourth case: версия vdm-git с исправлением, отдельным письмом со
+- [x] (2026-12-24, 9b4a790) Outcome to the agent of the fourth case: версия vdm-git с исправлением, отдельным письмом со
       `--reply-to ai-dev-plugins/git-guard-prepare-not-on-path-2` — обещано в ответе 2026-11-24
 
 ## References

@@ -2,7 +2,7 @@
 title: "git-guard: не предлагать push в репозитории без remote"
 slug: git-guard-push-without-remote
 description: "Строка про push в напоминании git-guard — только когда есть куда пушить"
-status: ready
+status: done
 session-type: short-bug
 created: 2026-11-26
 last-updated: 2026-12-24
@@ -111,9 +111,9 @@ branch»), если не включён `push.autoSetupRemote`. Решить п�
       «hand them `git push`» и «a plain `git push`»; с remote текст прежний
 - [x] Sidetrack #1: решить, проверять ли upstream, а не только remote; решение — в Decision Log
 - [x] Правка, бамп vdm-git, marketplace, запись в `PROJECT_CHANGELOG.md`
-- [ ] Итог агенту хранилища заметок: intercom reply git-guard-push-without-remote --done "<что сделано>"
+- [x] (2026-12-24, 9b4a790) Итог агенту хранилища заметок: intercom reply git-guard-push-without-remote --done "<что сделано>"
       --link <коммит> --ball "<у кого мяч — что ⏰ дата>"
-- [ ] Итог на второе письмо, 21.12: `intercom reply git-guard-no-remote-push-2026-12-21`
+- [x] (2026-12-24, 9b4a790) Итог на второе письмо, 21.12: `intercom reply git-guard-no-remote-push-2026-12-21`
 
 ## References
 

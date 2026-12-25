@@ -2,7 +2,7 @@
 title: "git-guard: тема коммита в примерах — в одинарных кавычках"
 slug: git-guard-subject-quotes
 description: "Примеры git-guard-prepare передают тему в одинарных кавычках: `$…` и обратные кавычки больше не съедаются"
-status: ready
+status: done
 session-type: short-bug
 created: 2026-11-04
 last-updated: 2026-12-24
@@ -99,7 +99,7 @@ helper предупреждал о теме, которая кончается �
 - [x] Красный тест: пример в напоминании git-guard и в `guard/SKILL.md` не содержит
       `git-guard-prepare "` — удалить правку в копии и увидеть, что тест краснеет
 - [x] Версии: `vdm-git` и `vdm` (правка `wrap/SKILL.md`) в `plugin.json` и `marketplace.json`, запись в `PROJECT_CHANGELOG.md`
-- [ ] Outcome to the site agent: intercom reply git-guard-prepare-subject-quotes --slug git-guard-prepare-subject-quotes-done --done "<what was done>" --ball "<who holds the ball — what>"
+- [x] (2026-12-24, 9b4a790) Outcome to the site agent: intercom reply git-guard-prepare-subject-quotes --slug git-guard-prepare-subject-quotes-done --done "<what was done>" --ball "<who holds the ball — what>"
 
 ## References
 
