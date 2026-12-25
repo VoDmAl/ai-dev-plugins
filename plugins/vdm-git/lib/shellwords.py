@@ -85,33 +85,28 @@ _SSH_VALUE = "BbcDEeFIiJLlmOoPpQRSWw"
 # gets no such reading.
 _TEXT = {"`": "\x01", "$": "\x02"}
 _LIVE = str.maketrans({mark: c for c, mark in _TEXT.items()})
-# With one of these anywhere in the command nothing marked holds. Past it the
-# quotes may not be what they look like: a backquote ends at the next one whatever
-# they say; `${v/'…'/}`, `$(( ))`, `$[ ]` and a subscript run what stands in single
-# quotes; `$'…'` has an escaped quote; inside "…" a `$( )` starts quoting afresh.
-# And before it: `${v@P}`, zsh's `${(e)v}` and arithmetic run a text kept earlier,
-# a quoted `$( )` holds commands _only_text does not see. `${name}` is harmless.
-# A parenthesis glued to a word is a shell reading the text (`>(sh)`), a function,
-# or zsh's glob qualifier, which runs a string: `*(e:'…':)`. Braces, patterns and
-# zsh's `$v:h` make other words of the ones read here: an option, another file.
-# Of `$` the safe forms are named, and any other is a doubt, `$(…)` included: zsh
-# has `$=v`, `$~v`.
-_PLAIN = r"\?|(\w+|\{\w+\})(?![\w:\[])"
-_DOUBT = {None: re.compile(r"`|\$(?!%s)|(?<=[^\s;&|(])\(|(?<!\$)(\{\S|\?)|\*|\[" % _PLAIN),
+# With one of these anywhere in the command nothing marked holds: the words are
+# not what they look like, or a text kept earlier runs. Outside quotes it is any
+# parenthesis, brace, pattern or backquote: a shell reading the text (`>(sh)`), a
+# function, arithmetic, `{-vF,%s}`, zsh's `*(e:'…':)`. No sorting them by harm: each
+# try left a form out. Of `$` the safe forms are named (`$v`, `${v}`, `$?`); zsh has
+# `$=v`, `$v:h`, `${(e)v}`, bash `${v@P}`, and `$'…'` has an escaped quote.
+_PLAIN = r"(\?|\w+|\{\w+\})(?![\w:\[])"
+_DOUBT = {None: re.compile(r"\$(?!%s)|(?<!\$)[{?]|[`(*\[]" % _PLAIN),
           '"': re.compile(r"`|\$(?!%s)" % _PLAIN)}
 # Commands that take a string for data, and those that may stand beside them.
 # Short on purpose: none of them runs a program or writes a file by an option, as
 # `git log`, `sed`, `tee` and `uniq` do. A word added here is a door until proven.
 _TAKES_TEXT = {"echo", "printf", "cat", "grep", "egrep", "fgrep", "intercom.sh"}
 _BESIDE = _TAKES_TEXT | {"cd", "ls", "head", "tail", "wc", "cut", "tr", "mkdir", "date", "pwd", "true", "false",
-                         "exit", "fi", "done", "}"}
+                         "exit", "fi", "done"}
 # Where such a call may write: files nobody runs, sources or reads for settings.
 # The name itself is literal: zsh's `$F:r.md` is another name than it looks.
 _DATA_FILE = re.compile(r"(/dev/null|&?\d+|-|(.*/)?[\w. -]+\.(md|txt|log))$", re.S)
 # Names a call may set beside such a string: no shell and no program reads these.
 # `PATH`, `GIT_PAGER`, zsh's `path` change what runs.
 _PLAIN_NAME = re.compile(r"([A-Za-z]\d?|OUT|FILE|DIR|BODY|MSG)=")
-_KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{"}
+_KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!"}
 
 
 class _Word(str):

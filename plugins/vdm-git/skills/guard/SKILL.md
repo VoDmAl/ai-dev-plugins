@@ -93,7 +93,7 @@ may carry the push command in backquotes. That holds only when every command of 
 `printf`, `echo`, `cat`, `grep`, `intercom.sh`, beside `cd`, `ls`, `head`, `tail`, `cut` and the like, and it writes only to
 `.md`, `.txt` or `.log` files. Any other
 program in the call, a variable set under a name longer than a letter (`FILE`, `OUT`, `DIR`, `BODY`, `MSG` are fine), or
-anywhere in it a `$` other than `$v`, `${v}`, `$?`, or an unquoted `{a,b}`, `*`, `?`, `[…]`, and the text is read as if it
+anywhere in it a `$` other than `$v`, `${v}`, `$?`, or an unquoted bracket of any kind, `*`, `?`, and the text is read as if it
 ran. In double quotes and in a heredoc with a bare delimiter it does run (write `<<'EOF'`). Refused on plain text: put it in
 a file with the editing tool.
 

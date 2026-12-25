@@ -267,12 +267,21 @@ LIVE = [  # (what, command, are its substitutions read?)
     ("beside a plain substitution", "echo $(date) §", True),
     ("beside a subscript in double quotes", 'echo "$v[w]" §', True),
     ("beside arithmetic", "((v)); echo §", True),
+    ("inside arithmetic, after a known name", "(( echo § ))", True),
+    ("in a subshell", "( echo § )", True),
+    ("written to an exit code zsh cuts", "echo § > $?:s/0/x.md", True),
+    ("beside a subscript of the exit code", 'echo "$?[w]" §', True),
+    ("written over with >|", "echo § >| x.sh", True),
+    ("…with >!", "echo § >! x.sh", True),
+    ("…with both outputs", "echo § &> x.sh", True),
+    ("…with both outputs, the other way", "echo § >& x.sh", True),
+    ("…through a descriptor", "echo § 1<>x.sh", True),
     ("beside plain variables", 'echo "$a/${b}" $c §', False),
     ("beside a pattern, which may be an option", "ls *; echo §", True),
     ("…of one character", "ls ?; echo §", True),
     ("…of a set", "ls [a-z]; echo §", True),
     ("beside the last exit code", "echo §; echo $?", False),
-    ("in a group", "{ echo §; }", False),
+    ("in a group", "{ echo §; }", True),
     ("written to a note", "echo § >> x.md", False),
     ("…through a variable", "F=/p/x.md; echo § >> ${F}", False),
     ("…with a word of a directory before it", 'echo § >> "$S/x.txt" 2>&1', False),
@@ -343,7 +352,7 @@ for lib in "$REPO_ROOT"/plugins/*/lib; do
     ran=$((ran + 1))
     if [ "$verdict" = ok ]; then ok "$what"; else bad "$verdict $what" "${detail:-}"; fi
   done < <(python3 "$TMP/cases.py" "$lib" 2>&1)
-  if [ "$ran" -ge 201 ]; then ok "canary: all $ran cases ran"
+  if [ "$ran" -ge 210 ]; then ok "canary: all $ran cases ran"
   else bad "canary: all cases ran" "only $ran — the cases were cut or the reader did not load"; fi
 done
 if [ "$copies" = 3 ]; then ok "canary: all three copies were read (vdm, vdm-git, vdm-comms)"
