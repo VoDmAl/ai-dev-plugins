@@ -2623,6 +2623,94 @@ if [ -f "$docs_pairs" ] && command -v python3 >/dev/null 2>&1 \
   fi
 fi
 
+# ------------------------------------ a crystal's «С чего браться» left behind
+#
+# A crystal may say where to start on it, and the session start of vdm prints that as
+# its own word. A session that took a decision, or closed the step the block names, and
+# left the block, hands the next one a stale step that looks like any other. The commit
+# is the moment both `wrap` and a session that ends without it pass through; the
+# comparison is what enters the commit against HEAD, by lib/crystal-entry-check.sh.
+#
+# Said, never refused: a decision does not always change the order. Then the date in the
+# block is what says so. Asked in the cheap order — the .md files the commit takes, which
+# the search for conflict copies has listed, whether HEAD's version of one holds the words
+# at all, and only then the libraries and the crystal roots: a commit without .md files
+# launches nothing for this, one without such a crystal a single git.
+# (docs/tasks/crystal-entry-point, DL #8, #9). Off with the suite: `crystal.enabled`.
+
+# entry_layout <path from the top> — is it a crystal: <root>/<…>/workitem.md, or
+# <root>/<slug>.md? The shapes of scripts/crystal-precommit-check.sh.
+entry_layout() {
+  local r
+  while IFS= read -r r; do
+    case "$r" in "$repo_root"/*) r=${r#"$repo_root/"} ;; *) continue ;; esac
+    case "$1" in
+      "$r"/*/workitem.md) return 0 ;;
+      "$r"/*.md) [ "${1%/*}" != "$r" ] || return 0 ;;
+    esac
+  done <<< "$(resolve_crystal_roots 2>/dev/null)"
+  return 1
+}
+
+# entry_left_behind — one block of text per crystal, on stdout. Runs in a subshell.
+entry_left_behind() (
+  set +eu
+  md=()
+  for p in ${touched[@]+"${touched[@]}"}; do
+    case "$p" in *.md) md+=("$p") ;; esac
+  done
+  [ ${#md[@]} -gt 0 ] || exit 0
+  held=()
+  while IFS= read -r -d '' p; do held+=("${p#HEAD:}"); done \
+    < <(git -C "$repo_root" grep --full-name -lzF -e '**С чего браться (' HEAD -- "${md[@]}" 2>/dev/null)
+  [ ${#held[@]} -gt 0 ] || exit 0
+  lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib"
+  for f in crystal-path crystal-entry crystal-entry-check; do [ -f "$lib/$f.sh" ] || exit 0; done
+  cd "$repo_root" || exit 0
+  # shellcheck disable=SC1090
+  . "$lib/crystal-path.sh"; . "$lib/crystal-entry.sh"; . "$lib/crystal-entry-check.sh"
+  vdm_is_enabled "crystal" || exit 0
+  vdm_prime_crystal_roots
+  _load_status_aliases
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/crystal-entry.XXXXXX" 2>/dev/null) || exit 0
+  trap 'rm -rf "$tmp"' EXIT
+  for p in "${held[@]}"; do
+    entry_layout "$p" || continue
+    git cat-file blob "HEAD:$p" > "$tmp/old" 2>/dev/null && git cat-file blob ":$p" > "$tmp/new" 2>/dev/null || continue
+    # Closed in this commit: there is no next step to name.
+    [ "$(derive_status_tier "$(_apply_status_alias "$(extract_frontmatter_field "$tmp/new" status)")")" != terminal ] || continue
+    moved=$(crystal_entry_moved "$tmp")
+    [ -n "$moved" ] || continue
+    printf '  %s\n' "$p"
+    while IFS=$'\t' read -r kind a b; do
+      case "$kind" in
+        first) printf '    the next session is told to begin with:  ▶ %s\n' "$a" ;;
+        entry) printf '    new in the Decision Log: %s\n' "$a" ;;
+        step)  printf '    closed or dropped, step %s of the block: %s\n' "$a" "$b" ;;
+      esac
+    done <<< "$moved"
+  done
+)
+
+entry_said=""
+entry_left=$(entry_left_behind) || entry_left=""
+if [ -n "$entry_left" ]; then
+  {
+    echo "git-guard-prepare: ⚠ «С чего браться» was not touched, and this commit changes what it rests on:"
+    printf '%s\n' "$entry_left" | sed 's/^/                   /'
+    echo "                   Read the block against the commit. Another order now: rewrite its steps. The same order:"
+    echo "                   set today's date in it — that says the order was read and stands."
+    if [ "$check" -eq 1 ]; then
+      echo "                   Then \`git add\` the crystal."
+    elif [ "$assist" -eq 1 ]; then
+      echo "                   This commit is not held back; the block goes in your next commit, now."
+    else
+      echo "                   Then \`git add\` the crystal and prepare again with --supersede."
+    fi
+  } >&2
+  entry_said=" — ⚠ «С чего браться» of a crystal in it was not touched (below)"
+fi
+
 # --check ends here: every check has spoken, nothing has been written.
 if [ "$check" -eq 1 ]; then
   if [ -n "$check_subject" ]; then
@@ -2988,7 +3076,7 @@ if [ "$assist" -eq 1 ] && grant_has "$(grant_of HEAD:)" commit; then
       verify_last "$scope" "$base"
       done_sha=${verify_sha:-$(git rev-parse HEAD 2>/dev/null)}
       done_short=$(git rev-parse --short=7 "$done_sha" 2>/dev/null)
-      CAP_OUTCOME="committed $done_short $subj${verify_without:+ — ⚠ without $verify_without: equal to HEAD, nothing to commit there}$prev_said"
+      CAP_OUTCOME="committed $done_short $subj${verify_without:+ — ⚠ without $verify_without: equal to HEAD, nothing to commit there}$entry_said$prev_said"
       [ -n "$CAP_LOG" ] || say_out "$CAP_OUTCOME"
       say_out "$(git diff-tree -r --name-status -z --no-renames "$done_sha^" "$done_sha" 2>/dev/null | list_some)"
       if [ "$verify_dirty" -ne 0 ]; then

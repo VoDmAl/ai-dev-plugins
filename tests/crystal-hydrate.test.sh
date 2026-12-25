@@ -778,6 +778,9 @@ entry "$E" quoted 2026-12-04 '> **С чего браться (2026-12-25):**
 -->' '- [ ] the honest item' '**С чего браться (2026-12-25):**
 
 1. LOGGED'
+entry "$E" remarked 2026-12-05 '**С чего браться (2026-12-25, по решению #2):**
+
+1. the step under a date with a remark' '- [ ] the item of a remarked block'
 entry "$E" undated 2026-12-05 '**С чего браться ({{TODAY}}):**
 
 1. a step under no date' '- [ ] the item of an undated block'
@@ -804,6 +807,7 @@ says_not "…nor a sidetrack's checkbox, which stands higher in the file" "$out"
 says "RED: every open item waits: said so, and no wait is given for a step" "$out" "▷ waiting: no step to begin now, every open item waits for an event"
 says_not "…the wait is not a step" "$out" "▷ waiting: step W"
 says "RED: the words in a quote, a fence, a comment or the log are no block" "$out" "▷ quoted: the honest item"
+says "RED: a remark after the date is still the block" "$out" "▶ remarked: the step under a date with a remark"
 says "RED: an unfilled block is no block" "$out" "▷ unfilled: the item of an unfilled block"
 says "RED: …nor one with its date unfilled" "$out" "▷ undated: the item of an undated block"
 says "RED: a block with no list is no block" "$out" "▷ hollow: the item of a hollow block"

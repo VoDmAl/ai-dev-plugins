@@ -770,6 +770,25 @@ mechanism is the format detection below: with no rule of its own, a project's
 wants a different ceiling sets the number; there is no flag to pass one long
 subject, because the escape would become the habit.
 
+### A crystal's «С чего браться» left behind
+
+A crystal may open with where to start on it, and the session start of `vdm` prints its first step.
+When a commit brings a new Decision Log entry, or closes or drops the item of a step the block names,
+and the block is as it was in `HEAD`, `git-guard-prepare` says so:
+
+    git-guard-prepare: ⚠ «С чего браться» was not touched, and this commit changes what it rests on:
+                         docs/tasks/queue/workitem.md
+                           the next session is told to begin with:  ▶ Measure the queue
+                           new in the Decision Log: #2 / 2026-01-11 / Parse first
+
+It never refuses. Read the block against the commit: the order changed — rewrite its steps; it stands
+— set today's date in it, which is how "read, and still right" is written. The date alone is no answer
+to a step that is done or dropped. Then `git add` the crystal and prepare again with `--supersede`;
+where the assistant commits itself the commit is already made, and the block goes in the next one, at
+once. Silent for a crystal without the block, a closed one, a new item or sidetrack, and an item
+closed that is no step of the block. Off with the suite: `crystal.enabled: false`. The comparison is
+`${CLAUDE_PLUGIN_ROOT}/lib/crystal-entry-check.sh`, over what enters the commit and `HEAD`.
+
 ### Documents this commit may leave behind
 
 Before the line, `git-guard-prepare` names the documents outside the commit that name an identifier

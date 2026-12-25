@@ -180,6 +180,8 @@ Prevents Claude from running `git commit` and `git push` without explicit user p
 
 **A look without a line (v2.25.0)**: `git-guard-prepare --check [-- <path>...]` runs the checks a prep makes and prints what it prints — the documents a commit may leave behind in full, past `+N more` — but writes nothing, and a line still waiting stays as handed off; without paths it checks that line's. Before it, the only way to see the warnings again was `--supersede`, which kills the handed-off line.
 
+**Where to start, left stale (v2.43.0)**: a crystal may open with a `**С чего браться (YYYY-MM-DD):**` block, whose first step the session start prints as the crystal's own word. When a commit brings a new Decision Log entry, or closes or drops the item of a step of that block, and the block is as in `HEAD`, `git-guard-prepare` warns: the crystal, what changed, the step the next session would be told. It never refuses; a new date in the block says the order was read and stands. Silent for a new item or sidetrack, an item that is no step, a crystal without the block, a closed one. Off with `crystal.enabled: false`.
+
 **A line taken back (v2.42.0)**: `git-guard-prepare --withdraw '<reason>'` retires the line still waiting and prepares nothing — for when the user said not now, or another session leads that step. The line and its short call then answer with the reason, the index stays as it is, and the reminder stops asking for it.
 
 **A flag is no subject (v2.41.1)**: a flag the installed version does not know is refused instead of becoming a commit line named after it.

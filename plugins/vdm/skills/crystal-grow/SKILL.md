@@ -1023,7 +1023,9 @@ Decision Log entry. When everything left waits for an event, step 1 is the check
 it, not the step behind it: «проверить, пришло ли X: `<command>`». The block is
 optional and `crystal-lint` never asks for it: without one the start shows the first
 open Next action that has no `when:`, marked `▷` instead of `▶`. A `▷` on a crystal
-that has a block means the block is not in this form.
+that has a block means the block is not in this form. With `vdm-git`, a commit that
+brings a decision or closes a step and leaves the block untouched gets a warning from
+`git-guard-prepare`; when the order did not change, a new date in the block answers it.
 
 Every Decision Log entry, verbatim shape:
 

@@ -146,6 +146,8 @@ commit, in every crystal the session worked on:
   `**С чего браться (YYYY-MM-DD):**` with today's date, under it a numbered list, up
   to three steps in order (the form is in `/vdm:crystal-grow`). When the next step waits for an event, step 1
   is the check of it: «проверить, пришло ли X: `<command>`»;
+  With `vdm-git`, `git-guard-prepare` warns when a commit brings a new decision, or
+  closes a step of the block, and the block is as it was;
 - make the first open Next action without `when:` a step that can begin at once;
 - close the items this session's decisions dropped, each with its reason.
 
