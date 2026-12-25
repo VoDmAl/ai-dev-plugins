@@ -2,7 +2,7 @@
 title: "crystal-lint: в workitem, которого нет в HEAD, каждая правка называет все старые побеги новыми"
 slug: crystal-lint-orphans-unversioned-workitem
 description: "Сравнивать побеги без чекбокса с прежним состоянием файла, а не с HEAD, когда файла в HEAD нет"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-17
 last-updated: 2026-12-25
@@ -110,8 +110,7 @@ workitem.
       по-прежнему назван. Сюита коммитит в своей фикстуре (`commit_wi`) — запуск отдаётся владельцу
 - [x] Выбор базы (a)/(b) записью в Decision Log; починка `plugins/vdm/scripts/crystal-lint.sh`, выпуск `vdm`
 - [x] Sidetrack #1: решить, проверяет ли `--bash-hook` исключённые workitem
-- [ ] Итог агенту демо-проекта: `intercom reply crystal-lint-sidetracks-excluded-crystal --done "<что поправлено>"
-      --link <коммит> --ball "<кто — что ⏰ дата>"`
+- [x] Итог агенту демо-проекта ушёл 25.12: `crystal-lint-sidetracks-excluded-fixed`
 
 ## References
 

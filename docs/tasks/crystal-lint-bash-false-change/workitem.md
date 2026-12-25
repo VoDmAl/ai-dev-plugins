@@ -2,7 +2,7 @@
 title: "crystal-lint --bash-hook называет изменённым файл, который команда не трогала"
 slug: crystal-lint-bash-false-change
 description: "Убрать ложную тревогу хука на командах только для чтения и неправду в его тексте"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-03
 last-updated: 2026-12-25
@@ -207,16 +207,15 @@ this session did not mark sent: tell the owner». Счёт тем же спос�
 - [x] RED в `tests/crystal-lint-bash.test.sh`: старый mtime плюс команда только для чтения → exit 0, старый mtime плюс
       свежая запись → exit 2, RED на текст, а не только на код выхода; `says` на «already on disk» (строка 116)
       пересмотреть; мутант в копии плагина с контролем
-- [ ] Живая проверка на дереве отправителя, только чтение: файл там оставлен до решения владельца. `cat` письма и `git
-      status` → exit 0. Случай `sed -i` — на фикстуре, чужой файл не править
+- [x] Живая проверка 25.12 на установленной 2.109.0, Claude Code 2.1.358, на фикстуре: чтения и `ls` после Edit молчат, python и
+      `cp -p` с `mv` названы; на версии из дерева — и команда субагента. Настоящего дерева, где 2.108.1 ещё тревожит, на машине не
+      нашлось, дерево отправителя не проверялось
 - [x] Обновить описания: `CLAUDE.md` Critical Rule 5, шапка и комментарий `--bash-hook` в скрипте (строки 30–31,
       417–431), `docs/model/suite.md`, если говорит о «changed»; версия, marketplace, `PROJECT_CHANGELOG.md`
 - [x] Sidetrack #1: решить про `comms-sent-check` — оставить как намеренное напоминание или дать окно
 - [x] Sidetrack #2: свежая запись через Write плюс команда только для чтения — учесть при выборе варианта и в RED
-- [ ] Outcome отправителю, окончательный: `intercom reply crystal-lint-bash-hook-false-change --done "<что сделано>"
-      --link <url> --ball "<у кого мяч — что>"` (промежуточный ушёл 2026-11-03); в тексте назвать и второе письмо,
-      `crystal-lint-bash-hook-untouched-workitem` (промежуточный итог ему ушёл 2026-11-04), и третье,
-      `crystal-lint-bash-hook-untracked-false-alarm` (промежуточный ушёл 2026-11-28, DL #4)
+- [x] Окончательные итоги ушли 25.12: `crystal-lint-bash-hook-fixed` — на первые два письма, `crystal-lint-bash-hook-untracked-fixed` —
+      на третье: его отправитель другой
 
 ## References
 
