@@ -51,7 +51,10 @@ is a document outside the uncommitted change that names an identifier the change
 rewrote**, or that the changed code points at with `@see`. Identifiers are `--flags`, `snake_case`,
 `kebab-case`, `dotted.names`, `camelCase`, `ENV_VARS` from the old side of the diff, outside comments
 and test files (their lines are fixture data); a
-name that more than a fifth of the documents use (the project's own name) links nothing. Crystals,
+name that more than a fifth of the documents use (the project's own name) links nothing. A `--flag`
+counts only where the document gives it to the changed command: the name of the changed file, without
+its extension, stands on that line or the one beside it, or in the document's path (vdm 2.112.2) —
+`--json` alone belongs to every command. Crystals,
 their `references/` and changelogs are records, never candidates. Names come from code, not data
 (vdm 2.93.0): a `.jsonl`, `.ndjson`, `.csv`, `.tsv`, `.txt` or `.log` file gives none, nor does a
 file that gave more than 30 in one change — on a project of notes they were ticket keys and slugs,

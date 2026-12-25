@@ -102,7 +102,7 @@ printf '\nwhat counts as an identifier — the old side of code only\n'
 # ---------------------------------------------------------------------------
 R=$(repo idents)
 cat > "$R/guide.md" <<'EOF'
-Run with --dry-run. Set MAX_ITEMS. Call loadConfig. Read cfg.retry_limit.
+Run tool.sh with --dry-run. Set MAX_ITEMS. Call loadConfig. Read cfg.retry_limit.
 Please re-run it. A self-contained step. The new_thing arrives.
 EOF
 {
@@ -134,8 +134,30 @@ eq "RED: a line whose every word stays on the new side of its hunk pairs with no
 printf 'diff --git a/src/server.py b/src/server.py\n--- a/src/server.py\n+++ b/src/server.py\n@@ -5 +5 @@\n-open_mode = True\n+open_mode = False\n' > "$TMP/val.diff"
 says "…a value changed under the same name still pairs: the document's value is what goes stale" "$(pairs "$R" --diff "$TMP/val.diff")" "spec.md — \`open_mode\`"
 printf 'diff --git a/src/server.py b/src/server.py\n--- a/src/server.py\n+++ b/src/server.py\n@@ -5 +5 @@\n-run --open-mode\n+run --mode-open\n' > "$TMP/flag.diff"
-printf 'Pass --open-mode.\n' > "$R/flags.md"
+printf 'Pass --open-mode to server.py.\n' > "$R/flags.md"
 says "…a flag renamed by reordering its parts is a rewrite, not a re-wrap" "$(pairs "$R" --diff "$TMP/flag.diff")" "flags.md — \`--open-mode\`"
+
+# A flag names nothing by itself: `--json`, `--check`, `--force` belong to a hundred
+# commands. Field case (vdm 2.82.0): a removed `mail-candidates [--json]` named a
+# document whose `--json` is another command's. On this repository's last 100 commits
+# 40 pairs of 127 stood on flags alone, 9 of them right (tooling-false-signals, DL #2).
+R=$(repo flags)
+mkdir -p "$R/skills/mailer" "$R/skills/other"
+printf 'Run `pending.sh --json` for the machine form.\n' > "$R/skills/other/SKILL.md"
+for i in 1 2 3 4 5 6 7 8 9; do printf 'filler\n' > "$R/f$i.md"; done
+diff_of scripts/mailer.sh "usage='candidates [--json] [--rare-flag]'" > "$TMP/json.diff"
+eq "RED: a flag the document gives to another command pairs with nothing" "" "$(pairs "$R" --diff "$TMP/json.diff")"
+printf 'The mailer sends.\n\nOne.\n\nRun `pending.sh --json`.\n' > "$R/skills/other/SKILL.md"
+eq "RED: …the command named elsewhere in it does not make the flag its own" "" "$(pairs "$R" --diff "$TMP/json.diff")"
+printf 'Run `mailer.sh candidates --rare-flag`.\n' > "$R/use.md"
+says "…canary: a rare flag beside its own command still names the document" "$(pairs "$R" --diff "$TMP/json.diff")" "use.md — \`--rare-flag\`"
+printf 'Run `mailer.sh candidates` with\n`--rare-flag` to see more.\n' > "$R/use.md"
+says "…across a wrapped line too" "$(pairs "$R" --diff "$TMP/json.diff")" "use.md — \`--rare-flag\`"
+printf 'Run `mailer.sh candidates --rare-flag-too`.\n\nOr.\n\nRun `mailer-x --rare-flag`.\n' > "$R/use.md"
+eq "RED: a longer flag, or a longer command, is another one" "" "$(pairs "$R" --diff "$TMP/json.diff")"
+rm -f "$R/use.md"
+printf 'Pass `--rare-flag` to see more.\n' > "$R/skills/mailer/SKILL.md"
+says "…a document of the command itself, by its path, need not repeat the name" "$(pairs "$R" --diff "$TMP/json.diff")" "skills/mailer/SKILL.md — \`--rare-flag\`"
 
 R=$(repo docs-only)
 printf 'names old_option\n' > "$R/a.md"

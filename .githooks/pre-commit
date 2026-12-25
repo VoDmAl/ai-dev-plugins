@@ -329,6 +329,7 @@ if grep -qE '^plugins/vdm/scripts/intercom[^/]*\.sh$' <<<"$staged"; then
   run_suite intercom-wake-on   # a letter for a time that names its machine
   run_suite intercom-main-ball   # a ball left to the main session goes out only once the user was told
   run_suite intercom-registry   # what the directory's writers write, and which paths are paths
+  run_suite intercom-help   # --help changes nothing; a word with a dash is no letter's name
 fi
 
 # A store whose volume is not there is named unavailable, by every reader of it, and

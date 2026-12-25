@@ -2,7 +2,8 @@
 """docs-pairs — the documents a change may leave behind, as pairs.
 
 A pair is a document outside the change and what links it to the change:
-identifiers that the change's code REMOVES OR REWRITES and the document names,
+identifiers that the change's code REMOVES OR REWRITES and the document names
+(a --flag only where the document gives it to the changed command),
 or an `@see <doc>` the changed code declares. A document can only describe what
 already existed, so the identifiers come from the old side of the diff — a
 line that went or was rewritten — never from lines that are only new, nor from
@@ -209,6 +210,30 @@ def identifiers(lines):
     return found
 
 
+def command_of(path):
+    """The name a command goes by in a document: its file's, without the extension."""
+    return path.split("/")[-1].split(".")[0]
+
+
+def flag_is_its_own(flag, commands, doc, body):
+    """The document gives this flag to one of these commands: the command's name
+    stands on the line of the flag or on the one beside it — prose wraps — or the
+    document is the command's own by its path (`skills/<command>/SKILL.md`).
+
+    `--json` and `--force` belong to a hundred commands, and alone they paired a
+    document with another command's change: of 40 pairs that stood on flags alone
+    9 were right; by this rule 9 stay, 7 of them right (tooling-false-signals,
+    DL #2). `-w` in the search also takes `--force` out of `--force-with-lease`;
+    here a flag is whole."""
+    if any(command_of(part) in commands for part in doc.split("/")):
+        return True
+    whole = re.compile(re.escape(flag) + r"(?![\w-])")
+    named = re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, sorted(commands))) + r")(?![\w-])")
+    lines = body.split("\n")
+    return any(whole.search(l) and named.search("\n".join(lines[max(0, i - 1):i + 2]))
+               for i, l in enumerate(lines))
+
+
 def see_targets(text):
     return [t[2:] if t.startswith("./") else t for t in SEE.findall(text or "")]
 
@@ -292,12 +317,15 @@ def main(argv):
     code = {p for p in touched
             if not is_doc(p) and not SKIP_CODE.search(p) and not DATA.search(p)
             and not any(d in SKIP_DIRS for d in p.split("/")[:-1])}
-    ids = set()
-    for p in code:
+    ids, flag_from = set(), {}
+    for p in sorted(code):
         if not TEST_PATH.search(p):
             got = identifiers(removed.get(p, []))
             if len(got) <= MAX_FILE_IDS:
                 ids |= got
+                for t in got:
+                    if t.startswith("--"):
+                        flag_from.setdefault(t, set()).add(command_of(p))
 
     # The documents, and their text as this change will meet them.
     if mode == "commit":
@@ -362,13 +390,31 @@ def main(argv):
     # 48 of 48. Kept only when at most a fifth of the documents name it — and
     # never fewer than two, so a small project still gets its pairs.
     ceiling = max(2, len(docs) // 5)
+    texts = {}
+
+    # Read from the work tree, as the @see above is, and only for a document a flag
+    # points at; a commit's documents are its own.
+    def doc_text(d):
+        if d not in texts:
+            if mode == "commit":
+                texts[d] = git(["show", f"{rev}:{d}"], cwd=top) or ""
+            else:
+                try:
+                    texts[d] = open(os.path.join(top, d), encoding="utf-8", errors="replace").read()
+                except OSError:
+                    texts[d] = ""
+        return texts[d]
+
     pairs = {}
     for tok, holders in named.items():
         if len(holders) > ceiling:
             continue
         for d in holders:
-            if d not in touched:
-                pairs.setdefault(d, []).append((len(holders), tok))
+            if d in touched:
+                continue
+            if tok in flag_from and not flag_is_its_own(tok, flag_from[tok], d, doc_text(d)):
+                continue
+            pairs.setdefault(d, []).append((len(holders), tok))
     for d in see:
         pairs.setdefault(d, [])
 

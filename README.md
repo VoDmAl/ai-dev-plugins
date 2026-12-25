@@ -609,7 +609,7 @@ git diff --cached --name-only -z | LC_ALL=C tr '\0' '\n' | bash scripts/suites-f
 bash tests/git-path-lists.test.sh          # every path list from git is read with -z, in the C locale
 bash tests/shell-syntax-check.test.sh      # the parse check after a write: the bash 3.2 incident, extglob, which interpreter
 bash tests/intercom.test.sh                # agent directory + name resolution, against a scratch store
-bash tests/docs-pairs.test.sh              # the docs-sync pairs: a name every document uses links nothing; old side of code only; data gives no names; the search has a deadline; no commit
+bash tests/docs-pairs.test.sh              # the docs-sync pairs: a name every document uses links nothing; a flag only beside its own command; old side of code only; data gives no names; the search has a deadline; no commit
 bash tests/crystal-capture-reminder.test.sh # capture reminder: throttle before scan (proven via a find shim), capture-exclude
 bash tests/crystal-stop-reminder.test.sh   # Stop reminder: the user's status line, its paths, no 📌 and no tree walk
 bash tests/crystal-grow-nudge.test.sh      # grow nudge: plan shape, "this session wrote no workitem" (Bash too), once per conversation, additionalContext

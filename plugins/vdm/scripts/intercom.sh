@@ -134,6 +134,13 @@ _ic_sanitize_slug() {
     | sed -E 's/-+/-/g; s/^-+//; s/-+$//'
 }
 
+# _ic_no_flag <command> <word> <where it stands> <usage> — a flag in the place of a name
+# is a flag, not a name: sanitized, `--help` became the letter `help`
+# (tooling-false-signals, #5). Asked before anything is written.
+_ic_no_flag() {
+  case "$2" in -*) _ic_die "$1: unknown option '$2' where $3 goes — nothing written. $4" ;; esac
+}
+
 # _ic_brief_went_to_others <sender> <slug> <own identity> — the sender's letter
 # under <slug> also lies in another agent's inbox or archive: one brief, several
 # recipients. The store is shared, so every inbox is visible from here.
@@ -947,8 +954,12 @@ cmd_send() {
   local to="" slug="" title="" title_given=0 from_agent="" first_contact=0 deliver_to="" reply_to=""
   local body_file="" body_set=0 topic="" topic_set=0 waits="" waits_set=0 at="" at_set=0
   local done_by="" done_by_set=0 if_missed="" if_missed_set=0 on="" on_set=0 standby=""
+  local usage="Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic '<topic>'] [--waits '<what of yours waits on it>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]"
   to="${1:-}"; [ $# -gt 0 ] && shift
   slug="${1:-}"; [ $# -gt 0 ] && shift
+  # An agent whose name does begin with a dash is addressed by its identity.
+  _ic_no_flag send "$to" "<target>" "$usage"
+  _ic_no_flag send "$slug" "the letter's <slug>" "$usage"
   while [ $# -gt 0 ]; do
     case "$1" in
       --title|--from-agent|--to|--reply-to|--body|--topic|--waits|--at|--on|--done-by|--if-missed)
@@ -983,14 +994,14 @@ cmd_send() {
       # the same shape as every other defect this suite hunts: silence that
       # reads as success. Caught on the first real use of `--reply-to`, against
       # an installed version that predated the flag.
-      -*)               _ic_die "send: unknown option '$1'. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic '<topic>'] [--waits '<what of yours waits on it>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]" ;;
+      -*)               _ic_die "send: unknown option '$1'. $usage" ;;
       # A stray word after <slug> is almost always a value whose flag was
       # forgotten — a title without --title — and dropping it sends a letter
       # that is not the one the sender wrote.
-      *)                _ic_die "send: unexpected argument '$1' — after <target> <slug> every value takes a flag. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic '<topic>'] [--waits '<what of yours waits on it>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]" ;;
+      *)                _ic_die "send: unexpected argument '$1' — after <target> <slug> every value takes a flag. $usage" ;;
     esac
   done
-  [ -n "$to" ]   || _ic_die "send: missing <target>. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic '<topic>'] [--waits '<what of yours waits on it>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]"
+  [ -n "$to" ]   || _ic_die "send: missing <target>. $usage"
   [ -n "$slug" ] || _ic_die "send: missing <slug>."
   slug="$(_ic_sanitize_slug "$slug")"
   [ -n "$slug" ] || _ic_die "send: slug is empty after sanitization."
@@ -2940,6 +2951,7 @@ cmd_release() {
 cmd_pickup() {
   local slug="" grow=0 force=0
   slug="${1:-}"; [ $# -gt 0 ] && shift
+  _ic_no_flag pickup "$slug" "the letter's <slug>" "Usage: intercom pickup <slug> [--grow] [--force]"
   while [ $# -gt 0 ]; do
     case "$1" in
       --grow) grow=1; shift ;;
@@ -3310,6 +3322,7 @@ cmd_reply() {
       *)              _ic_die "reply: unknown argument '$1' — nothing sent. $usage" ;;
     esac
   done
+  _ic_no_flag reply "$slug_out" "the new letter's <slug>" "$usage"
   [ -n "$ref" ] || _ic_die "reply: missing <letter>. $usage"
 
   # What goes back is decided before anything is looked up: an outcome is
@@ -3488,6 +3501,7 @@ cmd_ask() {
       *)          _ic_die "ask: unknown argument '$1' — nothing sent. $usage" ;;
     esac
   done
+  _ic_no_flag ask "$slug_out" "the new letter's <slug>" "$usage"
   [ -n "$(printf '%s' "$question" | tr -d '[:space:]')" ] || _ic_die "ask: the question is what the user reads — --question '<it>'. $usage"
   local id inbox slug msg sender
   id="$(intercom_identity)"
@@ -3585,6 +3599,7 @@ cmd_step() {
       *)       _ic_die "step: unknown argument '$1' — nothing sent. $usage" ;;
     esac
   done
+  _ic_no_flag step "$slug_out" "the new letter's <slug>" "$usage"
   work="$(_intercom_topic_clean "$work")"; what="$(_intercom_topic_clean "$what")"; run="$(_intercom_topic_clean "$run")"
   [ -z "$work" ] || [ -z "$what" ] || _ic_die "step: one step at a time — --work or --do, not both. Nothing sent. $usage"
   [ -n "$work" ] || [ -n "$what" ] || _ic_die "step: name what the user does — --work '<topic>' or --do '<it>'. Nothing sent. $usage"
@@ -3681,6 +3696,7 @@ cmd_answer() {
       *)       _ic_die "answer: unknown argument '$1' — nothing sent. $usage" ;;
     esac
   done
+  _ic_no_flag answer "$slug_out" "the new letter's <slug>" "$usage"
   word="$(_intercom_topic_clean "$word")"
   [ -n "$word" ] || _ic_die "answer: the user's words are the answer — --word '<them>'. $usage"
   local id inbox slug msg sender sid
@@ -3735,19 +3751,35 @@ cmd_answer() {
 }
 
 sub="${1:-}"; [ $# -gt 0 ] && shift
-# --help to a command that writes the directory is a question, wherever it stands: it
-# used to be stored as the description. The answer is that command's part of `help`.
+# --help to a command is a question, wherever it stands, and nothing is written: it
+# used to be stored as a description (2026-12-17), and `send <to> --help` laid an empty
+# letter `help` in the recipient's inbox (2026-12-25, tooling-false-signals DL #1). The
+# answer is that command's part of `help`. Asked here, once, for every command — the
+# letter's own free text excepted: after these flags --help is a word like any other,
+# but not in the directory's commands, where no value begins with a dash.
+_help_of="$sub"
 case "$sub" in
-  register|names|roles|describe|unregister)
-    for _a in "$@"; do
-      case "$_a" in
-        --) break ;;
-        -h|--help)
-          bash "${BASH_SOURCE[0]}" help | awk -v c="$sub" '/^  intercom / { on = ($2 == c) } on'
-          exit 0 ;;
-      esac
-    done ;;
+  who|list|agents) _help_of=directory ;;
+  inbox)           _help_of=check ;;
+  outbox)          _help_of=sent ;;
 esac
+_prev=""
+for _a in "$@"; do
+  case "$sub:$_prev" in
+    register:*|names:*|roles:*|describe:*|unregister:*) ;;
+    *:--title|*:--note|*:--done|*:--ball|*:--waits|*:--topic|*:--question|*:--option|*:--word|*:--work|*:--do|*:--run|*:--miss|*:--missed|*:--leave-notes)
+      _prev=""; continue ;;
+  esac
+  _prev="$_a"
+  case "$_a" in
+    --) break ;;
+    -h|--help)
+      _help="$(bash "${BASH_SOURCE[0]}" help | awk -v c="$_help_of" '/^  intercom / { on = ($2 == c) } on')"
+      [ -n "$_help" ] || break   # no such command: said below
+      printf '%s\n' "$_help"
+      exit 0 ;;
+  esac
+done
 case "$sub" in
   identity|store|""|-h|--help|help) ;;   # what needs no store
   *) _ic_need_store "$sub" ;;
@@ -3786,6 +3818,8 @@ case "$sub" in
   ""|-h|--help|help)
     cat <<'HELP'
 intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
+
+  --help after any command prints its part of this text and does nothing else.
 
   Free text goes in single quotes: in double ones the shell takes $145 and backquotes for
   itself. An apostrophe inside: '\''; a longer text: --body FILE, written with <<'EOF'.
