@@ -178,6 +178,16 @@ fresh
 stage docs/other.md "письмо агенту fixture-hq ушло."
 out=$(gate index); rc=$?
 expect_exit "control: another agent's name still blocks" 1 "$rc"
+# An entry whose path is "" (vdm recorded it for a session outside git until 2.107.11)
+# resolved to the working directory, passed for this repository's own, and its names
+# went through the gate unseen.
+registry fixture-host ""
+fresh
+stage docs/host.md "письмо агенту fixture-host ушло."
+out=$(gate index); rc=$?
+expect_exit "RED: an entry with an empty path is not this repository: its name blocks" 1 "$rc"
+expect_says "…named" "$out" "fixture-host"
+rm -f "${STORE:?}/_registry/fixture-host.json"
 registry fixture-repo "$REPO"
 git remote remove origin
 

@@ -314,7 +314,11 @@ def load_registry(path: str) -> list[dict]:
         if ".sync-conflict-" in f:
             continue
         try:
-            out.append(json.load(open(f, encoding="utf-8")))
+            e = json.load(open(f, encoding="utf-8"))
+            # "" resolves to the working directory: such an entry passed for this
+            # repository's own, and its names went through the gate unseen.
+            e["paths"] = [p for p in e.get("paths") or [] if os.path.isabs(p)]
+            out.append(e)
         except (OSError, ValueError):
             print(f"pii-scan: skipped unreadable registry entry {f}", file=sys.stderr)
     return out

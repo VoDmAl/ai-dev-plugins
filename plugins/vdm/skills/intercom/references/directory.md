@@ -124,7 +124,7 @@ scripts, readable by every sender:
 | `names` | **agent, from the user's words** | how the user refers to this project: `"vdm"`, `"intercom"`, `"the plugins repo"` … |
 | `description` | agent | one line: what the repo is / which agent lives here — also searched when a name does not match |
 | `remote`, `remotes` | script | primary remote + every remote confirmed as the same project |
-| `paths` | script | every local checkout seen. A folder moved away leaves its old path here; nothing removes it, because the registry is shared between machines. Where two agents hold one path, the folder itself says whose it is now (its identity, resolved as above) |
+| `paths` | script | every local checkout seen, absolute paths only: git's toplevel, or the directory itself for a project outside git; the home directory records none. An empty or relative one (written before 2.107.11) is passed over by every reader and dropped by that agent's next registration or session start. A folder moved away leaves its old path here; nothing removes it, because the registry is shared between machines. Where two agents hold one path, the folder itself says whose it is now (its identity, resolved as above) |
 | `roles` | **agent, about itself** (or `roles add --for`) | the role it holds; the directory keeps one — see § Roles |
 | `registered`, `updated` | script | timestamps; `updated` moves only when the entry changes |
 

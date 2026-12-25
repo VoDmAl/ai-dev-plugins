@@ -257,18 +257,7 @@ cmd_names() {
     add|rm)
       shift
       intercom_names_edit "$op" "$@" || exit 1
-      local id="" a
-      for a in "$@"; do
-        case "$a" in --for=*) id="${a#--for=}" ;; esac
-      done
-      # --for <id> as two args
-      local prev=""
-      for a in "$@"; do
-        [ "$prev" = "--for" ] && id="$a"
-        prev="$a"
-      done
-      [ -n "$id" ] || id="$(intercom_identity)"
-      id="$(_intercom_fold "$id")"
+      local id="$_INTERCOM_EDITED"
       printf 'names of %s: %s\n' "$id" "$(_ic_reg_list "$id" .names)"
       ;;
     ""|list)
@@ -288,12 +277,7 @@ cmd_roles() {
     add|rm)
       shift
       intercom_roles_edit "$op" "$@" || exit 1
-      local a prev=""
-      for a in "$@"; do
-        case "$a" in --for=*) id="${a#--for=}" ;; esac
-        [ "$prev" = "--for" ] && id="$a"
-        prev="$a"
-      done
+      id="$_INTERCOM_EDITED"
       ;;
     ""|list) ;;
     *) _ic_die "roles: unknown op '$op'. Usage: intercom roles [add|rm] [--for <identity>] <role>..." ;;
@@ -339,7 +323,7 @@ cmd_role() {
   found="$(intercom_checkouts "$holder" | head -n 1)"
   if [ -z "$found" ]; then
     printf 'intercom: ✗ `%s` holds the role %s, but none of its checkouts is on this machine: %s\n' \
-      "$holder" "$role" "$(_ic_reg_list "$holder" .paths)" >&2
+      "$holder" "$role" "$(_ic_reg_list "$holder" "$_INTERCOM_JQ_PATHS abs_paths")" >&2
     exit 1
   fi
   printf '%s\n' "$found"
@@ -354,14 +338,7 @@ cmd_describe() {
       ;;
     *)
       intercom_describe_edit "$@" || exit 1
-      local id="" a prev=""
-      for a in "$@"; do
-        case "$a" in --for=*) id="${a#--for=}" ;; esac
-        [ "$prev" = "--for" ] && id="$a"
-        prev="$a"
-      done
-      [ -n "$id" ] || id="$(intercom_identity)"
-      id="$(_intercom_fold "$id")"
+      local id="$_INTERCOM_EDITED"
       printf 'description of %s: %s\n' "$id" "$(intercom_registry_get "$id" '.description // ""')"
       ;;
   esac
@@ -391,7 +368,7 @@ cmd_directory() {
     fi
     if [ "$verbose" -eq 1 ]; then
       printf '      remotes: %s\n' "$(_ic_reg_list "$id" .remotes)"
-      printf '      paths:   %s\n' "$(_ic_reg_list "$id" .paths)"
+      printf '      paths:   %s\n' "$(_ic_reg_list "$id" "$_INTERCOM_JQ_PATHS abs_paths")"
     fi
   done <<<"$ids"
   local orphans
@@ -3477,6 +3454,19 @@ cmd_answer() {
 }
 
 sub="${1:-}"; [ $# -gt 0 ] && shift
+# --help to a command that writes the directory is a question, wherever it stands: it
+# used to be stored as the description. The answer is that command's part of `help`.
+case "$sub" in
+  register|names|roles|describe|unregister)
+    for _a in "$@"; do
+      case "$_a" in
+        --) break ;;
+        -h|--help)
+          bash "${BASH_SOURCE[0]}" help | awk -v c="$sub" '/^  intercom / { on = ($2 == c) } on'
+          exit 0 ;;
+      esac
+    done ;;
+esac
 case "$sub" in
   identity)                   cmd_identity "$@" ;;
   whoami)                     cmd_whoami "$@" ;;

@@ -51,8 +51,10 @@ own_sid="$(printf '%s' "$payload" | jq -r '.session_id // empty' 2>/dev/null)"
 [ -n "$own_sid" ] || own_sid="${CLAUDE_CODE_SESSION_ID:-}"
 command -v intercom_register >/dev/null 2>&1 || exit 0
 
+# The home directory registers nobody and is told nothing; an entry it already has is
+# rid of a path that is not one (intercom_registry_repair).
 case "$PWD" in
-  "$HOME"|"/") exit 0 ;;
+  "$HOME"|"/") intercom_registry_repair 2>/dev/null; exit 0 ;;
 esac
 
 # (1) Mechanical registration — idempotent, deterministic, no LLM involved.

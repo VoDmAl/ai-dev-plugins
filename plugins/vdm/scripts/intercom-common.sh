@@ -373,6 +373,12 @@ _INTERCOM_JQ_FOLD='def fold: (tostring | ascii_downcase | gsub("[ \t_]+"; "-") |
 # gave is the primary one).
 _INTERCOM_JQ_UNIQ='def uniq_ord: reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end);'
 
+# The entry's checkouts that are paths: absolute ones. A registration outside git
+# recorded "" until vdm 2.107.11, and whoever resolved it got its own working
+# directory — one agent's inbox passed for another's (2026-12-08). Every reader and
+# the writer of `.paths` take them from here.
+_INTERCOM_JQ_PATHS='def abs_paths: ((.paths // []) | map(select(type == "string" and startswith("/"))));'
+
 _intercom_fold() {
   if command -v jq >/dev/null 2>&1; then
     jq -rn --arg s "$1" "$_INTERCOM_JQ_FOLD"' $s | fold' 2>/dev/null
@@ -425,6 +431,28 @@ intercom_registry_get() {
   command -v jq >/dev/null 2>&1 || return 0
   [ -f "$rf" ] || return 0
   jq -r "$2" "$rf" 2>/dev/null
+}
+
+# intercom_registry_repair [<identity>] — drop from an entry the paths that are not
+# paths. For the places that register nobody but do name an agent already there:
+# the home directory at a session start, a bare directory. An entry with nothing to
+# drop is not written.
+intercom_registry_repair() {
+  local id="${1:-}" rf tmp
+  command -v jq >/dev/null 2>&1 || return 0
+  [ -n "$id" ] || id="$(intercom_identity)"
+  rf="$(intercom_registry_file "$id")"
+  [ -f "$rf" ] || return 0
+  tmp="$(_intercom_mktemp 2>/dev/null)" || return 0
+  if jq --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$_INTERCOM_JQ_PATHS"'
+      abs_paths as $ok
+      | if $ok == (.paths // []) then empty else .paths = $ok | .updated = $now end
+    ' "$rf" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+    mv "$tmp" "$rf" 2>/dev/null || rm -f "$tmp" 2>/dev/null
+  else
+    rm -f "$tmp" 2>/dev/null
+  fi
+  return 0
 }
 
 # Comma-joined list of the parts a registration still lacks. Empty = complete.
@@ -504,18 +532,41 @@ _intercom_need_value() {
   return 1
 }
 
+# _intercom_flag_value <flag> <args-left> <value> — the same for a command that writes
+# the directory, where the next flag is no value either: `register --describe
+# --same-project` stored `--same-project` as the description. A value that does
+# begin with a dash goes as `<flag>=<value>`.
+_intercom_flag_value() {
+  _intercom_need_value "$1" "$2" || return 1
+  case "$3" in
+    --*) printf 'intercom: %s needs a value, and %s is an option — nothing written. A value that begins with a dash: %s=<value>\n' "$1" "$3" "$1" >&2
+         return 1 ;;
+  esac
+  return 0
+}
+
+# _intercom_unknown_option <command> <option> <usage> — a word that begins with a dash
+# is never taken for a text, a name or a role: `describe --help` stored `--help` as
+# the project's description (2026-12-17). After `--` it is.
+_intercom_unknown_option() {
+  printf 'intercom: %s: unknown option %s — nothing written. Usage: intercom %s   (a value that begins with a dash goes after --)\n' "$1" "$2" "$3" >&2
+}
+
+# The agent the last names/roles/describe edit was about, for the caller's report.
+_INTERCOM_EDITED=""
+
 intercom_register() {
   command -v jq >/dev/null 2>&1 || return 0
   local same_project=0 implicit=1 desc="" names=() roles=() n
   while [ $# -gt 0 ]; do
     case "$1" in
-      --role)          _intercom_need_value "$1" $# || return 2
+      --role)          _intercom_flag_value "$1" $# "${2:-}" || return 2
                        _intercom_role_check "$2" || return 2; roles+=("$2"); shift 2 ;;
       --role=*)        _intercom_role_check "${1#--role=}" || return 2; roles+=("${1#--role=}"); shift ;;
-      --name)          _intercom_need_value "$1" $# || return 2
+      --name)          _intercom_flag_value "$1" $# "${2:-}" || return 2
                        n="$(_intercom_norm_name "$2")"; [ -n "$n" ] && names+=("$n"); shift 2 ;;
       --name=*)        n="$(_intercom_norm_name "${1#--name=}")"; [ -n "$n" ] && names+=("$n"); shift ;;
-      --describe)      _intercom_need_value "$1" $# || return 2; desc="$2"; shift 2 ;;
+      --describe)      _intercom_flag_value "$1" $# "${2:-}" || return 2; desc="$2"; shift 2 ;;
       --describe=*)    desc="${1#--describe=}"; shift ;;
       --same-project)  same_project=1; shift ;;
       --implicit)      implicit=1; shift ;;   # the default; kept so old callers read the same
@@ -535,6 +586,7 @@ intercom_register() {
   # way to say "this really is a project"; it is the only gesture that carries
   # the assertion.
   if [ "$implicit" -eq 1 ] && [ "$(intercom_identity_source)" = "cwd" ]; then
+    intercom_registry_repair
     return 0
   fi
 
@@ -611,6 +663,16 @@ intercom_register() {
   fi
   ownerrepo="$(_intercom_owner_repo_from_url "$url" 2>/dev/null || true)"
 
+  # The checkout to record: git's toplevel. Outside git, the directory itself — where
+  # it is the project, by an explicit register or by its config. Never the home
+  # directory: every unregistered folder below it would then belong to the machine's
+  # agent (_intercom_owner_of), and its intercom session would be started there. Nor a
+  # place inside .git, where the remote answers and the toplevel does not.
+  local checkout="$top"
+  if [ -z "$checkout" ] && ! _intercom_pwd_is_not_a_project; then
+    case "$(intercom_identity_source)" in cwd|config) checkout="$(pwd -P)" ;; esac
+  fi
+
   # An alias is machine-derived guesswork, not something the user asked for, so
   # one that already routes elsewhere is dropped rather than refused: a clone
   # sitting in a directory that happens to share another agent's name is the
@@ -659,13 +721,13 @@ intercom_register() {
   if printf '%s' "$base" | jq \
       --arg id "$id" \
       --arg remote "$url" \
-      --arg path "$top" \
+      --arg path "$checkout" \
       --arg now "$now" \
       --arg desc "$desc" \
       --argjson newaliases "$aliasjson" \
       --argjson newnames "$namesjson" \
       --argjson newroles "$rolesjson" \
-      --argjson addremote "$add_remote" "$_INTERCOM_JQ_UNIQ"'
+      --argjson addremote "$add_remote" "$_INTERCOM_JQ_UNIQ$_INTERCOM_JQ_PATHS"'
       . as $old
       | .identity    = $id
       | .registered  = (.registered // $now)
@@ -674,7 +736,7 @@ intercom_register() {
       | .aliases     = (((.aliases // []) + $newaliases) | uniq_ord)
       | .names       = (((.names // []) + $newnames) | uniq_ord)
       | .description = (if $desc == "" then (.description // "") else $desc end)
-      | .paths       = (((.paths // []) + [$path]) | uniq_ord)
+      | .paths       = ((abs_paths + (if $path == "" then [] else [$path] end)) | uniq_ord)
       | (if ($newroles | length) > 0 then .roles = (((.roles // []) + $newroles) | uniq_ord) else . end)
       | if del(.updated) == ($old | del(.updated)) then empty else .updated = $now end
     ' > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
@@ -690,15 +752,19 @@ intercom_register() {
 intercom_names_edit() {
   command -v jq >/dev/null 2>&1 || { printf 'intercom: names editing needs jq.\n' >&2; return 1; }
   local op="${1:-}"; [ $# -gt 0 ] && shift
-  local id="" names=() n
+  local id="" names=() n rest=0
   while [ $# -gt 0 ]; do
+    if [ "$rest" -eq 1 ]; then n="$(_intercom_norm_name "$1")"; [ -n "$n" ] && names+=("$n"); shift; continue; fi
     case "$1" in
+      --)      rest=1; shift ;;
       --for)   _intercom_need_value "$1" $# || return 2; id="$(_intercom_fold "$2")"; shift 2 ;;
       --for=*) id="$(_intercom_fold "${1#--for=}")"; shift ;;
+      -*)      _intercom_unknown_option "names $op" "$1" "names add|rm [--for <identity>] '<name>'..."; return 2 ;;
       *)       n="$(_intercom_norm_name "$1")"; [ -n "$n" ] && names+=("$n"); shift ;;
     esac
   done
   [ -n "$id" ] || id="$(intercom_identity)"
+  _INTERCOM_EDITED="$id"
   local rf
   rf="$(intercom_registry_file "$id")"
   if [ ! -f "$rf" ]; then
@@ -815,17 +881,30 @@ intercom_filed_but_pending() {
 # cannot be completed without opening a session in each of a dozen repositories,
 # and until it is completed the listing cannot tell an unfinished onboarding
 # from an accidental entry.
+#
+# A text that addresses an agent is refused: `describe <agent>` is asked as a
+# question, the way `resolve` is, and it used to answer by making that agent's name
+# the asker's own description (2026-12-05). Words left over are refused as well: an
+# unquoted text used to be stored as its first word.
 intercom_describe_edit() {
   command -v jq >/dev/null 2>&1 || { printf 'intercom: describe needs jq.\n' >&2; return 1; }
-  local id="" desc=""
+  local id="" desc="" words=0 rest=0
   while [ $# -gt 0 ]; do
+    if [ "$rest" -eq 1 ]; then desc="$1"; words=$((words + 1)); shift; continue; fi
     case "$1" in
+      --)      rest=1; shift ;;
       --for)   _intercom_need_value "$1" $# || return 2; id="$(_intercom_fold "$2")"; shift 2 ;;
       --for=*) id="$(_intercom_fold "${1#--for=}")"; shift ;;
-      *)       [ -z "$desc" ] && desc="$1"; shift ;;
+      -*)      _intercom_unknown_option describe "$1" "describe [--for <identity>] '<one-liner>'"; return 2 ;;
+      *)       desc="$1"; words=$((words + 1)); shift ;;
     esac
   done
+  if [ "$words" -gt 1 ]; then
+    printf 'intercom: describe: %s words where one text goes — nothing written. Put it in single quotes: intercom describe '"'"'<one-liner>'"'"'\n' "$words" >&2
+    return 2
+  fi
   [ -n "$id" ] || id="$(intercom_identity)"
+  _INTERCOM_EDITED="$id"
   local rf
   rf="$(intercom_registry_file "$id")"
   if [ ! -f "$rf" ]; then
@@ -833,6 +912,14 @@ intercom_describe_edit() {
     return 1
   fi
   [ -n "${desc//[[:space:]]/}" ] || { printf 'intercom: describe: no text given.\n' >&2; return 1; }
+  local other rc=0
+  other="$(intercom_resolve_target "$desc" 2>/dev/null)" || rc=$?
+  if [ "$rc" -ne 2 ]; then
+    printf 'intercom: ✗ "%s" is an agent, not a description — nothing written.\n' "$desc" >&2
+    [ -z "$other" ] || intercom_directory_line "$other" >&2
+    printf '   Its checkout: intercom directory -v. Which agent a name addresses: intercom resolve %s\n' "$(intercom_sq "$desc")" >&2
+    return 1
+  fi
 
   local tmp now
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
@@ -920,17 +1007,21 @@ _intercom_role_free() {
 intercom_roles_edit() {
   command -v jq >/dev/null 2>&1 || { printf 'intercom: roles editing needs jq.\n' >&2; return 1; }
   local op="${1:-}"; [ $# -gt 0 ] && shift
-  local id="" roles=() r
+  local id="" roles=() r rest=0
   while [ $# -gt 0 ]; do
+    if [ "$rest" -eq 1 ]; then roles+=("$1"); shift; continue; fi
     case "$1" in
+      --)      rest=1; shift ;;
       --for)   _intercom_need_value "$1" $# || return 2; id="$(_intercom_fold "$2")"; shift 2 ;;
       --for=*) id="$(_intercom_fold "${1#--for=}")"; shift ;;
+      -*)      _intercom_unknown_option "roles $op" "$1" "roles add|rm [--for <identity>] <role>..."; return 2 ;;
       *)       roles+=("$1"); shift ;;
     esac
   done
   case "$op" in add|rm) ;; *) printf 'intercom: roles: unknown op "%s" (add|rm).\n' "$op" >&2; return 1 ;; esac
   [ "${#roles[@]}" -gt 0 ] || { printf 'intercom: roles %s: no role given.\n' "$op" >&2; return 1; }
   [ -n "$id" ] || id="$(intercom_identity)"
+  _INTERCOM_EDITED="$id"
   local rf
   rf="$(intercom_registry_file "$id")"
   if [ ! -f "$rf" ]; then
@@ -983,7 +1074,9 @@ intercom_unregister() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --force) force=1; shift ;;
-      *)       [ -z "$id" ] && id="$(_intercom_fold "$1")"; shift ;;
+      -*)      _intercom_unknown_option unregister "$1" "unregister <identity> [--force]"; return 2 ;;
+      *)       [ -z "$id" ] || { printf 'intercom: unregister: one at a time — nothing removed.\n' >&2; return 2; }
+               id="$(_intercom_fold "$1")"; shift ;;
     esac
   done
   [ -n "$id" ] || { printf 'intercom: unregister: which agent? (intercom directory lists them)\n' >&2; return 1; }
@@ -1204,7 +1297,7 @@ _intercom_owners() {
     entries+=("$rf")
   done < <(_intercom_registry_files)
   [ "${#entries[@]}" -gt 0 ] || return 0
-  jq -r '.identity as $i | (.paths // [])[] | [., $i] | @tsv' "${entries[@]}" 2>/dev/null \
+  jq -r "$_INTERCOM_JQ_PATHS"' .identity as $i | abs_paths[] | [., $i] | @tsv' "${entries[@]}" 2>/dev/null \
     | while IFS=$'\t' read -r p who; do
         [ -n "$p" ] && printf '%s\t%s\n' "$(_intercom_realpath "$p")" "$who"
       done
@@ -1575,7 +1668,7 @@ intercom_checkouts() {
     [ -n "$p" ] && [ -d "$p" ] || continue
     case "$p" in */plugins/marketplaces/*|*/plugins/cache/*) continue ;; esac
     printf '%s\n' "$p"
-  done <<<"$(intercom_registry_get "$1" '(.paths // [])[]')"
+  done <<<"$(intercom_registry_get "$1" "$_INTERCOM_JQ_PATHS abs_paths[]")"
 }
 
 # _intercom_mail_clone <identity> — the checkout on this machine where that

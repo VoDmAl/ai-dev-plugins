@@ -2616,6 +2616,22 @@ cp "$STORE/_registry/hq-proj.json" "$STORE/_registry/hq-proj.sync-conflict-20261
 run_people where --project-root "$HAND"; rc=$?
 expect_exit "RED: a sync-conflict copy of the HQ's entry is not a second agent ⇒ exit 0" 0 "$rc"
 rm -f "$STORE/_registry/hq-proj.sync-conflict-20261001-192610-ABCDEFG.json"
+# A path that is not one is the asker's own directory once a file name is joined to it:
+# "" ran the asker's bin/layer as the access layer, "." read the asker's people/ as the
+# HQ's (vdm recorded "" for a session outside git until 2.107.11).
+DECOY="$TMP/decoy"; mkdir -p "$DECOY/bin" "$DECOY/people"
+printf '#!/bin/sh\necho decoy-hq\n' > "$DECOY/bin/layer"; chmod +x "$DECOY/bin/layer"
+cp "$STORE/_registry/layer.json" "$TMP/layer.keep"; cp "$STORE/_registry/hq-proj.json" "$TMP/hq-proj.keep"
+printf '{"identity": "layer", "names": [], "roles": ["access-layer"], "paths": ["", "%s"]}\n' "$LAYER" > "$STORE/_registry/layer.json"
+pushd "$DECOY" >/dev/null || exit 1
+run_people where --project-root "$HAND"
+expect_says "RED: an empty path of the access layer does not run the asker's own bin/" "$OUT" "$HQ/crew"
+cp "$TMP/layer.keep" "$STORE/_registry/layer.json"
+printf '{"identity": "hq-proj", "aliases": [], "names": ["the hq"], "paths": [".", "%s"]}\n' "$HQ" > "$STORE/_registry/hq-proj.json"
+run_people where --project-root "$HAND"
+expect_says "RED: a relative path of the HQ does not read the asker's own people/" "$OUT" "$HQ/crew"
+popd >/dev/null || exit 1
+cp "$TMP/hq-proj.keep" "$STORE/_registry/hq-proj.json"
 hq_answer no-such-hq
 run_people show anna --project-root "$HAND"; rc=$?
 expect_exit "RED: an HQ nobody is registered as ⇒ exit 1" 1 "$rc"

@@ -181,6 +181,13 @@ def entry_files(reg):
                   if f.endswith(".json") and ".sync-conflict-" not in f)
 
 
+def checkouts(entry):
+    """The checkouts an entry records: absolute paths only. A vdm before 2.107.11
+    recorded "" for a session outside git, and joined to a file name it reads the
+    asker's own working directory (`abs_paths` in intercom-common.sh)."""
+    return [p for p in (entry.get("paths") or []) if isinstance(p, str) and os.path.isabs(p)]
+
+
 def registry_entry(identity):
     """The intercom directory entry `identity` addresses — by its file first,
     then by a folded identity / alias / name, as `intercom.sh resolve` does."""
@@ -249,7 +256,7 @@ def access_layer_bin():
     of the agent holding ACCESS_ROLE. Raises Unresolved, saying what is missing."""
     entry = role_holder(ACCESS_ROLE)
     ident = str(entry.get("identity") or "")
-    paths = [p for p in (entry.get("paths") or []) if isinstance(p, str)]
+    paths = checkouts(entry)
     for root in paths:
         binary = os.path.join(root, "bin", ident)
         if ident and os.path.isfile(binary) and os.access(binary, os.X_OK):
@@ -317,7 +324,7 @@ def locate(project_root, cfg):
         hq, asked = None, False
     if hq:
         entry = registry_entry(hq)
-        paths = [p for p in (entry.get("paths") or []) if isinstance(p, str)]
+        paths = checkouts(entry)
         live = [p for p in paths if os.path.isdir(p)]
         if not live:
             raise Unresolved("the HQ `%s` is registered, but none of its checkouts is on "
