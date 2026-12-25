@@ -113,8 +113,8 @@ word Маша
 word Морозов
 word Петров
 word Петя
+word Рябинкин
 word Сидоров
-word Смирнов
 word Соколов
 
 # --- key: shapes of a task key that are no tracker

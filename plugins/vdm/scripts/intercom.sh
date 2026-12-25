@@ -558,7 +558,10 @@ _ic_check_entry() {
     # (intercom-taken-by-gone-session, DL #3).
     mst="$(intercom_mark_state "$taken")"; mby="${taken%% *}"; mat="$(intercom_mark_time "$taken")"
     case "$mst" in
-      self)      printf '    taken by %s at %s — this session\n' "$mby" "$mat" ;;
+      self)      printf '    taken by %s at %s — this session\n' "$mby" "$mat"
+                 mx="$(_ic_letter_owner "$f")"
+                 [ -z "$mx" ] || printf '    ↩ no longer yours — it %s. Give it back before any work: /vdm:intercom release %s\n' \
+                   "${mx#*$'\037'}" "$(basename "$f" .md)" ;;
       gone)      printf '    taken by %s at %s — that session is gone: take it over with /vdm:intercom take %s --force\n' \
                    "$mby" "$mat" "$(basename "$f" .md)" ;;
       unchecked) printf '    taken by %s at %s — not checked from here; leave it to that session\n' "$mby" "$mat" ;;
@@ -667,6 +670,14 @@ _ic_marks_of() {
   done <<<"$1"$'\n'"$2" | awk -F '\t' '{ n = split($1, w, " "); print w[n] "\t" $0 }' | LC_ALL=C sort -u | cut -f3
 }
 
+# _ic_passed_line <letter> <its owner, as _ic_letter_owner prints it> — a letter this
+# session took that is another's now, with the command that gives it back.
+_ic_passed_line() {
+  local slug
+  slug="$(basename "$1" .md)"
+  printf '     • `%s` %s: intercom release %s' "$slug" "${2#*$'\037'}" "$slug"
+}
+
 # _ic_work_list <identity> <letters in the inbox> — `check` in an intercom session
 # (intercom-work-list-and-deferral, DL #2). The owner, 2026-12-01: «зачем мы раз за
 # разом трогаем сообщения которые ждут чего-то». Measured that day: an intercom
@@ -676,14 +687,16 @@ _ic_marks_of() {
 # the session was started or woken for — then the open ones, each in full; the
 # rest of the inbox is one count line, and `check --all` lists every letter.
 _ic_work_list() {
-  local id="$1" total="$2" kind f k c rest="" set_aside="" n_aside=0 mine="" residue=""
+  local id="$1" total="$2" kind f k c rest="" set_aside="" n_aside=0 mine="" passed="" residue=""
   local -a urg=() opn=()
   while IFS=$'\t' read -r kind _ f; do
     [ -n "$f" ] || continue
     case "$kind" in
       urgent) urg+=("$f") ;;
       open)   opn+=("$f") ;;
-      mine)   mine="${mine:+$mine, }$(basename "$f" .md)" ;;
+      mine)   k="$(_ic_letter_owner "$f")"
+              if [ -n "$k" ]; then passed="${passed}$(_ic_passed_line "$f" "$k")"$'\n'
+              else mine="${mine:+$mine, }$(basename "$f" .md)"; fi ;;
       residue) residue="${residue}   /vdm:intercom pickup $(basename "$f" .md)"$'\n' ;;
       *)      rest="${rest}${kind}"$'\n'; n_aside=$((n_aside + 1)) ;;
     esac
@@ -699,6 +712,7 @@ _ic_work_list() {
     for f in "${opn[@]}"; do _ic_check_entry "$f" "$id" ""; done
   fi
   [ -z "$mine" ] || printf '✋ Taken by this session: %s — reply or pickup each, or release it with a note.\n\n' "$mine"
+  [ -z "$passed" ] || printf '↩ Taken by this session, another'"'"'s now — do no work on it, give each back:\n%s\n' "$passed"
   [ -z "$residue" ] || printf '🧹 Closed already — copies sync brought back, no work in them; clear each:\n%s\n' "$residue"
   if [ "$n_aside" -gt 0 ]; then
     for k in copy scheduled elsewhere deferred step answer topic note taken left; do
@@ -2124,7 +2138,7 @@ cmd_close() {
     esac
   done
   intercom_mail_session || _ic_die "close: this is not an intercom session (vdx ai --intercom) — nothing to close here."
-  local id f kind from n=0 open=""
+  local id f kind from owner n=0 open="" passed=""
   id="$(intercom_identity)"
   # The open set is one function (intercom_letter_kind), read here, by check and
   # by open-set. Left for the owner and counted: taken by this session or by one
@@ -2137,7 +2151,11 @@ cmd_close() {
   while IFS=$'\t' read -r kind _ f; do
     [ -n "$f" ] || continue
     case "$kind" in
-      mine|left|step) n=$((n + 1)) ;;
+      # Its own mark on a letter that became another session's: not the owner's, and
+      # left on, it would refuse that session its letter (intercom-release-own-mark).
+      mine)           owner="$(_ic_letter_owner "$f")"
+                      if [ -z "$owner" ]; then n=$((n + 1)); else passed="${passed}$(_ic_passed_line "$f" "$owner")"$'\n'; fi ;;
+      left|step)      n=$((n + 1)) ;;
       urgent|open)    from="$(intercom_fm_field "$f" from)"
                       open="${open}     • $(basename "$f" .md) — from ${from:-?}"$'\n' ;;
     esac
@@ -2146,6 +2164,10 @@ cmd_close() {
     printf 'intercom: ✗ not closing — letters nobody has taken are in the inbox:\n%s' "$open" >&2
     printf '   Handle each (take it, then reply or pickup), take it and leave it for the owner, or release it\n' >&2
     printf '   with --note '"'"'<what it waits for>'"'"'; then close again.\n' >&2
+    exit 1
+  fi
+  if [ -n "$passed" ]; then
+    printf 'intercom: ✗ not closing — your mark is on letters that are another session'"'"'s now. Give each back, then close again:\n%s' "$passed" >&2
     exit 1
   fi
   _ic_close_notes "$leave" || exit 1
@@ -2628,6 +2650,35 @@ _ic_reply_hint() {
   printf 'intercom reply %s --done '"'"'<what was done>'"'"' --link <url> --ball '"'"'<who holds the ball — what ⏰ date>'"'"'' "$1"
 }
 
+# _ic_letter_owner <letter> — the session a letter belongs to by the letter it answers or
+# by its topic, other than this one: "<way><US><what the letter is to it>", the way being
+# `live` (on this machine), `away` (another one) or `held` (a focused session here, by its
+# topic). Nothing for a letter that is anybody's. The one place that says so, for the
+# refusal below and for `release`, `check` and `close` (intercom-release-own-mark).
+_ic_letter_owner() {
+  local ts fstate fa fb fc
+  IFS=$'\037' read -r fstate fa fb fc <<<"$(intercom_letter_for "$1")"
+  case "$fstate" in
+    live) printf 'live\037answers a letter of the session %s, live here' "$fa"; return 0 ;;
+    away) printf 'away\037answers a letter of a session on `%s`, active %s ago' "$fa" "$(_intercom_ago "$fb")"; return 0 ;;
+  esac
+  ts="$(intercom_letter_topic "$1")"
+  IFS=$'\037' read -r fstate fa fb _ fc <<<"$ts"
+  case "$fstate" in
+    held) printf 'held\037is on the topic «%s» of the focused session %s, live here' "$fa" "$fb" ;;
+    # Taken here before that session came to the topic: the work is under way in this one.
+    away) [ -n "$(intercom_letter_mark "$1")" ] \
+            || printf 'away\037is on the topic «%s» of a focused session on `%s`, active %s ago' "$fa" "$fb" "$(_intercom_ago "$fc")" ;;
+  esac
+}
+
+# _ic_own_mark <letter> — this session's mark holds the letter.
+_ic_own_mark() {
+  local m
+  m="$(intercom_letter_mark "$1")"
+  [ -n "$m" ] && intercom_mark_mine "$m"
+}
+
 # _ic_refuse_if_taken <verb> <letter> <slug> — stop when another session has
 # taken the letter (wake-one-machine DL #3); `--force` is the way past it, for a
 # session that is gone — said outright when it is a session of this machine
@@ -2636,26 +2687,20 @@ _ic_reply_hint() {
 # A letter on the topic of a live focused session here is that session's the
 # same way, though no mark says so (intercom-focused-topic, DL #4), and so is the
 # answer to a letter of a session still there (intercom-hitl-via-initiator, DL #4).
+# This session's own mark does not change that — the session came back after the
+# take — but it comes off, and the refusal says how (intercom-release-own-mark, DL #3).
 _ic_refuse_if_taken() {
-  local mark ts tstate ttopic tname trest fstate fa fb fc
+  local mark way what back="" fa fb
   mark="$(intercom_taken_elsewhere "$2")"
   if [ -z "$mark" ]; then
-    IFS=$'\037' read -r fstate fa fb fc <<<"$(intercom_letter_for "$2")"
-    case "$fstate" in
-      live) _ic_die "$1: '$3' answers a letter of the session $fa, live here — the letter is that session's. Past it only on the owner's word: intercom $1 $3 --force" ;;
-      away) _ic_die "$1: '$3' answers a letter of a session on \`$fa\`, active $(_intercom_ago "$fb") ago — the letter is that session's. If that session is over: intercom $1 $3 --force" ;;
+    IFS=$'\037' read -r way what <<<"$(_ic_letter_owner "$2")"
+    [ -n "$way" ] || return 0
+    ! _ic_own_mark "$2" || back=" Your mark on it comes off with: intercom release $3 (no --note)."
+    case "$way" in
+      live) _ic_die "$1: '$3' $what — the letter is that session's.$back Past it only on the owner's word: intercom $1 $3 --force" ;;
+      away) _ic_die "$1: '$3' $what — the letter is that session's.$back If that session is over: intercom $1 $3 --force" ;;
+      *)    _ic_die "$1: '$3' $what — the letter is that session's.$back Not on that topic? That session gives it back: intercom topic $3 --miss '<why>'. Past it only on the owner's word: intercom $1 $3 --force" ;;
     esac
-    ts="$(intercom_letter_topic "$2")"
-    case "${ts%%$'\037'*}" in
-      held) ;;
-      # Taken here before that session came to the topic: the work is under way in this one.
-      away) [ -z "$(intercom_letter_mark "$2")" ] || return 0
-            IFS=$'\037' read -r tstate ttopic fa _ fb <<<"$ts"
-            _ic_die "$1: '$3' is on the topic «${ttopic}» of a focused session on \`$fa\`, active $(_intercom_ago "$fb") ago — the letter is that session's. If that session is over: intercom $1 $3 --force" ;;
-      *)    return 0 ;;
-    esac
-    IFS=$'\037' read -r tstate ttopic tname trest <<<"$ts"
-    _ic_die "$1: '$3' is on the topic «${ttopic}» of the focused session $tname, live here — the letter is that session's. Not on that topic? That session gives it back: intercom topic $3 --miss '<why>'. Past it only on the owner's word: intercom $1 $3 --force"
   fi
   local st by at
   st="$(intercom_mark_state "$mark")"; by="${mark%% *}"; at="$(intercom_mark_time "$mark")"
@@ -2812,7 +2857,10 @@ _ic_mark_before_archive() {
 # letter taken, looked at, and found waiting for something outside the inbox
 # goes back with its reason, so the next session reads why instead of a refusal
 # (`taken by another session`) for a session long gone. Without a note it is
-# simply given back, and counts as nobody's again.
+# simply given back, and counts as nobody's again. That passes for this session's
+# own mark whatever the letter became since (intercom-release-own-mark): the session
+# it belongs to would otherwise find it held by a mark nobody can take off. A note
+# is an act on the letter, so on another session's it is refused.
 cmd_release() {
   local slug="" force=0 note="" note_set=0
   while [ $# -gt 0 ]; do
@@ -2828,12 +2876,14 @@ cmd_release() {
   [ "$note_set" -eq 0 ] || [ -n "$(printf '%s' "$note" | tr -d '[:space:]')" ] \
     || _ic_die "release: an empty --note says nothing to the next session — name what the letter waits for, or leave --note out."
   slug="$(_ic_sanitize_slug "${slug%.md}")"
-  local id msg taken
+  local id msg taken owner
   id="$(intercom_identity)"
   slug="$(_ic_main_slug "$(intercom_inbox_dir "$id")" "$slug")"
   msg="$(intercom_inbox_dir "$id")/$slug.md"
   [ -f "$msg" ] || _ic_die "release: no pending message '$slug' in your inbox ($(intercom_inbox_dir "$id"))."
-  [ "$force" -eq 1 ] || _ic_refuse_if_taken "release" "$msg" "$slug"
+  if [ "$force" -eq 0 ] && { [ "$note_set" -eq 1 ] || ! _ic_own_mark "$msg"; }; then
+    _ic_refuse_if_taken "release" "$msg" "$slug"
+  fi
   _ic_settle "$msg"
   intercom_taken_note rm "$id/$slug"
   taken="$(intercom_fm_field "$msg" taken)"
@@ -2846,7 +2896,12 @@ cmd_release() {
     printf '⏸  intercom: %s released, deferred — %s\n' "$slug" "${note}"
     printf '    check shows the note beside it; take it again when the wait is over.\n'
   else
-    printf '↩  intercom: %s released — nobody'"'"'s again; the next session takes it.\n' "$slug"
+    owner="$(_ic_letter_owner "$msg")"
+    if [ -n "$owner" ]; then
+      printf '↩  intercom: %s released — it %s: that session'"'"'s to take, leave it.\n' "$slug" "${owner#*$'\037'}"
+    else
+      printf '↩  intercom: %s released — nobody'"'"'s again; the next session takes it.\n' "$slug"
+    fi
   fi
 }
 
@@ -2979,7 +3034,7 @@ cmd_pickup() {
   fi
 }
 
-# _ic_own_balls <body-file> <identity> — the open items of an outcome whose ball
+# _ic_own_balls <body-file> <identity> <name>… — the open items of an outcome whose ball
 # this agent holds and that no open item of a crystal here holds yet, as lines
 # to write down. Field case (the machine agent, 2026-10-23): a reply named its
 # sender as the holder, the promise was written nowhere else, and it was found
@@ -2988,13 +3043,18 @@ cmd_pickup() {
 # "<who> — <what>", and <who> is resolved through the directory, so any of this
 # agent's names counts. The open items of the crystals are the pair: a promise
 # already written down is not named, so the line appears only when it is owed.
+# Written down: an open item has the ball's text, or names the letter answered by one
+# of its <name>s — its slug, its file's name — as `pickup` reads a home. Open items
+# only: a ticked one is done, and this ball is new (intercom-reply-own-ball-by-slug).
 _ic_own_balls() {
   local body="$1" id="$2" item who what core r open="" lib
+  shift 2
   lib="$_INTERCOM_SCRIPT_DIR/../lib/crystal-path.sh"
   if [ -f "$lib" ]; then
     open="$( . "$lib" 2>/dev/null || exit 0
              find_workitems 2>/dev/null | while IFS= read -r w; do _unchecked_lines "$w"; done )"
   fi
+  ! _intercom_names_any "$open" "$@" || return 0
   while IFS= read -r item; do
     item="${item#- \[ \] }"
     case "$item" in
@@ -3099,7 +3159,8 @@ cmd_reply() {
   if [ "$force" -eq 0 ] && [ "$msg" = "$inbox/$slug.md" ]; then
     _ic_refuse_if_taken "reply" "$msg" "$slug"
   fi
-  local sender
+  local sender envslug
+  envslug="$(intercom_fm_field "$msg" slug)"
   sender="$(intercom_fm_field "$msg" from)"
   [ -n "$sender" ] || _ic_die "reply: '$slug' names no sender in its envelope — nothing to reply to."
   [ "$sender" != "$id" ] || _ic_die "reply: '$slug' is a note from yourself — there is nobody to send an outcome to."
@@ -3185,7 +3246,7 @@ cmd_reply() {
   fi
 
   local own
-  own="$(_ic_own_balls "$body_file" "$id")"
+  own="$(_ic_own_balls "$body_file" "$id" "$slug" "$envslug")"
   if [ -n "$own" ]; then
     printf '↪ intercom: your own ball — the letter leaves this repository, and nothing here will remind you of it:\n'
     printf '%s\n' "$own" | sed 's/^/    - [ ] /'

@@ -2003,6 +2003,17 @@ says "RED: in the focused session it is its own" "$(tl "$out" tp-on)" "on this s
 out="$(tfoc take tp-on)"; rc=$?
 eq "RED: …and it takes it" "$rc" "0"
 
+# Taken by an ordinary session, then a focused one came to its topic (intercom-release-own-mark).
+tsend tp-own --topic "сверка счёта" --body "$B/live.md" >/dev/null; tpl take tp-own >/dev/null; settopic 7 "сверка счёта"
+out="$(tpl release tp-own --note "waits")"
+says "RED-guard: release --note on a letter now on another's topic refuses" "$out" "focused session hop-t-focus, live here — the letter is that session's"
+says "RED: …naming the way back" "$out" "comes off with: intercom release tp-own"
+says "RED: check names it" "$(tl "$(tpl check)" tp-own)" "no longer yours — it is on the topic «сверка счёта» of the focused session hop-t-focus, live here"
+out="$(tpl release tp-own)"
+says "RED: its own mark comes off all the same" "$out" "tp-own released"
+grep -q '^taken:' "$TI/tp-own.md" && bad "RED: …and is gone" "$(grep '^taken:' "$TI/tp-own.md")" || ok "RED: …and is gone"
+rm -f "$TI/tp-own.md"; settopic 7 "$T1"
+
 out="$(tfoc topic tp-on --miss "about the deploy, not the review")"; rc=$?
 eq "RED: the holder gives back a letter off its topic" "$rc" "0"
 grep -q '^topic:' "$TI/tp-on.md" && bad "…the topic goes" "$(grep '^topic:' "$TI/tp-on.md")" || ok "…the topic goes"
@@ -2890,6 +2901,45 @@ printf -- '---\nstatus: in-progress\n---\n\n## Next actions\n\n- [ ] finish the 
 ( cd "$TMP/hop-a" && bash "$IC" send hop-b ask-own3 --body "$B/ask.md" >/dev/null 2>&1 )
 out="$( cd "$TMP/hop-b" && bash "$IC" reply ask-own3 --done "x" --ball "hop-b — finish the rest ⏰ 2026-11-01" 2>&1 )"
 says_not "RED: a ball already an open item of a crystal here is not named" "$out" "your own ball"
+# Field case 2026-12-17: 31 briefs closed with the ball on the replying agent, 22 of them
+# held by an open item that names the brief by its slug; all 31 were warned of, and the 9
+# real ones were found by hand (intercom-reply-own-ball-by-slug). The same shape, smaller.
+cat > "$TMP/hop-b/docs/tasks/own-ball/workitem.md" <<'ITEMS'
+---
+status: in-progress
+---
+
+Prose that names ball-prose holds nothing.
+
+## Next actions
+
+- [ ] Outcome to the sender (`--reply-to hop-b/ball-held`)
+- [ ] A long item whose second
+      line names the letter: ball-wrapped.
+- [ ] Outcome to the sender of `<the letter>`
+- [ ] Another brief: `ball-longer-extra`
+- [ ] Another file: ball-dotted.1790000000
+- [x] Outcome to the sender: ball-ticked
+ITEMS
+warned=""
+for s in held wrapped generic longer dotted ticked prose; do
+  ( cd "$TMP/hop-a" && bash "$IC" send hop-b "ball-$s" --body "$B/ask.md" >/dev/null 2>&1 )
+  out="$( cd "$TMP/hop-b" && bash "$IC" reply "ball-$s" --done "x" --ball "hop-b — by the queue" 2>&1 )"
+  [ -f "$R/hop-b/_done/ball-$s.md" ] || bad "ball-$s was replied to" "$out"
+  case "$out" in *"your own ball"*) warned="$warned $s" ;; esac
+done
+eq "RED: a ball held by an open item that names the brief is not warned of, the others are" "$warned" " generic longer dotted ticked prose"
+# The file is stamped, the crystal names the envelope's slug, and the other way round.
+for s in env file; do
+  ( cd "$TMP/hop-a" && bash "$IC" send hop-b "stamp-$s" --body "$B/ask.md" >/dev/null 2>&1 )
+  mv "$R/hop-b/stamp-$s.md" "$R/hop-b/stamp-$s.1790000000.md"
+done
+printf -- '---\nstatus: in-progress\n---\n\n- [ ] see stamp-env\n- [ ] see stamp-file.1790000000\n' > "$TMP/hop-b/docs/tasks/own-ball/workitem.md"
+for s in env file; do
+  out="$( cd "$TMP/hop-b" && bash "$IC" reply "stamp-$s.1790000000" --done "x" --ball "hop-b — by the queue" 2>&1 )"
+  says "a stamped letter is replied to ($s)" "$out" "archived"
+  says_not "RED: …its ball is held by the slug of its $s" "$out" "your own ball"
+done
 rm -rf "$TMP/hop-b/docs/tasks/own-ball"
 
 # The body stated in flags is rendered into a temporary file; it must not

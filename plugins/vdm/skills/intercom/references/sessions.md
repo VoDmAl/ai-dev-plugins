@@ -69,7 +69,8 @@ option: a focused session with no topic, deaf as above.
   started here for it — it cannot be reached from here. If that session is over: `--force`.
 - **A letter on a live session's topic is that session's**, as a taken letter
   is, with no mark written. `take`, `pickup`, `reply` and `release` in any other
-  session refuse it (`--force` only on the user's word); `check` there says to
+  session refuse it (`--force` only on the user's word) — but a bare `release` of your
+  own mark, set before the letter became that session's, passes; `check` there says to
   leave it; `close` does not count it as open. `send` and `sent` wake that
   session alone, by the rule of any session the user may sit at: not while it is
   busy, waiting, or idle under 15 minutes — then the letter reaches it as one line
@@ -119,7 +120,8 @@ there.
   process gets another, and rightly: it has none of the letter's context.
 - **While that session is live here, the letter is its own,** as a taken letter
   is, with no mark written. `take`, `pickup`, `reply` and `release` in any other
-  session refuse it (`--force` only on the user's word); `check` there says to
+  session refuse it (`--force` only on the user's word) — but a bare `release` of your
+  own mark, set before the letter became that session's, passes; `check` there says to
   leave it; `close` does not count it as open. `send` and `sent` wake that session
   alone, by the rule of any session the user may sit at: not while it is busy,
   waiting, or idle under 15 minutes — then the letter reaches it as one line with

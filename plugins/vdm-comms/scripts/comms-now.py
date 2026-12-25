@@ -216,7 +216,7 @@ def item_text(item):
 SHORT_MAX = 200
 SHORT_MIN = 60
 # A sentence ends at . ! ? followed by a space; "15.09", "v1.2" inside a clause
-# do not end one, the space after the stop does. An initial — "Смирнов В. 30.09"
+# do not end one, the space after the stop does. An initial — "Рябинкин В. 30.09"
 # — does not end one either (measured on hq's homes, 2026-09-30).
 SENTENCE_END_RE = re.compile(r"(?<!\s[A-ZА-ЯЁ])(?<!^[A-ZА-ЯЁ])(?<!\([A-ZА-ЯЁ])[.!?…](?=\s)")
 

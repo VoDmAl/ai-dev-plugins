@@ -49,6 +49,11 @@ pending messages:
    letter asked for a change only after another agent's move, which had not
    happened; with no way back the mark of a closed session would have stayed on
    it and refused the next one, and it was removed by hand with `sed`.
+   A letter you took can become another session's: the session it answers comes back,
+   or a focused session comes to its topic. `check` then says `no longer yours`, `reply`
+   and `pickup` refuse it, `close` waits. Give it back with a bare `release <slug>`: that
+   passes with no `--force`, and until then your mark keeps the letter from that session.
+   Work you already did on it, name to the user (field cases 2026-11-06, 11-09).
    A note to yourself is read against the clock: `pickup` prints the local time
    beside it. A move the note binds to a later time («с утра», «завтра») is named
    deferred, not proposed — the note may have been written for the morning and
@@ -223,7 +228,9 @@ Where intercom sees a brief taken without its outcome, it says so:
 - **`reply`** whose ball you hold yourself — an item `<you> — <what>`, under any
   name the directory knows you by — prints that item to write into your
   crystal's Next actions, unless an open item of a crystal here already holds
-  it. The letter goes to the sender's store and nothing in your repository
+  it: has its text, or names the letter you answer by its slug. An item that only says
+  "outcome to the sender" is ticked by the last reply: a ball that outlives it needs an
+  item of its own. The letter goes to the sender's store and nothing in your repository
   reminds you. Field case (2026-10-23): a promise made in a reply was found
   undone two weeks later, when the fault it was about came back.
 - **A ball a letter leaves with you** — an item `<you> — <what>` in a letter

@@ -3632,6 +3632,33 @@ _intercom_own_items() {
     }' "$@"
 }
 
+# word(s, w) for awk: the text names the letter w — as a whole name, not inside a longer
+# one. A full stop that ends a sentence is no part of a name.
+_IC_AWK_WORD='
+    function word(s, w,   p, off, b, a) {
+      off = 0
+      while ((p = index(substr(s, off + 1), w)) > 0) {
+        p += off
+        b = (p == 1) ? "" : substr(s, p - 1, 1); a = substr(s, p + length(w), 2)
+        if (b !~ /[A-Za-z0-9._-]/ && a !~ /^([A-Za-z0-9_-]|[.][A-Za-z0-9._-])/) return 1
+        off = p
+      }
+      return 0
+    }
+'
+
+# _intercom_names_any <text> <name>… — the text names a letter by one of these names.
+_intercom_names_any() {
+  local text="$1" n
+  shift
+  for n in "$@"; do
+    [ -n "$n" ] || continue
+    ! printf '%s\n' "$text" | _IC_W="$n" LC_ALL=C awk "$_IC_AWK_WORD"'
+      !hit && word($0, ENVIRON["_IC_W"]) { hit = 1 } END { exit !hit }' || return 0
+  done
+  return 1
+}
+
 # _intercom_balls_left <identity> <home file> <names> <letter>… — "<file>\t<what>"
 # for every ball the agent holds in those letters that the home does not hold.
 # A letter's balls are held when the home names the letter by its slug — the
@@ -3665,17 +3692,7 @@ _intercom_balls_left() {
   while IFS="$(printf '\t')" read -r f from rto slug what; do
     if [ "$f" != "$cur" ]; then _ic_flush_letter; cur="$f"; curfrom="$from"; currto="$rto"; curslug="$slug"; left=""; fi
     left="${left}${f}"$'\t'"${what}"$'\n'
-  done < <(_intercom_own_items "$names" "$@" | LC_ALL=C awk -v homef="$home" '
-    function word(s, w,   p, off, b, a) {
-      off = 0
-      while ((p = index(substr(s, off + 1), w)) > 0) {
-        p += off
-        b = (p == 1) ? "" : substr(s, p - 1, 1); a = substr(s, p + length(w), 1)
-        if (b !~ /[A-Za-z0-9._-]/ && a !~ /[A-Za-z0-9._-]/) return 1
-        off = p
-      }
-      return 0
-    }
+  done < <(_intercom_own_items "$names" "$@" | LC_ALL=C awk -v homef="$home" "$_IC_AWK_WORD"'
     BEGIN { RS = "\001"; if ((getline home < homef) <= 0) home = ""; close(homef); RS = "\n"; FS = "\t" }
     {
       f = $1; n = split(f, parts, "/"); name = parts[n]; sub(/\.md$/, "", name)

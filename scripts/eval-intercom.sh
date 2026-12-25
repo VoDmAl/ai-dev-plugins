@@ -16,6 +16,12 @@
 # Defaults: the model of the intercom sessions, one arm (no plugin-less baseline:
 # intercom without the plugin is no intercom), Bash granted, scaffolds run.
 #
+# What a case cannot show: anything read from the harness's config folder — transcripts,
+# session files. The sandbox denies the agent's commands that folder, and project settings
+# do not move it (measured 2026-12-25: a session put there by a scaffold was seen by the
+# hooks' code and never by `reply`), so another session, live or on another machine, does
+# not exist for the scripts the agent runs (intercom-release-own-mark, DL #5).
+#
 # Writing a grader: a `tool_used` grader's input_match is tested against the tool's
 # input as JSON (`{"command":"…","description":"…"}`), not the bare command — a quote
 # there is `\"` and a newline `\n` (measured 2026-12-02: 87 of 87 verdicts on each arm

@@ -2,10 +2,10 @@
 title: "intercom reply: свой мяч считается непойманным, хотя кристалл называет письмо по slug"
 slug: intercom-reply-own-ball-by-slug
 description: "Сверять свой мяч в reply так же, как при pickup: по тексту или по slug письма в кристалле"
-status: ready
+status: done
 session-type: short-bug
 created: 2026-11-17
-last-updated: 2026-12-17
+last-updated: 2026-12-25
 relates-to:
   - "[[letters-recipient-tone/workitem|letters-recipient-tone]]"
   - "[[comms-sent-proof-snapshot-lag/workitem|comms-sent-proof-snapshot-lag]]"
@@ -29,6 +29,8 @@ relates-to:
 
 ## Текущая модель
 
+- **Сделано в vdm 2.107.14 (2026-12-25, DL #2).** `_ic_own_balls` молчит, когда открытый пункт кристалла называет письмо: slug конверта
+  или имя файла. Пункты ниже — как было до правки.
 - `_ic_own_balls` в `plugins/vdm/scripts/intercom.sh` (строки 2142–2163 в рабочем дереве 2026-11-17) берёт открытые
   пункты всех кристаллов и ищет в них `grep -F` ядро текста мяча (до ⏰). Slug не проверяется.
 - `_intercom_balls_left` в `plugins/vdm/scripts/intercom-common.sh` (комментарий у строки 2820) считает письмо
@@ -53,6 +55,19 @@ relates-to:
 Возможно, `_ic_own_balls` стоит заменить вызовом `_intercom_balls_left`; решать при реализации.
 **Implication:** правка одной функции и тест.
 
+### #2 / 2026-12-25 / Общее — «текст называет письмо», а не вся проверка `pickup`
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** оба места прочитаны на 2.107.13; тест по случаю 17.12 в `tests/intercom.test.sh`, на старом коде предупреждены все.
+**Context:** заменить `_ic_own_balls` вызовом `_intercom_balls_left` или поправить её.
+**Why:** Вопросы разные. `pickup` спрашивает, записан ли где-то мяч пришедшего письма: читает кристаллы целиком, с закрытыми пунктами, и
+считает ушедший итог закрытием. У `reply` мяч новый, а итог уходит в этот самый момент: с той проверкой он молчал бы всегда. Закрытый пункт
+новый мяч тоже не держит. Общей стала сверка имени (`word`): целое имя, а не часть длинного. Точка в конце предложения теперь имени не
+мешает, в `pickup` тоже.
+**Implication:** Предел: пункт «Итог отправителю» называет slug и держит мяч, а последний `reply` его же и закроет. Мяч, который переживёт
+итог, просит своего пункта — так теперь сказано в скилле. По файлам этого не отличить.
+
 ## Sidetracks
 
 ### #1. Живой случай 17.12: 31 предупреждение о своём мяче, настоящих — 9
@@ -64,16 +79,16 @@ relates-to:
 поправлено той же сессией). Предупреждение на всех 31 не отличало настоящие 9 от ложных 22 — их нашла только ручная
 сверка. Сверка по slug, как в `pickup`, напечатала бы 9.
 
-**Status:** open
+**Status:** resolved 2026-12-25 — DL #2; случай в `tests/intercom.test.sh`
 
 ## Next actions
 
-- [ ] `_ic_own_balls`: открытый пункт кристалла, называющий slug письма-брифа, держит мяч — так же, как в
+- [x] `_ic_own_balls`: открытый пункт кристалла, называющий slug письма-брифа, держит мяч — так же, как в
       `_intercom_balls_left`; красный тест в `tests/intercom.test.sh` (сначала проверить, коммитит ли набор, — память
       `feedback_git_verification_scripts_are_handed_off`)
-- [ ] SKILL intercom § «Closing a brief with its outcome» — строка про `reply` называет оба признака
-- [ ] Версия vdm, marketplace, changelog
-- [ ] см. Sidetrack #1 — живой случай 17.12 — в красный тест: брифы с мячом, часть держится открытым пунктом по slug,
+- [x] SKILL intercom § «Closing a brief with its outcome» — строка про `reply` называет оба признака
+- [x] Версия vdm, marketplace, changelog
+- [x] см. Sidetrack #1 — живой случай 17.12 — в красный тест: брифы с мячом, часть держится открытым пунктом по slug,
       часть нет; `reply` предупреждает только о вторых
 
 ## References

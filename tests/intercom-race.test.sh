@@ -334,5 +334,59 @@ topical; far 721 "$T"; says "RED-guard: 12 hours of silence: nobody's" "$(b chec
 topical; far 5 "$T" "" "" "$machine"; says "RED-guard: one of this machine that is not live: nobody's" "$(b check)" "take before work"
 rm -f "$PROJ/f-far.jsonl"
 
+echo "== a letter that became another session's after its take (intercom-release-own-mark) =="
+# Field cases 2026-11-06, 11-09: an intercom session took the answer to a session silent
+# past the window, that session came back a minute later, and the mark could not be taken
+# off: `release` refused as `pickup` did, and the letter lay taken, worked by nobody.
+revive() {  # revive <away|live> — the session the letter answers is back
+  case "$1" in
+    away) transcript 5 ;;
+    live) session s-far ;;
+  esac
+}
+unrevive() { rm -f "$PROJ/s-far.jsonl" "$SESS/s-far.json"; }
+im() { ( cd "$TMP/hop-b" && VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID="$SID" bash "$IC" "$@" 2>&1 ); }
+printf '#!/bin/sh\necho "vdx $*"\n' > "$TMP/bin/vdx"
+for w in away live; do
+  if [ "$w" = away ]; then whose="answers a letter of a session on \`farbox\`"; else whose="answers a letter of the session s-far, live here"; fi
+  unrevive; clean; letter "$IN/own.md" own "for-session: s-far"
+  says "$w: gone, the letter is an ordinary one and is taken" "$(b take own)" "own taken by"
+  revive "$w"
+  out="$(b pickup own)"
+  says "RED-guard: $w: pickup refuses, its own mark or not" "$out" "$whose"
+  says "RED: $w: …and names the way back" "$out" "Your mark on it comes off with: intercom release own (no --note)"
+  says "RED: $w: reply says the same" "$(b reply own --done x --ball 'nobody — closed')" "comes off with: intercom release own"
+  says "RED-guard: $w: release --note refuses" "$(b release own --note "waits")" "release: 'own' $whose"
+  [ -n "$(mark "$IN/own.md")" ] && ok "…and changes nothing" || bad "…and changes nothing"
+  out="$(b check)"
+  says "RED: $w: check says whose it is now, and the way back" "$out" "no longer yours — it $whose"
+  says "RED: $w: …as a command" "$out" "before any work: /vdm:intercom release own"
+  out="$(im check)"
+  says "RED: $w: the work list too" "$out" "\`own\` $whose"
+  says_not "RED: $w: …not among those to reply to" "$out" "Taken by this session: own"
+  out="$(im close)"
+  says "RED: $w: close does not call it the owner's, and names the way back" "$out" "intercom release own"
+  says_not "RED: $w: …and does not end the session on it" "$out" "vdx ai --close"
+  SID=other-here; says "RED-guard: $w: another session's mark: release refuses" "$(b release own)" "is taken by"; SID=sb
+  out="$(b release own)"
+  says "RED: $w: release of its own mark passes" "$out" "own released"
+  says "RED: $w: …and says whose the letter is" "$out" "$whose"
+  says_not "RED: $w: …not that the next session takes it" "$out" "nobody's again"
+  eq "RED: $w: …the mark is gone" "$(mark "$IN/own.md")" ""
+  says "RED: $w: …and close passes, nothing left for the owner" "$(im close)" "0 letter(s) left for the owner"
+  out="$(b release own)"
+  says "RED-guard: $w: release with no mark on another's letter refuses" "$out" "release: 'own' $whose"
+  says_not "RED-guard: $w: …and speaks of no mark of its own" "$out" "Your mark on it"
+done
+unrevive; clean; letter "$IN/own.md" own ""; b take own >/dev/null
+says_not "RED-guard: a letter still its own: check offers no way back" "$(b check)" "no longer yours"
+says "RED-guard: …the work list keeps it" "$(im check)" "Taken by this session: own"
+says "RED-guard: …close counts it for the owner" "$(im close)" "1 letter(s) left for the owner"
+says "RED-guard: …release gives it to anybody" "$(b release own)" "nobody's again"
+topical; b take tl >/dev/null; far 5 "$T"
+says_not "RED-guard: taken before the far session came to the topic: the work goes on" "$(b check)" "no longer yours"
+says "RED: …given back, it is that session's" "$(b release tl)" "on \`farbox\`"
+rm -f "$PROJ/f-far.jsonl"
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
