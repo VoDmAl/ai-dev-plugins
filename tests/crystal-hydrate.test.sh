@@ -6,7 +6,7 @@
 # session was restarted, and the next one opened with the owner asking where
 # that was being watched. Nowhere: the crystal held the item without its
 # condition, and the start line said «22 open». An open item carrying `when:`
-# names an event nothing watches; the start line prints each one whole, so the
+# names an event nothing watches; the start line prints each one, so the
 # session checks the event before the step behind it (wrap-skill DL #15).
 #
 # No commit anywhere: the fixtures are staged, never committed.
@@ -61,6 +61,38 @@ crystal_fm() {
   printf -- '---\ntitle: "%s"\nslug: %s\nstatus: %s\n%s\n---\n\n# %s\n\n## Next actions\n\n%s\n' \
     "$2" "$2" "$3" "$4" "$2" "$5" > "$1/docs/tasks/$2/workitem.md"
   git -C "$1" add -- "docs/tasks/$2/workitem.md"
+}
+
+# session-start-hook-budget: past ~10 000 characters (UTF-16) the harness hands the
+# session 2 KB of this text and drops the rest.
+# many <repo> <how many> — active crystals, each with a plain item, a wait and a wait
+# past due; every wait long, in Cyrillic, its history behind its condition.
+many() {
+  python3 - "$1" "$2" <<'PYEOF'
+import os, sys
+repo, n = sys.argv[1], int(sys.argv[2])
+for i in range(1, n + 1):
+    d = f"{repo}/docs/tasks/work-{i:02d}"; os.makedirs(d, exist_ok=True)
+    open(d + "/workitem.md", "w", encoding="utf-8").write(
+        f"---\ntitle: x\nslug: work-{i:02d}\nstatus: in-progress\n---\n\n## Next actions\n\n- [ ] обычный пункт\n"
+        f"- [ ] ждёт{i:02d} " + "перенести копии на вторую машину " * 8 + f"— when: придёт ответ {i:02d}; check: `x`. " + "история " * 60 + "\n"
+        f"- [ ] срок{i:02d} " + "удалить старые копии с сервера " * 8 + f"— when: копии сошлись {i:02d}; check: `y` " + "история " * 60 + f"(due: 2020-01-{i % 28 + 1:02d})\n")
+PYEOF
+  git -C "$1" add -- docs
+}
+text() { jq -r '.hookSpecificOutput.additionalContext' "$1" 2>/dev/null; }
+# fit <what> <file with the hook's output> — the text is valid JSON and UTF-8, not
+# empty, and no longer than the budget in the harness's unit.
+fit() {
+  local got
+  got="$(python3 - "$2" 2>&1 <<'PYEOF'
+import json, sys
+t = json.loads(open(sys.argv[1], "rb").read().decode("utf-8"))["hookSpecificOutput"]["additionalContext"]
+n = len(t.encode("utf-16-le")) // 2
+print("ok" if 0 < n <= 9000 else f"{n} characters")
+PYEOF
+)"
+  if [ "$got" = ok ]; then ok "$1"; else bad "$1" "${got##*$'\n'}"; fi
 }
 
 echo "== an item that waits for an event is shown whole =="
@@ -235,6 +267,26 @@ out="$(VDX_FOCUSED=1 CLAUDE_PROJECT_DIR="$H" hydrate "$H")"
 says "RED: a focused session with one: still listed (DL #6)" "$out" "busywork: 2 open"
 says_not "RED: …and nothing waits for an event" "$out" "Waiting for an event"
 says_not "RED: …nothing past due" "$out" "⏰"
+HB="$TMP/hqbig"; mkdir -p "$HB"; git -C "$HB" init -q
+many "$HB" 60
+hq_session hqb.json "$HB"
+CLAUDE_PROJECT_DIR="$HB" hydrate "$HB" > "$TMP/hqb.json"
+fit "60 crystals beside a live HQ session: within the budget" "$TMP/hqb.json"
+out="$(text "$TMP/hqb.json")"
+says "…the last one is named" "$out" "work-60: 3 open"
+says_not "…and still nothing of what waits" "$out" "⏳"
+says_not "…nor of what is past due" "$out" "⏰"
+rm -f "$HOME/.claude/sessions/hqb.json"
+HM="$TMP/hqhuge"; mkdir -p "$HM"; git -C "$HM" init -q
+many "$HM" 280
+hq_session hqm2.json "$HM"
+CLAUDE_PROJECT_DIR="$HM" hydrate "$HM" > "$TMP/hqm2.json"
+fit "RED: 280 of them: within the budget" "$TMP/hqm2.json"
+out="$(text "$TMP/hqm2.json")"
+says "RED: …the path said once for all" "$out" 'each `docs/tasks/<slug>/workitem.md`:'
+says "RED: …the rest counted" "$out" "In all: 280 active. Every line"
+says_not "…and nothing of what waits, not even a number" "$out" "waiting"
+rm -f "$HOME/.claude/sessions/hqm2.json"
 H2="$TMP/hqother"; mkdir -p "$H2"; git -C "$H2" init -q
 crystal "$H2" elsewhere in-progress $'- [ ] wait — when: something'
 out="$(CLAUDE_PROJECT_DIR="$H2" hydrate "$H2")"
@@ -489,6 +541,200 @@ says "RED: …before the first edit" "$out" "before you edit it"
 says_not "…not one beside a crystal that is not in work" "$out" "docs/tasks/rest/$CP"
 if printf '%s' "$out" | jq -e '.hookSpecificOutput.additionalContext' >/dev/null 2>&1; then ok "…in valid hook JSON"
 else bad "…in valid hook JSON" "${out:0:300}"; fi
+
+# session-start-hook-budget. On live projects the waits alone were three to six times
+# the threshold, the list of crystals a tenth of it: signals first is not enough, an
+# item needs a limit, and what is left out a number and a command.
+echo "== one short crystal: the text as it always was =="
+G="$TMP/golden"; mkdir -p "$G"; git -C "$G" init -q
+crystal "$G" one in-progress '- [ ] plain
+- [ ] first as written — when: later
+- [ ] step — when: the reply came; check: `x` (due: 2020-01-01)'
+want='[crystal] Active workitem. Read it before continuing — workitem.md = source of truth (every decision → `## Decision Log`, every observation → `/vdm:crystal-bud`; chat decays under compaction):
+  - one: 3 open, ⏰1 ПРОСРОЧЕНО  (Read docs/tasks/one/workitem.md)
+
+Waiting for an event — nothing watches it. Check the event first, before the step behind it:
+  ⏳ one: first as written — when: later
+  ⏳ one: step — when: the reply came; check: `x` (due: 2020-01-01)
+
+→ /vdm:crystal-cave for full view (sidetracks + decision log).'
+got="$(hydrate "$G" | jq -r '.hookSpecificOutput.additionalContext')"
+if [ "$got" = "$want" ]; then ok "byte for byte"; else bad "byte for byte" "$got"; fi
+
+echo "== 60 active crystals, and all that a start can say at once =="
+B="$TMP/big"; mkdir -p "$B"; git -C "$B" init -q; mkdir -p "$ST/big/_done"
+many "$B" 60
+letter big/soon.md 'wake-at: 2025-12-24T14:00:00Z'; letter big/_done/spent.md 'wake-at: 2025-12-23T01:00:00Z'
+crystal "$B" work-61 in-progress '- [ ] SPENT — when: night; letter: spent
+- [ ] GUARDED — when: night; letter: soon (due: 2020-01-01)'
+crystal_fm "$B" sleeper dormant 'deferred-until: 2020-01-07' '- [ ] come back'
+for i in 1 2 3; do crystal "$B" "parked-$i" ready '- [ ] late (due: 2020-01-01)'; done
+printf 'theirs\n' > "$B/docs/tasks/work-07/$CP"
+start_big() { (cd "$B" && printf '{}' | TZ=UTC VDM_INTERCOM_ROOT="$ST" VDM_INTERCOM_NOW=$NOW bash "$HOOK" "$@" 2>/dev/null); }
+start_big > "$TMP/big.json"; big="$(text "$TMP/big.json")"
+fit "RED: within the budget" "$TMP/big.json"
+says "RED: …and it says it was cut, with every category counted" "$big" "61 active, 1 conflict copies, 121 waiting with nothing watching (61 past due or with a dead letter), 1 put off to a date that came, 3 out of work past due, 1 waiting under a letter"
+head2k="$(printf '%s' "$big" | python3 -c 'import sys; sys.stdout.buffer.write(sys.stdin.buffer.read().decode("utf-8")[:2000].encode("utf-8"))')"
+says "RED: the first 2 KB: the copy that may hide a lost version" "$head2k" "docs/tasks/work-07/$CP"
+says "RED: …the wait whose letter is spent, before all others" "$head2k" 'before the step behind it:
+  ⏳ work-61: [letter `spent` is closed: it checks nothing any more] SPENT'
+says "RED: …the command that prints the rest" "$head2k" 'crystal-hydrate.sh" --full'
+says "the date that came" "$big" "sleeper (dormant): deferred until 2020-01-07"
+says "out of work and past due" "$big" "parked-1 (ready, 1), parked-2 (ready, 1), parked-3 (ready, 1). /vdm"
+says "under a letter, after what nobody watches" "${big#*✂*nothing watches it}" '⏰ work-61 [letter `soon`, 2025-12-24 14:00 UTC]: GUARDED'
+says "every active crystal is named" "$big" "work-60: 3 open"
+case "$big" in *"⏳ work-"*"Active workitems, each"*) ok "RED: the signals stand before the list" ;; *) bad "RED: the signals stand before the list" "${big:0:200}" ;; esac
+why="$(python3 - "$TMP/big.json" 2>&1 <<'PYEOF'
+import json, re, sys
+t = json.load(open(sys.argv[1], encoding="utf-8"))["hookSpecificOutput"]["additionalContext"]
+waits = t.split("nothing watches it.")[1].split("\n\n")[0].split("\n")[1:]
+items = [l for l in waits if l.startswith("  ⏳ work-") and "SPENT" not in l]
+for l in items:
+    assert re.search(r"when: (придёт ответ|копии сошлись) \d\d", l), "no condition: " + l[:200]
+    assert "срок" not in l or "(due: 2020-01-" in l, "no date: " + l[:300]
+    assert "история" not in l, "history kept: " + l[:300]
+    assert l.endswith("…"), "cut, and does not say so: " + l[-80:]
+left = re.search(r"… \+(\d+) more, (\d+) of them past due", waits[-1])
+assert left, "no count of the rest: " + waits[-1][:200]
+late = ["срок" in l for l in items]
+assert len(items) + 1 + int(left.group(1)) == 121, "shown and left out are not all"
+assert sum(late) + 1 + int(left.group(2)) == 61, "past due, shown and left out, are not all"
+assert late == sorted(late, reverse=True), "a wait past due stands after one that is not"
+dues = [re.search(r"due: (\S+)\)", l).group(1) for l in items if "срок" in l]
+assert dues == sorted(dues, reverse=True), "the last date to pass does not come first"
+PYEOF
+)"
+w="RED: a shortened wait keeps its slug, condition and date, loses its history and ends in …; shown + left out = all"
+if [ -z "$why" ]; then ok "$w"; else bad "$w" "${why##*$'\n'}"; fi
+cmd="$(printf '%s\n' "$big" | sed -n 's/.*Every line, whole: //p')"
+full="$(cd "$B" && TZ=UTC VDM_INTERCOM_ROOT="$ST" VDM_INTERCOM_NOW=$NOW bash -c "${cmd:-:}" 2>/dev/null </dev/null)"
+nfull="$(printf '%s\n' "$full" | grep -c '⏳ work-.*история')"
+if [ "$nfull" -eq 120 ]; then ok "RED: the command it names prints every wait, whole"; else bad "RED: the command it names prints every wait, whole" "$nfull of 120: ${cmd:-no command}"; fi
+says "RED: …and the path of each crystal" "$full" "work-60: 3 open, ⏰1 ПРОСРОЧЕНО  (Read docs/tasks/work-60/workitem.md)"
+says_not "…with nothing cut" "$full" "✂"
+
+echo "== every category too long at once =="
+for i in $(seq 1 30); do
+  mkdir -p "$B/docs/tasks/a-crystal-put-off-to-a-date-and-named-at-length-$i"
+  printf -- '---\nslug: x\nstatus: dormant\ndeferred-until: 2020-01-07\n---\n\n- [ ] late (due: 2020-01-01)\n' > "$B/docs/tasks/a-crystal-put-off-to-a-date-and-named-at-length-$i/workitem.md"
+done
+for i in $(seq 10 40); do printf 'x\n' > "$B/docs/tasks/work-08/workitem.sync-conflict-20261103-1433$i-N223K43.md"; done
+crystal "$B" work-62 in-progress "$(for i in $(seq 1 30); do printf -- '- [ ] U%s — when: night; letter: locked\n- [ ] W%s — when: night; letter: soon\n' "$i" "$i"; done)"
+letter big/locked.md 'wake-at: 2025-12-24T14:00:00Z'; chmod 000 "$ST/big/locked.md"
+mkdir -p "$B/.claude/memory"
+for i in 1 2 3 4 5 6; do f="$B/.claude/memory/$(printf 'a-long-name-%.0s' 1 2 3 4 5 6 7 8 9 10 11 12)$i.md"; printf 'x\n' > "$f"; touch -t 202001010101 "$f"; done
+start_big > "$TMP/all.json"; chmod 644 "$ST/big/locked.md"; all="$(text "$TMP/all.json")"
+fit "RED: within the budget" "$TMP/all.json"
+says "RED: …and cut" "$all" "✂"
+for w in "conflict copy lies beside" "nothing watches it" "the date has come" "Not in work, with promises" "Active workitems, each" "6 note file(s) without a commit" "a letter to this project checks it"; do
+  says "not one goes without a word: $w" "$all" "$w"
+done
+[ "$(id -u)" = 0 ] || says "not one goes without a word: letters not checked" "$all" "was NOT checked"
+nleft="$(printf '%s\n' "$all" | grep -c '^  … +[0-9]* more\|, +[0-9]* more\. /vdm')"
+if [ "$nleft" -ge 6 ]; then ok "RED: …and what is left out of each is counted"; else bad "RED: …and what is left out of each is counted" "$nleft counts"; fi
+nah="$(printf '%s\n' "$all" | grep -c '⏰ work-6[12] \[letter')"
+if [ "$nah" -ge 1 ]; then ok "even the last category shows an item, not only a number"; else bad "even the last category shows an item, not only a number"; fi
+
+echo "== few crystals, long waits =="
+# A project whose list of crystals was a thirtieth of the text: 3 of them, 42 waits.
+FW="$TMP/fewlong"; mkdir -p "$FW"; git -C "$FW" init -q
+python3 - "$FW" <<'PYEOF'
+import os, sys
+for c in range(3):
+    d = f"{sys.argv[1]}/docs/tasks/c{c}"; os.makedirs(d)
+    rows = [f"- [ ] п{c}{i:02d} " + "проверить слова и дела " * (6 + i) + f"— when: ответ {i}; check: x " + "давняя история " * 40 for i in range(14)]
+    open(d + "/workitem.md", "w", encoding="utf-8").write(f"---\nslug: c{c}\nstatus: in-progress\n---\n\n" + "\n".join(rows) + "\n")
+PYEOF
+git -C "$FW" add -- docs
+hydrate "$FW" > "$TMP/few.json"; few="$(text "$TMP/few.json")"
+fit "RED: within the budget" "$TMP/few.json"
+says "a shortened wait still names its event" "$few" "when: ответ 13"
+says "RED: …and says it was shortened" "$few" "✂"
+says_not "RED: …its history is what went" "$few" "давняя"
+# One long wait, and room for it all: whole, however long.
+LW="$TMP/onelong"; mkdir -p "$LW"; git -C "$LW" init -q
+crystal "$LW" lone in-progress "- [ ] шаг — when: ответ; check: x $(printf 'история %.0s' $(seq 1 700))КОНЕЦ"
+crystal "$LW" aside dormant '- [ ] late (due: 2020-01-01)'
+lone="$(hydrate "$LW" | jq -r '.hookSpecificOutput.additionalContext')"
+says "within the budget nothing is shortened, however long the item" "$lone" "история КОНЕЦ"
+says_not "…nor said to be" "$lone" "✂"
+case "$lone" in *"⏳ lone"*"Not in work"*"Active workitems:"*"(Read docs/tasks/lone/workitem.md)"*) ok "RED: past a preview the signals stand first, the list after them" ;; *) bad "RED: past a preview the signals stand first, the list after them" "${lone:0:120}" ;; esac
+# A cut may fall on any byte of a character of one to four.
+for i in 0 1 2 3 4 5 6 7; do
+  printf 'waits\037\037  ⏳ s: \037%s%s — when: x\n' "$(printf 'a%.0s' $(seq 0 "$i"))" "$(printf 'я⏳📝%.0s' $(seq 1 700))"
+done > "$TMP/cuts"
+bash -c '. "$1/crystal-path.sh"; . "$1/crystal-hydrate-fit.sh"; crystal_start_fit cmd docs/tasks < "$2"' _ "$(dirname "$HOOK")/../lib" "$TMP/cuts" > "$TMP/cut.out" 2>/dev/null
+why="$(python3 - "$TMP/cut.out" 2>&1 <<'PYEOF'
+import sys
+t = open(sys.argv[1], "rb").read().decode("utf-8")
+assert t.count("  ⏳ s: a") == 8 and t.count("… when: x …") == 8, "not cut: " + t[:200]
+PYEOF
+)"
+if [ -z "$why" ]; then ok "RED: a cut never tears a character"; else bad "RED: a cut never tears a character" "${why##*$'\n'}"; fi
+
+echo "== several roots =="
+MR="$TMP/roots"; mkdir -p "$MR"; git -C "$MR" init -q
+python3 - "$MR" <<'PYEOF'
+import os, sys
+for r in "ab":
+    for i in range(150):
+        d = f"{sys.argv[1]}/{r}/tasks/a-crystal-with-a-name-{i:03d}"; os.makedirs(d)
+        open(d + "/workitem.md", "w", encoding="utf-8").write(f"---\nslug: x\nstatus: in-progress\n---\n\n- [ ] {r}{i} — when: ответ; check: " + "x " * 90 + "\n")
+PYEOF
+git -C "$MR" add -- a b
+hydrate "$MR" > "$TMP/roots.json"; mr="$(text "$TMP/roots.json")"
+fit "RED: 300 crystals under two roots: within the budget" "$TMP/roots.json"
+says "…grouped by root" "$mr" "  - a: a-crystal-with-a-name-000 (1), a-crystal-with-a-name-001 (1)"
+says "…the waits before them, by their full slug" "${mr%%Active workitems*}" "⏳ a/a-crystal-with-a-name-000: a0 — when: ответ"
+why="$(python3 - "$TMP/roots.json" 2>&1 <<'PYEOF'
+import json, re, sys
+t = json.load(open(sys.argv[1], encoding="utf-8"))["hookSpecificOutput"]["additionalContext"].split("Active workitems")[-1]
+assert t.count("a-crystal-with") + int(re.search(r"\+(\d+) more", t).group(1)) == 300, "listed and left out are not all"
+PYEOF
+)"
+if [ -z "$why" ]; then ok "RED: …listed + left out = all"; else bad "RED: …listed + left out = all" "${why##*$'\n'}"; fi
+
+echo "== the layout alone: every category full to the brim =="
+# Straight to lib/crystal-hydrate-fit.sh: short items fill a share to its last characters,
+# and a character outside the basic plane counts for two.
+fitlib() { bash -c '. "$1/crystal-path.sh"; . "$1/crystal-hydrate-fit.sh"; crystal_start_fit cmd docs/tasks < "$2"' _ "$(dirname "$HOOK")/../lib" "$1" 2>/dev/null; }
+python3 - "$TMP" <<'PYEOF'
+import sys
+S = "\037"
+for v in range(8):
+    x = "📝" * (v * 3) + "я" * (v * 2)
+    r = [["head", "[crystal] header:"], ["foot", "→ footer"]]
+    for i in range(300):
+        r += [["list", f"c{i}{x}", "1 open", f"docs/tasks/c{i}.md" if i == 299 else f"docs/tasks/c{i}/workitem.md", "0" if i == 299 else "1", "1" if i == 299 else "0"],
+              ["copies", f"p{i}{x}"], ["alarms", f"  - a{i}{x}"], ["parked", f"k{i}{x}"], ["notes", f"n{i}{x}", f"n{i}{x}"]]
+        r += [[s, "", f"  ⏳ c{i}: ", f"w{x} when: e{i}"] for s in ("waits", "unchecked", "ahead")]
+    open(f"{sys.argv[1]}/brim{v}", "w", encoding="utf-8").write("".join(S.join(f) + "\n" for f in r))
+PYEOF
+for v in 0 1 2 3 4 5 6 7; do fitlib "$TMP/brim$v" > "$TMP/brim$v.out"; done
+why="$(python3 - "$TMP" 2>&1 <<'PYEOF'
+import re, sys
+for v in range(8):
+    t = open(f"{sys.argv[1]}/brim{v}.out", "rb").read().decode("utf-8")
+    n = len(t.encode("utf-16-le")) // 2
+    assert 8000 < n <= 9000, f"variant {v}: {n} characters"
+    assert len(re.findall(r"\+\d+ more", t)) == 8, f"variant {v}: a category does not count what it left out"
+PYEOF
+)"
+if [ -z "$why" ]; then ok "RED: eight mixes: never over the budget, never far under, each category counts its rest"; else bad "RED: eight mixes: never over the budget, never far under, each category counts its rest" "${why##*$'\n'}"; fi
+says "RED: a crystal with a date past due leads the list when not all of it fits" "$(sed -n '/^Active workitems/{n;p;}' "$TMP/brim0.out")" "c299: 1 open"
+says "RED: …and one that is not <slug>/workitem.md keeps its path" "$(cat "$TMP/brim0.out")" "c299: 1 open  (Read docs/tasks/c299.md)"
+# The same from the hook: a flat file among folders.
+printf -- '---\nslug: flat\nstatus: in-progress\n---\n\n- [ ] late (due: 2020-01-01)\n' > "$HM/docs/tasks/a-flat-one.md"; git -C "$HM" add -- docs/tasks/a-flat-one.md
+says "RED: …from the hook too" "$(hydrate "$HM" | jq -r '.hookSpecificOutput.additionalContext')" "a-flat-one: 1 open, ⏰1 ПРОСРОЧЕНО  (Read docs/tasks/a-flat-one.md)"
+
+echo "== a status outside the taxonomy is counted, last =="
+Z="$TMP/oddstatus"; mkdir -p "$Z"; git -C "$Z" init -q
+crystal "$Z" fine in-progress '- [ ] x'; crystal "$Z" odd1 whatever '- [ ] x'; crystal "$Z" odd2 "some day" '- [ ] x'; crystal "$Z" shut done '- [x] x'
+says "two of four, after the footer" "$(hydrate "$Z" | jq -r '.hookSpecificOutput.additionalContext')" $'(sidetracks + decision log).\n⚠ Non-canonical statuses: 2 workitems. /vdm:crystal-cave to triage.'
+
+echo "== the snapshot of /vdm:wrap keeps every wait whole =="
+crystal "$K" long in-progress "- [ ] LONG — when: $D1; check: x $(printf 'история %.0s' $(seq 1 400))КОНЕЦ"
+says "a wait of three thousand characters, to its end" "$(week)" "история КОНЕЦ"
 
 printf '\ncrystal-hydrate: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

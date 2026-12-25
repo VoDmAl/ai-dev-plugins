@@ -5,7 +5,7 @@ description: "Кристалл сам говорит, с чего за него 
 status: ready
 session-type: prd-prep
 created: 2026-11-05
-last-updated: 2026-11-05
+last-updated: 2026-12-25
 relates-to:
   - "[[wrap-skill/workitem|wrap-skill]]"
   - "[[hq-wrap-always-ready/workitem|hq-wrap-always-ready]]"
@@ -47,6 +47,10 @@ relates-to:
      HQ sessions, vdm 2.77.2; `hq-session-quiet`). Кристалл всплывает, но не говорит, что делать.
   3. Ничто не сверяет, что точку входа обновили после решений сессии. Шаг 2 `wrap` проверяет, что найденное в чате
      есть в файле, и не проверяет, что первый открытый пункт ещё в силе.
+- **Место в тексте старта (25.12, vdm 2.111.0).** Весь текст хука — не длиннее 9 000 знаков, и на больших проектах он заполнен. Блоку
+  «С чего браться» оставлено около 1 200 знаков на все активные кристаллы вместе. Число задано в `plugins/vdm/lib/crystal-hydrate-fit.sh`,
+  у `CRYSTAL_START_SHARES`: доли категорий в сумме меньше бюджета на эту величину. Пока блока нет, место уходит списку и ожиданиям; блок
+  заводится своей категорией со своей долей ([[session-start-hook-budget/workitem|session-start-hook-budget]] DL #3).
 - **`wrap` сам себе противоречит.** Таблица § 4: «update its `## Текущая модель`; the first open Next action is the
   first step» (`plugins/vdm/skills/wrap/SKILL.md:103`). Абзац в конце § 4 (`SKILL.md:124-126`): «the phrase names the
   check: «продолжаем кристалл `<slug>`: сначала проверить <событие>»». Абзац вошёл с `wrap-skill` DL #14 («Фраза старта

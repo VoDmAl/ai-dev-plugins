@@ -152,26 +152,25 @@ _waits_why() {
   esac
 }
 
-# crystal_waits_text — active workitem paths on stdin; the block of the start line,
-# nothing when no item waits. A letter's state stands before the item's own text, so
-# nothing written in the item can pass for it.
-crystal_waits_text() {
-  local f w slug bare="" ahead="" unchecked="" roots root_count
+# crystal_waits_records — active workitem paths on stdin; a record per item for
+# crystal_start_fit (lib/crystal-hydrate-fit.sh), fields split by \037:
+#   waits|unchecked|ahead <1 when its letter is dead> <prefix> <item, whole>
+# A letter's state is in the prefix, before the item's own text, so nothing written in
+# the item can pass for it; the prefix is never shortened.
+crystal_waits_records() {
+  local f w slug sep=$'\037' roots root_count
   roots="$(resolve_crystal_roots)"; root_count="$(printf '%s\n' "$roots" | grep -c '.')"
   while IFS=$'\t' read -r f w; do
     [ -n "$w" ] || continue
-    w=${w#*"- [ ] "}; w=${w//$'\t'/ }
+    w=${w#*"- [ ] "}; w=${w//$'\t'/ }; w=${w//$sep/}
     _slug_into "$f" "$roots" "$root_count"; slug="$_VDM_SLUG"
     wait_letter "$w"
     case "$_W_STATE" in
-      ahead)     _waits_local "$_W_AT"; ahead="${ahead}  ⏰ ${slug} [letter \`${_W_SLUG}\`, ${_W_LOCAL}]: ${w}"$'\n' ;;
-      unchecked) unchecked="${unchecked}  ❔ ${slug}: ${w}"$'\n' ;;
-      *)         _waits_why; bare="${bare}  ⏳ ${slug}: ${_W_WHY}${w}"$'\n' ;;
+      ahead)     _waits_local "$_W_AT"; printf '%s\n' "ahead${sep}0${sep}  ⏰ ${slug} [letter \`${_W_SLUG}\`, ${_W_LOCAL}]: ${sep}${w}" ;;
+      unchecked) printf '%s\n' "unchecked${sep}0${sep}  ❔ ${slug}: ${sep}${w}" ;;
+      *)         _waits_why; printf '%s\n' "waits${sep}${_W_WHY:+1}${sep}  ⏳ ${slug}: ${_W_WHY}${sep}${w}" ;;
     esac
   done < <(_waits_items)
-  [ -z "$bare" ] || printf '\nWaiting for an event — nothing watches it. Check the event first, before the step behind it:\n%s' "$bare"
-  [ -z "$ahead" ] || printf '\nWaiting for an event — a letter to this project checks it at the time named:\n%s' "$ahead"
-  [ -z "$unchecked" ] || printf '\nWaiting for an event — the letter each one names was NOT checked, the intercom store did not open. Look at the letter first:\n%s' "$unchecked"
 }
 
 # crystal_waits_week [today] — workitem paths on stdin; the open `when:` items with a

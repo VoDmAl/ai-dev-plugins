@@ -96,7 +96,8 @@ _crystal_alarm_scan() {
 # stand, nothing when no alarm rings. The status goes through the project's
 # aliases: call _load_status_aliases in the calling shell first.
 crystal_alarm_text() {
-  local kind file status value n title resolved tier slug ref top="" out=""
+  local kind file status value n title resolved tier slug ref top="" out="" roots root_count
+  roots="$(resolve_crystal_roots)"; root_count="$(printf '%s\n' "$roots" | grep -c '.')"
   while IFS=$'\t' read -r kind file status value n title; do
     resolved="$(_apply_status_alias "$status")"
     case "$kind" in field|field-bad)
@@ -104,7 +105,7 @@ crystal_alarm_text() {
       case "$tier" in pre-work|paused) ;; *) continue ;; esac
       ;;
     esac
-    slug="$(extract_slug "$file")"
+    _slug_into "$file" "$roots" "$root_count"; slug="$_VDM_SLUG"
     # The path as it stands from the project root, as in the list of active
     # crystals. Asked once, and only when something rings.
     [ -n "$top" ] || top=$(git rev-parse --show-toplevel 2>/dev/null) || top=$(pwd -P)

@@ -7,6 +7,10 @@
 # by docs-sync-reminder.sh. Silent when zero active crystals exist AND no
 # non-canonical drift to flag.
 #
+# The text stays under the length the harness delivers whole: past it a session gets
+# 2 KB and the rest is lost (lib/crystal-hydrate-fit.sh, which lays it out). What does
+# not fit is counted, and `--full` prints it: the same lines, plain, every one whole.
+#
 # Singleton invariant (DL #5 in crystal-multi-root):
 #   - global   — exactly 1 active workitem repo-wide (DL #11 in crystal-design)
 #   - per-root — exactly 1 active workitem per resolved root (multi-root setups)
@@ -20,6 +24,8 @@
 # 2.35.3 (crystal-wake DL #5).
 
 set -u
+
+MODE="${1:-}"
 
 # Every git call here is a read, and a read must not rewrite .git/index: `git
 # status` writes it back, and in a repository Syncthing carries between machines
@@ -40,6 +46,8 @@ export GIT_OPTIONAL_LOCKS=0
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/sync-copies.sh" 2>/dev/null || true
 # shellcheck disable=SC1091
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/reminder-emit.sh" 2>/dev/null || exit 0
+# shellcheck disable=SC1091
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/crystal-hydrate-fit.sh" 2>/dev/null || exit 0
 
 if command -v vdm_is_enabled >/dev/null 2>&1; then
   vdm_is_enabled "crystal" || exit 0
@@ -54,7 +62,7 @@ if command -v vdm_prime_crystal_roots >/dev/null 2>&1; then
 fi
 fi
 
-cat >/dev/null 2>&1 || true
+[ "$MODE" = --full ] || cat >/dev/null 2>&1 || true
 
 # An ordinary or focused session with a live HQ session of its project on this
 # machine is a working one (hq-session-quiet, DL #2, #6): what waits for an event and
@@ -63,17 +71,30 @@ cat >/dev/null 2>&1 || true
 hq_quiet=""
 if command -v vdm_hq_quiet >/dev/null 2>&1 && vdm_hq_quiet; then hq_quiet=1; fi
 
-NL=$'\n'
+NL=$'\n' SEP=$'\037'
 all_items=$(find_workitems)
-active=""
-if [ -n "$all_items" ]; then
-  active=$(printf '%s\n' "$all_items" | filter_status "in-progress")
-fi
-non_canon_count=0
-if [ -n "$all_items" ]; then
-  non_canon_count=$(printf '%s\n' "$all_items" | audit_non_canonical | grep -c '.' 2>/dev/null || true)
-  non_canon_count=${non_canon_count:-0}
-fi
+
+# Every status once, and each distinct one resolved once: asked per workitem, these were
+# a dozen processes for each of a project's crystals, closed ones included, and the
+# harness kills this hook at 30 seconds — 19 starts in the week to 2026-12-25 got
+# nothing from it (session-start-hook-budget, DL #5).
+_load_status_aliases
+statuses=$(printf '%s\n' "$all_items" | _extract_status_batch)
+kinds=$(printf '%s\n' "$statuses" | cut -f2- | sort -u | while IFS= read -r raw; do
+  [ -n "$raw" ] || continue
+  resolved=$(_apply_status_alias "$raw")
+  printf '%s\t%s\t%s\n' "$raw" "$(derive_status_tier "$resolved")" "$resolved"
+done)
+# "<tier>\t<resolved status>\t<path>" per workitem, in the order found.
+tiers=$(KINDS="$kinds" awk '
+  BEGIN { n = split(ENVIRON["KINDS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], c, "\t"); T[c[1]] = c[2] "\t" c[3] } }
+  { p = index($0, "\t"); raw = substr($0, p + 1); if (raw in T) print T[raw] "\t" substr($0, 1, p - 1) }
+' <<<"$statuses")
+active=$(awk -F '\t' '$2 == "in-progress" { print $3 }' <<<"$tiers")
+non_canon_count=$(awk -F '\t' '$1 == "non-canonical" { n++ } END { print n + 0 }' <<<"$tiers")
+
+roots=$(resolve_crystal_roots)
+roots_count=$(printf '%s\n' "$roots" | grep -c '.')
 
 # Crystals not in work holding a promise past due. The singleton invariant sends
 # a crystal to dormant, and a pause is the state in which a date is easiest to
@@ -86,21 +107,20 @@ fi
 # dates themselves are in /vdm:crystal-cave. One pass over the whole list, a
 # process more only per crystal past due, silent at zero.
 parked_due=""
-if [ -z "$hq_quiet" ] && [ -n "$all_items" ] && command -v due_counts_batch >/dev/null 2>&1; then
-  _load_status_aliases
+if [ -z "$hq_quiet" ]; then
+  parked=$(awk -F '\t' '$1 == "pre-work" || $1 == "paused" { print $3 }' <<<"$tiers")
   while IFS=$'\t' read -r f od _; do
     [ "${od:-0}" -gt 0 ] 2>/dev/null || continue
-    parked_status="$(_apply_status_alias "$(extract_frontmatter_field "$f" status)")"
-    case "$(derive_status_tier "$parked_status")" in pre-work|paused) ;; *) continue ;; esac
-    parked_due="${parked_due:+${parked_due}, }$(extract_slug "$f") (${parked_status}, ${od})"
-  done < <(printf '%s\n' "$all_items" | due_counts_batch | sort)
+    parked_status=$(F="$f" awk -F '\t' '$3 == ENVIRON["F"] { print $2; exit }' <<<"$tiers")
+    _slug_into "$f" "$roots" "$roots_count"
+    parked_due="${parked_due}parked${SEP}${_VDM_SLUG} (${parked_status}, ${od})${NL}"
+  done < <(printf '%s\n' "$parked" | due_counts_batch | sort)
 fi
 
 # A date a crystal or a card was put off to, once it has come (crystal-wake
 # DL #3, #4). lib/crystal-alarms.sh says when, and crystal-cave prints the same.
 alarms=""
 if [ -z "$hq_quiet" ] && [ -n "$all_items" ] && command -v crystal_alarm_text >/dev/null 2>&1; then
-  _load_status_aliases
   alarms=$(printf '%s\n' "$all_items" | crystal_alarm_text)
 fi
 
@@ -141,15 +161,16 @@ if [ "${VDX_FOCUSED:-}" = 1 ] || [ "${VDX_INTERCOM:-}" != 1 ]; then
     fi
   fi
 fi
+notes_short=""
 if [ -n "$notes_left" ]; then
   IFS=$'\t' read -r nl_n nl_days nl_list <<<"$notes_left"
+  notes_short="📝 ${nl_n} note file(s) without a commit, the oldest ${nl_days} day(s): their sessions have ended. Commit them as they are, on their own, before you write into them: \`git add\`, then \`git-guard-prepare '<subject>' -- <paths>\`."
   notes_left="📝 ${nl_n} note file(s) without a commit, untouched for a day or more, the oldest ${nl_days} day(s): ${nl_list}. Their sessions have ended, and no commit of theirs will take them. Commit them as they are, on their own, before you write into them — \`git add -- <paths>\` and \`git-guard-prepare '<subject>' -- <paths>\` (\`command not found\`: its full path is in the [git-guard] reminder): the helper commits where the project grants it, and prints the line for the user where it does not."
 fi
 
 [ -z "$active" ] && [ "$non_canon_count" -eq 0 ] && [ -z "$parked_due" ] && [ -z "$alarms" ] && [ -z "$notes_left" ] && exit 0
 
 singleton_mode=$(derive_singleton_mode 2>/dev/null || printf 'global')
-roots_count=$(resolve_crystal_roots | grep -c '.' 2>/dev/null || echo 0)
 
 # Detect singleton violation. Active count is the line count when non-empty.
 active_count=0
@@ -157,19 +178,30 @@ if [ -n "$active" ]; then
   active_count=$(printf '%s\n' "$active" | grep -c '.' 2>/dev/null || echo 0)
 fi
 
-_per_root_active_counts() {
-  # Reads workitem paths on stdin; prints each root's parent segment, one per
-  # workitem. Caller can pipe through sort|uniq -c to get per-root counts.
-  local f slug
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    slug=$(extract_slug "$f")
-    case "$slug" in
-      */*) printf '%s\n' "${slug%%/*}" ;;
-      *)   printf '(root)\n' ;;
-    esac
-  done
-}
+# "<slug>\037<open>\037<overdue>\037<path>" per active workitem, in the order found. One
+# awk reads the items of all of them. A promise whose due date (`(due:)`, `[due::]`,
+# `⏰ <date>`) has passed is counted here, because session start is the moment a stale
+# checklist is still cheap to notice: the failure it answers to is a checklist that
+# reads as current for six weeks (checkbox-decay-signal, field report from executor).
+# Silent at zero: the marker is optional, so most crystals show nothing.
+active_rows=""
+if [ -n "$active" ]; then
+  active_rows=$({ sed "s/^/$(printf '\t')/" <<<"$active"; _unchecked_lines_batch <<<"$active"; } \
+    | awk -v today="$(_vdm_today)" -v quiet="$hq_quiet" '
+        substr($0, 1, 1) == "\t" { order[++n] = substr($0, 2); next }
+        {
+          p = index($0, "\t"); f = substr($0, 1, p - 1); open[f]++
+          if (!quiet && match($0, /'"$_VDM_DUE_RE"'/)) {
+            d = substr($0, RSTART, RLENGTH); gsub(/[^0-9-]/, "", d)
+            if (d < today) od[f]++
+          }
+        }
+        END { for (i = 1; i <= n; i++) printf "%d\037%d\037%s\n", open[order[i]], od[order[i]], order[i] }
+      ' | while IFS="$SEP" read -r n od f; do
+        _slug_into "$f" "$roots" "$roots_count"
+        printf '%s\n' "${_VDM_SLUG}${SEP}${n}${SEP}${od}${SEP}${f}"
+      done)
+fi
 
 violation=""
 case "$singleton_mode" in
@@ -180,7 +212,7 @@ case "$singleton_mode" in
     fi
     ;;
   per-root)
-    overflow=$(printf '%s\n' "$active" | _per_root_active_counts | sort | uniq -c | awk '$1 > 1')
+    overflow=$(awk -F '\037' '$1 != "" { r = $1; if (!sub(/\/.*/, "", r)) r = "(root)"; if (++n[r] == 2) print r }' <<<"$active_rows")
     if [ -n "$overflow" ]; then
       violation="⚠ Singleton (per-root) violation: at least one root has multiple active workitems."
       violation="${violation}${NL}Resolve by switching extras to status:dormant in those roots."
@@ -201,99 +233,76 @@ if [ -n "$active" ]; then
   fi
 fi
 
-# Body — flat for single-root, group-by-root for multi-root.
-body=""
+# The records of lib/crystal-hydrate-fit.sh, which decides their order and length.
+records=""
+rec() { local IFS="$SEP"; records="${records}$*${NL}"; }
+top=$(git rev-parse --show-toplevel 2>/dev/null) || top=$(pwd -P)
+[ -z "$header" ] || while IFS= read -r line; do rec head "$line"; done <<<"$header"
+
+# The path as it stands from the project root, where the roots were found. It was
+# `crystal.path` (default docs/tasks) plus the path under the root, and a project whose
+# crystals live in tasks/ was told to Read a file under docs/tasks/ that does not exist
+# (late-grow, 2026-10-25).
+dir="${roots%%"$NL"*}"; dir="${dir#"$top"/}"
 if [ -n "$active" ]; then
-  if [ "${roots_count:-1}" -le 1 ]; then
-    # Single-root: one line per workitem with Read hint
-    # The path as it stands from the project root, where the roots were found.
-    # It was `crystal.path` (default docs/tasks) plus the path under the root,
-    # and a project whose crystals live in tasks/ was told to Read a file under
-    # docs/tasks/ that does not exist (late-grow, 2026-10-25).
-    top=$(git rev-parse --show-toplevel 2>/dev/null) || top=$(pwd -P)
-    body=""
+  while IFS="$SEP" read -r slug n od f; do
+    if [ "${roots_count:-1}" -le 1 ]; then
+      ref="${f#"$top"/}"; regular=0
+      [ "$ref" != "$dir/$slug/workitem.md" ] || regular=1
+      counts="${n} open"; [ "$od" -eq 0 ] || counts="${counts}, ⏰${od} ПРОСРОЧЕНО"
+      rec list "$slug" "$counts" "$ref" "$regular" "$od"
+    else
+      # By root, as format_active_summary groups them.
+      [ "$od" -eq 0 ] || n="${n}⏰${od}"
+      case "$slug" in
+        */*) rec group "${slug%%/*}" "${slug#*/} (${n})" "$od" ;;
+        *)   rec group "(root)" "${slug} (${n})" "$od" ;;
+      esac
+    fi
+  done <<<"$active_rows"
+
+  # Promises bound to an event — `when:` on an open item. Nothing watches the
+  # event: the session that promised «I'll delete them once all 30 have arrived»
+  # is gone, and «22 open» buries the one item holding an irreversible step
+  # (a project's agent, 2026-10-23; wrap-skill DL #15). Each such item is printed, so
+  # the session checks the event before anything behind it. One that names a letter
+  # still ahead says when that letter checks it instead (wrap-skill DL #18): see
+  # lib/crystal-waits.sh. Active crystals only, like the list above.
+  if [ -z "$hq_quiet" ] && command -v crystal_waits_records >/dev/null 2>&1; then
+    waits=$(printf '%s\n' "$active" | crystal_waits_records)
+    [ -z "$waits" ] || records="${records}${waits}${NL}"
+  fi
+
+  # A Syncthing conflict copy beside an active workitem: another machine's session edited
+  # it at the same time, and one of the two versions is only in the copy. Said before the
+  # first edit; the refusal of git-guard-prepare comes hours later, when nobody remembers
+  # who wrote what (docs/tasks/git-guard-worktree-sync-conflict, DL #5).
+  if command -v sync_copies_of >/dev/null 2>&1; then
     while IFS= read -r f; do
-      [ -n "$f" ] || continue
-      slug=$(extract_slug "$f")
-      n=$(count_unchecked "$f")
-      # A promise whose due date (`(due:)`, `[due::]`, `⏰ <date>`) has passed. Surfaced here
-      # because session start is the moment a stale checklist is still cheap to
-      # notice — the failure it answers to is a checklist that reads as current
-      # for six weeks (checkbox-decay-signal, field report from executor).
-      # Silent at zero: the marker is optional, so most crystals show nothing.
-      od=0
-      [ -n "$hq_quiet" ] || od=$(count_overdue "$f")
-      ref="${f#"$top"/}"
-      if [ "${od:-0}" -gt 0 ]; then
-        body="${body}  - ${slug}: ${n} open, ⏰${od} ПРОСРОЧЕНО  (Read ${ref})${NL}"
-      else
-        body="${body}  - ${slug}: ${n} open  (Read ${ref})${NL}"
-      fi
+      while IFS= read -r c; do
+        [ -n "$c" ] || continue
+        c="${f%/*}/$c"; rec copies "${c#"$top"/}"
+      done < <(sync_copies_of "$f")
     done <<<"$active"
-  else
-    # Multi-root: group-by-root via format_active_summary
-    summary=$(printf '%s\n' "$active" | format_active_summary)
-    [ -z "$hq_quiet" ] || summary=$(printf '%s\n' "$summary" | sed -E 's/⏰[0-9]+//g')
-    body="${summary}${NL}"
   fi
 fi
-
-# Promises bound to an event — `when:` on an open item. Nothing watches the
-# event: the session that promised «I'll delete them once all 30 have arrived»
-# is gone, and «22 open» buries the one item holding an irreversible step
-# (a project's agent, 2026-10-23; wrap-skill DL #15). Each such item is printed whole, so
-# the session checks the event before anything behind it. One that names a letter
-# still ahead says when that letter checks it instead (wrap-skill DL #18): see
-# lib/crystal-waits.sh. Active crystals only, like the list above.
-waits=""
-if [ -z "$hq_quiet" ] && [ -n "$active" ] && command -v crystal_waits_text >/dev/null 2>&1; then
-  waits=$(printf '%s\n' "$active" | crystal_waits_text)
-  [ -z "$waits" ] || waits="${NL}${waits#"$NL"}${NL}"
-fi
-body="${body}${waits}"
-
-# A Syncthing conflict copy beside an active workitem: another machine's session edited
-# it at the same time, and one of the two versions is only in the copy. Said before the
-# first edit; the refusal of git-guard-prepare comes hours later, when nobody remembers
-# who wrote what (docs/tasks/git-guard-worktree-sync-conflict, DL #5).
-if [ -n "$active" ] && command -v sync_copies_of >/dev/null 2>&1; then
-  ctop=$(git rev-parse --show-toplevel 2>/dev/null) || ctop=$(pwd -P)
-  copies=""
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    while IFS= read -r c; do
-      [ -n "$c" ] || continue
-      c="${f%/*}/$c"; copies="${copies}  - ${c#"$ctop"/}${NL}"
-    done < <(sync_copies_of "$f")
-  done <<<"$active"
-  [ -z "$copies" ] || body="${body}${NL}⚠ A Syncthing conflict copy lies beside an active workitem: two machines edited it, and what one of them wrote may be only in the copy. Bring the two and HEAD together before you edit it, and delete the copy only then; look at \`git log\` and the other sessions first, one may be at it:${NL}${copies}"
-fi
-if [ -n "$parked_due" ]; then
-  body="${body}${body:+${NL}}⏰ Not in work, with promises past due — a pause does not move a date: ${parked_due}. /vdm:crystal-cave shows the dates.${NL}"
-fi
+records="${records}${parked_due}"
 if [ -n "$alarms" ]; then
-  body="${body}${body:+${NL}}${alarms}${NL}"
+  # The first line is their heading, which the layout has of its own.
+  while IFS= read -r line; do rec alarms "${line//$SEP/}"; done <<<"${alarms#*"$NL"}"
 fi
-if [ -n "$notes_left" ]; then
-  body="${body}${body:+${NL}}${notes_left}${NL}"
-fi
+[ -z "$notes_left" ] || rec notes "$notes_left" "$notes_short"
+[ -z "$active" ] || rec foot "→ /vdm:crystal-cave for full view (sidetracks + decision log)."
+[ "$non_canon_count" -eq 0 ] || rec foot "⚠ Non-canonical statuses: ${non_canon_count} workitems. /vdm:crystal-cave to triage."
 
-# Audit line — always last if non-canonical present.
-audit_line=""
-if [ "$non_canon_count" -gt 0 ]; then
-  audit_line="${NL}⚠ Non-canonical statuses: ${non_canon_count} workitems. /vdm:crystal-cave to triage."
+show_all="bash \"$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/crystal-hydrate.sh\" --full"
+if [ "$MODE" = --full ]; then
+  printf '%s' "$records" | crystal_start_fit "$show_all" "$dir" full
+  printf '\n'
+  exit 0
 fi
-
-# Assemble. footer: cave hint (only when there's active content to navigate).
-footer=""
-if [ -n "$active" ]; then
-  footer="${NL}→ /vdm:crystal-cave for full view (sidetracks + decision log)."
-fi
-
-context="${header}${NL}${body}${footer}${audit_line}"
-# Trim leading/trailing newlines for cleanliness.
-while [ "${context#"$NL"}" != "$context" ]; do context="${context#"$NL"}"; done
-while [ "${context%"$NL"}" != "$context" ]; do context="${context%"$NL"}"; done
+context=$(printf '%s' "$records" | crystal_start_fit "$show_all" "$dir")
+[ -n "$context" ] || context="[crystal] this session-start text could not be laid out: see /vdm:crystal-cave."
 
 context=$(_vdm_json_escape "$context")
 # Checked before it is printed: a hook that breaks the JSON loses the whole start
