@@ -253,6 +253,7 @@ says_all "RED: a focused session without one: it may be the only reader (DL #6)"
 hq_session hq.json "$H"
 out="$(CLAUDE_PROJECT_DIR="$H" hydrate "$H")"
 says "RED: with one, the active crystal is still listed" "$out" "busywork: 2 open"
+says "RED: …with where to start: a part of the crystal, no reminder (crystal-entry-point DL #7)" "$out" "▷ busywork: answer the agent"
 says_not "RED: …and nothing waits for an event" "$out" "Waiting for an event"
 says_not "RED: …nothing past due in the list" "$out" "ПРОСРОЧЕНО"
 says_not "RED: …nothing past due out of work" "$out" "Not in work"
@@ -266,6 +267,7 @@ says_all "an intercom session" "$out"
 out="$(VDX_FOCUSED=1 CLAUDE_PROJECT_DIR="$H" hydrate "$H")"
 says "RED: a focused session with one: still listed (DL #6)" "$out" "busywork: 2 open"
 says_not "RED: …and nothing waits for an event" "$out" "Waiting for an event"
+says "RED: …with where to start" "$out" "▷ busywork: answer the agent"
 says_not "RED: …nothing past due" "$out" "⏰"
 HB="$TMP/hqbig"; mkdir -p "$HB"; git -C "$HB" init -q
 many "$HB" 60
@@ -545,13 +547,16 @@ else bad "…in valid hook JSON" "${out:0:300}"; fi
 # session-start-hook-budget. On live projects the waits alone were three to six times
 # the threshold, the list of crystals a tenth of it: signals first is not enough, an
 # item needs a limit, and what is left out a number and a command.
-echo "== one short crystal: the text as it always was =="
+echo "== one short crystal: the list first, nothing shortened =="
 G="$TMP/golden"; mkdir -p "$G"; git -C "$G" init -q
 crystal "$G" one in-progress '- [ ] plain
 - [ ] first as written — when: later
 - [ ] step — when: the reply came; check: `x` (due: 2020-01-01)'
 want='[crystal] Active workitem. Read it before continuing — workitem.md = source of truth (every decision → `## Decision Log`, every observation → `/vdm:crystal-bud`; chat decays under compaction):
   - one: 3 open, ⏰1 ПРОСРОЧЕНО  (Read docs/tasks/one/workitem.md)
+
+Where to start, the first step only (`▶` as the crystal says, `▷` its first open item that waits for no event):
+  ▷ one: plain
 
 Waiting for an event — nothing watches it. Check the event first, before the step behind it:
   ⏳ one: first as written — when: later
@@ -626,7 +631,7 @@ for i in 1 2 3 4 5 6; do f="$B/.claude/memory/$(printf 'a-long-name-%.0s' 1 2 3 
 start_big > "$TMP/all.json"; chmod 644 "$ST/big/locked.md"; all="$(text "$TMP/all.json")"
 fit "RED: within the budget" "$TMP/all.json"
 says "RED: …and cut" "$all" "✂"
-for w in "conflict copy lies beside" "nothing watches it" "the date has come" "Not in work, with promises" "Active workitems, each" "6 note file(s) without a commit" "a letter to this project checks it"; do
+for w in "conflict copy lies beside" "nothing watches it" "the date has come" "Not in work, with promises" "Where to start" "Active workitems, each" "6 note file(s) without a commit" "a letter to this project checks it"; do
   says "not one goes without a word: $w" "$all" "$w"
 done
 [ "$(id -u)" = 0 ] || says "not one goes without a word: letters not checked" "$all" "was NOT checked"
@@ -706,7 +711,8 @@ for v in range(8):
     r = [["head", "[crystal] header:"], ["foot", "→ footer"]]
     for i in range(300):
         r += [["list", f"c{i}{x}", "1 open", f"docs/tasks/c{i}.md" if i == 299 else f"docs/tasks/c{i}/workitem.md", "0" if i == 299 else "1", "1" if i == 299 else "0"],
-              ["copies", f"p{i}{x}"], ["alarms", f"  - a{i}{x}"], ["parked", f"k{i}{x}"], ["notes", f"n{i}{x}", f"n{i}{x}"]]
+              ["copies", f"p{i}{x}"], ["alarms", f"  - a{i}{x}"], ["parked", f"k{i}{x}"], ["notes", f"n{i}{x}", f"n{i}{x}"],
+              ["start", "block", "2026-12-25", f"c{i}", f"s{x}"]]
         r += [[s, "", f"  ⏳ c{i}: ", f"w{x} when: e{i}"] for s in ("waits", "unchecked", "ahead")]
     open(f"{sys.argv[1]}/brim{v}", "w", encoding="utf-8").write("".join(S.join(f) + "\n" for f in r))
 PYEOF
@@ -717,7 +723,7 @@ for v in range(8):
     t = open(f"{sys.argv[1]}/brim{v}.out", "rb").read().decode("utf-8")
     n = len(t.encode("utf-16-le")) // 2
     assert 8000 < n <= 9000, f"variant {v}: {n} characters"
-    assert len(re.findall(r"\+\d+ more", t)) == 8, f"variant {v}: a category does not count what it left out"
+    assert len(re.findall(r"\+\d+ more", t)) == 9, f"variant {v}: a category does not count what it left out"
 PYEOF
 )"
 if [ -z "$why" ]; then ok "RED: eight mixes: never over the budget, never far under, each category counts its rest"; else bad "RED: eight mixes: never over the budget, never far under, each category counts its rest" "${why##*$'\n'}"; fi
@@ -726,6 +732,145 @@ says "RED: …and one that is not <slug>/workitem.md keeps its path" "$(cat "$TM
 # The same from the hook: a flat file among folders.
 printf -- '---\nslug: flat\nstatus: in-progress\n---\n\n- [ ] late (due: 2020-01-01)\n' > "$HM/docs/tasks/a-flat-one.md"; git -C "$HM" add -- docs/tasks/a-flat-one.md
 says "RED: …from the hook too" "$(hydrate "$HM" | jq -r '.hookSpecificOutput.additionalContext')" "a-flat-one: 1 open, ⏰1 ПРОСРОЧЕНО  (Read docs/tasks/a-flat-one.md)"
+
+# crystal-entry-point (DL #4–#7). The step to begin with was spread between a section, a
+# checklist and the phrase the owner retyped; the crystal now says it, the start shows it.
+echo "== where to start: the first step of each active crystal =="
+E="$TMP/entry"; mkdir -p "$E"; git -C "$E" init -q
+# entry <repo> <slug> <last-updated> <body of the live section> <Next actions>
+entry() {
+  mkdir -p "$1/docs/tasks/$2"
+  printf -- '---\nslug: %s\nstatus: in-progress\nlast-updated: %s\n---\n\n# x\n\n## Текущая модель\n\n%s\n\n## Decision Log\n\n### #1 / 2026-01-01 / x\n\n%s\n\n## Sidetracks\n\n### #1. aside\n\n- [ ] a checkbox of a sidetrack\n\n## Next actions\n\n%s\n' \
+    "$2" "$3" "$4" "${6:-**Source:** user}" "$5" > "$1/docs/tasks/$2/workitem.md"
+  git -C "$1" add -- "docs/tasks/$2/workitem.md"
+}
+BLOCK='**С чего браться (2026-12-25):**
+
+1. measure the queue on the second
+   machine
+2. the second step
+
+- **Known.** x'
+entry "$E" own 2026-12-01 "$BLOCK" '- [ ] an item that is not the first step'
+entry "$E" plain 2026-12-02 '- x' '- [x] closed long ago
+- [ ] behind an event — when: the reply came
+- [ ] wrapped, the event on its next line —
+      when: the reply came
+- [ ] write the parser
+      and its test
+- [ ] later'
+entry "$E" waiting 2026-12-03 '- x' '- [ ] step W — when: the reply came; check: `x`'
+sed -i.bak '/a checkbox of a sidetrack/d' "$E/docs/tasks/waiting/workitem.md"; rm -f "$E/docs/tasks/waiting/workitem.md.bak"
+entry "$E" quoted 2026-12-04 '> **С чего браться (2026-12-25):**
+>
+> 1. QUOTED
+
+```
+**С чего браться (2026-12-25):**
+
+1. FENCED
+```
+
+<!--
+**С чего браться (2026-12-25):**
+
+1. COMMENTED
+-->' '- [ ] the honest item' '**С чего браться (2026-12-25):**
+
+1. LOGGED'
+entry "$E" undated 2026-12-05 '**С чего браться ({{TODAY}}):**
+
+1. a step under no date' '- [ ] the item of an undated block'
+entry "$E" unfilled 2026-12-05 '**С чего браться (2026-12-25):**
+
+1. {{FIRST_STEP}}' '- [ ] the item of an unfilled block'
+entry "$E" hollow 2026-12-06 '**С чего браться (2026-12-25):**
+
+Prose, and no list.
+
+1. NOT A STEP OF THE BLOCK' '- [ ] the item of a hollow block'
+entry "$E" asidefirst 2026-12-07 '- x' '- [ ] only a wait here — when: e'
+crystal "$E" nothing in-progress '- [x] all done'
+crystal "$E" asleep dormant '- [ ] DORMANT'
+out="$(hydrate "$E" | jq -r '.hookSpecificOutput.additionalContext')"
+says "RED: the block's first step, its wrapped line joined" "$out" $'▶ own: measure the queue on the second machine\n'
+says_not "…one step only: the rest is in the file" "$out" "the second step"
+says_not "…and the block stands instead of the first item" "$out" "own: an item that is not"
+says "RED: no block: the first open item that waits for no event, wrapped or not" "$out" $'▷ plain: write the parser and its test\n'
+says_not "…not a closed one" "$out" "closed long ago"
+says_not "…not one behind an event" "$out" "▷ plain: behind"
+says_not "…nor one whose event is on its next line" "$out" "▷ plain: wrapped"
+says_not "…nor a sidetrack's checkbox, which stands higher in the file" "$out" "plain: a checkbox"
+says "RED: every open item waits: said so, and no wait is given for a step" "$out" "▷ waiting: no step to begin now, every open item waits for an event"
+says_not "…the wait is not a step" "$out" "▷ waiting: step W"
+says "RED: the words in a quote, a fence, a comment or the log are no block" "$out" "▷ quoted: the honest item"
+says "RED: an unfilled block is no block" "$out" "▷ unfilled: the item of an unfilled block"
+says "RED: …nor one with its date unfilled" "$out" "▷ undated: the item of an undated block"
+says "RED: a block with no list is no block" "$out" "▷ hollow: the item of a hollow block"
+says "RED: only waits under Next actions: an open item elsewhere can be begun" "$out" "▷ asidefirst: a checkbox of a sidetrack"
+says_not "a crystal with nothing open has no line" "$out" "▷ nothing"
+says_not "a dormant one neither" "$out" "DORMANT"
+says "RED: the text says what the two marks are" "$out" "Where to start"
+V="$TMP/void"; mkdir -p "$V"; git -C "$V" init -q
+crystal "$V" one in-progress '- [x] done'
+want='[crystal] Active workitem. Read it before continuing — workitem.md = source of truth (every decision → `## Decision Log`, every observation → `/vdm:crystal-bud`; chat decays under compaction):
+  - one: 0 open  (Read docs/tasks/one/workitem.md)
+
+→ /vdm:crystal-cave for full view (sidetracks + decision log).'
+got="$(hydrate "$V" | jq -r '.hookSpecificOutput.additionalContext')"
+if [ "$got" = "$want" ]; then ok "nothing to show: the text as it was, byte for byte"; else bad "nothing to show: the text as it was, byte for byte" "$got"; fi
+
+echo "== …a step too long, and more crystals than room =="
+LS="$TMP/longstep"; mkdir -p "$LS"; git -C "$LS" init -q
+for i in 0 1 2 3; do entry "$LS" "s$i" 2026-12-01 "**С чего браться (2026-12-25):**
+
+1. $(printf 'a%.0s' $(seq 0 "$i"))$(printf 'я⏳📝%.0s' $(seq 1 90)) КОНЕЦ" '- [ ] x'; done
+hydrate "$LS" > "$TMP/ls.json"
+why="$(python3 - "$TMP/ls.json" 2>&1 <<'PYEOF'
+import json, re, sys
+t = json.loads(open(sys.argv[1], "rb").read().decode("utf-8"))["hookSpecificOutput"]["additionalContext"]
+steps = re.findall(r"▶ s\d: (.*)", t)
+assert len(steps) == 4, "steps: %d" % len(steps)
+for s in steps:
+    n = len(s.encode("utf-16-le")) // 2
+    assert s.endswith("…") and "\ufffd" not in s and 150 < n <= 200, "%d: %s" % (n, s[-20:])
+PYEOF
+)"
+if [ -z "$why" ]; then ok "RED: a long step is cut to one line of 200, no character torn, and says so"; else bad "RED: a long step is cut to one line of 200, no character torn, and says so" "${why##*$'\n'}"; fi
+says "RED: --full prints it to its end" "$(cd "$LS" && bash "$HOOK" --full </dev/null 2>/dev/null)" "КОНЕЦ"
+
+C48="$TMP/c48"; mkdir -p "$C48"; git -C "$C48" init -q
+many "$C48" 48
+python3 - "$C48" <<'PYEOF'
+import sys
+for i in range(1, 49):
+    p = f"{sys.argv[1]}/docs/tasks/work-{i:02d}/workitem.md"
+    t = open(p, encoding="utf-8").read().replace("status: in-progress\n", f"status: in-progress\nlast-updated: 2026-{(i - 1) // 28 + 10}-{(i - 1) % 28 + 1:02d}\n")
+    if i in (3, 5):
+        t = t.replace("## Next actions", f"## Текущая модель\n\n**С чего браться (2026-12-25):**\n\n1. свой шаг {i} " + "и ещё слова " * 30 + "\n\n## Next actions")
+    open(p, "w", encoding="utf-8").write(t)
+PYEOF
+hydrate "$C48" > "$TMP/c48.json"
+fit "RED: 48 crystals: within the budget" "$TMP/c48.json"
+why="$(python3 - "$TMP/c48.json" 2>&1 <<'PYEOF'
+import json, re, sys
+t = json.load(open(sys.argv[1], encoding="utf-8"))["hookSpecificOutput"]["additionalContext"]
+assert "Where to start" in t, "no category"
+rows = t.split("Where to start")[1].split("\n\n")[0].split("\n")[1:]
+left = re.fullmatch(r"  … \+(\d+) more", rows[-1])
+assert left, "no count of the rest: " + rows[-1]
+got = [re.match(r"  (.) work-(\d\d): (.*)", r).groups() for r in rows[:-1]]
+assert len(got) + int(left.group(1)) == 48, "shown and left out are not all"
+assert [g[:2] for g in got[:2]] == [("▶", "05"), ("▶", "03")], "own blocks do not lead, the freshest first: %s" % got[:2]
+assert [int(g[1]) for g in got[2:]] == list(range(48, 48 - len(got) + 2, -1)), "not by last-updated"
+assert len(got) >= 8, "only %d shown" % len(got)
+assert all(len(g[2]) <= 120 for g in got), "a step longer than its limit"
+size = len(("Where to start" + t.split("Where to start")[1].split("\n\n")[0]).encode("utf-16-le")) // 2
+assert size <= 1100, "over its share: %d" % size
+PYEOF
+)"
+w="RED: …own blocks first, then the freshest; shown + left out = 48, within the share"
+if [ -z "$why" ]; then ok "$w"; else bad "$w" "${why##*$'\n'}"; fi
 
 echo "== a status outside the taxonomy is counted, last =="
 Z="$TMP/oddstatus"; mkdir -p "$Z"; git -C "$Z" init -q

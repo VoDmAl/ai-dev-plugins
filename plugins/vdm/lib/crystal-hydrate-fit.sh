@@ -17,8 +17,8 @@
 #
 # Order of 2 and 3 is by what a loss costs: conflict copies (a version of the file
 # lost), waits nobody watches (those past due or with a dead letter first), waits whose
-# letter was not checked, dates that came, crystals out of work past due, the list,
-# notes without a commit, waits a letter ahead will check anyway.
+# letter was not checked, dates that came, crystals out of work past due, where to start
+# on each, the list, notes without a commit, waits a letter ahead will check anyway.
 #
 # Input, a record a line, fields split by \037 (the callers strip it from a file's text):
 #   head <text>                        a header line
@@ -28,6 +28,7 @@
 #   waits|unchecked|ahead <dead 0|1> <prefix> <item>
 #   alarms <text>
 #   parked <item>
+#   start block|item|wait <last-updated> <slug> <step>       (lib/crystal-hydrate-start.sh)
 #   notes <text> <short text>
 #   foot <text>
 #
@@ -39,15 +40,17 @@ CRYSTAL_START_PREVIEW=2000
 # What each category is sure of in layout 3, its heading included. What one leaves
 # unused goes to the list first — a crystal not named takes its waits with it — and then
 # down the order. The shares and the fixed lines (header, notice, footer: under 900)
-# leave about 1200 for the entry point of each crystal
-# (docs/tasks/crystal-entry-point): give that block its own share out of those.
-CRYSTAL_START_SHARES="copies=700 waits=2400 unchecked=400 alarms=800 parked=300 list=1500 notes=400 ahead=500"
+# take all of MAX: a new category takes its share from these.
+CRYSTAL_START_SHARES="copies=700 waits=2400 unchecked=400 alarms=800 parked=300 start=1100 list=1500 notes=400 ahead=500"
+# A step in the start text is one line, the rest of it is in the file
+# (crystal-entry-point, DL #7): its length, and the length in layout 3.
+CRYSTAL_START_STEP="200 120"
 
 # crystal_start_fit <command that prints all> <directory of the crystals> [full]
 # Records on stdin, the text on stdout. `full`: layout 2 whatever its length.
 # LC_ALL=C: one meaning of length() in every awk — bytes, counted into characters here.
 crystal_start_fit() {
-  CMD="$1" DIR="$2" FULL="${3:-}" TODAY="$(_vdm_today)" SHARES="$CRYSTAL_START_SHARES" \
+  CMD="$1" DIR="$2" FULL="${3:-}" TODAY="$(_vdm_today)" SHARES="$CRYSTAL_START_SHARES" STEP="$CRYSTAL_START_STEP" \
   LC_ALL=C awk -F '\037' -v max="$CRYSTAL_START_MAX" -v preview="$CRYSTAL_START_PREVIEW" '
     # Characters as the harness counts them.
     function u(s,   lead4) {
@@ -158,12 +161,18 @@ crystal_start_fit() {
       if (sec == "parked") printf "%s%s", (left1 ? (last ? ", " : "") "+" left1 " more" : ""), PARKED_END
       else if (left1) printf "\n  … +%d more%s", left1, ((late1 && (sec in LATE)) ? ", " late1 " of them past due" (sec == "waits" ? " or with a dead letter" : "") : "")
     }
+    # The crystals whose word it is first, then the freshest.
+    function start_key(kind, upd,   d) {
+      d = upd; gsub(/[^0-9]/, "", d)
+      return (kind == "block" ? 0 : kind == "item" ? 1 : 2) sprintf("%08d", 99999999 - d)
+    }
     function say(k, what) { return k ? (said++ ? ", " : "") k " " what : "" }
 
     BEGIN {
       today = ENVIRON["TODAY"]; full = (ENVIRON["FULL"] != "")
-      ns = split("copies waits unchecked alarms parked list notes ahead", ORD, " ")
-      no = split("list waits ahead unchecked copies parked alarms notes", OLD, " ")
+      split(ENVIRON["STEP"], STEP, " ")
+      ns = split("copies waits unchecked alarms parked start list notes ahead", ORD, " ")
+      no = split("list start waits ahead unchecked copies parked alarms notes", OLD, " ")
       m = split(ENVIRON["SHARES"], q, " ")
       for (i = 1; i <= m; i++) { split(q[i], kv, "="); SHARE[kv[1]] = kv[2] + 0 }
       # The categories whose items may be shortened, and how many of each are past due.
@@ -174,6 +183,7 @@ crystal_start_fit() {
       H["copies"] = "⚠ A Syncthing conflict copy lies beside an active workitem: two machines edited it, and what one of them wrote may be only in the copy. Bring the two and HEAD together before you edit it, and delete the copy only then; look at `git log` and the other sessions first, one may be at it:"
       H["alarms"] = "⏰ Put off to a date, and the date has come; each line stays until the date or the status changes:"
       H["parked"] = "⏰ Not in work, with promises past due — a pause does not move a date: "
+      H["start"] = "Where to start, the first step only (`▶` as the crystal says, `▷` its first open item that waits for no event):"
       PARKED_END = ". /vdm:crystal-cave shows the dates."
     }
     { sec = $1 }
@@ -189,10 +199,14 @@ crystal_start_fit() {
     sec in LATE { t = rank($2, $4); if (t ~ /^[01]/) LATE[sec]++; add(sec, $3, $4, $4, t) }
     sec == "alarms" { add(sec, "", $2, (length($2) > 300 ? cut($2, 300) : $2), "0") }
     sec == "parked" { add(sec, "", $2, $2, "0") }
+    sec == "start" {
+      t = ($2 == "wait") ? "no step to begin now, every open item waits for an event" : $5
+      add(sec, "  " ($2 == "block" ? "▶ " : "▷ ") $4 ": ", (full || u(t) <= STEP[1]) ? t : cut(t, STEP[1]), u(t) <= STEP[2] ? t : cut(t, STEP[2]), start_key($2, $3))
+    }
     sec == "notes" { add(sec, "", $2, $3, "0") }
     END {
       # The crystals keep their order while all of them are whole.
-      for (i = 1; i <= ns; i++) if (ORD[i] != "list") order(ORD[i])
+      for (i = 1; i <= ns; i++) if (ORD[i] != "list" && ORD[i] != "start") order(ORD[i])
       fixed = u(header) + (footer == "" ? 0 : u(footer) + 2)
       sum = fixed; for (i = 1; i <= ns; i++) sum += need(ORD[i], 0)
       for (i = 1; i <= ns; i++) ROOM[ORD[i]] = 1e12
@@ -224,7 +238,7 @@ crystal_start_fit() {
         notice = "✂ Cut to what a session start delivers whole: `…` ends a shortened item, `+N more` counts those left out. In all: " notice ". Every line, whole: " ENVIRON["CMD"]
         fixed += u(notice) + 1
         # The crystals with a date past due lead the list: not all of it may fit.
-        order("list")
+        order("list"); order("start")
         nt = split("600 400 280 200", T, " ")
         for (k = 1; k <= nt; k++) {
           tier = T[k]; sum = fixed

@@ -53,6 +53,17 @@ a Jira ticket, a code symptom) so future-you can reconstruct intent.
        3. Identifiers live in exactly ONE place; everything else references it.
        4. Call things by name, not by a volatile number. -->
 
+**С чего браться ({{TODAY}}):**
+
+1. {{FIRST_STEP}}
+
+<!-- Where to start: up to three steps, in order, the first one doable now. The
+     session start prints step 1, so keep the form: the bold line with an ISO date,
+     then a numbered list. When all that is left waits for an event, step 1 is the
+     check of it: "check whether X came: `<command>`". Rewrite the block, date
+     included, after every decision that changes the order of the steps. Optional:
+     without it the start shows the first open Next action that has no `when:`. -->
+
 - What we know, and how we know it. Keep it short; this is the answer to
   "if I read one section, which one tells me where things actually stand?"
 

@@ -49,7 +49,8 @@ the user's word sends either one to the other's work.
   is quiet on its hooks.** No `[comms]` lines, no inbox count, no 📤, ↪, 📂 or
   📥, no ⏳ or ⏰ of crystals, no line about lessons to lift; the arrival line names
   only answers to its own letters. Its start line says who it is and why (🔕). The
-  rules, the guards and the list of active crystals stay. An intercom session keeps
+  rules, the guards and the list of active crystals stay, each with its first step
+  (`▶`, `▷`): where to start is a part of the crystal. An intercom session keeps
   what it had.
 - **A focused session loses `[comms]`, ⏳ and ⏰ too, while the HQ session lives.**
   The rest of its rules were already those of § Focused sessions, and its own start

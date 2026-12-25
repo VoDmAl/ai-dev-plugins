@@ -87,6 +87,11 @@ it feeds are nowhere.
 | Lessons and corrections | «не склеивать правку и отправку» | memory, or `/vdm:learn` when it is a rule |
 | Facts obtained with effort | links, numbers, quotes found outside the repo | the crystal's `## Текущая модель` or References; `references/` under the provenance rule |
 
+**Then look at where the crystal says to start.** Its «С чего браться» block and its
+first open Next action without `when:` must still stand after this session's
+decisions. A step the session dropped or did is fixed in the crystal, not in the
+phrase (step 4): the next session begins with it.
+
 If there is no crystal and nothing fits one, lessons go to memory and the rest
 goes into an intercom note to self (step 4).
 
@@ -130,9 +135,19 @@ last step.
 
 | Situation | Carrier | Start phrase |
 |---|---|---|
-| A crystal covers the goal | update its `## Текущая модель`; the first open Next action is the first step | «продолжаем кристалл `<slug>`» |
+| A crystal covers the goal | update its `## Текущая модель`, «С чего браться» first (below) | «продолжаем кристалл `<slug>`» |
 | The goal takes several steps and has no crystal | `/vdm:crystal-grow` with `status: ready` (parking; the singleton stays free) | «берём `<slug>`» |
 | Small, or a mix of loose ends | a note to self: `/vdm:intercom send <this-repo> <slug> --title '…'` | `/vdm:intercom pickup <slug>` |
+
+**The crystal says where to start, and the session start prints it.** Before the
+commit, in every crystal the session worked on:
+
+- rewrite the block at the top of `## Текущая модель`: the line
+  `**С чего браться (YYYY-MM-DD):**` with today's date, under it a numbered list, up
+  to three steps in order (the form is in `/vdm:crystal-grow`). When the next step waits for an event, step 1
+  is the check of it: «проверить, пришло ли X: `<command>`»;
+- make the first open Next action without `when:` a step that can begin at once;
+- close the items this session's decisions dropped, each with its reason.
 
 A note points to the crystal and does not retell it. Two retellings drift apart.
 Every item the note does name carries the date and the addressee its home holds:
@@ -152,8 +167,9 @@ yourself prints the local time beside it, so the receiving session can tell a
 move that is due from one that is not yet.
 
 Always name the slug. With several active crystals, «продолжаем кристалл» makes
-the next session guess. When an open `when:` item holds the next step, the phrase
-names the check: «продолжаем кристалл `<slug>`: сначала проверить <событие>».
+the next session guess. The phrase ends there: no «сначала …», no step, no event to
+check. A step written in two places drifts apart, and the user retypes the stale one;
+what you want to add to the phrase goes into the block.
 
 ### 5. One commit, at the end
 
@@ -264,8 +280,8 @@ it does not list a `ready` or `dormant` one unless a date calls it.
   The warning is the accepted price of nothing going unseen.
 
 **What would have been the phrase goes into the crystal.** The step to start from
-is the first open Next action, so «сначала проверить X» is an item at the top of
-that list, not a tail. Where things stand goes to `## Текущая модель`. A date is
+is step 1 of the crystal's «С чего браться» (step 4), so «сначала проверить X» is
+written there, not as a tail. Where things stand goes to `## Текущая модель`. A date is
 `(due: …)` on the item and an event is `when: …; check: …; letter: <slug>`, with the
 letter sent, as in steps 2 and 3. A note
 to self needs no pickup phrase either: its title says what it is.
@@ -312,6 +328,7 @@ less visibly.
 | Ending the last turn with a question | the user leaves, and the answer and the item are both lost |
 | Preparing the commit before the writes are finished | the user runs a line that misses files |
 | A start phrase without a slug | the next session guesses among active crystals |
+| A start phrase with a tail, «…: сначала разобрать X» | the first open item of the crystal was a step the same session had dropped, and the right one lived only in the phrase; the user: the crystal must surface by itself, and say by itself where to begin (2026-11-05) |
 | Handling the inbox or doing found work during the check | a long answer, a second commit, and the check stops being short |
 | Saying "everything is in files" from memory | an item you believed written wasn't there; grep for it instead |
 | Committing what another session staged | their work lands in your commit |

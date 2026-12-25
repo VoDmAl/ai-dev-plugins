@@ -739,6 +739,17 @@ if [ -f "$SKILL" ]; then
         expect_says "SKILL.md inlines Basis value '$value'" "$SKILL_TEXT" "$value" ;;
     esac
   done < <(bash "$LINT" --print-canon | grep -v '^#')
+  # «С чего браться» (crystal-entry-point DL #4, #5): one form in the template, in the
+  # skill and in the hook that reads it, and no part of the canon.
+  first_step() { bash -c '. "$1/crystal-path.sh"; . "$1/crystal-hydrate-start.sh"; printf "%s\n" "$2" | crystal_start_batch' _ \
+    "$REPO_ROOT/plugins/vdm/lib" "$1" | tr -d '\002' | awk -F '\t' '$2 == "B" { print $3 }'; }
+  FS="$TMP/first-step.md"
+  sed 's/{{TODAY}}/2026-12-25/; s/{{FIRST_STEP}}/the step/' "$REPO_ROOT/plugins/vdm/templates/workitem-template.md" >"$FS"
+  if [ "$(first_step "$FS")" = "the step" ]; then ok "RED: the hook reads the block of a filled template"; else bad "RED: the hook reads the block of a filled template"; fi
+  if [ -z "$(first_step "$REPO_ROOT/plugins/vdm/templates/workitem-template.md")" ]; then ok "…and none in an unfilled one"; else bad "…and none in an unfilled one"; fi
+  { printf '%s\n' '# x' '## Текущая модель' ''; printf '%s\n' "$SKILL_TEXT" | awk '/^\*\*С чего браться/ { p = 1 } /^```/ { p = 0 } p' | sed 's/YYYY-MM-DD/2026-12-25/'; } >"$FS"
+  if [ "$(first_step "$FS")" = "<the first step, doable now>" ]; then ok "RED: …and the one the skill shows"; else bad "RED: …and the one the skill shows"; fi
+  expect_not_says "…the canon does not ask for it" "$(bash "$LINT" --print-canon)" "С чего браться"
 else
   bad "crystal-grow/SKILL.md not found"
 fi

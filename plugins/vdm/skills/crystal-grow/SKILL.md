@@ -382,7 +382,7 @@ believed and why. Instead:
 1. Add the new entry with `**Supersedes:** #N` naming every entry it overturns.
 2. Add `**Superseded-by:** #<new>` to each overturned entry — one line, in place.
    This is the *only* edit permitted to a past entry.
-3. **Update `## Текущая модель`.** This is not optional. A supersede that leaves
+3. **Update `## Текущая модель`**, its «С чего браться» first. This is not optional. A supersede that leaves
    the live section stale has done half the job: the log now records the
    correction, but the file still *reads* as the old truth to anyone who does
    not replay the whole history.
@@ -1006,6 +1006,25 @@ Required H2 sections, in order:
 ## References        — `references/` provenance + external links
 ```
 
+`## Текущая модель` opens with where to start, in this one form, which the
+session-start hook reads:
+
+```markdown
+**С чего браться (YYYY-MM-DD):**
+
+1. <the first step, doable now>
+2. <the next one; three at most>
+```
+
+The start of every session prints step 1, so a session that sees only that line and
+this file begins where the last one meant it to. **Rewrite the block, date included,
+after every decision that changes the order of the steps**, in the same edit as the
+Decision Log entry. When everything left waits for an event, step 1 is the check of
+it, not the step behind it: «проверить, пришло ли X: `<command>`». The block is
+optional and `crystal-lint` never asks for it: without one the start shows the first
+open Next action that has no `when:`, marked `▷` instead of `▶`. A `▷` on a crystal
+that has a block means the block is not in this form.
+
 Every Decision Log entry, verbatim shape:
 
 ```markdown
@@ -1092,7 +1111,8 @@ One-line confirmation with the path so the user can open it immediately:
 ## Session resume
 
 When a session starts, the SessionStart hook
-(`${CLAUDE_PLUGIN_ROOT}/scripts/crystal-hydrate.sh`) lists active workitems.
+(`${CLAUDE_PLUGIN_ROOT}/scripts/crystal-hydrate.sh`) lists active workitems and the
+first step of each (`▶` the crystal's own «С чего браться», `▷` its first open item).
 On invocation, Read the listed workitem(s) before continuing if relevant to
 this session. If the SessionStart hook didn't fire (disabled / replaced /
 older harness), do the same Read step manually as a fallback (Decision

@@ -48,6 +48,8 @@ export GIT_OPTIONAL_LOCKS=0
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/reminder-emit.sh" 2>/dev/null || exit 0
 # shellcheck disable=SC1091
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/crystal-hydrate-fit.sh" 2>/dev/null || exit 0
+# shellcheck disable=SC1091
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/crystal-hydrate-start.sh" 2>/dev/null || exit 0
 
 if command -v vdm_is_enabled >/dev/null 2>&1; then
   vdm_is_enabled "crystal" || exit 0
@@ -178,28 +180,52 @@ if [ -n "$active" ]; then
   active_count=$(printf '%s\n' "$active" | grep -c '.' 2>/dev/null || echo 0)
 fi
 
-# "<slug>\037<open>\037<overdue>\037<path>" per active workitem, in the order found. One
-# awk reads the items of all of them. A promise whose due date (`(due:)`, `[due::]`,
+# "<slug>\037<open>\037<overdue>\037<path>\037<last-updated>\037<kind>\037<step>" per
+# active workitem, in the order found: kind and step are where to start on it
+# (lib/crystal-hydrate-start.sh) — `block`, its own word; `item`, its first open item
+# that waits for no event; `wait`, all of them do; empty, nothing is open. One awk
+# reads all of them. A promise whose due date (`(due:)`, `[due::]`,
 # `⏰ <date>`) has passed is counted here, because session start is the moment a stale
 # checklist is still cheap to notice: the failure it answers to is a checklist that
 # reads as current for six weeks (checkbox-decay-signal, field report from executor).
 # Silent at zero: the marker is optional, so most crystals show nothing.
 active_rows=""
 if [ -n "$active" ]; then
-  active_rows=$({ sed "s/^/$(printf '\t')/" <<<"$active"; _unchecked_lines_batch <<<"$active"; } \
+  active_rows=$({ sed "s/^/$(printf '\t')/" <<<"$active"; crystal_start_batch <<<"$active"; } \
     | awk -v today="$(_vdm_today)" -v quiet="$hq_quiet" '
         substr($0, 1, 1) == "\t" { order[++n] = substr($0, 2); next }
+        substr($0, 1, 1) == "\002" {
+          split(substr($0, 2), c, "\t")
+          if (c[2] == "U") upd[c[1]] = c[3]
+          else if (c[2] == "N") next_actions[c[1]] = c[3]
+          else if (!(c[1] in block)) block[c[1]] = c[3]
+          next
+        }
         {
           p = index($0, "\t"); f = substr($0, 1, p - 1); open[f]++
+          if ($0 !~ /(^|[ \t(\[])when:/) {
+            t = substr($0, p + 1); sub(/^[ \t]*-[ \t]*\[[ \t]\][ \t]*/, "", t); gsub(/[\t\037]/, " ", t)
+            if (next_actions[f] && !(f in first)) first[f] = t
+            if (!(f in any)) any[f] = t
+          }
           if (!quiet && match($0, /'"$_VDM_DUE_RE"'/)) {
             d = substr($0, RSTART, RLENGTH); gsub(/[^0-9-]/, "", d)
             if (d < today) od[f]++
           }
         }
-        END { for (i = 1; i <= n; i++) printf "%d\037%d\037%s\n", open[order[i]], od[order[i]], order[i] }
-      ' | while IFS="$SEP" read -r n od f; do
+        END {
+          for (i = 1; i <= n; i++) {
+            f = order[i]; kind = ""; step = ""
+            if (f in block) { kind = "block"; step = block[f] }
+            else if (f in first) { kind = "item"; step = first[f] }
+            else if (f in any) { kind = "item"; step = any[f] }
+            else if (open[f]) kind = "wait"
+            printf "%d\037%d\037%s\037%s\037%s\037%s\n", open[f], od[f], f, upd[f], kind, step
+          }
+        }
+      ' | while IFS="$SEP" read -r n od f rest; do
         _slug_into "$f" "$roots" "$roots_count"
-        printf '%s\n' "${_VDM_SLUG}${SEP}${n}${SEP}${od}${SEP}${f}"
+        printf '%s\n' "${_VDM_SLUG}${SEP}${n}${SEP}${od}${SEP}${f}${SEP}${rest}"
       done)
 fi
 
@@ -245,7 +271,10 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || top=$(pwd -P)
 # (late-grow, 2026-10-25).
 dir="${roots%%"$NL"*}"; dir="${dir#"$top"/}"
 if [ -n "$active" ]; then
-  while IFS="$SEP" read -r slug n od f; do
+  while IFS="$SEP" read -r slug n od f upd kind step; do
+    # Beside a live HQ session too: where to start is a part of the crystal, not a
+    # reminder (crystal-entry-point, DL #7).
+    [ -z "$kind" ] || rec start "$kind" "$upd" "$slug" "$step"
     if [ "${roots_count:-1}" -le 1 ]; then
       ref="${f#"$top"/}"; regular=0
       [ "$ref" != "$dir/$slug/workitem.md" ] || regular=1
