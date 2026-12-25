@@ -368,7 +368,7 @@
 #
 # Exit codes:
 #   0 success
-#   1 missing message / not a git repo / write failed / nothing staged /
+#   1 missing message / a flag in the message's place / not a git repo / write failed / nothing staged /
 #     index-vs-worktree divergence on the listed paths /
 #     a listed path with nothing to commit /
 #     a line of this scope still waiting (without --supersede)
@@ -1513,6 +1513,13 @@ subject measured.
 USAGE
 }
 
+# plugin_version — this helper's own version, from the plugin it lies in.
+plugin_version() {
+  local v
+  v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$(dirname "${BASH_SOURCE[0]}")/../.claude-plugin/plugin.json" 2>/dev/null | head -n 1)
+  printf 'vdm-git %s' "${v:-of an unknown version}"
+}
+
 if [ $# -lt 1 ]; then
   usage
   exit 1
@@ -1760,6 +1767,20 @@ elif [ "$1" = "-" ]; then
   message=$(cat)
   shift
 else
+  # A flag this version does not know is no subject: `--drop`, asked for before
+  # anything had it, printed a commit line named `--drop`, exit 0
+  # (docs/tasks/git-guard-withdraw-waiting-line, Sidetrack #1). No list of known
+  # flags: every one of them was taken above, or stands in the wrong place.
+  case "$1" in
+    -*)
+      {
+        echo "git-guard-prepare: ✗ '$1' stands where the commit message does — nothing prepared."
+        echo "                   No such flag here: misspelled, out of place, or newer than this version ($(plugin_version))."
+        echo "                   The flags of this one: git-guard-prepare --help"
+        echo "                   A message that does start with a dash goes on stdin: git-guard-prepare - [-- <path>...] <<'EOF'"
+      } >&2
+      exit 1 ;;
+  esac
   message="$1"
   shift
 fi

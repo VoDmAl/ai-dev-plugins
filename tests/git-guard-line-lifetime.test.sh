@@ -182,5 +182,24 @@ eq "RED: a prep whose empty scope was deleted under it still ends well" "$rc" "0
 says "RED: …and prints its line" "$line" "git commit -F"
 eq "…its scope is the user's alone (700)" "$(mode_of "$STATE/s-robbed" 2>/dev/null)" "700"
 
+echo "== a flag is no commit subject (git-guard-withdraw-waiting-line, Sidetrack #1) =="
+RU="$TMP/r-flag"; repo "$RU"
+for f in --no-such-flag -x --; do
+  out="$(cd "$RU" && CLAUDE_CODE_SESSION_ID=s-flag "$PREP" "$f" 2>&1)"; rc=$?
+  says "RED: \`$f\` alone is refused by name" "$out" "'$f' stands where the commit message does"
+  says_not "RED: …and no commit line is printed" "$out" "git commit -F"
+  eq "RED: …exit 1" "$rc" "1"
+done
+out="$(cd "$RU" && CLAUDE_CODE_SESSION_ID=s-flag "$PREP" --supersede --no-such-flag 2>&1)"
+says "RED: …after a known flag too" "$out" "'--no-such-flag' stands where the commit message does"
+out="$(cd "$RU" && CLAUDE_CODE_SESSION_ID=s-flag "$PREP" --check --no-such-flag 2>&1)"
+says "RED: …and in a look" "$out" "'--no-such-flag' stands where the commit message does"
+says "RED: …which names its version" "$out" "vdm-git $(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$(dirname "$PREP")/../.claude-plugin/plugin.json")"
+eq "RED: nothing was prepared by any of them" "$(find "$STATE/s-flag" -name '*.txt' 2>/dev/null | grep -c .)" "0"
+line="$(cd "$RU" && printf -- '- a dash first\n' | CLAUDE_CODE_SESSION_ID=s-flag "$PREP" - 2>/dev/null)"
+says "a message that starts with a dash passes on stdin" "$line" "git commit -F"
+line="$(prep "$RU" s-flag --supersede "[-] a bugfix")"
+says "a subject in the project's own form passes" "$line" "git commit -F"
+
 printf '\ngit-guard-line-lifetime: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -2,10 +2,10 @@
 title: "git-guard: ждущую строку коммита нечем отозвать, когда владелец говорит «не сейчас»"
 slug: git-guard-withdraw-waiting-line
 description: "Добавляет git-guard-prepare --withdraw: снимает ждущую строку, индекс не трогает"
-status: ready
+status: in-progress
 session-type: short-bug
 created: 2026-11-05
-last-updated: 2026-11-16
+last-updated: 2026-12-24
 relates-to:
   - "[[git-guard-line-lifetime/workitem|git-guard-line-lifetime]]"
   - "[[git-guard-prepare-churn/workitem|git-guard-prepare-churn]]"
@@ -33,8 +33,7 @@ relates-to:
 - Второй полевой случай (16.11, DL #4): две строки на один шаг уже дали коммит под чужим заголовком.
 - `--withdraw` лечит последствие. Причина случая — строка подготовлена до конца работы — остаётся мягким правилом
   «ONE LINE PER FINISHED BLOCK» (см. `git-guard-prepare-churn`).
-- Попутно найдено: неизвестный флаг хелпер берёт как тему коммита — Sidetrack #1. До выхода `--withdraw` это опасно
-  вдвойне: письмо называет этот флаг, а установленная версия примет его за тему.
+- Неизвестный флаг на месте темы — отказ с версии 2.41.1 (Sidetrack #1). Версии старше примут `--withdraw` за тему.
 
 ## Decision Log
 
@@ -84,7 +83,7 @@ relates-to:
 16.11, установленная 2.26.2 (DL #4): `--drop` без аргумента — строка с темой `--drop`, код 0; с аргументом —
 отказ «unexpected argument». Дефект в силе.
 
-**Status:** open
+**Status:** resolved 2026-12-24 (vdm-git 2.41.1): на 2.41.0 был жив; отказ на любой аргумент с дефисом на месте темы, без списка флагов
 
 ## Next actions
 
@@ -93,7 +92,7 @@ relates-to:
 - [ ] Красный тест `--withdraw` в `tests/git-guard-line-lifetime.test.sh`, RED на тексте сообщения: строка ждёт → код 0, `--pending` код 1, напоминание о строке молчит, индекс прежний, полная и короткая строка называют `withdrawn`; строка другой сессии цела; строки нет → код 1 и ничего не подготовлено; строка `lost` → запись снята. Сюита коммитит ли в фикстуре — проверить до запуска
 - [ ] `--withdraw "<причина>"` в `plugins/vdm-git/bin/git-guard-prepare`: разбор, usage, шапка файла, коды выхода; причина обязательна и пишется в `.gone` (DL #2, #4)
 - [ ] Назвать выход с условием (слово владельца или шаг ведёт другая сессия, DL #3, #4): напоминание (коды 0 и 3) в `plugins/vdm-git/scripts/git-guard-reminder.sh`, отказ «still waiting» в хелпере, раздел о ждущей строке в `plugins/vdm-git/skills/guard/SKILL.md` (DL #3)
-- [ ] Sidetrack #1: отказ на неизвестный флаг, отдельным коммитом, с красным тестом
+- [x] Sidetrack #1: отказ на неизвестный флаг, отдельным коммитом, с красным тестом
 - [ ] Версия `vdm-git` (MINOR) в `plugin.json` и `marketplace.json`, запись в `PROJECT_CHANGELOG.md`, сигнал дрейфа `docs/model/suite.md`
 - [ ] Outcome to the sender: intercom reply git-guard-withdraw-waiting-line --slug git-guard-withdraw-waiting-line-shipped --done "<что сделано, версия vdm-git>" --ball "<у кого мяч — что ⏰ дата>"
 - [ ] Outcome to echelon (второй случай, DL #4): intercom reply git-guard-drop-own-line --slug git-guard-drop-own-line-shipped --done "<что сделано, версия vdm-git>" --ball "<у кого мяч — что>"
