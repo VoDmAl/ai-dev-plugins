@@ -178,6 +178,38 @@ mkdir -p "$TMP/claims/.claude"; cp "$TMP/plain/.claude/vdm-plugins.json" "$TMP/c
 eq "RED: a folder that claims a registered identity adds no path by being opened" "$(paths plain-id)" "[\"$TMP/plain\"]"
 ( cd "$TMP/claims" && bash "$IC" register ) >/dev/null 2>&1
 eq "…an explicit register does" "$(paths plain-id)" "[\"$TMP/plain\",\"$TMP/claims\"]"
+# A repository says the same two ways: a committed config, or a remote that ends in the
+# name of another agent's.
+open_it() { ( cd "$1" && bash "$IC" check; printf '{}' | bash "$HOOK" ) >/dev/null 2>&1; }
+mkrepo "$TMP/claims-git" other; mkdir -p "$TMP/claims-git/.claude"
+printf '{"intercom":{"identity":"gadget"}}\n' > "$TMP/claims-git/.claude/vdm-plugins.json"
+open_it "$TMP/claims-git"
+eq "RED: a repository whose config claims a registered identity adds no path by being opened" "$(paths gadget)" "[\"$TMP/gadget\"]"
+mkdir -p "$TMP/claims-bare/.claude"; git -C "$TMP/claims-bare" init -q .
+cp "$TMP/claims-git/.claude/vdm-plugins.json" "$TMP/claims-bare/.claude/"
+open_it "$TMP/claims-bare"
+eq "RED: …nor one with no remote at all" "$(paths gadget)" "[\"$TMP/gadget\"]"
+mkdir -p "$TMP/same-slug"; git -C "$TMP/same-slug" init -q .; git -C "$TMP/same-slug" remote add origin https://example.org/someone/gadget.git
+open_it "$TMP/same-slug"
+eq "RED: …nor another project whose remote ends in the same name" "$(paths gadget)" "[\"$TMP/gadget\"]"
+# An entry without a remote has nothing to disagree with: opened once, a claimant would
+# leave its own remote there, and opened again it would be known by it.
+mkrepo "$TMP/claims-vault" vault
+open_it "$TMP/claims-vault"; open_it "$TMP/claims-vault"
+eq "RED: …nor into an entry that has no remote, the second time either" "$(jq -c '[.paths, .remote, .remotes]' "$REG/vault.json")" "[[\"$TMP/vault\"],null,[]]"
+git -C "$TMP/vault" init -q .; git -C "$TMP/vault" remote add origin https://example.com/acme/vault.git
+open_it "$TMP/vault"
+eq "a project already there that got a remote records it" "$(jq -c '[.paths, .remote]' "$REG/vault.json")" "[[\"$TMP/vault\"],\"https://example.com/acme/vault.git\"]"
+rm -rf "${TMP:?}/vault/.git"
+mkrepo "$TMP/gadget-2" gadget
+open_it "$TMP/gadget-2"
+eq "a second clone of the same remote is added by being opened" "$(paths gadget)" "[\"$TMP/gadget\",\"$TMP/gadget-2\"]"
+mkrepo "$TMP/gadget-3" gadget; mkdir -p "$TMP/gadget-3/.claude"; cp "$TMP/claims-git/.claude/vdm-plugins.json" "$TMP/gadget-3/.claude/"
+open_it "$TMP/gadget-3"
+eq "…with its identity in the config too" "$(jq -c '.paths[2]' "$REG/gadget.json")" "\"$TMP/gadget-3\""
+( cd "$TMP/same-slug" && bash "$IC" register --same-project ) >/dev/null 2>&1
+eq "…and a mirror, once confirmed" "$(jq -c '.paths[3]' "$REG/gadget.json")" "\"$TMP/same-slug\""
+jq --arg p "$TMP/gadget" '.paths = [$p]' "$REG/gadget.json" > "$TMP/s" && cp "$TMP/s" "$REG/gadget.json"
 # In .git the remote answers and the toplevel does not: the identity is right, and the
 # directory is no checkout.
 ( cd "$TMP/gadget/.git" && bash "$IC" check ) >/dev/null 2>&1

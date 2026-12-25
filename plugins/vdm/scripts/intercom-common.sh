@@ -667,16 +667,20 @@ intercom_register() {
   # it is the project, by an explicit register or by its config. Never the home
   # directory: every unregistered folder below it would then belong to the machine's
   # agent (_intercom_owner_of), and its intercom session would be started there. Nor a
-  # place inside .git, where the remote answers and the toplevel does not. A config is
-  # the folder's own word: by being opened it may start an entry, and only an explicit
-  # register adds the folder to an agent already there — `role --path` leads to a
-  # program that is run (push review, 2026-12-25).
+  # place inside .git, where the remote answers and the toplevel does not.
   local checkout="$top"
   if [ -z "$checkout" ] && ! _intercom_pwd_is_not_a_project; then
-    case "$(intercom_identity_source)" in
-      cwd)    checkout="$(pwd -P)" ;;
-      config) if [ "$implicit" -eq 0 ] || [ ! -f "$regfile" ]; then checkout="$(pwd -P)"; fi ;;
-    esac
+    case "$(intercom_identity_source)" in cwd|config) checkout="$(pwd -P)" ;; esac
+  fi
+  # A name in a config or at the end of a remote is the folder's own word. By being
+  # opened it may start an entry; to an agent already there it adds itself — its path
+  # and its remote — only when that entry knows the remote, or by an explicit register:
+  # `role --path` leads to a program that is run (push reviews, 2026-12-25). Where the
+  # path is recorded already, it is that agent's own checkout.
+  if [ "$implicit" -eq 1 ] && [ -f "$regfile" ] && ! jq -e --arg u "$url" --arg p "$checkout" \
+      "$_INTERCOM_JQ_PATHS"'($u != "" and ([.remote] + (.remotes // []) | any(. == $u)))
+      or ($p != "" and (abs_paths | any(. == $p)))' "$regfile" >/dev/null 2>&1; then
+    checkout=""; url=""; add_remote='[]'; ownerrepo=""; basename_alias=""
   fi
 
   # An alias is machine-derived guesswork, not something the user asked for, so
