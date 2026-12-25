@@ -36,12 +36,12 @@ pending messages:
    `pickup` writes the mark on its way to the archive.
    A letter you took that waits for something outside the inbox — another
    agent's move, a deploy, the user's word — goes back with its reason:
-   `intercom.sh release <slug> --note "<what it waits for>"`. The mark goes,
+   `intercom.sh release <slug> --note '<what it waits for>'`. The mark goes,
    `deferred: <time> <note>` takes its place, `check` shows the note and the
    `take` that picks it up again, and `close` counts it as handled. The
    sender's `sent` shows the note too, and wakes nobody for the letter — so a
    letter filed into a crystal is released with a note that names the crystal
-   (`--note "filed into crystal docs/tasks/<slug>; outcome after the commit"`). The note
+   (`--note 'filed into crystal docs/tasks/<slug>; outcome after the commit'`). The note
    names what the letter waits for — an answer, a deploy, a date — not a
    session: a session ends, and a note waiting for it then says nothing (hq,
    2026-10-29: three letters released "for session X", X closed). Without
@@ -186,8 +186,8 @@ So:
   both along the way and once the topic is closed.
 
 ```bash
-intercom.sh reply <slug> --done "<what was done>" --link <url> \
-  --ball "<who holds the ball — what ⏰ YYYY-MM-DD>"
+intercom.sh reply <slug> --done '<what was done>' --link <url> \
+  --ball '<who holds the ball — what ⏰ YYYY-MM-DD>'
 intercom.sh reply <slug> --body <file>          # an outcome you wrote out in full
 ```
 
@@ -196,8 +196,8 @@ there is nothing to look up. The letter may still be in the inbox (then it is
 archived in the same step) or already in `_done/` (the crystal path). `--done`
 and `--ball` repeat, one per item. Each `--ball` is rendered as an open item,
 `- [ ] <who — what ⏰ date>`, the shape of a pending line, so the sender can
-move it into its track as it stands. When nothing is left: `--ball "nobody —
-closed"`. A second outcome of the same brief gets a slug of its own.
+move it into its track as it stands. When nothing is left: `--ball 'nobody —
+closed'`. A second outcome of the same brief gets a slug of its own.
 
 The outcome is named `<slug>-outcome`, and `<slug>-outcome-<your identity>` when
 the same brief also lies in another agent's inbox or archive — one brief sent to
@@ -235,7 +235,7 @@ Where intercom sees a brief taken without its outcome, it says so:
   its slug — a crystal grown from it or citing it — or, for a brief, when its
   outcome went back. Only letters picked up in the last 14 days are read. A
   ball that lives somewhere this does not read (an HQ's track, another
-  project's file): `ball-home <letter> "<where>"` says so in the letter's own
+  project's file): `ball-home <letter> '<where>'` says so in the letter's own
   envelope, and it is named no more. Field case (HQ, 2026-10-27): of 19
   picked-up letters with the ball on the HQ, two had no item at home; an answer
   another agent needed for its next step reached it only when the owner asked.

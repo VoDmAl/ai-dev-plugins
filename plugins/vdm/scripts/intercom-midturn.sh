@@ -218,7 +218,7 @@ tail="It is this session's own work and may change what you are doing: take it a
 if [ -n "$closing" ]; then
   list="$(_vdm_json_escape "$(printf '%s' "$lines")")"
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' \
-    "[intercom] 📬 Not closing yet — a letter for this session lies untaken, and nobody hears of it once this session is gone:\n${list}\nTake it and handle it, then close again. One that is not for this session: /vdm:intercom topic <slug> --miss \\\"<why>\\\". The close is refused once per letter."
+    "[intercom] 📬 Not closing yet — a letter for this session lies untaken, and nobody hears of it once this session is gone:\n${list}\nTake it and handle it, then close again. One that is not for this session: /vdm:intercom topic <slug> --miss '<why>'. The close is refused once per letter."
 elif [ "$event" = Stop ]; then
   say "${both}[intercom] 📬 A letter came as this turn was ending, and nobody writes here to bring it up later:
 ${lines}

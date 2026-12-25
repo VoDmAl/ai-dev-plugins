@@ -121,7 +121,7 @@ if intercom_focused || [ -n "$hq_quiet" ]; then
     msg="${msg}. 🔇 Focused session on «${topic}»: mail is not shown here, except letters on this topic and answers to letters this session wrote — they are this session's, and a sender may wake it with one."
     [ "$on_topic" -eq 0 ] || msg="${msg} 📬 ${on_topic} on this topic in the inbox → /vdm:intercom check."
     [ "$answers" -eq 0 ] || msg="${msg} 📬 ${answers} answer(s) to this session's letters in the inbox → /vdm:intercom check."
-    msg="${msg} A letter on it that is not: /vdm:intercom topic <slug> --miss \"<why>\". Read the rest of the inbox only when the user asks."
+    msg="${msg} A letter on it that is not: /vdm:intercom topic <slug> --miss '<why>'. Read the rest of the inbox only when the user asks."
   elif [ -n "$hq_quiet" ]; then
     msg="${msg}. 🔕 A live HQ session of this project on this machine takes the sheet and what comes from outside: mail is not shown here and no other session wakes this one, except with an answer to a letter it wrote; read the rest of the inbox only when the user asks."
     [ "$answers" -eq 0 ] || msg="${msg} 📬 ${answers} answer(s) to this session's letters in the inbox → /vdm:intercom check."
@@ -151,10 +151,9 @@ if [ -n "$missing" ]; then
   [ -n "$_proj_root" ] || _proj_root="$PWD"
   default_name="$(basename "$_proj_root")"
   # First ATX heading in the README, minus the hashes and any trailing
-  # punctuation; falls back to the first non-empty, non-badge line. Quotes and
-  # backslashes are stripped rather than escaped — this string is interpolated
-  # into a shell command the agent will run, and a stray quote there breaks the
-  # command silently, which is the failure this whole block exists to avoid.
+  # punctuation; falls back to the first non-empty, non-badge line. Each goes into
+  # the command below as one single-quoted word (intercom_sq), so a quote, a `$`
+  # or a backquote in a heading is text there, not syntax.
   for _rd in README.md readme.md README; do
     [ -f "$_proj_root/$_rd" ] || continue
     default_desc="$(awk '
@@ -163,8 +162,8 @@ if [ -n "$missing" ]; then
     [ -n "$default_desc" ] && break
   done
   [ -n "$default_desc" ] || default_desc="$default_name"
-  default_desc="$(printf '%s' "$default_desc" | tr -d '"\\`$' | cut -c1-120)"
-  default_name="$(printf '%s' "$default_name" | tr -d '"\\`$' | cut -c1-60)"
+  default_desc="$(printf '%s' "$default_desc" | cut -c1-120)"
+  default_name="$(printf '%s' "$default_name" | cut -c1-60)"
 fi
 
 msg=""
@@ -192,7 +191,7 @@ if [ -z "$missing" ]; then
       msg="${msg}
 ↪ Balls you hold from letters picked up in the last ${INTERCOM_HELD_BALL_DAYS} days, written in no crystal or pending file here:
 $(printf '%s\n' "$held" | awk -F '\t' '{ printf "  - [ ] %s (from %s)\n", $2, $1 }')
-Write each where this project keeps its open items (/vdm:crystal-bud) before other work, or say where it lives: \`intercom ball-home <letter> \"<where>\"\`."
+Write each where this project keeps its open items (/vdm:crystal-bud) before other work, or say where it lives: \`intercom ball-home <letter> '<where>'\`."
     fi
   fi
   msg="${msg} Directory of agents: /vdm:intercom directory · send a brief: /vdm:intercom send <name> <slug>."
@@ -218,7 +217,7 @@ Right now other agents can reach this repo only as ${reach} — those are machin
   # much cheaper judgement than inventing it.
   msg="${msg}
 Before other work, register the names this project really goes by. A default derived from this repo — run it as-is if it is right, or edit the name / add --name for whatever else the user calls this project (do not invent names; ask ONCE if the default is clearly wrong):
-  /vdm:intercom register --name \"${default_name}\" --describe \"${default_desc}\"
+  /vdm:intercom register --name $(intercom_sq "$default_name") --describe $(intercom_sq "$default_desc")
 Verify with /vdm:intercom whoami. This notice repeats every session until the registration is complete (opt out: /vdm:intercom identity-check off)."
 fi
 
@@ -245,7 +244,7 @@ if intercom_stays_session; then
   [ "$steps" -eq 0 ] || q_now="${q_now} 👣 ${steps} of them: step(s) for the user — tell them first."
   msg="${msg}
 📮 Intercom session of \`${id}\`: the inbox is your work, not a reminder — the user started or joined this session (@vdx_stays), and the wakes for this project come here. ${inbox_now}${q_now} Now and at every wake: /vdm:intercom check, then each letter in turn — take it, read it, act, close it with reply or pickup, or release --note one that waits for something outside the inbox.
-  • Here you answer, check and do small things. Work that changes the code is left for the owner's main session as a crystal (/vdm:crystal-grow, or /vdm:crystal-bud on an active one): the two share one working tree. Only the user opens that session: tell them here, or on another agent's letter hand it with /vdm:intercom step <slug> --work \"<topic>\" — never a bare release --note, which reaches nobody.
+  • Here you answer, check and do small things. Work that changes the code is left for the owner's main session as a crystal (/vdm:crystal-grow, or /vdm:crystal-bud on an active one): the two share one working tree. Only the user opens that session: tell them here, or on another agent's letter hand it with /vdm:intercom step <slug> --work '<topic>' — never a bare release --note, which reaches nobody.
   • A question for the user is asked here, in a plain message, options too — the user is at this session. On a letter of another agent's that waits for it, /vdm:intercom ask still sends it to the session that wrote that letter, when it lives.
   • A chain of letters between intercom sessions stops after ${INTERCOM_CHAIN_LIMIT} links in a row; send refuses the next one.
   • A letter from \`${id}\` itself is a note for the owner's next working session, not mail: leave it untaken.
@@ -253,9 +252,9 @@ if intercom_stays_session; then
 elif intercom_mail_session; then
   if [ "$pending" -gt 0 ]; then inbox_now="${pending} letter(s) in the inbox now; check lists first the ones waited on, then the open ones, and counts the rest in one line."; else inbox_now="The inbox is empty now."; fi
   msg="${msg}
-📮 Intercom session of \`${id}\`: the inbox is your work, not a reminder — nobody sits at this session, and the wakes for this project come here. ${inbox_now} Now and at every wake: /vdm:intercom check, then each letter in turn — take it, read it, act, and close it: reply for a brief, pickup for a note; one that waits for something outside the inbox goes back with release --note \"<what it waits for>\".
-  • Here you answer, check and do small things. Work that changes the code is left for the owner's main session as a crystal (/vdm:crystal-grow, or /vdm:crystal-bud on an active one): the working tree is shared with it, and an edit here rides into its commit. Only the owner opens that session, so tell them in the same turn: /vdm:intercom step <slug> --work \"<topic>\" hands them the line that opens it, by the way of ask, and close counts the letter as left for them — never a bare release --note, which reaches nobody.
-  • A question for the owner is not asked in this pane — nobody reads it. On a letter: /vdm:intercom ask <slug> --question \"<as the owner should read it>\" [--option \"<option>\"] puts it to the session that wrote the letter, and the letter waits with a note. When ask refuses, or the question is on no letter: Put one line on their list at HQ (the access layer's \`hq <project root> --obligations\` names it; the access layer: /vdm:intercom role access-layer). Either way take the next letter; do not wait for the answer.
+📮 Intercom session of \`${id}\`: the inbox is your work, not a reminder — nobody sits at this session, and the wakes for this project come here. ${inbox_now} Now and at every wake: /vdm:intercom check, then each letter in turn — take it, read it, act, and close it: reply for a brief, pickup for a note; one that waits for something outside the inbox goes back with release --note '<what it waits for>'.
+  • Here you answer, check and do small things. Work that changes the code is left for the owner's main session as a crystal (/vdm:crystal-grow, or /vdm:crystal-bud on an active one): the working tree is shared with it, and an edit here rides into its commit. Only the owner opens that session, so tell them in the same turn: /vdm:intercom step <slug> --work '<topic>' hands them the line that opens it, by the way of ask, and close counts the letter as left for them — never a bare release --note, which reaches nobody.
+  • A question for the owner is not asked in this pane — nobody reads it. On a letter: /vdm:intercom ask <slug> --question '<as the owner should read it>' [--option '<option>'] puts it to the session that wrote the letter, and the letter waits with a note. When ask refuses, or the question is on no letter: Put one line on their list at HQ (the access layer's \`hq <project root> --obligations\` names it; the access layer: /vdm:intercom role access-layer). Either way take the next letter; do not wait for the answer.
   • A chain of letters between intercom sessions stops after ${INTERCOM_CHAIN_LIMIT} links in a row; send refuses the next one, and it goes to the owner the same way.
   • A letter from \`${id}\` itself is a note for the owner's next session, not mail: leave it untaken.
   • Inbox handled: say what was done, then end this session with /vdm:intercom close — it refuses while a letter nobody took is in the inbox, and runs \`vdx ai --close --waiting <n>\`, n being the letters you took and left for the owner. Your turn ends on its result."

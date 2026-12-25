@@ -345,7 +345,7 @@ if [ "$arrival_on" = "true" ]; then
     # A question for the owner is not mail that waits behind their steps: another
     # agent holds a letter open on it, and this message is the moment they are here.
     if [ -n "$questions" ]; then
-      msg="${msg:+${msg}\n}[intercom] ❓ A question for the user on a letter of this session, and another agent waits on it:\n$(_vdm_json_escape "$questions")\nAnswer the user's message, then in this same turn read it (/vdm:intercom check) and put it to them as written, in a plain message, options too: a question dialog does not do, only what they type counts as their word. Their answer goes back with /vdm:intercom answer <slug> --word \\\"<their words, verbatim>\\\"."
+      msg="${msg:+${msg}\n}[intercom] ❓ A question for the user on a letter of this session, and another agent waits on it:\n$(_vdm_json_escape "$questions")\nAnswer the user's message, then in this same turn read it (/vdm:intercom check) and put it to them as written, in a plain message, options too: a question dialog does not do, only what they type counts as their word. Their answer goes back with /vdm:intercom answer <slug> --word '<their words, verbatim>'."
     fi
     # A step for the owner (`intercom step`): a letter waits on something only the
     # user does, most often opening the project's working session.

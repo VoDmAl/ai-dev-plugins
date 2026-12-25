@@ -74,6 +74,11 @@ intercom_store_root() {
   printf '%s' "$root"
 }
 
+# intercom_sq <text> — the text as one single-quoted shell word: what a printed
+# command carries must reach the script as it was, and in double quotes the shell
+# reads `$145` and a backquote first (shell-dollar-in-double-quotes).
+intercom_sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+
 intercom_registry_dir() { printf '%s/_registry' "$(intercom_store_root)"; }
 
 # ---------------------------------------------------------------------------
@@ -564,10 +569,10 @@ intercom_register() {
     other="$(intercom_resolve_target "$n" 2>/dev/null)"; rc=$?
     if [ "$rc" -eq 0 ] && [ -n "$other" ] && [ "$other" != "$id" ]; then
       printf 'intercom: ✗ name "%s" already routes to `%s` — a name must point to exactly one agent.\n' "$n" "$other" >&2
-      printf '          Remove it there first (intercom names rm --for %s "%s") or pick another name.\n' "$other" "$n" >&2
+      printf '          Remove it there first (intercom names rm --for %s %s) or pick another name.\n' "$other" "$(intercom_sq "$n")" >&2
       return 1
     elif [ "$rc" -eq 3 ]; then
-      printf 'intercom: ✗ name "%s" is already ambiguous in the directory (intercom resolve "%s").\n' "$n" "$n" >&2
+      printf 'intercom: ✗ name "%s" is already ambiguous in the directory (intercom resolve %s).\n' "$n" "$(intercom_sq "$n")" >&2
       return 1
     fi
   done
@@ -707,7 +712,7 @@ intercom_names_edit() {
     for n in "${names[@]}"; do
       other="$(intercom_resolve_target "$n" 2>/dev/null)"; rc=$?
       if [ "$rc" -eq 0 ] && [ -n "$other" ] && [ "$other" != "$id" ]; then
-        printf 'intercom: ✗ name "%s" already routes to `%s` — remove it there first (intercom names rm --for %s "%s").\n' "$n" "$other" "$other" "$n" >&2
+        printf 'intercom: ✗ name "%s" already routes to `%s` — remove it there first (intercom names rm --for %s %s).\n' "$n" "$other" "$other" "$(intercom_sq "$n")" >&2
         return 1
       elif [ "$rc" -eq 3 ]; then
         printf 'intercom: ✗ name "%s" is already ambiguous in the directory.\n' "$n" >&2
@@ -995,7 +1000,7 @@ intercom_unregister() {
   if [ -n "$nm" ] && [ "$force" -eq 0 ]; then
     printf 'intercom: ✗ `%s` is addressed by name: %s\n' "$id" "$nm" >&2
     printf '          Someone reaches this agent that way; removing the entry breaks it silently.\n' >&2
-    printf '          Drop the names first (intercom names rm --for %s "<name>"), or pass --force.\n' "$id" >&2
+    printf '          Drop the names first (intercom names rm --for %s '"'"'<name>'"'"'), or pass --force.\n' "$id" >&2
     return 1
   fi
 
@@ -1681,7 +1686,7 @@ intercom_elsewhere_cmd() {
 
 # intercom_mail_start_cmd <checkout> — the line that starts it, the path single-quoted.
 intercom_mail_start_cmd() {
-  printf "vdx ai --intercom --detach '%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+  printf 'vdx ai --intercom --detach %s' "$(intercom_sq "$1")"
 }
 
 # _intercom_pid_focused <pid> — that live process was started with VDX_FOCUSED=1.
@@ -2256,7 +2261,7 @@ intercom_remote_start() {
 # intercom_remote_start_cmd <vdx host> <checkout> — the line that starts that
 # agent's intercom session on the other machine, the path single-quoted.
 intercom_remote_start_cmd() {
-  printf "vdx ai@%s '%s' --intercom --detach" "$1" "$(printf '%s' "$2" | sed "s/'/'\\\\''/g")"
+  printf 'vdx ai@%s %s --intercom --detach' "$1" "$(intercom_sq "$2")"
 }
 
 # intercom_wake_choice <identity> [<live>] — one line, or nothing when no
@@ -2848,7 +2853,7 @@ intercom_release() {
 # so nothing is stored and nothing of vdx's is called. `-u`: without it and a
 # UTF-8 locale tmux prints a Cyrillic topic as garbage.
 #
-# Who judges: the sender, who has the letter at hand — `send --topic "<topic>"`
+# Who judges: the sender, who has the letter at hand — `send --topic '<topic>'`
 # writes `topic:` into the envelope. A focused session that read every letter
 # to decide whether it is its own would be the leak of focus the mode is for.
 # Here only strings are compared, whole: the field against the option of a

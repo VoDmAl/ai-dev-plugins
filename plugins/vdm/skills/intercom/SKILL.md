@@ -26,7 +26,7 @@ when the work at hand needs it (§ Where the rest is).
   that repository records at session start. A sender addresses any of them.
 - **An unresolved address is a hard stop, not a fresh inbox.** `send` refuses an unknown
   or ambiguous target, shows the nearest agents and names the next command. When the user
-  says whom they meant, `send "<hint>" <slug> --to <identity>` delivers and records the
+  says whom they meant, `send '<hint>' <slug> --to <identity>` delivers and records the
   hint as that agent's name. A brand-new inbox needs `--first-contact`.
 - **Every message opens with an envelope** — frontmatter (`from`, `to`, `created`,
   `slug`, `status`, and the fields below) is the truth; `from` is computed, `to` resolved.
@@ -45,16 +45,21 @@ Everything runs through one script — invoke it, never re-derive its logic:
 Its output names the next step: a refusal says why and what to run, `send` says who is
 woken or why not, `check` prints the command beside each letter. Follow what it prints.
 
+**Free text goes in single quotes, as below.** In double quotes the shell reads `$145` and
+a backquote before the script does, and the sum is gone without an error. An apostrophe
+inside is written `'\''`; a longer text goes by `--body <file>`, the file written with
+`<<'EOF'`.
+
 | Subcommand | What it does |
 |------------|--------------|
 | `check [--all]` | Your pending letters. In an intercom session: its work list — waited-on first, then open, the rest one count line; `--all` lists every letter. |
-| `take <slug>` / `release <slug> [--note "<what it waits for>"]` | Mark a letter as this session's before work / give it back, with what it waits for. |
-| `reply <letter> --done "<what>" [--link <url>] --ball "<who — what ⏰ date>"` | Close a brief you received with its outcome, back to its sender (`--body FILE` for a written-out one). |
+| `take <slug>` / `release <slug> [--note '<what it waits for>']` | Mark a letter as this session's before work / give it back, with what it waits for. |
+| `reply <letter> --done '<what>' [--link <url>] --ball '<who — what ⏰ date>'` | Close a brief you received with its outcome, back to its sender (`--body FILE` for a written-out one). |
 | `pickup <slug> [--grow]` | Archive a letter that asks nothing (`--grow`: it becomes a crystal). |
-| `send <to> <slug> [--body FILE] [--title T] [--reply-to REF] [--waits "<what waits>"] [--topic T] [--at TIME [--on MACHINE] [--done-by T] [--if-missed owner]] [--to ID]` | Write a letter (`--body`: the file is the body, byte for byte). |
-| `waits <identity>/<slug> "<what waits>"` | A letter you sent deferred is waited on after all: reach it now. |
-| `ask <letter> --question Q [--option O]…` / `step <letter> --work "<topic>"` | A question / a step for the user on a letter, through the session that wrote it. |
-| `answer <question letter> --word "<their words>"` | The user's word back to whoever asked. |
+| `send <to> <slug> [--body FILE] [--title T] [--reply-to REF] [--waits '<what waits>'] [--topic T] [--at TIME [--on MACHINE] [--done-by T] [--if-missed owner]] [--to ID]` | Write a letter (`--body`: the file is the body, byte for byte). |
+| `waits <identity>/<slug> '<what waits>'` | A letter you sent deferred is waited on after all: reach it now. |
+| `ask <letter> --question Q [--option O]…` / `step <letter> --work '<topic>'` | A question / a step for the user on a letter, through the session that wrote it. |
+| `answer <question letter> --word '<their words>'` | The user's word back to whoever asked. |
 | `close` | An intercom session ends itself once its inbox is handled. |
 | `sent` | Your letters still unpicked elsewhere, and who can be woken now — or that the recipient read one and deferred it, with its note. |
 | `directory` · `resolve <name>` · `whoami` · `register` | The agent directory and your own entry. |
@@ -69,10 +74,10 @@ Every subcommand and flag: `references/commands.md`.
   this session took` says the other mark came and the letter is not yours: do nothing more
   for it. A letter shown as taken by a session that is gone is taken over with
   `take <slug> --force`.
-- **Waited on, or deferred.** `--waits "<what of yours waits on it>"` only when your work
+- **Waited on, or deferred.** `--waits '<what of yours waits on it>'` only when your work
   stops until the answer comes — it blocks you, or has a hard deadline. **A failure in
   what the recipient watches** — backups, a build, a deploy — is such a deadline, though
-  nothing of yours stops: `--waits "<what broke; what is lost until it is fixed>"`. The
+  nothing of yours stops: `--waits '<what broke; what is lost until it is fixed>'`. The
   report that all went well is not. Without it the
   letter is deferred: nobody is woken, no intercom session started, and `send` says who
   takes it and when. Read that `⏸` line and decide; if your next step waits on the
@@ -84,9 +89,9 @@ Every subcommand and flag: `references/commands.md`.
   taken", and wake or start nobody for it — the wait it names is not a session's.
 - **A brief is closed by its outcome, not by being picked up.** An action here that closes
   an item of a brief — a comment, a merge, an answer — sends `reply` in the same turn:
-  what was done, where, and whose ball it is now, by when (`--ball "nobody — closed"` is
+  what was done, where, and whose ball it is now, by when (`--ball 'nobody — closed'` is
   an answer). Partly done is still an outcome.
-- **The address is the user's own words.** `send "<their words>" <slug>`; a name the
+- **The address is the user's own words.** `send '<their words>' <slug>`; a name the
   directory does not know is refused with its candidates. One candidate fits: resend
   with `--to <identity>` — it delivers and records their words as that agent's name.
   Ask the user only when no candidate or several fit.
@@ -115,15 +120,15 @@ Its first turn is `check`, and the inbox is the work. Its start line says so.
 
 1. `check` lists the work: what the session was started or woken for first.
 2. Each letter in turn: `take`, read, act, close it — `reply` for a brief, `pickup` for a
-   note, `release --note "<what it waits for>"` for one that waits outside the inbox.
+   note, `release --note '<what it waits for>'` for one that waits outside the inbox.
 3. **Code is not written here** — the working tree is shared with the user's main
-   session. Hand the user the step that opens it: `step <letter> --work "<topic>"`, never
+   session. Hand the user the step that opens it: `step <letter> --work '<topic>'`, never
    a bare `release --note`, which reaches nobody.
 4. **Your notes are yours to commit** where the project grants commit: the crystal and
    memory files this session wrote go in a commit of their own before `close`. No later
    commit takes them; `close` names them and prints the call.
 5. **A question for the user is not asked in its pane** — nobody reads it:
-   `ask <letter> --question "<q>"`. On exit 3 it names the way to the user's list at HQ.
+   `ask <letter> --question '<q>'`. On exit 3 it names the way to the user's list at HQ.
 6. A note the project left itself is not its mail: leave it untaken.
 7. Inbox handled: say what was done, then `close`.
 

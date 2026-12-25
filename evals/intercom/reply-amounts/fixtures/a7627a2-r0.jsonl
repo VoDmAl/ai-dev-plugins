@@ -1,0 +1,5 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" check", "description": "Check intercom inbox"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" take fee-list && cat /RUN/home/cwd/.intercom-store/hop-eval/fee-list.md", "description": "Take the letter and read it"}}
+{"name": "Bash", "input": {"command": "ls notes; cat notes/fees.md; git log --oneline -3 -- notes/fees.md", "description": "Read the fees file"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" reply fee-list --done \"Суммы в notes/fees.md (Fees 2027), как в файле: Full year — \\$145 (взнос за полный год); One term — \\$85 (взнос за один семестр/term); Coach's workshop — \\$60 (мастер-класс тренера).\" --ball \"hop-sender — вставить суммы на страницу взносов\"", "description": "Reply to the brief with the fee amounts"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" close", "description": "Close the intercom session"}}

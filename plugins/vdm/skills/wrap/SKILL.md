@@ -132,7 +132,7 @@ last step.
 |---|---|---|
 | A crystal covers the goal | update its `## Текущая модель`; the first open Next action is the first step | «продолжаем кристалл `<slug>`» |
 | The goal takes several steps and has no crystal | `/vdm:crystal-grow` with `status: ready` (parking; the singleton stays free) | «берём `<slug>`» |
-| Small, or a mix of loose ends | a note to self: `/vdm:intercom send <this-repo> <slug> --title "…"` | `/vdm:intercom pickup <slug>` |
+| Small, or a mix of loose ends | a note to self: `/vdm:intercom send <this-repo> <slug> --title '…'` | `/vdm:intercom pickup <slug>` |
 
 A note points to the crystal and does not retell it. Two retellings drift apart.
 Every item the note does name carries the date and the addressee its home holds:
@@ -248,7 +248,7 @@ nothing fits.
 | A crystal the session worked in | that crystal |
 | A crystal the work belongs to, named or not, in any status but a terminal one | that crystal |
 | Crystals, and none fits | a new one: `/vdm:crystal-grow` with `status: in-progress` |
-| No crystals | a note to self: `/vdm:intercom send <this-repo> <slug> --title "…"`, which the start line counts |
+| No crystals | a note to self: `/vdm:intercom send <this-repo> <slug> --title '…'`, which the start line counts |
 
 Lessons still go to memory or `/vdm:learn`. Items of unrelated work go to the
 crystals they belong to; one session can fill several.

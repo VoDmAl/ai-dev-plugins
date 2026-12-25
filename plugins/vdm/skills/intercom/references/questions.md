@@ -10,8 +10,8 @@ needs them, and nothing stops it asking through the session that started the
 exchange. A line on their list at HQ reaches them at the next sheet, hours later;
 the letter came from a session they may have just been in.
 
-- **On the receiving side:** `ask <letter> --question "<as the user should read
-  it>" [--option "<option>"]…`. The question goes back as a letter marked
+- **On the receiving side:** `ask <letter> --question '<as the user should read
+  it>' [--option '<option>']…`. The question goes back as a letter marked
   `ask: owner`, addressed to the session that wrote your letter (§ An answer goes
   to the session that asked), and your letter is released with a note of what it
   waits for, so `close` counts it as handled. Take your next letter; do not wait.
@@ -27,7 +27,7 @@ the letter came from a session they may have just been in.
   question and put it to them **as written, options too, in a plain message**.
   A question dialog does not do: a choice there leaves no turn the user typed,
   and only that counts as their word, here and at the access layer.
-- **The answer:** `answer <question letter> --word "<their words, verbatim>"`.
+- **The answer:** `answer <question letter> --word '<their words, verbatim>'`.
   It compares the words with what the user typed in this session after the question
   came, and sends nothing unless they stand in one message as whole words: spaces
   are collapsed, nothing else is forgiven. A compaction's summary is the model's
@@ -49,8 +49,8 @@ the letter came from a session they may have just been in.
 - **A step that is not a question goes the same way: `step`.** Something only the
   user does, with nothing to answer — above all opening the project's working
   session for code an intercom session leaves alone: `step <letter> --work
-  "<topic>"`. Any other step: `--do "<what the user does>" [--run "<the line they
-  paste>"]`. The letter carries `ask: step` and goes to the session that wrote
+  '<topic>'`. Any other step: `--do '<what the user does>' [--run '<the line they
+  paste>']`. The letter carries `ask: step` and goes to the session that wrote
   yours; with none, exit 3 and the way to the list at HQ, the step and its line
   printed for it. Your letter waits with the note `for the user: <step>`, and
   `close` counts it as left for the user. In the session that gets it, the arrival

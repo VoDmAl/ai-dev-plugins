@@ -15,12 +15,12 @@
 
 ### The negative scenario, step by step
 
-The user says "напиши агенту плагинов". `send "агенту плагинов" <slug>` does not
+The user says "напиши агенту плагинов". `send 'агенту плагинов' <slug>` does not
 resolve. What happens next is driven by the script's own refusal text, not by
 memory:
 
 1. **One suggestion that is clearly the one** → resend as
-   `send "агенту плагинов" <slug> --to ai-dev-plugins`. The message is delivered
+   `send 'агенту плагинов' <slug> --to ai-dev-plugins`. The message is delivered
    there, `to_input` keeps the hint, and the hint is recorded as a name of
    `ai-dev-plugins` — next time it resolves directly.
 2. **Several suggestions, or none** → `directory`, then **ask the user** which
@@ -41,7 +41,7 @@ memory:
 ### Sending a message
 
 0. Not sure who the user means? `intercom.sh directory` lists every agent with
-   its names, or `intercom.sh resolve "<what the user said>"`.
+   its names, or `intercom.sh resolve '<what the user said>'`.
 1. Run `intercom.sh send <target> <slug> [--title …] [--from-agent …]`. The
    script resolves `<target>` to a canonical identity (via the directory),
    creates `<store>/<canonical>/<slug>.md` from the template with the envelope
@@ -125,7 +125,7 @@ the previous letter was openable by path the entire time. What was missing was
 a form for naming it.
 
 ```bash
-intercom.sh send <to> <slug> --title "…" --reply-to <ref>
+intercom.sh send <to> <slug> --title '…' --reply-to <ref>
 ```
 
 `<ref>` is `<identity>/<slug>`, or a bare `<slug>` when only one letter carries
@@ -174,12 +174,12 @@ limit.
 - **A failure in what the recipient watches wakes, though the sender does not stop.** A
   backup that did not run, a build or a deploy that broke, reported to the HQ that
   watches it: the hard deadline is the HQ's, and the sender is the only one who knows.
-  `--waits "<what broke; what is lost until it is fixed>"`. The line runs through the
+  `--waits '<what broke; what is lost until it is fixed>'`. The line runs through the
   outcome, not the subject: the report that the night went well stays deferred, and so
   does a failure already repaired. An HQ's decision of 2026-12-19: its hands wrote of a
   night's results by an ordinary letter, no HQ session was open, and a failure on a
   Friday night would have been read on Monday.
-- **The sender says it, with `--waits "<what of yours waits on it>"`** on `send` or
+- **The sender says it, with `--waits '<what of yours waits on it>'`** on `send` or
   `reply`. It writes `waits:` into the envelope, and the letter goes as before: woken,
   started, or told why not. A letter without it, brief or outcome, wakes nobody and
   starts no intercom session. `send` prints `⏸ deferred` and the price for this letter,
@@ -216,26 +216,26 @@ limit.
 ```
 # user: "напиши агенту vdm, что …"  /  "tell the intercom agent that …"
 /vdm:intercom resolve vdm                    # → ai-dev-plugins
-/vdm:intercom send vdm gates-axis-verdict --title "Gates: strength vs reach"
+/vdm:intercom send vdm gates-axis-verdict --title 'Gates: strength vs reach'
 # → staged <store>/ai-dev-plugins/gates-axis-verdict.md  (to: ai-dev-plugins, resolved from "vdm")
 ```
 
 ### Register this repo's names (what the session-start check asks for)
 
 ```
-/vdm:intercom register --name "vdm" --name "vdm plugins" --name "intercom" \
-    --describe "Claude Code plugin suite: vdm (docs-sync, crystal-*, intercom) + vdm-git (guard)"
+/vdm:intercom register --name 'vdm' --name 'vdm plugins' --name 'intercom' \
+    --describe 'Claude Code plugin suite: vdm (docs-sync, crystal-*, intercom) + vdm-git (guard)'
 /vdm:intercom whoami
 ```
 
 ### The user's name for an agent is not in the directory yet
 
 ```
-/vdm:intercom send "агенту плагинов" gates-note --title "Gates note"
+/vdm:intercom send 'агенту плагинов' gates-note --title 'Gates note'
 # ✗ no agent is registered as "агенту плагинов" — not sending.
 #   Did you mean one of these?   • ai-dev-plugins   aka: vdm, intercom, …
-#   Next step: … intercom send "агенту плагинов" gates-note --to <identity>
-/vdm:intercom send "агенту плагинов" gates-note --to ai-dev-plugins
+#   Next step: … intercom send 'агенту плагинов' gates-note --to <identity>
+/vdm:intercom send 'агенту плагинов' gates-note --to ai-dev-plugins
 # ✉️  staged … to: ai-dev-plugins (resolved from "агенту плагинов")
 #     📇 recorded "агенту плагинов" as a name of `ai-dev-plugins` — next time it resolves directly.
 ```
@@ -243,14 +243,14 @@ limit.
 ### Send a cross-repo brief
 
 ```
-/vdm:intercom send www.example.org media-metadata --title "Render 4 media fields" --from-agent "content agent"
+/vdm:intercom send www.example.org media-metadata --title 'Render 4 media fields' --from-agent 'content agent'
 # → staged <store>/www.example.org/media-metadata.md ; then edit the body, report the path.
 ```
 
 ### Note to a future clean session of your own repo
 
 ```
-/vdm:intercom send <this-repo-identity> resume-here --title "Where I left off"
+/vdm:intercom send <this-repo-identity> resume-here --title 'Where I left off'
 # self-addressed; the next session in this repo sees it in the session-start line and via check.
 ```
 
@@ -262,8 +262,8 @@ carriers, and it points to the crystal rather than retelling it.
 
 ```
 /vdm:intercom check
-/vdm:intercom reply media-metadata --done "Tags written for 214 photos" \
-  --link https://example.org/mr/42 --ball "sender — review the tag list ⏰ 2026-10-03"
+/vdm:intercom reply media-metadata --done 'Tags written for 214 photos' \
+  --link https://example.org/mr/42 --ball 'sender — review the tag list ⏰ 2026-10-03'
                                               # close a brief with its outcome
 /vdm:intercom pickup release-note             # archive a letter that asks for nothing
 /vdm:intercom pickup big-refactor --grow      # promote into a workitem

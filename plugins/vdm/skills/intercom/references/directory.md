@@ -216,7 +216,7 @@ and how many letters on it wait (§ A focused session's topic). What it does:
      directory name, and how the user refers to the project in chat;
    - if they cannot be inferred with confidence, **ask the user once** — never
      invent names;
-   - then `/vdm:intercom register --name "<name>" [--name "<another>"] --describe "<one line>"`
+   - then `/vdm:intercom register --name '<name>' [--name '<another>'] --describe '<one line>'`
      and verify with `/vdm:intercom whoami`.
    The notice repeats every session until the registration is complete.
 4. **Unclaimed inbox** whose name folds to one of this agent's names/aliases

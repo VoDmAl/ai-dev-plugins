@@ -39,7 +39,7 @@ drifting; a letter on that topic the session may read and be woken with, and
 the other sessions of the project leave it alone. Misses both ways are expected
 — they are to be seen and made fewer.
 
-vdx gives the topic (0.41.0): `vdx ai --focused "<topic>"`, or the agent sets it
+vdx gives the topic (0.41.0): `vdx ai --focused '<topic>'`, or the agent sets it
 from the user's first message, and it may change during the session. It is the
 tmux option `@vdx_topic` of the agent's pane, read through the session's
 process environment (`TMUX`, `TMUX_PANE`); nothing is stored here. No tmux, or no
@@ -48,10 +48,10 @@ option: a focused session with no topic, deaf as above.
 - **The sender judges.** The letter is at hand on the sender's side; a focused
   session that read every letter to decide whether it is its own would be the
   leak the mode is for. `intercom.sh topics <agent>` prints the topics of that
-  agent's live focused sessions on this machine, and of those active on another; `send … --topic "<topic>"`
+  agent's live focused sessions on this machine, and of those active on another; `send … --topic '<topic>'`
   writes `topic:` into the envelope. A `send` without `--topic` names the topics
   there are, before any wake, with the line that names one afterwards:
-  `intercom.sh topic <identity>/<slug> "<topic>"` — run it before waking anyone.
+  `intercom.sh topic <identity>/<slug> '<topic>'` — run it before waking anyone.
 - **The measure is the session's subject** — the options, people and tasks of
   its crystal — not which session or channel started the exchange. Field case
   (2026-10-27): a focused HQ session called a correspondence another session's
@@ -89,12 +89,12 @@ option: a focused session with no topic, deaf as above.
   line that it waits" — and the session said one line; the user: «Почему ты не
   чешешься?» (vdm 2.87.0).
 - **Corrections are misses, and are counted.** A letter given to it off its topic
-  the focused session gives back: `topic <slug> --miss "<why>"` drops `topic:`,
+  the focused session gives back: `topic <slug> --miss '<why>'` drops `topic:`,
   writes `topic-miss: <session> <time> «<topic>» — <why>`, and prints whom the
   now ordinary letter goes to. An intercom session that finds a letter on a
-  focused session's topic hands it on: `topic <slug> "<topic>"`. A letter on a
+  focused session's topic hands it on: `topic <slug> '<topic>'`. A letter on a
   topic that went past is recorded by its recipient or its sender:
-  `topic <letter> --missed "<topic>" "<why>"`, in the inbox or the archive — one
+  `topic <letter> --missed '<topic>' '<why>'`, in the inbox or the archive — one
   still in the inbox and taken by nobody is handed over too. `topic-misses
   [--since YYYY-MM-DD]` lists both marks across the store beside the number of
   letters a topic routed: the material for the review of misses with vdx.
@@ -160,7 +160,7 @@ continues one it has taken. One line per letter, once, with its `take`.
 - **The end of the turn and `vdx ai --close` are checked too.** A letter that lands
   after the last call keeps the turn going; the close is refused once per letter still
   untaken. Handle it and close again. One not for this session goes back with
-  `topic <slug> --miss "<why>"`.
+  `topic <slug> --miss '<why>'`.
 - **A session started on an older vdm hears nothing mid-turn,** and the installed
   version does not show it. So `send` looks for the stamp that session's own hook
   leaves, and without one prints the wake line: send it, busy or not.

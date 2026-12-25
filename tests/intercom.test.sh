@@ -392,7 +392,7 @@ printf '\n[send --to — the negative scenario, closed at the moment of confirma
 cd "$TMP/gadget"
 out="$(bash "$IC" send "the widget people" howdy --title "Hi" 2>&1)"; rc=$?
 eq "unknown hint is still refused" "$rc" "2"
-says "refusal names the exact next command" "$out" 'intercom send "the widget people" howdy --to <identity>'
+says "refusal names the exact next command" "$out" "intercom send 'the widget people' howdy --to <identity>"
 says "refusal says the hint will be recorded" "$out" 'records "the widget people" as that agent'
 says "refusal says never guess" "$out" "never guess a recipient"
 out="$(bash "$IC" send "the widget people" howdy --to widget 2>&1)"; rc=$?
@@ -1557,7 +1557,7 @@ eq "RED: commit granted, notes this session wrote have no commit ⇒ the session
 says "RED: …the crystal file it edited is named" "$out" "• docs/tasks/demo/workitem.md"
 says "RED: …and the memory it wrote through Bash" "$out" "• .claude/memory/lesson.md"
 says "RED: …with the call that commits these paths alone" "$out" "git add -- '.claude/memory/lesson.md' 'docs/tasks/demo/workitem.md' && git-guard-prepare '<subject in the commit format of the project>' -- '.claude/memory/lesson.md'"
-says "…and the way out when a check refuses" "$out" 'close --leave-notes "<why>"'
+says "…and the way out when a check refuses" "$out" "close --leave-notes '<why>'"
 says_not "a note it only read is another session's — not named" "$out" "docs/tasks/other"
 says_not "…nor code it wrote: notes only" "$out" "src/app.js"
 [ ! -s "$TMP/vdx.log" ] && ok "…and vdx is not called" || bad "close called vdx with notes uncommitted" "$(cat "$TMP/vdx.log")"
@@ -1960,7 +1960,7 @@ says_not "…not an ordinary session" "$out" "hop-t-plain"
 
 out="$(tsend tp-none --body "$B/live.md")"
 says "RED: a send with no topic names the recipient's topics before any wake" "$out" "focused session(s) of \`hop-t\` here, by topic: hop-t-focus «${T1}»"
-says "…and how to name one afterwards" "$out" "intercom topic hop-t/tp-none \"<topic>\""
+says "…and how to name one afterwards" "$out" "intercom topic hop-t/tp-none '<topic>'"
 says "…while the wake goes as before, to an ordinary session" "$out" "→ wake one: hop-t-plain"
 
 out="$(tsend tp-on --topic "  ревью   архитектуры " --body "$B/live.md")"
@@ -2573,7 +2573,7 @@ ctx="$(printf '%s' "$out" | jq -r .hookSpecificOutput.additionalContext 2>/dev/n
 says "RED: the question is named as one" "$ctx" '❓ `q-arr` from `hop-q`'
 says "RED: …to be put in this same turn" "$ctx" "in this same turn"
 says "…in a plain message" "$ctx" "a question dialog does not do"
-says "…with how to answer" "$ctx" '/vdm:intercom answer <slug> --word "<their words, verbatim>"'
+says "…with how to answer" "$ctx" "/vdm:intercom answer <slug> --word '<their words, verbatim>'"
 says "RED: an answer beside it is this session's work" "$(arrblk "$ctx" "this session's own work")" '- `q-arr2` from `hop-q`'
 says_not "RED: …not mail that waits" "$ctx" "not urgent"
 
@@ -2666,7 +2666,7 @@ says "RED: a focused session's start line names the step apart" "$out" "👣 1 s
 says "…the question as before (control)" "$out" "❓ 1 question(s) for the user on this session's letters"
 says "RED: …and does not count the step as an answer" "$out" "📬 1 answer(s)"
 out="$( cd "$TMP/hop-r" && printf '{"session_id":"sid-qrm"}' | VDX_INTERCOM=1 bash "$HOOK" | jq -r .hookSpecificOutput.additionalContext 2>/dev/null )"
-says "RED: an intercom session's start line says how the code's wait reaches the user" "$out" '/vdm:intercom step <slug> --work "<topic>"'
+says "RED: an intercom session's start line says how the code's wait reaches the user" "$out" "/vdm:intercom step <slug> --work '<topic>'"
 says "RED: …never a bare release" "$out" "never a bare release --note"
 rm -f "$RI/q-sarr.md" "$RI"/q-step*.md "$QI"/q-step*.md
 
@@ -3558,7 +3558,7 @@ eq "a letter with no --waits is sent" "$rc" "0"
 says "RED: …and called deferred" "$out" "⏸ deferred: nothing in its envelope says your work waits on this letter"
 says_not "RED: …with no intercom session started, though vdx could start one" "$out" "start it with your shell tool"
 says_not "RED: …and nobody woken" "$out" "→ wake one:"
-says "RED: …with the one command that reaches the recipient now" "$out" "intercom waits hop-b/df-plain \"<what of yours waits on it>\""
+says "RED: …with the one command that reaches the recipient now" "$out" "intercom waits hop-b/df-plain '<what of yours waits on it>'"
 says "…and when it is offered a wake anyway" "$out" "\`sent\` offers to wake it once it is 3 days old"
 eq "…no waits: in its envelope" "$(grep -c '^waits:' "$VDM_INTERCOM_ROOT/hop-b/df-plain.md")" "0"
 [ ! -s "$TMP/vdx.log" ] && ok "…and send ran no vdx" || bad "send ran vdx" "$(cat "$TMP/vdx.log")"
@@ -3721,7 +3721,7 @@ says_not "…and nothing that is not a plain host name" "$out" "(vdx"
 out="$( cd "$TMP/hop-a" && printf '{}' | bash "$HOOK" )"
 says_not "…nor without vdx" "$out" "(vdx"
 out="$(bash "$IC" --help)"
-says "RED: send's help names --waits" "$(printf '%s\n' "$out" | grep -A12 '^  intercom send ')" "--waits \"<what of yours waits on it>\""
+says "RED: send's help names --waits" "$(printf '%s\n' "$out" | grep -A12 '^  intercom send ')" "--waits '<what of yours waits on it>'"
 
 mkrepo "$TMP/hop-x" "git@example.com:acme/hop-x.git"
 ( cd "$TMP/hop-x" && bash "$IC" register --name "hop-x" --describe "nobody anywhere" >/dev/null 2>&1 )

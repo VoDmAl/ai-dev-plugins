@@ -35,7 +35,7 @@ not, 1 when it does, and names the headings that would go.
 Usage:
   rules-write.py --hash
   rules-write.py --diff CANDIDATE
-  rules-write.py --base HASH CANDIDATE [--session ID] [--owner-word "<verbatim>"]
+  rules-write.py --base HASH CANDIDATE [--session ID] [--owner-word '<verbatim>']
 
 Exit: 0 written / layer unchanged · 1 layer differs (--diff) · 2 usage or a
 candidate with no rules · 3 the file changed since HASH · 4 Syncthing has
@@ -99,7 +99,7 @@ def word_refusal(word):
     """A reason the owner's word does not count, or None. The session is the
     harness's own id, not `--session`: that one the caller writes."""
     if not word.strip():
-        return "ask them and pass their answer: --owner-word \"<verbatim>\""
+        return "ask them and pass their answer: --owner-word '<verbatim>'"
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     rc = subprocess.run(["bash", "-c", '. "$1"; intercom_word_said "$2" "$3"', "_",
                          INTERCOM_COMMON, sid, word], capture_output=True).returncode
@@ -247,7 +247,7 @@ def main(argv):
             added = headings_gone(path, fh.read())
         print("rules-write: to put it back: \"%s\" --base %s \"%s\"%s" % (
             os.path.abspath(__file__), fingerprint(path), saved,
-            " --owner-word \"<verbatim>\"" if added else ""))
+            " --owner-word '<verbatim>'" if added else ""))
     sys.stdout.write(measured.stdout)
     return 0
 

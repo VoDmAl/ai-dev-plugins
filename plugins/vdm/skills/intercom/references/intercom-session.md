@@ -112,7 +112,7 @@ start line said nobody sits there.
   main session as a crystal (`/vdm:crystal-grow`, or `/vdm:crystal-bud` on an
   active one): the two sessions share one working tree, and an edit here rides
   into the other's commit. Only the user opens that session, so in the same turn
-  they are told: `step <letter> --work "<topic>"` (§ A question for the user goes
+  they are told: `step <letter> --work '<topic>'` (§ A question for the user goes
   through the session that asked), never a bare `release --note`, which reaches
   nobody. A question for the user is not asked in its pane,
   which nobody reads. On a letter it goes to the session that wrote the letter
@@ -208,5 +208,5 @@ start line said nobody sits there.
   `git add -- <paths> && git-guard-prepare '<subject>' -- <paths>` — the helper
   commits these paths alone. A file another session changed is not named. A check or
   a hook refuses the commit and the cause cannot be fixed here: `close --leave-notes
-  "<why>"` closes and names them. Where commit is not granted, `close` says nothing of
+  '<why>'` closes and names them. Where commit is not granted, `close` says nothing of
   notes: the session start names notes a day old to whoever opens the project next.

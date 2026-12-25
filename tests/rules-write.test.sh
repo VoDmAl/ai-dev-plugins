@@ -135,7 +135,7 @@ OUT=$(bash -c "python3 $undo --owner-word back" 2>&1); rc=$?
 eq "RED: the printed line puts the previous version back" "$(cat "$RULES")" "$ORIG"
 printf '%s\n\n## Rule three\n\nA new one.\n' "$ORIG" > "$TMP/third.md"
 w --base "$(python3 "$WRITER" --hash)" "$TMP/third.md"
-says "RED: …and asks for the word when going back drops a heading" "$OUT" '--owner-word "<verbatim>"'
+says "RED: …and asks for the word when going back drops a heading" "$OUT" "--owner-word '<verbatim>'"
 printf '%s\n' "$ORIG" > "$RULES"
 rm -rf "$HIST"; chmod 640 "$RULES"; unset CLAUDE_CODE_SESSION_ID
 

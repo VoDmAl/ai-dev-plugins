@@ -30,7 +30,7 @@
 #                                         a step for the user, not a question: the way of ask
 #   intercom answer <question letter> --word W [--slug S] [--force]
 #   intercom sent                         your letters still unpicked in other inboxes (aka: outbox)
-#   intercom waits <letter> "<what>"      a deferred letter of yours is waited on after all: reach it now
+#   intercom waits <letter> '<what>'      a deferred letter of yours is waited on after all: reach it now
 #
 # Routing is by CANONICAL IDENTITY (git remote slug), never directory basename
 # (DL #4). The store lives outside all repos (DL #1). See skills/intercom/SKILL.md.
@@ -168,7 +168,7 @@ cmd_whoami() {
     return 0
   fi
   if [ ! -f "$(intercom_registry_file "$id")" ]; then
-    printf '   registration: ✗ NOT REGISTERED — run: intercom register --name "<how the user calls this project>" --describe "<one-liner>"\n'
+    printf '   registration: ✗ NOT REGISTERED — run: intercom register --name '"'"'<how the user calls this project>'"'"' --describe '"'"'<one-liner>'"'"'\n'
     return 0
   fi
   names="$(_ic_reg_list "$id" .names)"
@@ -215,7 +215,7 @@ $folded"
     printf '\n'
   else
     printf '   registration: ⚠ INCOMPLETE — missing: %s\n' "$missing"
-    printf '                 fix: intercom register --name "<name>" [--name "<another>"] --describe "<one-liner>"\n'
+    printf '                 fix: intercom register --name '"'"'<name>'"'"' [--name '"'"'<another>'"'"'] --describe '"'"'<one-liner>'"'"'\n'
   fi
   mismatch="$(intercom_remote_mismatch "$id" 2>/dev/null || true)"
   if [ -n "$mismatch" ]; then
@@ -246,7 +246,7 @@ cmd_register() {
     printf '   description: %s\n' "$(intercom_registry_get "$id" '.description // ""')"
     missing="$(intercom_registration_missing "$id")"
     if [ -n "$missing" ]; then
-      printf '   ⚠ still missing: %s — add with: intercom register --name "<name>" --describe "<one-liner>"\n' "$missing"
+      printf '   ⚠ still missing: %s — add with: intercom register --name '"'"'<name>'"'"' --describe '"'"'<one-liner>'"'"'\n' "$missing"
     fi
   fi
 }
@@ -419,7 +419,7 @@ cmd_resolve() {
     3)
       printf 'intercom: ✗ "%s" is ambiguous — several agents claim it:\n' "$input" >&2
       intercom_suggest "$input" >&2
-      printf '   Address one by its identity, or fix the directory (intercom names rm --for <identity> "%s").\n' "$input" >&2
+      printf '   Address one by its identity, or fix the directory (intercom names rm --for <identity> %s).\n' "$(intercom_sq "$input")" >&2
       exit 3
       ;;
     *)
@@ -545,7 +545,7 @@ _ic_check_entry() {
   # live focused session here is that session's, as a taken one is.
   IFS=$'\037' read -r tstate ttopic tname trest <<<"$(intercom_letter_topic "$f")"
   case "$tstate" in
-    self) printf '    on this session'"'"'s topic «%s» — yours. Not on it after all? Give it back: /vdm:intercom topic %s --miss "<why>"\n' \
+    self) printf '    on this session'"'"'s topic «%s» — yours. Not on it after all? Give it back: /vdm:intercom topic %s --miss '"'"'<why>'"'"'\n' \
             "$ttopic" "$(basename "$f" .md)" ;;
     held) printf '    on the topic «%s» of the focused session %s, live here — leave it to that session\n' "$ttopic" "$tname" ;;
     away) IFS=$'\037' read -r _ tmins <<<"$trest"
@@ -571,7 +571,7 @@ _ic_check_entry() {
     if intercom_mail_session && ! intercom_stays_session; then
       printf '    ❓ a question for the user, and the session that wrote the letter is gone. Nobody sits here: one line on their list at HQ, naming this letter (the access layer'"'"'s `hq <project root> --obligations`), then pickup\n'
     else
-      printf '    ❓ a question for the user: put it to them now, as written, in a plain message, options too; then /vdm:intercom answer %s --word "<their words, verbatim>"\n' "$(basename "$f" .md)"
+      printf '    ❓ a question for the user: put it to them now, as written, in a plain message, options too; then /vdm:intercom answer %s --word '"'"'<their words, verbatim>'"'"'\n' "$(basename "$f" .md)"
     fi
   fi
   owner_word="$(intercom_fm_field "$f" owner-word)"
@@ -654,7 +654,7 @@ _ic_earlier_lines() {
   old="$(intercom_done_earlier "$1")"
   [ -n "$old" ] || return 0
   printf '%s🔁 came back with new text: an earlier text of this letter was closed — %s. What it asked is done;\n' "$2" "$(_ic_closed_by "$old")"
-  printf '%s   the work is what was added since, and it is written nowhere else: diff %s %s\n' "$2" "$(_ic_sq "$old")" "$(_ic_sq "$1")"
+  printf '%s   the work is what was added since, and it is written nowhere else: diff %s %s\n' "$2" "$(intercom_sq "$old")" "$(intercom_sq "$1")"
 }
 
 # _ic_on_name <letter> — the machine it names, as printed: an envelope may be written
@@ -968,14 +968,14 @@ cmd_send() {
       # the same shape as every other defect this suite hunts: silence that
       # reads as success. Caught on the first real use of `--reply-to`, against
       # an installed version that predated the flag.
-      -*)               _ic_die "send: unknown option '$1'. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]" ;;
+      -*)               _ic_die "send: unknown option '$1'. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic '<topic>'] [--waits '<what of yours waits on it>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]" ;;
       # A stray word after <slug> is almost always a value whose flag was
       # forgotten — a title without --title — and dropping it sends a letter
       # that is not the one the sender wrote.
-      *)                _ic_die "send: unexpected argument '$1' — after <target> <slug> every value takes a flag. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]" ;;
+      *)                _ic_die "send: unexpected argument '$1' — after <target> <slug> every value takes a flag. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic '<topic>'] [--waits '<what of yours waits on it>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]" ;;
     esac
   done
-  [ -n "$to" ]   || _ic_die "send: missing <target>. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic \"<topic>\"] [--waits \"<what of yours waits on it>\"] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]"
+  [ -n "$to" ]   || _ic_die "send: missing <target>. Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic '<topic>'] [--waits '<what of yours waits on it>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]"
   [ -n "$slug" ] || _ic_die "send: missing <slug>."
   slug="$(_ic_sanitize_slug "$slug")"
   [ -n "$slug" ] || _ic_die "send: slug is empty after sanitization."
@@ -1047,7 +1047,7 @@ cmd_send() {
   sender_id="$(intercom_identity)"
   if [ "$(intercom_identity_source)" = "cwd" ] && [ ! -f "$(intercom_registry_file "$sender_id")" ]; then
     printf 'intercom: ✗ send: %s is not a project — the letter would be signed `%s`, a name no agent answers to, so no reply could come back. Not sending.\n' "$PWD" "$sender_id" >&2
-    printf '   Send from the project'"'"'s checkout, or make this directory a project: intercom register --name "<how the user calls it>" --describe "<one-liner>"\n' >&2
+    printf '   Send from the project'"'"'s checkout, or make this directory a project: intercom register --name '"'"'<how the user calls it>'"'"' --describe '"'"'<one-liner>'"'"'\n' >&2
     exit 2
   fi
 
@@ -1082,8 +1082,8 @@ cmd_send() {
       printf 'intercom: ✗ "%s" is ambiguous — several agents claim that name:\n' "$to" >&2
       intercom_suggest "$to" >&2
       printf '   Next step: ask the user which one they mean, then\n' >&2
-      printf '     intercom send "%s" %s --to <identity>     (delivers there; the name stays ambiguous until fixed)\n' "$to" "$slug" >&2
-      printf '   Fix the directory so it stops being ambiguous: intercom names rm --for <other-identity> "%s"\n' "$to" >&2
+      printf '     intercom send %s %s --to <identity>     (delivers there; the name stays ambiguous until fixed)\n' "$(intercom_sq "$to")" "$slug" >&2
+      printf '   Fix the directory so it stops being ambiguous: intercom names rm --for <other-identity> %s\n' "$(intercom_sq "$to")" >&2
       exit 3
     fi
     if [ "$rc" -ne 0 ] && [ "$first_contact" -eq 0 ]; then
@@ -1096,7 +1096,7 @@ cmd_send() {
       else
         printf '   Nothing similar in the directory. Show it (intercom directory), ask the user which agent they mean, then resend as\n' >&2
       fi
-      printf '     intercom send "%s" %s --to <identity>\n' "$to" "$slug" >&2
+      printf '     intercom send %s %s --to <identity>\n' "$(intercom_sq "$to")" "$slug" >&2
       printf '   → delivers there AND records "%s" as that agent'"'"'s name, so next time it resolves directly.\n' "$to" >&2
       printf '   Not sure which agent? Ask the user — never guess a recipient. Hint too circumstantial to be a name\n' >&2
       printf '   ("the one from yesterday")? Resend with the identity alone: intercom send <identity> %s\n' "$slug" >&2
@@ -1375,12 +1375,12 @@ cmd_send() {
       if intercom_names_edit add --for "$canon" "$to" 2>/dev/null; then
         printf '    📇 recorded "%s" as a name of `%s` — next time it resolves directly.\n' "$to" "$canon"
       else
-        printf '    ⚠️  could not record "%s" as a name of `%s` (try: intercom names add --for %s "%s").\n' "$to" "$canon" "$canon" "$to"
+        printf '    ⚠️  could not record "%s" as a name of `%s` (try: intercom names add --for %s %s).\n' "$to" "$canon" "$canon" "$(intercom_sq "$to")"
       fi
       ;;
     2)
       printf '    ⚠️  "%s" currently routes to `%s`, not `%s` — delivered as told, name NOT recorded.\n' "$to" "$hint_canon" "$canon"
-      printf '        If the directory is wrong, move the name: intercom names rm --for %s "%s" && intercom names add --for %s "%s"\n' "$hint_canon" "$to" "$canon" "$to"
+      printf '        If the directory is wrong, move the name: intercom names rm --for %s %s && intercom names add --for %s %s\n' "$hint_canon" "$(intercom_sq "$to")" "$canon" "$(intercom_sq "$to")"
       ;;
   esac
   if [ "$rc" -ne 0 ]; then
@@ -1490,7 +1490,7 @@ cmd_send() {
     if [ -n "$topics" ]; then
       printf '    🎯 focused session(s) of `%s` here, by topic: %s.\n' "$canon" "$topics"
       printf '       If this letter is on one of those topics, say so before any wake — it then goes to that session alone:\n'
-      printf '         intercom topic %s/%s "<topic>"\n' "$canon" "$slug"
+      printf '         intercom topic %s/%s '"'"'<topic>'"'"'\n' "$canon" "$slug"
     fi
   fi
   # Nobody waits on it by its envelope: deferred. It wakes nobody and starts no
@@ -1814,7 +1814,7 @@ _ic_deferred_lines() {
   printf '       If your work waits on its answer (it blocks you, or has a hard deadline), say so'
   [ "$body" = 1 ] && printf ' now' || printf ' once the body is written'
   printf ', and it reaches the recipient at once:\n'
-  printf '         intercom waits %s/%s "<what of yours waits on it>"\n' "$id" "$slug"
+  printf '         intercom waits %s/%s '"'"'<what of yours waits on it>'"'"'\n' "$id" "$slug"
 }
 
 # _ic_pointer <slug> <from> <title> <mode> [<topic>] — the wake text. Into a mail
@@ -1972,7 +1972,7 @@ cmd_sent() {
     # nobody is woken. Past that it is offered a wake below, so a deferred letter
     # does not lie in a project nobody opens (DL #3).
     if [ "$inbox" != "$id" ] && [ "${age:-0}" -lt 3 ] && [ -z "$(intercom_fm_field "$file" waits)" ]; then
-      printf '      deferred — nothing says your work waits on it, so nobody is woken; past 3 days a wake is offered here. If it does: intercom waits %s/%s "<what waits on it>"\n' "$inbox" "$slug"
+      printf '      deferred — nothing says your work waits on it, so nobody is woken; past 3 days a wake is offered here. If it does: intercom waits %s/%s '"'"'<what waits on it>'"'"'\n' "$inbox" "$slug"
       continue
     fi
     # One lookup per recipient, not per letter — bash 3.2 has no maps, so a
@@ -2124,7 +2124,7 @@ _ic_close_notes() {
     printf '%s\n' "$own" | sed 's/^/     • /'
     printf '   No later commit takes them: each names its own paths. Commit these now, on their own:\n'
     printf '     %sgit add --%s && git-guard-prepare '"'<subject in the commit format of the project>'"' --%s\n' "$cdp" "$paths" "$paths"
-    printf '   then close again. If a check or a hook refuses and you cannot fix it: close --leave-notes "<why>".\n'
+    printf '   then close again. If a check or a hook refuses and you cannot fix it: close --leave-notes '"'"'<why>'"'"'.\n'
   } >&2
   return 1
 }
@@ -2143,7 +2143,7 @@ cmd_close() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --leave-notes) _intercom_need_value "$1" $# || exit 2; leave="$2"; shift 2 ;;
-      *) _ic_die "close: unknown argument '$1'. Usage: intercom close [--leave-notes \"<why>\"]" ;;
+      *) _ic_die "close: unknown argument '$1'. Usage: intercom close [--leave-notes '<why>']" ;;
     esac
   done
   intercom_mail_session || _ic_die "close: this is not an intercom session (vdx ai --intercom) — nothing to close here."
@@ -2168,7 +2168,7 @@ cmd_close() {
   if [ -n "$open" ]; then
     printf 'intercom: ✗ not closing — letters nobody has taken are in the inbox:\n%s' "$open" >&2
     printf '   Handle each (take it, then reply or pickup), take it and leave it for the owner, or release it\n' >&2
-    printf '   with --note "<what it waits for>"; then close again.\n' >&2
+    printf '   with --note '"'"'<what it waits for>'"'"'; then close again.\n' >&2
     exit 1
   fi
   _ic_close_notes "$leave" || exit 1
@@ -2216,7 +2216,7 @@ cmd_topics() {
   while IFS=$'\037' read -r m sid mins topic; do
     [ -z "$m" ] || printf '  • on `%s`, active %s ago — «%s»; it cannot be woken from here\n' "$m" "$(_intercom_ago "$mins")" "$topic"
   done <<<"$far"
-  printf '   A topic is compared whole: send --topic "<as printed>", or afterwards: intercom topic <letter> "<topic>"\n'
+  printf '   A topic is compared whole: send --topic '"'"'<as printed>'"'"', or afterwards: intercom topic <letter> '"'"'<topic>'"'"'\n'
 }
 
 # _ic_topic_letter <verb> <ref> — the one letter a reference names: this
@@ -2301,17 +2301,17 @@ _ic_topic_route() {
   fi
 }
 
-# `topic <letter> "<topic>"` — name the topic afterwards: the sender on a letter
+# `topic <letter> '<topic>'` — name the topic afterwards: the sender on a letter
 # of its own in another inbox, or the recipient on one in its own (an intercom
 # session handing a letter to the focused session it is for).
-# `topic <letter> --miss "<why>"` — the recipient gives a letter back: it is not
+# `topic <letter> --miss '<why>'` — the recipient gives a letter back: it is not
 # on the topic it carries. The field goes, `topic-miss:` stays, and the letter is
 # ordinary again.
-# `topic <letter> --missed "<topic>" "<why>"` — a letter on a topic went past it.
+# `topic <letter> --missed '<topic>' '<why>'` — a letter on a topic went past it.
 # `topic-missed:` is written in the inbox or the archive; a letter still in the
 # inbox and taken by nobody is handed over too.
 cmd_topic() {
-  local usage='Usage: intercom topic <letter> "<topic>" | intercom topic <letter> --miss "<why>" | intercom topic <letter> --missed "<topic>" "<why>"'
+  local usage="Usage: intercom topic <letter> '<topic>' | intercom topic <letter> --miss '<why>' | intercom topic <letter> --missed '<topic>' '<why>'"
   local ref="${1:-}" mode=set value="" why=""
   [ $# -gt 0 ] && shift
   case "$ref" in ''|-*) _ic_die "topic: the first argument is the letter. $usage" ;; esac
@@ -2341,14 +2341,14 @@ cmd_topic() {
 
   case "$mode" in
     set)
-      [ "$in_done" -eq 0 ] || _ic_die "topic: '$ref' is archived — a topic routes a letter still in an inbox. One that went past its topic: intercom topic $ref --missed \"<topic>\" \"<why>\""
+      [ "$in_done" -eq 0 ] || _ic_die "topic: '$ref' is archived — a topic routes a letter still in an inbox. One that went past its topic: intercom topic $ref --missed '<topic>' '<why>'"
       [ "$from" = "$id" ] || [ "$inbox_id" = "$id" ] \
         || _ic_die "topic: '$ref' is neither yours to send nor in your inbox — the topic is named by its sender, or by its recipient handing it on."
       _intercom_fm_put "$f" topic "\"$value\"" || _ic_die "topic: could not write the topic into $f"
       printf '🎯 intercom: %s/%s — topic «%s»%s.\n' "$inbox_id" "$(basename "$f" .md)" "$value" "${old:+ (was «${old}»)}"
       ;;
     miss)
-      [ "$in_done" -eq 0 ] || _ic_die "topic: '$ref' is archived — --miss gives back a letter still in the inbox. A miss noticed afterwards: intercom topic $ref --missed \"<topic>\" \"<why>\""
+      [ "$in_done" -eq 0 ] || _ic_die "topic: '$ref' is archived — --miss gives back a letter still in the inbox. A miss noticed afterwards: intercom topic $ref --missed '<topic>' '<why>'"
       [ "$inbox_id" = "$id" ] || _ic_die "topic: '$ref' is not in your inbox — --miss is the recipient's, for a letter given to it off its topic."
       [ -n "$old" ] || _ic_die "topic: '$ref' carries no topic — nothing to give back."
       _intercom_fm_put "$f" topic "" && _intercom_fm_put "$f" topic-miss "$who $now «${old}» — $why" append \
@@ -2392,14 +2392,14 @@ cmd_topic() {
   fi
 }
 
-# `waits <letter> "<what waits on it>"` — the sender of a deferred letter decides
+# `waits <letter> '<what waits on it>'` — the sender of a deferred letter decides
 # that its work does wait on it after all (the owner, 2026-11-28: let the agent
 # decide whether the deferral suits it). `waits:` goes into the envelope, and the
 # letter is routed as a waited-on one now: its focused session, a live session to
 # wake, or the intercom session to start (intercom-start-only-for-orchestration,
 # DL #3). Only the sender's, only a letter still lying untaken in an inbox.
 cmd_waits() {
-  local usage='Usage: intercom waits <letter> "<what of yours waits on it>"'
+  local usage="Usage: intercom waits <letter> '<what of yours waits on it>'"
   local ref="${1:-}" what="${2:-}" id f inbox_id from taken
   case "$ref" in ''|-*) _ic_die "waits: the first argument is the letter. $usage" ;; esac
   [ $# -eq 2 ] || _ic_die "waits: the letter and what waits on it, one quoted argument. $usage"
@@ -2487,14 +2487,14 @@ cmd_topic_misses() {
   fi
 }
 
-# `ball-home <letter> "<where>"` — the balls a picked-up letter left here live
+# `ball-home <letter> '<where>'` — the balls a picked-up letter left here live
 # somewhere the session-start check does not read (an HQ's tracks, another
 # project's file): say where, in the letter's own envelope, and it is named no
 # more (held-ball-after-pickup, DL #2).
 cmd_ball_home() {
   local ref="${1:-}" where="${2:-}" id f
   [ -n "$ref" ] && [ -n "$(printf '%s' "$where" | tr -d '[:space:]')" ] && [ $# -eq 2 ] \
-    || _ic_die "ball-home: Usage: intercom ball-home <letter> \"<where its balls live>\""
+    || _ic_die "ball-home: Usage: intercom ball-home <letter> '<where its balls live>'"
   id="$(intercom_identity)"
   ref="${ref#"$id"/}"; ref="${ref%.md}"
   f="$(intercom_inbox_dir "$id")/_done/$ref.md"
@@ -2648,7 +2648,7 @@ _ic_outcome_sent() { intercom_outcome_sent "$@"; }
 # The command that closes a brief, printed wherever intercom sees a brief being
 # taken without it.
 _ic_reply_hint() {
-  printf 'intercom reply %s --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"' "$1"
+  printf 'intercom reply %s --done '"'"'<what was done>'"'"' --link <url> --ball '"'"'<who holds the ball — what ⏰ date>'"'"'' "$1"
 }
 
 # _ic_refuse_if_taken <verb> <letter> <slug> — stop when another session has
@@ -2678,7 +2678,7 @@ _ic_refuse_if_taken() {
       *)    return 0 ;;
     esac
     IFS=$'\037' read -r tstate ttopic tname trest <<<"$ts"
-    _ic_die "$1: '$3' is on the topic «${ttopic}» of the focused session $tname, live here — the letter is that session's. Not on that topic? That session gives it back: intercom topic $3 --miss \"<why>\". Past it only on the owner's word: intercom $1 $3 --force"
+    _ic_die "$1: '$3' is on the topic «${ttopic}» of the focused session $tname, live here — the letter is that session's. Not on that topic? That session gives it back: intercom topic $3 --miss '<why>'. Past it only on the owner's word: intercom $1 $3 --force"
   fi
   local st by at
   st="$(intercom_mark_state "$mark")"; by="${mark%% *}"; at="$(intercom_mark_time "$mark")"
@@ -2831,7 +2831,7 @@ _ic_mark_before_archive() {
   _ic_stale_lines "$2" "$3" "was taken by $(_intercom_taker)"
 }
 
-# `release <slug> [--note "<what it waits for>"]` — the reverse of take. A
+# `release <slug> [--note '<what it waits for>']` — the reverse of take. A
 # letter taken, looked at, and found waiting for something outside the inbox
 # goes back with its reason, so the next session reads why instead of a refusal
 # (`taken by another session`) for a session long gone. Without a note it is
@@ -2841,13 +2841,13 @@ cmd_release() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --force) force=1; shift ;;
-      --note)  [ $# -ge 2 ] || _ic_die "release: --note needs a value. Usage: intercom release <slug> [--note \"<what it waits for>\"] [--force]"
+      --note)  [ $# -ge 2 ] || _ic_die "release: --note needs a value. Usage: intercom release <slug> [--note '<what it waits for>'] [--force]"
                note="$2"; note_set=1; shift 2 ;;
-      -*)      _ic_die "release: unknown argument '$1'. Usage: intercom release <slug> [--note \"<what it waits for>\"] [--force]" ;;
+      -*)      _ic_die "release: unknown argument '$1'. Usage: intercom release <slug> [--note '<what it waits for>'] [--force]" ;;
       *)       [ -z "$slug" ] && slug="$1"; shift ;;
     esac
   done
-  [ -n "$slug" ] || _ic_die "release: missing <slug>. Usage: intercom release <slug> [--note \"<what it waits for>\"] [--force]"
+  [ -n "$slug" ] || _ic_die "release: missing <slug>. Usage: intercom release <slug> [--note '<what it waits for>'] [--force]"
   [ "$note_set" -eq 0 ] || [ -n "$(printf '%s' "$note" | tr -d '[:space:]')" ] \
     || _ic_die "release: an empty --note says nothing to the next session — name what the letter waits for, or leave --note out."
   slug="$(_ic_sanitize_slug "${slug%.md}")"
@@ -2882,7 +2882,7 @@ cmd_pickup() {
       --force) force=1; shift ;;
       # Refused before anything moves: an unknown flag here used to archive the
       # letter and drop whatever the flag carried (field case: `pickup <slug>
-      # --done "…"`, product, 2026-09-29). The outcome has its own verb.
+      # --done '…'`, product, 2026-09-29). The outcome has its own verb.
       *)      _ic_die "pickup: unknown argument '$1' — nothing archived. Usage: intercom pickup <slug> [--grow] [--force]. An outcome goes back with: intercom reply <slug> --done … --ball …" ;;
     esac
   done
@@ -2951,7 +2951,7 @@ cmd_pickup() {
       printf '↪ intercom: your ball in this letter — written in no crystal or pending file here:\n'
       printf '%s\n' "$balls" | sed 's/^/    - [ ] /'
       printf '   Write it where this project keeps its open items now (/vdm:crystal-bud); one that lives elsewhere:\n'
-      printf '   intercom ball-home %s "<where it lives>"\n' "$(basename "$dest" .md)"
+      printf '   intercom ball-home %s '"'"'<where it lives>'"'"'\n' "$(basename "$dest" .md)"
     fi
   fi
 
@@ -3042,7 +3042,7 @@ _ic_own_balls() {
 cmd_reply() {
   local ref="" title="" from_agent="" slug_out="" body_file="" body_set=0 force=0 waits="" waits_set=0
   local dones=() links=() balls=()
-  local usage='Usage: intercom reply <letter> (--done "<what>" [--link <url>]... --ball "<who — what ⏰ date>" | --body <file>) [--title T] [--slug S] [--from-agent A] [--waits "<what of yours waits on it>"] [--force]'
+  local usage="Usage: intercom reply <letter> (--done '<what>' [--link <url>]... --ball '<who — what ⏰ date>' | --body <file>) [--title T] [--slug S] [--from-agent A] [--waits '<what of yours waits on it>'] [--force]"
   ref="${1:-}"; [ $# -gt 0 ] && shift
   case "$ref" in -*) _ic_die "reply: the first argument is the letter you answer. $usage" ;; esac
   while [ $# -gt 0 ]; do
@@ -3080,8 +3080,8 @@ cmd_reply() {
     _ic_die "reply: --body, or --done/--link/--ball — not both. $usage"
   fi
   if [ "$body_set" -eq 0 ]; then
-    [ ${#dones[@]} -gt 0 ] || _ic_die "reply: say what was done — --done \"<what>\" (and --ball), or --body <file>. $usage"
-    [ ${#balls[@]} -gt 0 ] || _ic_die "reply: whose ball is it now? --ball \"<who — what ⏰ date>\"; when nothing is left: --ball \"nobody — closed\". $usage"
+    [ ${#dones[@]} -gt 0 ] || _ic_die "reply: say what was done — --done '<what>' (and --ball), or --body <file>. $usage"
+    [ ${#balls[@]} -gt 0 ] || _ic_die "reply: whose ball is it now? --ball '<who — what ⏰ date>'; when nothing is left: --ball 'nobody — closed'. $usage"
   fi
 
   # The letter answered is one YOU received: its sender is who gets the reply.
@@ -3223,7 +3223,7 @@ cmd_reply() {
 # here, released with what it waits for, and `close` counts it as handled.
 cmd_ask() {
   local ref="" question="" slug_out="" force=0 options=()
-  local usage='Usage: intercom ask <letter> --question "<as the user should read it>" [--option "<option>"]... [--slug S] [--force]'
+  local usage="Usage: intercom ask <letter> --question '<as the user should read it>' [--option '<option>']... [--slug S] [--force]"
   ref="${1:-}"; [ $# -gt 0 ] && shift
   case "$ref" in ''|-*) _ic_die "ask: the first argument is the letter the question is about. $usage" ;; esac
   while [ $# -gt 0 ]; do
@@ -3238,7 +3238,7 @@ cmd_ask() {
       *)          _ic_die "ask: unknown argument '$1' — nothing sent. $usage" ;;
     esac
   done
-  [ -n "$(printf '%s' "$question" | tr -d '[:space:]')" ] || _ic_die "ask: the question is what the user reads — --question \"<it>\". $usage"
+  [ -n "$(printf '%s' "$question" | tr -d '[:space:]')" ] || _ic_die "ask: the question is what the user reads — --question '<it>'. $usage"
   local id inbox slug msg sender
   id="$(intercom_identity)"
   inbox="$(intercom_inbox_dir "$id")"
@@ -3285,7 +3285,7 @@ cmd_ask() {
     fi
     printf '\n## What it takes\n\n'
     printf 'Put it to the user as written, in a plain message, options too: only what they type counts as their word.\n'
-    printf 'Their answer goes back with `intercom answer %s --word "<their words, verbatim>"`.\n' "$slug_out"
+    printf 'Their answer goes back with `intercom answer %s --word '"'"'<their words, verbatim>'"'"'`.\n' "$slug_out"
   } > "$_IC_REPLY_BODY"
   _IC_ENVELOPE_EXTRA="ask: owner"
   _IC_ASK=ask
@@ -3310,10 +3310,7 @@ _ic_owner_why() {
   fi
 }
 
-# _ic_sq <text> — the text as one single-quoted shell word.
-_ic_sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
-
-# `step <letter> (--work "<topic>" | --do "<what>" [--run "<line>"])` — a step for
+# `step <letter> (--work '<topic>' | --do '<what>' [--run '<line>'])` — a step for
 # the owner that is not a question, by the way of ask: to the session that wrote the
 # letter, or, with none, the way to their list at HQ; the letter is released with a
 # note `close` counts as left for the owner (intercom-owner-step-and-own-arrival,
@@ -3322,7 +3319,7 @@ _ic_sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 # left for them, and four hours later they asked why nobody had told them.
 cmd_step() {
   local ref="" work="" what="" run="" slug_out="" force=0
-  local usage='Usage: intercom step <letter> (--work "<topic of the working session>" | --do "<what the user does>" [--run "<the line they paste>"]) [--slug S] [--force]'
+  local usage="Usage: intercom step <letter> (--work '<topic of the working session>' | --do '<what the user does>' [--run '<the line they paste>']) [--slug S] [--force]"
   ref="${1:-}"; [ $# -gt 0 ] && shift
   case "$ref" in ''|-*) _ic_die "step: the first argument is the letter the step is about. $usage" ;; esac
   while [ $# -gt 0 ]; do
@@ -3340,7 +3337,7 @@ cmd_step() {
   done
   work="$(_intercom_topic_clean "$work")"; what="$(_intercom_topic_clean "$what")"; run="$(_intercom_topic_clean "$run")"
   [ -z "$work" ] || [ -z "$what" ] || _ic_die "step: one step at a time — --work or --do, not both. Nothing sent. $usage"
-  [ -n "$work" ] || [ -n "$what" ] || _ic_die "step: name what the user does — --work \"<topic>\" or --do \"<it>\". Nothing sent. $usage"
+  [ -n "$work" ] || [ -n "$what" ] || _ic_die "step: name what the user does — --work '<topic>' or --do '<it>'. Nothing sent. $usage"
   [ -z "$run" ] || [ -n "$what" ] || _ic_die "step: --run goes beside --do; --work writes its own line. Nothing sent. $usage"
   local id inbox slug msg sender
   id="$(intercom_identity)"
@@ -3360,7 +3357,7 @@ cmd_step() {
     local top
     top="$(git rev-parse --show-toplevel 2>/dev/null)" || top="$PWD"
     what="open a working session of \`$id\` on «${work}»: the letter $id/$slug waits on a change of code, and an intercom session does not write code"
-    run="vdx ai $(_ic_sq "$top") --focused $(_ic_sq "$work")"
+    run="vdx ai $(intercom_sq "$top") --focused $(intercom_sq "$work")"
   fi
 
   local why
@@ -3407,12 +3404,12 @@ cmd_step() {
   printf '⏸  intercom: %s waits for the user'"'"'s step, and check says so; close counts it as left for them. Take your next letter now.\n' "$slug"
 }
 
-# `answer <question letter> --word "…"` — the owner's word goes back to whoever
+# `answer <question letter> --word '…'` — the owner's word goes back to whoever
 # asked, checked against this session's transcript before anything is written: a
 # word retold is the failure this exists to catch, and here it costs one retry.
 cmd_answer() {
   local ref="" word="" slug_out="" force=0
-  local usage='Usage: intercom answer <question letter> --word "<the user'"'"'s words, verbatim>" [--slug S] [--force]'
+  local usage="Usage: intercom answer <question letter> --word '<their words, verbatim>' [--slug S] [--force]"
   ref="${1:-}"; [ $# -gt 0 ] && shift
   case "$ref" in ''|-*) _ic_die "answer: the first argument is the question letter. $usage" ;; esac
   while [ $# -gt 0 ]; do
@@ -3427,7 +3424,7 @@ cmd_answer() {
     esac
   done
   word="$(_intercom_topic_clean "$word")"
-  [ -n "$word" ] || _ic_die "answer: the user's words are the answer — --word \"<them>\". $usage"
+  [ -n "$word" ] || _ic_die "answer: the user's words are the answer — --word '<them>'. $usage"
   local id inbox slug msg sender sid
   id="$(intercom_identity)"
   inbox="$(intercom_inbox_dir "$id")"
@@ -3515,6 +3512,9 @@ case "$sub" in
     cat <<'HELP'
 intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
 
+  Free text goes in single quotes: in double ones the shell takes $145 and backquotes for
+  itself. An apostrophe inside: '\''; a longer text: --body FILE, written with <<'EOF'.
+
   intercom identity                     print this repo's canonical identity
   intercom whoami                       identity + names + aliases + registration status
   intercom store                        print the resolved store root
@@ -3530,7 +3530,7 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         access-layer, with one holder; HQ and hand are answered
                                         by the access layer's own `hq <project root>`
   intercom role <role> [--path]         the agent holding <role>; --path: its checkout here
-  intercom describe [--for ID] "<one-liner>"
+  intercom describe [--for ID] '<one-liner>'
                                         set an agent's description (own entry without --for)
   intercom unregister <identity> [--force]
                                         remove ONE directory entry; refuses while the agent
@@ -3546,14 +3546,14 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         with a count of the rest by kind (for code that wakes
                                         an intercom session)
   intercom chain <slug>                 the relay chain behind a letter, and where each link lives
-  intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic "<topic>"] [--waits "<what waits>"] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to ID] [--first-contact]
+  intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic '<topic>'] [--waits '<what waits>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to ID] [--first-contact]
                                         stage a message addressed to <to> (identity, alias
                                         or name); unknown target = hard stop with next steps.
                                         --to <identity>: deliver there and record <to> as
                                         that agent's name (after the user said whom they meant).
                                         --topic: the letter is on the topic of the recipient's
                                         focused session, which alone takes it and is woken.
-                                        --waits "<what of yours waits on it>": your work stops
+                                        --waits '<what of yours waits on it>': your work stops
                                         until it is answered (it blocks you, or has a hard
                                         deadline) — only then is the recipient woken or its
                                         intercom session started. Without it the letter is
@@ -3576,47 +3576,47 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         your names into your own inbox
   intercom take <slug> [--force]        mark a letter taken by this session before working on it;
                                         pickup, reply and the wake leave a letter taken elsewhere alone
-  intercom release <slug> [--note "<what it waits for>"] [--force]
+  intercom release <slug> [--note '<what it waits for>'] [--force]
                                         give a taken letter back; with --note it is deferred: check
                                         shows the note, and close counts it as handled
   intercom pickup <slug> [--grow] [--force]
                                         archive a message (or promote with --grow, which marks it taken)
-  intercom reply <letter> (--done "<what>" [--link <url>]... --ball "<who — what ⏰ date>" | --body FILE) [--waits "<what waits>"]
+  intercom reply <letter> (--done '<what>' [--link <url>]... --ball '<who — what ⏰ date>' | --body FILE) [--waits '<what waits>']
                                         close a letter you received with its outcome: it goes
                                         to the letter's sender as a reply-to link; a letter
                                         still in the inbox is archived in the same step.
                                         --waits as in send: without it the outcome is deferred
-  intercom ask <letter> --question "<q>" [--option "<o>"]... [--slug S] [--force]
+  intercom ask <letter> --question '<q>' [--option '<o>']... [--slug S] [--force]
                                         a question for the user on a letter you received:
                                         it goes to the session that wrote that letter, and
                                         your letter waits with a note. No such session: exit 3
                                         and the way to the user's list at HQ
-  intercom step <letter> (--work "<topic>" | --do "<what>" [--run "<line>"]) [--slug S] [--force]
+  intercom step <letter> (--work '<topic>' | --do '<what>' [--run '<line>']) [--slug S] [--force]
                                         a step for the user that is not a question, the way
                                         of ask: --work opens the project's working session on
                                         that topic, the line written for them. Your letter waits
                                         with a note close counts as left for the user
-  intercom answer <question letter> --word "<their words>" [--slug S] [--force]
+  intercom answer <question letter> --word '<their words>' [--slug S] [--force]
                                         the user's word back to whoever asked. Refused unless
                                         the words stand whole in what they typed in this session
   intercom sent                         your letters still unpicked in other inboxes, with age
                                         and the recipient's live sessions (aka: outbox)
-  intercom waits <letter> "<what waits>"
+  intercom waits <letter> '<what waits>'
                                         a letter you sent is waited on after all: say what of
                                         yours waits on it, and it is woken or started now (a
                                         letter nobody waits on is deferred: send says so)
-  intercom close [--leave-notes "<why>"]
+  intercom close [--leave-notes '<why>']
                                         in an intercom session, once the inbox is handled: end it
                                         (vdx ai --close --waiting <letters left for the owner>);
                                         refuses while a letter nobody took is in the inbox, and,
                                         where the project grants commit, while notes this session
                                         wrote have none (--leave-notes: close, naming them)
   intercom topics [<agent>]             the topics of an agent's live focused sessions here
-  intercom topic <letter> "<topic>"     name a letter's topic afterwards (its sender, or its recipient
-                                        handing it on); --miss "<why>": give back a letter off your
-                                        topic; --missed "<topic>" "<why>": a letter that went past it
+  intercom topic <letter> '<topic>'     name a letter's topic afterwards (its sender, or its recipient
+                                        handing it on); --miss '<why>': give back a letter off your
+                                        topic; --missed '<topic>' '<why>': a letter that went past it
   intercom topic-misses [--since DATE]  the misses recorded in the store, for the review
-  intercom ball-home <letter> "<where>" the balls a picked-up letter left here live elsewhere: named no more
+  intercom ball-home <letter> '<where>' the balls a picked-up letter left here live elsewhere: named no more
                                         at session start
 HELP
     ;;
