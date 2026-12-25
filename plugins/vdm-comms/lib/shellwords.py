@@ -32,6 +32,14 @@ inner_scripts() gives their text, each guard reads it again. git-guard and
 kill-guard had a copy each until vdm-git 2.35.0, and only one of them knew `ssh`
 (docs/tasks/bash-kill-guard/workitem.md, Sidetrack #2).
 
+A single-quoted string is text, and the backquotes and `$(` in it run nothing:
+`printf '`git push`' >> letter.md` writes a letter (a project's agent, 2026-12-24).
+They are passed over only where that is certain. Past a form whose quotes this
+reader does not follow (_DOUBT) the string is read as before, substitutions and
+all; so it is in the whole of a call that may run the text it holds
+(_may_run_text). There a quoted `$( )` still counts as run: a needless stop is
+cheaper than a missed command.
+
 Not modelled: `$'…'` quoting, aliases and functions; a script that reaches a
 shell through a pipe or a file (`echo … | bash`, `bash < f`, `bash f`) — the
 separators are dropped and files are not opened; ssh's own `-o RemoteCommand=`;
@@ -46,6 +54,8 @@ import shlex
 # stay in the argv, where a guard can read them.
 _SEPARATORS = set(";&|()`")
 _REDIR = re.compile(r"^(\d*)(>>?|<<?<?|>&|<&|&>>?|>\||<>)$")
+
+_GLUED = re.compile(r"(?:[;|()`]|&&|&(?!>))+((?:&>|[<>])[<>&|(]*)$")
 
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 # Words that stand before the command they run, each with its options that take
@@ -69,6 +79,41 @@ _PREFIX = {
 }
 _PREFIX_OPERAND = {"timeout", "gtimeout", "flock"}  # one word of their own first
 _SSH_VALUE = "BbcDEeFIiJLlmOoPpQRSWw"
+
+# Inside single quotes the characters that start a substitution are carried to
+# the reader's end as these, which no command holds; a command that does hold one
+# gets no such reading.
+_TEXT = {"`": "\x01", "$": "\x02"}
+_LIVE = str.maketrans({mark: c for c, mark in _TEXT.items()})
+# Past one of these the quotes may not be what they look like: a backquote ends
+# at the next one whatever the quotes say; `${v/'…'/}`, `$(( ))`, `$[ ]` and a
+# subscript run what stands in single quotes; `$'…'` has an escaped quote; inside
+# "…" a `$( )` starts quoting afresh. `${name}` alone is harmless.
+_DOUBT = {None: re.compile(r"`|\$\{(?!\w+\})|\$'|\(\(|\$\[|\['"),
+          '"': re.compile(r"`|\$\(|\$\{(?!\w+\})|\$\[")}
+# Words that run a string they are given, or take it for code with backquotes of
+# its own. SHELLS are asked separately: with a script file they run the file.
+_RUNS_TEXT = {"eval", "ssh", "trap", "alias", "let", "declare", "typeset", "su", "watch", "script", "parallel",
+              "at", "batch", "crontab", "tmux", "screen", "expect", "osascript", "perl", "ruby", "php", "awk", "gawk",
+              "fish", "csh", "tcsh", "mksh", "ash", "busybox", "make", "npx", "nix-shell", "hyperfine", "entr", "fzf"}
+# The same for a program only under one of its options: code for an interpreter, a
+# command for git to run (`rebase --exec`, `-c alias.x='!…'`, `--tree-filter`).
+_RUNS_TEXT_WITH = [(re.compile(r"(python[\d.]*|node|deno|bun)$"), re.compile(r"-\w*[cep]$|--?eval|--print|-$")),
+                   (re.compile(r"git$"), re.compile(r"-[cx]|--exec|--config-env|--\S*-filter"))]
+
+
+class _Word(str):
+    """A word that holds text in single quotes: itself, with `live` for what
+    substitutions() may look for in it. Cut or joined it is a plain string again,
+    and everything in it counts as live."""
+
+
+def _word(token):
+    word = token.translate(_LIVE)
+    if word != token:
+        word = _Word(word)
+        word.live = token
+    return word
 
 
 def _heredoc_word(command, j):
@@ -122,6 +167,14 @@ def _past_bodies(command, i, heredocs):
     return j, bodies
 
 
+def _body(text, quoted):
+    """A heredoc body: under a quoted delimiter the shell expands nothing in it,
+    under a bare one everything but what a backslash holds, quotes being text."""
+    text = _Word(text)
+    text.live = "" if quoted else re.sub(r"\\[\\`$]", "", text)
+    return text
+
+
 def shell_text(command):
     """`command` without what the shell does not read as words: heredoc bodies
     and comments. A line continuation (backslash-newline) is joined, outside
@@ -131,17 +184,23 @@ def shell_text(command):
     return _read(command, "\n")
 
 
-def _read(command, newline, bodies=None):
+def _read(command, newline, bodies=None, mark=False):
     """shell_text, with every newline outside quotes written as `newline`:
     itself for shell_text, `;` for simple_commands — the shell ends a command
     there, and shlex would take it for a space. Given a list for `bodies`, it
     fills it with the heredoc bodies (None for one no line closes) and writes
-    each delimiter as NUL and the body's index — no command can hold a NUL."""
+    each delimiter as NUL and the body's index — no command can hold a NUL. With
+    `mark`, what starts a substitution is written as _TEXT has it inside single
+    quotes, as long as nothing in _DOUBT stood before."""
+    mark = mark and not any(m in command for m in _TEXT.values())
+    whole = True  # False: the words themselves are cut wrong, so nothing marked holds
     out, heredocs = [], []
-    i, n = 0, len(command)
+    i, n, quoted = 0, len(command), []
     quote, word_start = None, True
     while i < n:
         c = command[i]
+        if mark and quote != "'" and _DOUBT[quote].match(command, i):
+            mark = False
         if quote:
             if c == "\\" and quote == '"' and i + 1 < n:
                 if command[i + 1] != "\n":
@@ -150,7 +209,7 @@ def _read(command, newline, bodies=None):
                 continue
             if c == quote:
                 quote = None
-            out.append(c)
+            out.append(_TEXT.get(c, c) if mark and quote == "'" else c)
             i += 1
             continue
         if c == "\\" and i + 1 < n:
@@ -165,11 +224,13 @@ def _read(command, newline, bodies=None):
             continue
         if command.startswith("<<", i):
             j, word, strip = _heredoc_word(command, i + 2)
+            whole = whole and "`" not in command[i:j]  # the shell reads on to the closing one
             if word:
                 heredocs.append((word, strip))
             if word and bodies is not None:
                 out.append("<< \0%d" % len(bodies))
                 bodies.append(None)
+                quoted.append(any(q in command[i:j] for q in "'\"\\"))
             else:
                 out.append(command[i:j])
             i, word_start = j, False
@@ -180,11 +241,14 @@ def _read(command, newline, bodies=None):
         i += 1
         if c == "\n" and heredocs:
             i, read = _past_bodies(command, i, heredocs)
+            mark = mark and bool(read)  # else what follows may be a body, where quotes are text
             if read and bodies is not None:
-                bodies[len(bodies) - len(read):] = read
+                bodies[len(bodies) - len(read):] = [
+                    _body(text, q) for text, q in zip(read, quoted[len(bodies) - len(read):])]
             heredocs = []
         word_start = quote is None and c in " \t\n;&|()<>`"
-    return "".join(out)
+    text = "".join(out)
+    return text if whole else text.translate(_LIVE)
 
 
 def simple_commands(command):
@@ -201,10 +265,12 @@ def _split(text):
     lex.commenters = ""
     cmds, cur = [], []
     for tok in lex:
-        if tok and set(tok) <= _SEPARATORS:
+        # `sh⏎<<E` and `a;>f` come as one token: a separator, then a redirection
+        glued = _GLUED.match(tok)
+        if glued or tok and set(tok) <= _SEPARATORS:
             if cur:
                 cmds.append(cur)
-            cur = []
+            cur = [glued.group(1)] if glued else []
             continue
         cur.append(tok)
     if cur:
@@ -215,9 +281,11 @@ def _split(text):
 def read_commands(command):
     """simple_commands without the redirections, each argv paired with the text
     fed to it: a heredoc body, a here-string, or None. `2>/dev/null` reaches the
-    argv as `2`, `>`, `/dev/null`, and none of them is an argument."""
-    bodies, pairs = [], []
-    for argv in _split(_read(command, ";", bodies)):
+    argv as `2`, `>`, `/dev/null`, and none of them is an argument. A target with a
+    substitution in it comes last, as a command of that one word."""
+    bodies, pairs, targets = [], [], []
+    for argv in _split(_read(command, ";", bodies, mark=True)):
+        argv = [_word(w) for w in argv]
         out, fed, i = [], None, 0
         while i < len(argv):
             m = _REDIR.match(argv[i])
@@ -232,10 +300,47 @@ def read_commands(command):
                 fed = word
             elif m.group(2) == "<<" and word.startswith("\0"):
                 fed = bodies[int(word[1:])]
+            else:
+                targets.append(word)
             i += 2
         if out:
             pairs.append((_split_env(out), fed))
+        elif fed:  # `<<< "$(cmd)"` with no command: expanded all the same
+            targets.append(fed)
+    # `> "$(cmd)"`: no argument, but the shell runs it.
+    pairs += [([t], None) for t in targets if substitutions(t)]
+    if any(isinstance(w, _Word) for argv, _ in pairs for w in argv) and _may_run_text(pairs, targets):
+        pairs = [([str(w) for w in argv], fed) for argv, fed in pairs]
     return pairs
+
+
+def _may_run_text(pairs, targets):
+    """Can the call run a string it holds: a word of _RUNS_TEXT anywhere in it, a
+    shell given a script in words or on stdin, a command whose name is not known,
+    or a script file that the call also names elsewhere, and so may have written.
+    A shell with a script file of its own (`bash send.sh --body '…'`) only passes
+    the string on."""
+    ran, named = set(), {os.path.basename(t) for t in targets}
+    for argv, _ in pairs:
+        heads = {command_word(argv, start)[0] for start in _starts(argv)}
+        for i, word in enumerate(argv):
+            name = os.path.basename(word).lstrip("=")  # zsh: `=bash` is bash's path
+            if name in _RUNS_TEXT or any(
+                    prog.match(name) and any(opt.match(a) for a in argv[i + 1:]) for prog, opt in _RUNS_TEXT_WITH):
+                return True
+            if name in SHELLS or (i in heads and name in (".", "source")):
+                kind, script = shell_source(argv, i)
+                # `sh $X`, `sh $(cat f)`: come out empty, they leave the shell its stdin
+                if kind != "file" or "$" in os.path.basename(script) or script == "<(" or script.startswith("/dev/"):
+                    return True
+                ran.add(os.path.basename(script))
+            elif i in heads:
+                if "$" in name:  # `$X`, `${X}sh`, and `$` alone, all that is left of `$(cat f)`
+                    return True
+                ran.add(name)
+            elif not (i and os.path.basename(argv[i - 1]) in SHELLS):
+                named.add(name)
+    return bool(ran & named)
 
 
 def _past_options(argv, i, valued):
@@ -385,7 +490,9 @@ def _takes_script(argv):
 def substitutions(word):
     """Command text inside `$( … )` and backticks in one quoted word. Unquoted,
     the reader has split them into commands of their own already; inside "…"
-    they are still one word, and the shell runs them all the same."""
+    they are still one word, and the shell runs them all the same. What stood in
+    single quotes is passed over where read_commands was sure of it."""
+    word = getattr(word, "live", word)
     found, i = [], 0
     while True:
         k = word.find("$(", i)
@@ -420,6 +527,8 @@ def inner_scripts(argv, fed=None):
                 yield " ".join(call[1]), where
     if fed and _takes_script(argv):
         yield fed, where
+    for script in substitutions(fed or ""):  # a bare heredoc's run whoever reads it
+        yield script, None
     for i, word in enumerate(argv):
         if os.path.basename(word) in SHELLS:
             kind, text = shell_source(argv, i)

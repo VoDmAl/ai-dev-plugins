@@ -370,6 +370,7 @@
 #   0 success
 #   1 missing message / not a git repo / write failed / nothing staged /
 #     index-vs-worktree divergence on the listed paths /
+#     a listed path with nothing to commit /
 #     a line of this scope still waiting (without --supersede)
 #
 # @see plugins/vdm-git/skills/guard/SKILL.md
@@ -808,10 +809,18 @@ spent_base() {
 # unclear — no HEAD, a symlink, a file gone, an unmerged entry — is "not spent",
 # and the line waits as before.
 is_spent() {
-  local stem="$1" b top f idx wt rc ps=()
+  local stem="$1" b f ps=()
   b=$(spent_base "$stem"); [ -n "$b" ] || return 1
   while IFS= read -r -d '' f; do ps+=("$f"); done < "$stem.paths"
   [ ${#ps[@]} -gt 0 ] || return 1
+  at_head "$b" "${ps[@]}"
+}
+
+# at_head <dir> <path>... — on those paths, named from <dir>, the index equals HEAD
+# and the work tree the index: the question is_spent asks of a whole prep.
+at_head() {
+  local b="$1" top f idx wt rc ps; shift
+  ps=("$@")
   GIT_OPTIONAL_LOCKS=0 git -C "$b" diff-index --cached --quiet HEAD -- "${ps[@]}" >/dev/null 2>&1 || return 1
   rc=0; GIT_OPTIONAL_LOCKS=0 git -C "$b" diff-files --quiet -- "${ps[@]}" >/dev/null 2>&1 || rc=$?
   [ "$rc" -eq 0 ] && return 0
@@ -824,6 +833,19 @@ is_spent() {
     [ "$idx" = "$wt" ] || return 1
   done < <(GIT_OPTIONAL_LOCKS=0 git -C "$b" diff-files --name-only -z -- "${ps[@]}" 2>/dev/null)
   return 0
+}
+
+# unchanged <dir> <path> — the path, named from <dir>, has nothing to commit: at
+# HEAD, with nothing untracked under it that git would show. An entry git was told
+# not to look at (--assume-unchanged, --skip-worktree) may differ on disk, where a
+# pathspec commit takes it from: that is "cannot say", and so is every error.
+unchanged() {
+  local seen
+  at_head "$1" "$2" || return 1
+  seen=$(set -o pipefail; GIT_OPTIONAL_LOCKS=0 git -C "$1" ls-files --others --exclude-standard -z -- "$2" 2>/dev/null | LC_ALL=C tr '\0' '\n') || return 1
+  [ -z "$seen" ] || return 1
+  seen=$(set -o pipefail; git -C "$1" ls-files -v -z -- "$2" 2>/dev/null | LC_ALL=C tr '\0' '\n') || return 1
+  case $'\n'"$seen" in *$'\n'[!H]*) return 1 ;; esac
 }
 
 # landed <stem> — true when what the prep staged is in HEAD: every blob it staged
@@ -1124,11 +1146,15 @@ mint_stem() {
 #             whose content already equalled HEAD legitimately produces no diff
 #             entry, so it is reported as a warning rather than an error —
 #             EXCEPT when the commit is empty, which is never legitimate.
+#             A path that still has something to commit stops a session that
+#             commits itself; one equal to HEAD (`unchanged`) does not: nothing
+#             of anybody's is in the wrong place
+#             (docs/tasks/git-guard-prepare-unchanged-path, DL #2).
 #
 # Fail-open everywhere: an unreadable sidecar, a rebase, a squash, anything
 # unexpected — say nothing. A detector that cries wolf on ordinary git usage
 # gets ignored, and then it is worse than absent.
-verify_clean=0 verify_dirty=0 verify_pending=0 verify_spent=0 verify_unknown=0 verify_dropped=0 verify_sha=""
+verify_clean=0 verify_dirty=0 verify_without="" verify_pending=0 verify_spent=0 verify_unknown=0 verify_dropped=0 verify_sha=""
 
 verify_last() {
   local dir="$1" base="$2"
@@ -1305,6 +1331,23 @@ _verify_one() {
       got="${got%%$'\t'*}"; got="${got##* }"         # "<mode> blob <id>\t<path>" → <id>
       [ -n "$want" ] && [ "$got" != "$want" ] && changed+=("$p")
     done < "$stem.blobs"
+  fi
+
+  # Everything else in order, and each missing path equal to HEAD: said, not stopped on.
+  if [ ${#missing[@]} -gt 0 ] && [ ${#actual[@]} -gt 0 ] && [ ${#extra[@]} -eq 0 ] \
+     && [ ${#kept[@]} -eq 0 ] && [ ${#changed[@]} -eq 0 ]; then
+    hit=0
+    for p in "${missing[@]}"; do unchanged "${base:-$top}" "$p" || { hit=1; break; }; done
+    if [ "$hit" -eq 0 ]; then
+      a=""
+      for p in "${missing[@]}"; do a="${a:+$a, }$p"; done
+      verify_without="${verify_without:+$verify_without, }$a"
+      {
+        echo "git-guard-prepare: ⚠ named for commit $(git rev-parse --short "$head"), not in the commit, and equal to HEAD: $a"
+        echo "                   Nothing is left to commit there. If a change was meant, it is gone from disk: look for it."
+      } >&2
+      return 0
+    fi
   fi
 
   [ ${#extra[@]} -eq 0 ] && [ ${#missing[@]} -eq 0 ] && [ ${#kept[@]} -eq 0 ] && [ ${#changed[@]} -eq 0 ] && return 0
@@ -1655,7 +1698,7 @@ if [ "$1" = "--verify-last" ]; then
   # whether the check never ran. A mismatch has already been reported on stderr;
   # the rest goes to stdout, so a post-commit hook can still `>/dev/null` it.
   if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then vr_scope="this session"; else vr_scope="this branch"; fi
-  if [ "$verify_dirty" -gt 0 ] || [ "$verify_dropped" -gt 0 ]; then
+  if [ "$verify_dirty" -gt 0 ] || [ "$verify_dropped" -gt 0 ] || [ -n "$verify_without" ]; then
     :
   elif [ "$verify_clean" -gt 0 ]; then
     echo "git-guard-prepare: ✓ $(git rev-parse --short "$verify_sha") matches what was prepared."
@@ -2178,6 +2221,44 @@ if [ ${#divergent[@]} -gt 0 ]; then
     echo "    git-guard-prepare \"<msg>\" -- <path>..."
   } >&2
   exit 1
+fi
+
+# --------------------------------------------- a named path without changes
+#
+# Field case (a project's agent, 2026-12-01): an edit had not reached one of the
+# files named. The commit took the others, the detector called it a mismatch, and
+# the session, alone for hours, was forbidden every later commit. Whether a path
+# has anything to commit is known now, so it is asked now, and nothing is prepared
+# (docs/tasks/git-guard-prepare-unchanged-path, DL #1).
+#
+# Only a list is asked: a snapshot of the index holds changes by construction.
+# Not during a merge or a cherry-pick, whose commit takes the whole index whatever
+# is named, and where a file resolved to our side equals HEAD. Before the first
+# commit there is nothing to equal. One call names what is staged; a path it does
+# not settle — a directory, a pattern, an unchanged file — is asked about alone.
+if [ -z "$in_progress" ] && { [ ${#explicit_paths[@]} -gt 0 ] || [ -n "$check_stem" ]; }; then
+  staged=$'\n'$(git -C "$path_base" diff-index --cached --name-only -z --no-renames HEAD -- "${paths[@]}" 2>/dev/null | LC_ALL=C tr '\0' '\n' || true)$'\n'
+  idle=()
+  for p in "${paths[@]}"; do
+    top_name "$repo_root" "$real_base" "$p"
+    case "$staged" in *$'\n'"$TOP_NAME"$'\n'*) continue ;; esac
+    if unchanged "$path_base" "$p"; then idle+=("$p"); fi
+  done
+  if [ ${#idle[@]} -gt 0 ]; then
+    {
+      echo "git-guard-prepare: ✗ nothing to commit on a path you named — nothing prepared:"
+      for p in "${idle[@]}"; do
+        if git -C "$path_base" ls-files --error-unmatch -- "$p" >/dev/null 2>&1; then
+          echo "                     $p has no changes"
+        else
+          echo "                     $p: git has nothing there — misspelled, ignored, or its removal is committed already"
+        fi
+      done
+      echo "                   If you did change it, the edit is not on disk: look before going on."
+      echo "                   Otherwise drop it from the list and run again."
+    } >&2
+    exit 1
+  fi
 fi
 
 # ------------------------------------------- untracking (`git rm --cached`)
@@ -2800,11 +2881,11 @@ if [ "$assist" -eq 1 ] && grant_has "$(grant_of HEAD:)" commit; then
       esac
     fi
     if [ "$sc_rc" -eq 0 ]; then
-      verify_dirty=0 verify_sha=""
+      verify_dirty=0 verify_sha="" verify_without=""
       verify_last "$scope" "$base"
       done_sha=${verify_sha:-$(git rev-parse HEAD 2>/dev/null)}
       done_short=$(git rev-parse --short=7 "$done_sha" 2>/dev/null)
-      CAP_OUTCOME="committed $done_short $subj$prev_said"
+      CAP_OUTCOME="committed $done_short $subj${verify_without:+ — ⚠ without $verify_without: equal to HEAD, nothing to commit there}$prev_said"
       [ -n "$CAP_LOG" ] || say_out "$CAP_OUTCOME"
       say_out "$(git diff-tree -r --name-status -z --no-renames "$done_sha^" "$done_sha" 2>/dev/null | list_some)"
       if [ "$verify_dirty" -ne 0 ]; then

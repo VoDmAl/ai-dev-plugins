@@ -2153,6 +2153,198 @@ out=$("$PREP" "[*] untrack" 2>&1)
 expect_says "RED: an untracked path no .gitignore covers is named apart" "$out" "git reset -- 'n.txt'"
 expect_not_says "…and an ignored one is not" "$out" "git reset -- 'key.txt'"
 
+printf '\n=== a named path without changes ===\n'
+# docs/tasks/git-guard-prepare-unchanged-path. A project's agent (2026-12-01)
+# named a file its edit had not reached: the commit took the others, was called a
+# mismatch, and every later commit of an unattended session was forbidden.
+two_files() { # two_files <name> [<config>] — a.txt changed and staged, b.txt and docs/ as in HEAD
+  local r
+  if [ -n "${2:-}" ]; then r=$(grant_repo "$1" "$2"); else r=$(new_repo "$1"); fi
+  r=$(cd "$r" && pwd -P)
+  ( cd "$r" && printf 'tmp/\nignored.txt\n' > .git/info/exclude && mkdir docs && printf 'a\n' > a.txt && printf 'b\n' > b.txt \
+      && printf 'd\n' > docs/d.md && printf 'e\n' > docs/e.md && git add a.txt b.txt docs && git commit -qm files \
+      && printf 'a2\n' > a.txt && git add a.txt )
+  printf '%s' "$r"
+}
+prepared_here() { ls "$GIT_GUARD_STATE_DIR"/*/*-commit-*.txt "$GIT_GUARD_STATE_DIR"/*-commit-*.txt 2>/dev/null | wc -l | tr -d ' '; }
+GRANT='{"git-guard":{"assistant":["commit"]}}'
+
+for grant in "" "$GRANT"; do
+  how=${grant:+ under the grant}
+  d=$(two_files "unchanged${grant:+_granted}" "$grant"); cd "$d" || exit 1
+  export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+  before=$(git rev-parse HEAD)
+  refused() { # refused <what> <path as named> <args…>
+    local what="$1" name="$2"; shift 2
+    out=$("$PREP" "[*] x" -- "$@" 2>&1); rc=$?
+    expect_says "RED: $what$how → refused by name" "$out" "$name has no changes"
+    expect_exit "…exit 1" 1 "$rc"
+    expect_eq "…nothing prepared, nothing committed" "0 $before" "$(prepared_here) $(git rev-parse HEAD)"
+  }
+  refused "an unchanged file beside a changed one" b.txt a.txt b.txt
+  expect_says "RED: …told to drop it" "$out" "drop it from the list"
+  expect_not_says "…and the changed one is not named" "$out" "a.txt has no changes"
+  expect_eq "…the index is as it was" "a.txt " "$(staged_now)"
+  refused "a directory of unchanged files" docs/ a.txt docs/
+  refused "an unchanged file named absolutely" "$d/b.txt" a.txt "$d/b.txt"
+  refused "an unchanged pathspec" '*.md' a.txt '*.md'
+  mkdir -p sub; printf 's\n' > sub/b.txt; git add sub/b.txt
+  refused "an unchanged file whose name ends a changed one's" b.txt sub/b.txt b.txt
+  git reset -q -- sub/b.txt; rm sub/b.txt
+  touch b.txt
+  refused "a file only touched" b.txt a.txt b.txt
+  cd docs || exit 1
+  refused "an unchanged file named from a subdirectory" ../b.txt ../a.txt ../b.txt
+  cd ..
+  for p in nowhere.txt ignored.txt; do
+    printf 'i\n' > ignored.txt
+    out=$("$PREP" "[*] x" -- a.txt "$p" 2>&1); rc=$?
+    expect_says "RED: a path git does not have ($p)$how → refused in other words" "$out" "$p: git has nothing there"
+    expect_exit "…exit 1" 1 "$rc"
+  done
+done
+
+d=$(two_files unchanged_not); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+out=$("$PREP" --check -- a.txt b.txt 2>&1); rc=$?
+expect_says "RED: --check says the same" "$out" "b.txt has no changes"
+expect_exit "RED: …with the prep's exit" 1 "$rc"
+"$PREP" "[*] waits" -- a.txt >/dev/null 2>&1
+out=$("$PREP" --supersede "[*] instead" -- a.txt b.txt 2>&1)
+expect_eq "RED: a refused --supersede leaves the waiting line alone" 1 "$(prepared_here)"
+expect_says "RED: …and it is still the one that waits" "$("$PREP" --pending 2>&1)" "[*] waits"
+
+# What is a change: each of these is prepared as before.
+changes() { # changes <what> <path…>
+  local what="$1"; shift
+  out=$("$PREP" --supersede "[*] $what" -- "$@" 2>&1); rc=$?
+  expect_exit "$what is a change → prepared" 0 "$rc"
+}
+git rm -q docs/e.md;                         changes "a deletion" docs/e.md
+git mv docs/d.md docs/moved.md;              changes "a rename, by its new name" docs/moved.md
+                                             changes "a rename, by its old name" docs/d.md
+chmod +x b.txt; git add b.txt;               changes "a file's mode" b.txt
+printf 'n\n' > new.txt; git add new.txt;     changes "a new file" new.txt
+mkdir fresh; printf 'n\n' > fresh/n.txt;     changes "an untracked file under a directory" fresh a.txt
+printf 'u\n' > loose.txt;                    changes "an untracked file" loose.txt a.txt
+git rm -q --cached .keep
+out=$("$PREP" --supersede "[*] untracked" -- .keep 2>&1)
+expect_not_says "an untracking is a change" "$out" "has no changes"
+for bit in assume-unchanged skip-worktree; do
+  d=$(two_files "unchanged_$bit"); cd "$d" || exit 1
+  export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+  git update-index "--$bit" b.txt; printf 'b2\n' > b.txt
+  changes "an edit hidden by --$bit" a.txt b.txt
+done
+
+# No HEAD: everything git holds is new, and nothing is refused as unchanged.
+d="$TMP/unchanged_unborn"; mkdir -p "$d/tmp"; cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+git init -q .; printf 'a\n' > a.txt; git add a.txt
+changes "a file of the first commit" a.txt
+
+# A merge commits the whole index whatever the list says, and a file resolved to
+# our side equals HEAD: naming it is no mistake.
+d=$(two_files unchanged_merge "$GRANT"); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+git commit -qm a2; trunk=$(git symbolic-ref --short HEAD)
+git switch -qc side; printf 'side\n' > b.txt; printf 's\n' > s.txt; git add b.txt s.txt; git commit -qm side
+git switch -q "$trunk"; printf 'ours\n' > b.txt; git add b.txt; git commit -qm ours
+git merge -q --no-ff --no-commit side >/dev/null 2>&1; git checkout -q --ours b.txt; git add b.txt
+out=$("$PREP" "[*] merge" -- s.txt b.txt 2>&1); rc=$?
+expect_exit "a merge's list with a file resolved to our side → committed" 0 "$rc"
+expect_eq "…with two parents" 2 "$(git log -1 --format=%P | wc -w | tr -d ' ')"
+
+printf '\n=== a named path that lost its change on the way ===\n'
+# The commit is right and lacks a path that equals HEAD: a warning, not the end
+# of the session's commits. Beside it, the two that must still stop.
+lost() { # lost <name> — a.txt and b.txt staged under the grant
+  d=$(two_files "$1" "$GRANT"); cd "$d" || exit 1
+  export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+  printf 'b2\n' > b.txt; git add b.txt
+}
+hook_is() { mkdir -p .git/hooks; printf '#!/bin/sh\n%s\n' "$1" > .git/hooks/pre-commit; chmod +x .git/hooks/pre-commit; }
+STOP="make no commit of your own"
+
+lost lost_warn
+git config hook.drop.event pre-commit-line; git config hook.drop.command 'git checkout -q HEAD -- b.txt'
+out=$("$PREP" "[*] both" -- a.txt b.txt 2>&1); rc=$?
+expect_eq "the commit holds the other path" "a.txt" "$(changed_in_head)"
+expect_exit "RED: a path equal to HEAD left out → exit 0" 0 "$rc"
+expect_not_says "RED: …the session is not stopped" "$out" "$STOP"
+expect_says "RED: …the path is named in a warning" "$out" "not in the commit, and equal to HEAD: b.txt"
+expect_says "RED: …and the first line says so" "$(printf '%s\n' "$out" | head -n 1)" "⚠ without b.txt"
+git config --unset hook.drop.command; git config --unset hook.drop.event
+printf 'c\n' > c.txt; git add c.txt
+out=$("$PREP" "[*] next" -- c.txt 2>&1); rc=$?
+expect_exit "…and the next commit goes through" 0 "$rc"
+expect_not_says "…with nothing said about the last one" "$out" "b.txt"
+
+lost lost_real
+hook_is 'git reset -q HEAD -- b.txt'
+out=$("$PREP" "[*] both" -- a.txt b.txt 2>&1); rc=$?
+expect_eq "control: the hook kept b.txt out" "a.txt" "$(changed_in_head)"
+expect_exit "a path left out with its change still here → exit 1" 1 "$rc"
+expect_says "…NOT COMMITTED" "$out" "NOT COMMITTED"
+expect_says "…and the session stops" "$out" "$STOP"
+
+lost lost_swept
+hook_is 'printf "t\n" > theirs.txt; git add theirs.txt'
+out=$("$PREP" "[*] both" -- a.txt b.txt 2>&1); rc=$?
+expect_exit "a file swept in → exit 1" 1 "$rc"
+expect_says "…SWEPT IN" "$out" "SWEPT IN"
+expect_says "…and the session stops" "$out" "$STOP"
+
+lost lost_both
+git config hook.drop.event pre-commit-line; git config hook.drop.command 'git checkout -q HEAD -- b.txt'
+hook_is 'printf "t\n" > theirs.txt; git add theirs.txt'
+out=$("$PREP" "[*] both" -- a.txt b.txt 2>&1); rc=$?
+expect_exit "a file swept in beside a path equal to HEAD → exit 1" 1 "$rc"
+expect_says "…and the session stops" "$out" "$STOP"
+
+# A line the user ran: the next prep says it once, and does not call it a mismatch.
+d=$(two_files lost_line); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'b2\n' > b.txt; git add b.txt
+line=$("$PREP" "[*] both" -- a.txt b.txt 2>/dev/null)
+git checkout -q HEAD -- b.txt
+run_emitted "$line" >/dev/null 2>&1
+out=$("$PREP" --verify-last 2>&1)
+expect_says "RED: --verify-last warns about it" "$out" "not in the commit, and equal to HEAD: b.txt"
+expect_not_says "RED: …without calling it a mismatch" "$out" "does not match what was prepared"
+
+# …but not when a neighbour's commit put other content there: that is a mismatch.
+d=$(two_files lost_other); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'b2\n' > b.txt; git add b.txt
+line=$("$PREP" "[*] both" -- a.txt b.txt 2>/dev/null)
+printf 'b3\n' > b.txt; git add b.txt; git commit -qm neighbour -- b.txt
+run_emitted "$line" >/dev/null 2>&1
+out=$("$PREP" --verify-last 2>&1)
+expect_says "a path another commit rewrote meanwhile is still a mismatch" "$out" "CHANGED SINCE PREP"
+
+# …nor when the change is still on disk, unstaged.
+d=$(two_files lost_tree); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'b2\n' > b.txt; git add b.txt
+"$PREP" "[*] both" -- a.txt b.txt >/dev/null 2>&1
+git reset -q -- b.txt; git commit -qm "[*] both"
+expect_says "a change left on disk stays a mismatch" "$("$PREP" --verify-last 2>&1)" "NOT COMMITTED"
+
+# An empty commit is never in order, whatever its paths equal now.
+d=$(two_files lost_empty); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+"$PREP" "[*] a" -- a.txt >/dev/null 2>&1
+git checkout -q HEAD -- a.txt; git commit -q --allow-empty -m "[*] a"
+expect_says "an empty commit stays a mismatch" "$("$PREP" --verify-last 2>&1)" "EMPTY COMMIT"
+
+# An untracking undone on the way: the file is back in git, equal to HEAD.
+d=$(two_files lost_untracking); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+git rm -q --cached b.txt; "$PREP" "[*] untrack" -- a.txt b.txt >/dev/null 2>&1
+git add b.txt; git commit -qm "[*] untrack"
+expect_says "an untracking undone stays a mismatch" "$("$PREP" --verify-last 2>&1)" "NOT UNTRACKED"
+
 # ---------------------------------------------------------------------------
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

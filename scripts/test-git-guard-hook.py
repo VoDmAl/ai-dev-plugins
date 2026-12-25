@@ -259,6 +259,35 @@ SSH_CASES = [
         "ssh box.example.com \"zsh -lc 'git status; sed -n 2p ~/.local/state/vdm-git/sh/1700000000-1.sh'\""),
 ]
 
+# Backquotes and $( ) inside single quotes are text (vdm-git 2.40.0). The four
+# rows of the letter that asked for it (2026-12-24), then the doors beside them.
+W = "git push"
+QUOTE_CASES = [
+    (False, "the letter: backquotes in single quotes", f"printf '… `{W}` …' >> f.md"),
+    (False, "the letter: the words alone",             f"printf '… {W} …' >> f.md"),
+    (False, "the letter: echo to a file",              f"echo 'run {W} later' > f.md"),
+    (True,  "the letter: backquotes in double quotes", f'echo "run `{W}` later" > f.md'),
+    (False, "$( ) in single quotes",                   f"printf '$({W})' >> f.md"),
+    (False, "a search for the words in code style",    "grep -n 'Do not run `git commit`' file"),
+    (False, "a letter's body, then the send",
+        f"printf '**Ball:** `{W}`\\n' >> \"$F\" && intercom.sh reply x --body \"$F\""),
+    (True,  "single quotes inside double ones",        f"echo \"'`{W}`'\""),
+    (True,  "inside ${ / }",                           f"echo ${{v/x/'`{W}`'}}"),
+    (True,  "after $'…' with an escaped quote",        f"echo $'\\'' `{W}` \\'"),
+    (True,  "sh -c",                                   f"sh -c 'echo `{W}`'"),
+    (True,  "bash -c",                                 f"bash -c 'echo $({W})'"),
+    (True,  "eval",                                    f"eval 'echo `{W}`'"),
+    (True,  "ssh",                                     f"ssh box.example.com 'echo `{W}`'"),
+    (True,  "piped into a shell",                      f"echo 'echo `{W}`' | bash"),
+    (True,  "a variable eval reads",                   f"v='`{W}`'; eval \"$v\""),
+    (True,  "a bare heredoc fed to a shell",           f"bash <<E\necho '`{W}`'\nE"),
+    (True,  "a bare heredoc a reader is fed",         f"cat > f <<E\n`{W}`\nE"),
+    (False, "…a quoted one",                          f"cat > f <<'E'\n`{W}`\nE"),
+    (True,  "in the target of a redirection",          f'echo x > "$({W})"'),
+    (True,  "a real one beside the text",              f"printf '`{W}`' >> f.md && {W}"),
+]
+CASES += QUOTE_CASES
+
 
 # A push under the project's grant (git-guard.assistant naming `push`) goes
 # through only when it is plain — push_refusal() returns None. Pure: no git, no

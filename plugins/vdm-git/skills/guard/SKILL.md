@@ -88,6 +88,12 @@ is the same string by another door, so the guard reads it the same way; a tool i
 does not read is not a loophole to use, it is one more reason the guard is a
 discipline.
 
+The command is read the way the shell reads it. **Text in single quotes runs nothing**, so `printf '…' >> letter.md`
+may carry the push command in backquotes. Still refused, because there it does run: the same in double quotes or in a
+heredoc with a bare delimiter (write `<<'EOF'`), and in any call that hands its text to a shell — `sh -c`, `eval`, `ssh`,
+`| sh`, a file the call writes and then runs. Where the guard cannot be sure, it refuses; put the text in a file with the
+editing tool then.
+
 That is stated plainly rather than left to be discovered, because the discovery is
 cheap and the false impression is expensive. And it follows from something more
 general: **any exemption the assistant can trigger is not a control.** The
@@ -128,7 +134,8 @@ user's word, never inferred: `git-guard.assistant` in `.claude/vdm-plugins.json`
   whole list copied; a path you do not know stays out and stays staged. A path untracked with `git rm --cached` is
   named like any other. A merge or a cherry-pick takes the whole index, and says so: read what is staged, then
   `git-guard-prepare --whole-index "<subject>"`. A raw `git commit` stays blocked: the hook sends it back to the prep. If the commit fails (a hook, a
-  check), the helper prints why, retires the line and exits 1: fix it and prepare again. If it prints SWEPT IN or
+  check), the helper prints why, retires the line and exits 1: fix it and prepare again. If it says `committed …
+  ⚠ without <path>`, the commit is right and that path equals HEAD: go on, and look for the edit if you meant one. If it prints SWEPT IN or
   NOT COMMITTED, stop, show the user `git show --stat`, and make no commit of your own in this session until they
   say so. Never `--no-verify`. While it runs the line, the helper marks it with its pid (`.running`), and
   `--pending` and the reminder do not name it as waiting: hand nothing off while the prep is still running. In a project whose pre-commit hook is slow, give the prep's Bash call a long
@@ -176,7 +183,10 @@ When the assistant has finished work that warrants a commit — implementation d
 
    Name the files this session staged. Without a list the line takes the whole index as it is, with whatever a
    neighbour staged or a sync tool brought from the other machine; the paths then stand in the line, and nobody reads
-   them if the output is cut. Where the project grants commit, the list is required: `git-guard-prepare "<subject>" -- <files>` (see [A project that grants commit or push](#a-project-that-grants-commit-or-push)).
+   them if the output is cut. **Every path named has to have something to commit.** One that equals HEAD is refused by
+   name, and nothing is prepared or committed: if you did change it, the edit is not on disk, so look before you go on;
+   otherwise drop it from the list. A deletion, a rename, a mode and a new file are changes; a directory is refused
+   when nothing under it changed. A merge's list is not asked. Where the project grants commit, the list is required: `git-guard-prepare "<subject>" -- <files>` (see [A project that grants commit or push](#a-project-that-grants-commit-or-push)).
 
    It writes the message to a per-prep file under `${XDG_STATE_HOME:-~/.local/state}/vdm-git` (see [Where the files live](#where-the-files-live)) and prints a single-line `git commit -F <path> -- <paths>` command on stdout, followed by its short call as a second line, a shell comment: `# short call: sh <script>` (see [The short call](#the-short-call)). The line runs in a subshell that first changes into the directory its paths are named from (`( cd '<dir>' || exit 1; … )`), so it commits where it was prepared from whatever directory it is run, and leaves the user's shell where it stood. Inside, it opens with a check that its message file still exists (`[ -f <path> ] || { echo …; false; } &&`) and then, in the pathspec forms, a check that the listed paths still match the index (`{ git --no-pager … diff --stat --exit-code -- <paths> >&2 || …; } &&`). Capture it and hand it off **verbatim** — the explicit pathspec is the point (see [Why the pathspec](#why-the-pathspec-is-not-optional)), the first check is what stops a dead line before any hook runs (see [A line that is still waiting](#a-line-that-is-still-waiting)), and the second stops an edit nobody staged; a third stops what someone else staged since (see [A file someone else staged](#a-file-someone-else-staged-is-not-yours-to-edit)).
 
@@ -435,9 +445,11 @@ the commit actually contains, and complains on stderr when they differ:
 - **SWEPT IN** — a path in the commit that the prepared command never named.
   Always wrong: something wrote to the index or the tree between prepare and
   commit.
-- **NOT COMMITTED** — a named path absent from the commit. A warning, because a
-  named path whose content already matched HEAD legitimately drops out. When
-  the commit is empty, that excuse does not apply and it is reported as such.
+- **NOT COMMITTED** — a named path absent from the commit, whose change is still
+  in the index or on disk. When the commit is empty it is reported as such. A
+  path that equals HEAD by then is no mismatch: one ⚠ line names it (*not in the
+  commit, and equal to HEAD*), and nothing has to stop. The prep refuses such a
+  path beforehand, so this is one that lost its change on the way.
 - **NOT UNTRACKED** — a path prepared to leave git (`git rm --cached`) that the
   commit still tracks, typically because it was staged back in between.
 - **CHANGED SINCE PREP** — a path committed with other content than was staged

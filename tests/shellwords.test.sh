@@ -97,6 +97,8 @@ CMDS = [  # (what, command, the simple commands)
      "cp a \\\nb", [["cp", "a", "b"]]),
     ("…after a heredoc body the next line is a command of its own",
      "cat <<'E'\nx\nE\nnext", [["cat", "<<", "E"], ["next"]]),
+    ("a separator right before a redirection still ends the command",
+     "a;>f b\n<g c &>h", [["a"], [">", "f", "b"], ["<", "g", "c", "&>", "h"]]),
     ("…and a newline after | or && belongs to the operator",
      "a |\nb &&\nc", [["a"], ["b"], ["c"]]),
 ]
@@ -140,6 +142,87 @@ INNER = [
     ("text fed to a reader is no script", "ssh h 'cat > f' <<E\na\nE", [("cat > f", H)]),
     ("a script file: the input is its data", "bash f <<E\na\nE", []),
 ]
+# A single-quoted string is text: the shell runs nothing in it. Whatever makes
+# that doubtful — a quote that is no quote, a call that runs what it is given —
+# leaves the string read as before, substitutions and all. § is the string.
+LIVE = [  # (what, command, are its substitutions read?)
+    ("in an argument", "printf § >> f", False),
+    ("glued to a word", "a=x§y b", False),
+    ("beside a double-quoted word", 'a "b" §', False),
+    ("after \\'", "echo it\\'s §", False),
+    ("after a plain ${name}", 'a "${F}" §', False),
+    ("inside $( )", "a $(printf §)", False),
+    ("after a heredoc a line closes", "cat <<'E'\nit's\nE\na §", False),
+    ("as an argument of a script file", "bash x/send.sh --body §", False),
+    ("a here-string of a reader", "cat <<< §", False),
+    ("inside double quotes a ' is no quote", 'a "§"', True),
+    ("double quotes nested through $( )", 'a "$(b "§")"', True),
+    ("inside ${ / }", "a ${v/§/y}", True),
+    ("inside a double-quoted ${ / }", 'a "${v/§/y}"', True),
+    ("after $'…'", "a $'\\'' x `c` $(d) \\'", True),
+    ("inside backticks", "a `b §`", True),
+    ("inside $(( ))", "a $((v[§]))", True),
+    ("after a heredoc no line closes", "cat <<E\n§", True),
+    ("before a heredoc whose delimiter holds a backquote", "echo § | sh <<'E'`x y`", True),
+    ("piped into a shell, a redirection on the next line", "printf § | sh\n<<E", True),
+    ("in a here-string no command reads", '<<< "§"', True),
+    ("sh -c", "sh -c §", True),
+    ("eval", "eval §", True),
+    ("ssh", "ssh h §", True),
+    ("find … -exec sh -c", "find . -exec sh -c § \\;", True),
+    ("piped into a shell", "printf § | sh", True),
+    ("a here-string of a shell", "bash <<< §", True),
+    ("kept in a variable for eval", 'v=§; eval "$v"', True),
+    ("written to a file the call runs", "printf § > x.sh && sh ./x.sh", True),
+    ("…or runs by its path", "printf § > x.sh; chmod +x x.sh; ./x.sh", True),
+    ("<( ) given to a shell", "bash <(printf §)", True),
+    ("a shell named by a variable", "$SHELL -c §", True),
+    ("perl, whose backticks run", "perl -e §", True),
+    ("trap", "trap § EXIT", True),
+    ("beside a redirection to \"`c`\"", 'printf § > "x`c`"', True),
+    ("a bare heredoc fed to a shell: its quotes are text", "bash <<E\na §\nE", True),
+    ("after an unquoted ${name}", "a ${F} §", False),
+    ("after backticks holding double quotes", "a \"`b \"'x $(d)'\"`\"", True),
+    ("inside a quoted ${ / }, in quotes of its own", 'a "${v/"§"/y}"', True),
+    ("inside a quoted $[ ], in quotes of its own", 'a "$["§"]"', True),
+    ("inside $(( )) alone", "a $((§))", True),
+    ("inside $[ ]", "a $[ § ]", True),
+    ("in a subscript", "v[§]=1", True),
+    ("beside a character the reader marks with", "a \x01 §", True),
+    ("code for python -c", "python3 -c §", True),
+    ("a command for git rebase --exec", "git rebase --exec § x", True),
+    ("…while git log takes text", "git log --grep §", False),
+    ("a shell reading /dev/stdin", "printf § | sh /dev/stdin", True),
+    ("a command named by a substitution", "$(cat f) -c §", True),
+    ("a shell named by a variable and more", "${v}sh -c §", True),
+    ("a shell's name with a variable after it", "printf § | sh$v", True),
+    ("a shell whose script came out empty", "printf § | sh $(cat f)", True),
+    ("a script named under a variable directory, run by a shell", 'bash "$S/send.sh" --body §', False),
+    ("a script named under a variable directory", '"$S/send.sh" --body §', False),
+    ("zsh's =bash", "=bash -c §", True),
+    ("a bare heredoc, the backquotes escaped", "cat <<E\na \\`c\\` \\$(d)\nE", False),
+    ("…and the backslash escaped", "cat <<E\na \\\\`c` \\\\$(d)\nE", True),
+    (". given <( )", ". <(printf §)", True),
+    ("written to a file sudo runs", "printf § > x.sh; sudo ./x.sh", True),
+    ("a bare heredoc a reader is fed", "cat <<E\na §\nE", True),
+    ("…a quoted one", "cat <<'E'\na §\nE", False),
+]
+def ran(cmd, depth=0):
+    """Every command `cmd` would run, as the guards collect them."""
+    found = set()
+    for argv, fed in shellwords.read_commands(cmd):
+        found.add(argv[0])
+        for script, _ in shellwords.inner_scripts(argv, fed) if depth < 3 else ():
+            found |= ran(script, depth + 1)
+    return found
+for what, cmd, want in LIVE:
+    # each form alone: one found must not stand for the other
+    got = [ran(cmd.replace("§", t)) & {"c", "d"} for t in ("'x `c`'", "'x $(d)'")]
+    ok = [bool(g) for g in got] == [want, want]
+    print(("ok\t" if ok else "bad\t") + "RED: "*(not want) + "single quotes, %s: %s" % (what, "a doubt, read on" if want else "text") + ("" if ok else "\tgot %r" % (got,)))
+got = [a for a, _ in shellwords.read_commands("a 'x `c` $(d)'")] if hasattr(shellwords, "read_commands") else None
+print("ok\tthe word itself is whole" if got == [["a", "x `c` $(d)"]] else "bad\tthe word itself is whole\tgot %r" % (got,))
+
 for what, cmd, want in FED:
     try: got = shellwords.read_commands(cmd)
     except AttributeError as e: got = e
@@ -173,7 +256,7 @@ for lib in "$REPO_ROOT"/plugins/*/lib; do
     ran=$((ran + 1))
     if [ "$verdict" = ok ]; then ok "$what"; else bad "$verdict $what" "${detail:-}"; fi
   done < <(python3 "$TMP/cases.py" "$lib" 2>&1)
-  if [ "$ran" -ge 45 ]; then ok "canary: all $ran cases ran"
+  if [ "$ran" -ge 114 ]; then ok "canary: all $ran cases ran"
   else bad "canary: all cases ran" "only $ran — the cases were cut or the reader did not load"; fi
 done
 if [ "$copies" = 3 ]; then ok "canary: all three copies were read (vdm, vdm-git, vdm-comms)"
