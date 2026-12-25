@@ -2123,7 +2123,7 @@ _ic_close_notes() {
     printf 'intercom: ✗ not closing — notes this session wrote have no commit, and this project lets the assistant commit:\n'
     printf '%s\n' "$own" | sed 's/^/     • /'
     printf '   No later commit takes them: each names its own paths. Commit these now, on their own:\n'
-    printf '     %sgit add --%s && git-guard-prepare "<subject in the project'"'"'s commit format>" --%s\n' "$cdp" "$paths" "$paths"
+    printf '     %sgit add --%s && git-guard-prepare '"'<subject in the commit format of the project>'"' --%s\n' "$cdp" "$paths" "$paths"
     printf '   then close again. If a check or a hook refuses and you cannot fix it: close --leave-notes "<why>".\n'
   } >&2
   return 1

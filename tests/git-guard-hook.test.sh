@@ -152,7 +152,7 @@ payload "$cmd" "$FG" "$TMP/p-gcommit.json"
 OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-gcommit.json" 2>&1); RC=$?
 eq "a raw commit under the grant is still blocked" 2 "$RC"
 says "RED: …and sent to the prep, which commits itself" "$OUT" "goes through the helper"
-says "RED: …named with the list of paths" "$OUT" 'git-guard-prepare "<subject>" -- <files>'
+says "RED: …named with the list of paths" "$OUT" "git-guard-prepare '<subject>' -- <files>"
 
 # Over ssh the grant does not hold: it was read from this repository, and the
 # hook cannot see the one on the other machine (docs/tasks/bash-kill-guard, DL #5).
@@ -168,7 +168,7 @@ says_not "…without the words about a plain push" "$OUT" "only a plain push"
 payload "ssh box.example.com 'cd /x && $cmd'" "$FG" "$TMP/p-sshcommit.json"
 OUT=$(cd "$FG" && bash "$HOOK" < "$TMP/p-sshcommit.json" 2>&1); RC=$?
 eq "RED: a commit over ssh is stopped" 2 "$RC"
-says "RED: …and sent to the prep on this machine, with a list" "$OUT" 'git-guard-prepare "<subject>" -- <files>'
+says "RED: …and sent to the prep on this machine, with a list" "$OUT" "git-guard-prepare '<subject>' -- <files>"
 says_not "…without this repository's staged list" "$OUT" "STAGED"
 
 payload "ssh box.example.com 'cd /x && git status && git ls-remote origin'" "$FG" "$TMP/p-sshread.json"
@@ -206,7 +206,7 @@ eq "…a push too, under the grant" 2 "$RC"
 says "RED: …with the same way out" "$OUT" "write the text to a file"
 OUT=$(cd "$FX" && bash "$HOOK" < "$TMP/p-commit.json" 2>&1)
 says_not "a commit that was read gets no such advice" "$OUT" "write the text to a file"
-says "RED: the block text names the prep with a list" "$OUT" 'git-guard-prepare "<subject>" -- <file1> <file2>'
+says "RED: the block text names the prep with a list" "$OUT" "git-guard-prepare '<subject>' -- <file1> <file2>"
 says "RED: …and says what a prep without one takes" "$OUT" "everything staged"
 
 FW="$TMP/grant-tree"
@@ -219,6 +219,108 @@ payload "$pcmd" "$FW" "$TMP/p-tree.json"
 OUT=$(cd "$FW" && bash "$HOOK" < "$TMP/p-tree.json" 2>&1); RC=$?
 eq "RED: a grant only in the working tree grants nothing" 2 "$RC"
 says "…the push is blocked as before" "$OUT" "BLOCKED — git push"
+
+# ---------------------------------------------------------------------------
+printf '\nevery refusal names the helper by a path that works\n'
+# ---------------------------------------------------------------------------
+# docs/tasks/git-guard-helper-path-unmounted, DL #1. The plugin's directory holds
+# a space and an apostrophe, so the path has to come quoted.
+OP="$TMP/pl ug's"; cp -R "$REPO_ROOT/plugins/vdm-git" "$OP"
+hook_at() { ( cd "$2" && bash "$OP/scripts/git-guard-hook.sh" < "$1" 2>&1 ); }
+for c in "p-commit $FX a commit" "p-gcommit $FG a commit under the grant" "p-gshort $FG a short call under the grant" "p-sshcommit $FG a commit over ssh"; do
+  f=${c%% *}; rest=${c#* }; dir=${rest%% *}; label=${rest#* }
+  OUT=$(hook_at "$TMP/$f.json" "$dir")
+  call=$(printf '%s' "$OUT" | sed -n 's/^.*`command not found`.*: //p')
+  if [ -z "$call" ]; then bad "RED: $label: the refusal names the helper's path" "no line with \`command not found\`"; continue; fi
+  ok "RED: $label: the refusal names the helper's path"
+  for sh in bash zsh; do
+    command -v "$sh" >/dev/null 2>&1 || continue
+    says "RED: …and it runs in $sh with no bin/ on PATH" \
+      "$(env PATH=/usr/bin:/bin "$sh" -c "command -v git-guard-prepare; $call" 2>&1 </dev/null)" "Usage: git-guard-prepare"
+  done
+done
+
+# ---------------------------------------------------------------------------
+printf '\nthe helper called by its full path is read as the bare name\n'
+# ---------------------------------------------------------------------------
+Q="'"; HP="$OP/bin/git-guard-prepare"
+sq="$Q${HP//$Q/$Q\\$Q$Q}$Q"; dq="\"$HP\""; plain="$REPO_ROOT/plugins/vdm-git/bin/git-guard-prepare"
+nl=$'\n'
+verdict() {  # <command> <dir> — the hook's exit code and what it calls the stop
+  payload "$1" "$2" "$TMP/p-form.json"
+  local o r; o=$(cd "$2" && bash "$HOOK" < "$TMP/p-form.json" 2>&1); r=$?
+  printf '%s %s' "$r" "$(printf '%s\n' "$o" | grep -m1 'git-guard:')"
+}
+i=0
+while IFS= read -r form; do
+  [ -n "$form" ] || continue
+  form=${form//@NL@/$nl}; form=${form//@C@/$cmd}; form=${form//@P@/$pcmd}
+  for dir in "$FX" "$FG"; do
+    want=$(verdict "${form//@H@/git-guard-prepare}" "$dir")
+    for h in "$sq" "$dq" "$plain"; do
+      i=$((i+1))
+      got=$(verdict "${form//@H@/$h}" "$dir")
+      [ "$got" = "$want" ] || bad "by its full path: ${form:0:60}" "bare: $want; $h: $got"
+    done
+  done
+done <<'FORMS'
+@H@ '[*] x' -- a.md
+@H@ --supersede '[*] x' -- a.md
+@H@ --whole-index '[*] x'
+@H@ --check -- a.md
+@H@ --pending
+git add a.md && @H@ '[*] x' -- a.md
+cd sub && @H@ '[*] x' -- a.md
+@H@ - -- a.md <<'EOF'@NL@[*] `@C@` in a subject@NL@EOF
+@H@ - -- a.md <<'EOF'@NL@[*] $(@P@) in a subject@NL@EOF
+@H@ '[*] `@C@` in a subject' -- a.md
+@H@ '[*] $(@P@) in a subject' -- a.md
+@H@ "[*] `@C@`" -- a.md
+@H@ '[*] x' -- a.md && @P@
+@H@ '[*] don't @C@' -- a.md
+FORMS
+if [ "$i" -eq 84 ]; then ok "canary: 14 forms, 3 spellings, 2 projects compared"; else bad "canary: 14 forms, 3 spellings, 2 projects compared" "$i"; fi
+
+# ---------------------------------------------------------------------------
+printf '\na subject that names a command: the way through is said\n'
+# ---------------------------------------------------------------------------
+# docs/tasks/git-guard-subject-quotes, DL #2: in single quotes such a subject is
+# text, and the hook stops it all the same; on stdin it passes.
+for op in "$cmd" "$pcmd"; do
+  for dir in "$FX" "$FG"; do
+    payload "git-guard-prepare '[-] guard: \`$op\` in a subject' -- a.md" "$dir" "$TMP/p-subj.json"
+    OUT=$(cd "$dir" && bash "$HOOK" < "$TMP/p-subj.json" 2>&1); RC=$?
+    eq "'$op' in a subject is stopped (${dir##*/})" 2 "$RC"
+    says "RED: …and sent through stdin" "$OUT" "only text in the commit's subject"
+    says "RED: …with the call" "$OUT" "git-guard-prepare - -- <files> <<'EOF'"
+  done
+  payload "git-guard-prepare - -- a.md <<'EOF'${nl}[-] guard: \`$op\` in a subject${nl}EOF" "$FX" "$TMP/p-subj.json"
+  OUT=$(cd "$FX" && bash "$HOOK" < "$TMP/p-subj.json" 2>&1); RC=$?
+  eq "…where the same subject passes" 0 "$RC"
+done
+OUT=$(cd "$FX" && bash "$HOOK" < "$TMP/p-commit.json" 2>&1)
+says_not "a commit of its own gets no such advice" "$OUT" "only text in the commit's subject"
+
+# ---------------------------------------------------------------------------
+printf '\na push where there is no remote is not handed on\n'
+# ---------------------------------------------------------------------------
+# docs/tasks/git-guard-push-without-remote. FX has no remote.
+refusal() { payload "$1" "$2" "$TMP/p-nr.json"; ( cd "$2" && bash "$HOOK" < "$TMP/p-nr.json" 2>&1 ); }
+OUT=$(refusal "$pcmd" "$FX")
+says "RED: a plain push with no remote ⇒ said" "$OUT" "has no remote"
+says_not "RED: …and the user is handed nothing" "$OUT" "Hand the user the exact command"
+says "a push to a URL is still the user's" "$(refusal "$pcmd https://example.com/x.git main" "$FX")" "Hand the user the exact command"
+says "…in an option too" "$(refusal "$pcmd --repo=https://example.com/x.git" "$FX")" "Hand the user the exact command"
+says "RED: …and -u changes nothing" "$(refusal "$pcmd -u" "$FX")" "has no remote"
+says "…and one after a cd, which this repository says nothing about" "$(refusal "cd /x && $pcmd" "$FX")" "Hand the user the exact command"
+says "…and two pushes in one call, the second elsewhere" "$(refusal "$pcmd && git -C /x push" "$FX")" "Hand the user the exact command"
+mkdir -p "$TMP/norepo"
+says "…and one from outside any repository" "$(GIT_CEILING_DIRECTORIES="$TMP" refusal "$pcmd" "$TMP/norepo")" "Hand the user the exact command"
+payload "$pcmd" "$FX" "$TMP/p-nr.json"
+says "RED: the repository asked is the session's, not the hook's own directory" "$(cd "$TMP/norepo" && bash "$HOOK" < "$TMP/p-nr.json" 2>&1)" "has no remote"
+( cd "$FX" && git remote add origin https://example.com/x.git )
+says "…and a plain one where a remote is" "$(refusal "$pcmd" "$FX")" "Hand the user the exact command"
+( cd "$FX" && git remote remove origin )
 
 # ---------------------------------------------------------------------------
 printf '\nthe command matcher: every case in scripts/test-git-guard-hook.py\n'

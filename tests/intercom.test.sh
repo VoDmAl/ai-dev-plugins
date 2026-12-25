@@ -1556,7 +1556,7 @@ out="$(GP_SHIM_GRANT=commit nclose)"; rc=$?
 eq "RED: commit granted, notes this session wrote have no commit ⇒ the session stays open" "$rc" "1"
 says "RED: …the crystal file it edited is named" "$out" "• docs/tasks/demo/workitem.md"
 says "RED: …and the memory it wrote through Bash" "$out" "• .claude/memory/lesson.md"
-says "RED: …with the call that commits these paths alone" "$out" "git add -- '.claude/memory/lesson.md' 'docs/tasks/demo/workitem.md' && git-guard-prepare"
+says "RED: …with the call that commits these paths alone" "$out" "git add -- '.claude/memory/lesson.md' 'docs/tasks/demo/workitem.md' && git-guard-prepare '<subject in the commit format of the project>' -- '.claude/memory/lesson.md'"
 says "…and the way out when a check refuses" "$out" 'close --leave-notes "<why>"'
 says_not "a note it only read is another session's — not named" "$out" "docs/tasks/other"
 says_not "…nor code it wrote: notes only" "$out" "src/app.js"

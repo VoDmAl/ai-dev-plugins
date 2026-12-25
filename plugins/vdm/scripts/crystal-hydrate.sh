@@ -143,7 +143,7 @@ if [ "${VDX_FOCUSED:-}" = 1 ] || [ "${VDX_INTERCOM:-}" != 1 ]; then
 fi
 if [ -n "$notes_left" ]; then
   IFS=$'\t' read -r nl_n nl_days nl_list <<<"$notes_left"
-  notes_left="📝 ${nl_n} note file(s) without a commit, untouched for a day or more, the oldest ${nl_days} day(s): ${nl_list}. Their sessions have ended, and no commit of theirs will take them. Commit them as they are, on their own, before you write into them — \`git add -- <paths>\` and \`git-guard-prepare \"<subject>\" -- <paths>\`: the helper commits where the project grants it, and prints the line for the user where it does not."
+  notes_left="📝 ${nl_n} note file(s) without a commit, untouched for a day or more, the oldest ${nl_days} day(s): ${nl_list}. Their sessions have ended, and no commit of theirs will take them. Commit them as they are, on their own, before you write into them — \`git add -- <paths>\` and \`git-guard-prepare '<subject>' -- <paths>\` (\`command not found\`: its full path is in the [git-guard] reminder): the helper commits where the project grants it, and prints the line for the user where it does not."
 fi
 
 [ -z "$active" ] && [ "$non_canon_count" -eq 0 ] && [ -z "$parked_due" ] && [ -z "$alarms" ] && [ -z "$notes_left" ] && exit 0

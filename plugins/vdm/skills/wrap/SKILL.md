@@ -160,7 +160,8 @@ names the check: «продолжаем кристалл `<slug>`: сначал�
 Finish all writes first, then prepare one commit:
 
 - **With `vdm-git`:** run `git add <files>` and
-  `git-guard-prepare "<subject>" -- <files>`, then hand off the printed line —
+  `git-guard-prepare '<subject>' -- <files>` (`command not found`: its full path is
+  in the `[git-guard]` reminder), then hand off the printed line —
   or, where the project grants commit, read that it says `committed`.
 - **Without it:** list the files and let the user commit them.
 

@@ -148,6 +148,7 @@ echo "== a project that lets the assistant commit or push =="
 # shows every branch with no commit in any fixture.
 GP="$TMP/plugin"; cp -R "$REPO_ROOT/plugins/vdm-git" "$GP"
 G="$TMP/grant"; repo "$G" proactive
+git -C "$G" remote add origin https://example.com/x.git
 grant_says() {
   printf '#!/bin/bash\ncase "$1" in --grant) for w in %s; do echo "$w"; done ;; *) exit 1 ;; esac\n' "$1" \
     > "$GP/bin/git-guard-prepare"
@@ -168,8 +169,8 @@ says "RED: commit granted ⇒ the prep makes the commit, no line" "$out" "makes 
 says "…and push stays the user's" "$out" "Push stays with the user"
 # git-commit-privilege, Sidetrack #4: the reminder named the form without a list,
 # and that form committed what other sessions had staged.
-says "RED: …the prep named with its list" "$out" 'git-guard-prepare \"<subject>\" -- <files>'
-says_not_g "RED: …and never without one" "$out" 'git-guard-prepare \"<subject>\"`'
+says "RED: …the prep named with its list" "$out" "git-guard-prepare '<subject>' -- <files>"
+says_not_g "RED: …and never without one" "$out" "git-guard-prepare '<subject>'\`"
 says "RED: …a merge has its own move" "$out" "--whole-index"
 # notes-ride-unnamed-commit, DL #3: the next work commit takes only the paths it
 # names, so notes do not "ride with" it unless this session's commit names them.
@@ -205,7 +206,92 @@ out=$( cd "$G" && printf '{"session_id":"sess-w"}' | bash "$GP/scripts/git-guard
 json_ok "exit 5 ⇒ a JSON answer" "$out"
 says "RED: …naming the line void, retired now" "$out" "is void, retired just now"
 says "…with the helper's reason" "$out" "nothing left to commit"
+says "RED: …and naming the helper's path for a new prep" "$out" "$GP/bin/git-guard-prepare"
 says "RED: …and telling the assistant to stop repeating it" "$out" "stop repeating it"
+
+echo "== the helper's own path, for a session whose PATH lacks bin/ =="
+# docs/tasks/git-guard-helper-path-unmounted, DL #1: in four field cases the harness
+# had not put the plugin's bin/ on PATH, the first call ended in `command not found`,
+# and the session took another version from the cache. The path is the hook's own.
+# The directory's name holds what breaks JSON, a shell word, or both.
+OP="$TMP/pl ug's \"q\" \\ x"; cp -R "$REPO_ROOT/plugins/vdm-git" "$OP"
+text_of() { printf '%s' "$1" | python3 -c 'import json, sys; sys.stdout.write(json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"])' 2>/dev/null; }
+# call_in <text> — the call the text gives for a helper that is not found.
+call_in() { printf '%s' "$1" | python3 -c 'import re, sys; m = re.findall(r"`command not found`[^`]*`([^`]+)`", sys.stdin.read()); m = [c for c in m if "/bin/git-guard-prepare" in c]; sys.stdout.write(m[0] if m else "")'; }
+# path_case <label> <text> — named once, and it runs with no bin/ on PATH, in both shells.
+path_case() {
+  local call sh got n
+  call=$(call_in "$2")
+  if [ -z "$call" ]; then bad "RED: $1: the helper's path is named" "no call after \`command not found\`"; return; fi
+  ok "RED: $1: the helper's path is named"
+  n=$(printf '%s' "$2" | python3 -c 'import sys; print(sys.stdin.read().count("/bin/git-guard-prepare"))')
+  [ "$n" = 1 ] && ok "…once" || bad "…once" "named $n times"
+  for sh in bash zsh; do
+    command -v "$sh" >/dev/null 2>&1 || continue
+    got=$(env PATH=/usr/bin:/bin "$sh" -c "command -v git-guard-prepare; $call" 2>&1 </dev/null)
+    says "RED: …and runs in $sh with no bin/ on PATH" "$got" "Usage: git-guard-prepare"
+  done
+}
+real_says() { ( cd "$1" && printf '{"session_id":"%s"}' "$2" | bash "$OP/scripts/git-guard-reminder.sh" 2>/dev/null ); }
+N="$TMP/pathrepo"; repo "$N" proactive; put "$N" src/app.js
+out=$(real_says "$N" p1); json_ok "a path with a space, quotes and a backslash ⇒ still JSON" "$out"
+path_case "no grant" "$(text_of "$out")"
+says_not_g "RED: nothing is promised about PATH" "$out" "live on your PATH only"
+cp "$OP/bin/git-guard-prepare" "$TMP/real-helper"
+for g in commit push "commit push"; do
+  # The grant is stubbed, everything else is the real helper's.
+  printf '#!/bin/bash\n[ "${1:-}" = --grant ] && { printf "%%s\\n" %s; exit 0; }\nexec bash "%s" "$@"\n' "$g" "$TMP/real-helper" > "$OP/bin/git-guard-prepare"
+  out=$(real_says "$N" p2); json_ok "$g granted ⇒ still JSON" "$out"
+  path_case "$g granted" "$(text_of "$out")"
+done
+cp "$TMP/real-helper" "$OP/bin/git-guard-prepare"
+( cd "$N" && CLAUDE_CODE_SESSION_ID=p3 "$PREP" '[*] the block' >/dev/null 2>&1 )
+out=$(real_says "$N" p3)
+says "canary: a line is waiting" "$out" "still waiting to be run"
+json_ok "a waiting line ⇒ still JSON" "$out"
+path_case "a waiting line" "$(text_of "$out")"
+rm -f "$HOME/.local/state/vdm-git/p3/"*.txt
+out=$(real_says "$N" p3)
+says "canary: the line is lost" "$out" "is lost"
+path_case "a lost line" "$(text_of "$out")"
+
+echo "== the subject in single quotes =="
+# docs/tasks/git-guard-subject-quotes, DL #1: the shell runs `…` and expands $… in
+# double quotes before the helper sees the subject, and the example taught them.
+for g in "" commit push "commit push"; do
+  t=$(text_of "$(grant_says "$g")")
+  says "RED: '${g:-no grant}': the example is in single quotes" "$t" "git-guard-prepare '<subject>' -- <files>"
+  says_not_g "RED: …never in double ones" "$t" 'git-guard-prepare "'
+  says "RED: …and an apostrophe or a command in backquotes goes on stdin" "$t" "git-guard-prepare - -- <files> <<'EOF'"
+done
+# Every text of the plugins and the README, not the reminder alone: whichever is
+# read, its example is what gets copied.
+left=$(cd "$REPO_ROOT" && grep -rnE "git-guard-prepare( --[a-z-]+)* \\\\*\"|\\\\*\" *\\| *git-guard-prepare" plugins README.md --include='*.sh' --include='*.py' --include='*.md' --include='git-guard-prepare')
+if [ -z "$left" ]; then ok "RED: no example anywhere puts the subject in double quotes"
+else bad "RED: no example anywhere puts the subject in double quotes" "$(printf '%s\n' "$left" | cut -c1-110 | head -5)"; fi
+
+echo "== a repository with no remote: no push is offered =="
+# docs/tasks/git-guard-push-without-remote: the user was handed `git push` where
+# there is nowhere to push, twice.
+for g in "" commit push "commit push"; do
+  t=$(text_of "$(grant_says "$g")")
+  says_not_g "canary: '${g:-no grant}', a remote ⇒ nothing about its absence" "$t" "no remote"
+done
+says "a remote ⇒ the push line as it was" "$(text_of "$(grant_says commit)")" 'when the commits are in, hand them `git push`.'
+git -C "$G" remote remove origin
+for g in "" commit push "commit push"; do
+  out=$(grant_says "$g"); t=$(text_of "$out")
+  json_ok "'${g:-no grant}', no remote ⇒ still JSON" "$out"
+  says "RED: '${g:-no grant}', no remote ⇒ said, and no push is needed" "$t" "has no remote"
+  says "RED: …" "$t" "no push is needed"
+  says_not_g "RED: …no push for the user" "$t" 'hand them `git push`'
+  says_not_g "RED: …nor for the assistant" "$t" 'a plain `git push`'
+done
+# A `git remote` that fails says nothing about the remotes: the push line stays.
+mkdir -p "$TMP/badgit"; real_git=$(command -v git)
+printf '#!/bin/sh\n[ "$1" = remote ] && exit 3\nexec "%s" "$@"\n' "$real_git" > "$TMP/badgit/git"; chmod +x "$TMP/badgit/git"
+says_not_g "a git remote that fails ⇒ no word about its absence" "$(PATH="$TMP/badgit:$PATH" grant_says commit)" "no remote"
+git -C "$G" remote add origin https://example.com/x.git
 
 printf '\ngit-guard-reminder: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

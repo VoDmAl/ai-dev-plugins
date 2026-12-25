@@ -301,7 +301,8 @@ eq "silent stays silent" "$(remind)" ""
 
 echo "== without copies: not one process more =="
 # Every external command of the reminder and the helper goes through a shim that
-# counts it. The numbers are those of vdm-git 2.37.2, before this check.
+# counts it. The numbers are those of vdm-git 2.37.2, before this check, less the
+# `dirname` calls the reminder stopped making in 2.41.0: 4 with a line waiting, 3 without.
 SHIMS="$TMP/shims"; mkdir -p "$SHIMS"; COUNT="$TMP/launches"
 for c in git find grep sed awk cat cut tr head sort date basename dirname jq python3 uname ls wc paste xargs mkdir mv rm touch stat; do
   real=$(PATH="${PATH#"$NAMES:"}" type -aP "$c" | grep -v /rm-guard/ | head -n 1); [ -n "$real" ] || continue
@@ -311,11 +312,11 @@ launches() { : > "$COUNT"; PATH="$SHIMS:$PATH" remind "$1" >/dev/null; grep -c .
 fresh count; printf 'mine\n' > a.txt; prepare "[*] mine" a.txt
 n_wait=$(launches mine); n_wait_git=$(grep -c '^git$' "$COUNT")
 eq "a line waiting: git launches" "$n_wait_git" "${EXPECT_WAIT_GIT:-6}"
-eq "a line waiting: all launches" "$n_wait" "${EXPECT_WAIT:-25}"
+eq "a line waiting: all launches" "$n_wait" "${EXPECT_WAIT:-21}"
 fresh count-clean
 n_clean=$(launches mine); n_clean_git=$(grep -c '^git$' "$COUNT")
 eq "a clean tree, no line: git launches" "$n_clean_git" "${EXPECT_CLEAN_GIT:-3}"
-eq "a clean tree, no line: all launches" "$n_clean" "${EXPECT_CLEAN:-13}"
+eq "a clean tree, no line: all launches" "$n_clean" "${EXPECT_CLEAN:-10}"
 
 }
 

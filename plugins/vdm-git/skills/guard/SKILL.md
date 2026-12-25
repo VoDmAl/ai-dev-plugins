@@ -129,14 +129,14 @@ user's word, never inferred: `git-guard.assistant` in `.claude/vdm-plugins.json`
 - **The grant changes only by the user's run.** Write the key when the user asks for it, then prepare the commit
   as usual: a commit whose index changes vdm-plugins.json at all — `.claude/` or `.qwen/`, any key — is always
   handed off as a line, even where commit is granted. The grant takes effect once the user runs that line.
-- **Commit, granted:** stage the block and run `git-guard-prepare "<subject>" -- <files>`. The helper builds the
+- **Commit, granted:** stage the block and run `git-guard-prepare '<subject>' -- <files>`. The helper builds the
   same line, with every check in it, runs it itself, prints `committed <sha> <subject>`, the commit's paths and git's
   output, and leaves no line to hand off. **The list is required.** The index is shared by every session of the work
   tree and does not say who staged what; without a list the prep committed the neighbours' files too (three commits in
   one project, 2026-11-23 and 11-24). So it refuses and shows what is staged. Name what this session staged, never the
   whole list copied; a path you do not know stays out and stays staged. A path untracked with `git rm --cached` is
   named like any other. A merge or a cherry-pick takes the whole index, and says so: read what is staged, then
-  `git-guard-prepare --whole-index "<subject>"`. A raw `git commit` stays blocked: the hook sends it back to the prep. If the commit fails (a hook, a
+  `git-guard-prepare --whole-index '<subject>'`. A raw `git commit` stays blocked: the hook sends it back to the prep. If the commit fails (a hook, a
   check), the helper prints why, retires the line and exits 1: fix it and prepare again. If it says `committed …
   ⚠ without <path>`, the commit is right and that path equals HEAD: go on, and look for the edit if you meant one. If it prints SWEPT IN or
   NOT COMMITTED, stop, show the user `git show --stat`, and make no commit of your own in this session until they
@@ -155,6 +155,9 @@ user's word, never inferred: `git-guard.assistant` in `.claude/vdm-plugins.json`
   repository (`git config remote.x.mirror true && git push`). Refused too: `git -C` in front, a push inside
   `bash -c` or `$( )`, `GIT_DIR` / `GIT_WORK_TREE` / `GIT_CONFIG_*` in the environment, and any push from a
   repository whose config sets `remote.<x>.mirror` or a `+` push refspec — there even a plain push forces. Push once the commits of the block are in, and not for notes alone into a branch under review.
+- **No remote, no push.** Where `git remote` is empty the commits stay local: do not push, and hand the user no
+  `git push`. The reminder says so there. A branch with no upstream is another matter: git's own answer names the
+  command (`git push --set-upstream <remote> <branch>`), and a granted push may carry it.
 - **Not over `ssh`.** The grant is read from the repository of the session, and the hook cannot see the one on the
   other machine. So `ssh <host> 'git commit …'` and `ssh <host> 'git push'` are refused with or without a grant, and so
   is a short call run there. Commit and push from the machine the session runs on; if the repository is not on it, hand
@@ -170,7 +173,7 @@ When the assistant has finished work that warrants a commit — implementation d
 
 **Notes alone are no commit.** The assistant's own working record — a crystal's files (the workitem, its `references/`) and its memory in `.claude/memory/` — is on disk the moment it is written, and the next session reads it from there. It rides with a commit of this session that carries work and that you can name, or with the session's last one (`/vdm:wrap` → one commit, at the end). Another session's commit does not take it: a commit takes only the paths it names. A line of notes alone is prepared only when the user asks for it. The `UserPromptSubmit` reminder knows the difference: on a tree where only notes changed it says nothing. A long-lived doc — `docs/llm/`, a synthesis document — is not a note: it is part of the work it documents.
 
-**Where commit is granted, the session's last commit is yours to make.** Notes this session wrote that no commit of it carried go alone before it ends — an intercom session's before `close`, which names them and the call (`git add -- <paths>` and `git-guard-prepare "<subject>" -- <paths>`). **A note someone left without a commit is committed as it is, first.** The session start names notes untouched for a day with no commit: their sessions have ended, and no commit of theirs will come. Commit them apart, as they are, before you write into them — the helper commits where the project grants it, and prints the line for the user where it does not. Field case (the machines agent, 2026-12-17): 142 lines in two crystals waited up to 20 days, left by ten sessions, nine of them intercom sessions that ended with «the main session will commit»; three later sessions committed their own work and left their new lines in those files beside the others'.
+**Where commit is granted, the session's last commit is yours to make.** Notes this session wrote that no commit of it carried go alone before it ends — an intercom session's before `close`, which names them and the call (`git add -- <paths>` and `git-guard-prepare '<subject>' -- <paths>`). **A note someone left without a commit is committed as it is, first.** The session start names notes untouched for a day with no commit: their sessions have ended, and no commit of theirs will come. Commit them apart, as they are, before you write into them — the helper commits where the project grants it, and prints the line for the user where it does not. Field case (the machines agent, 2026-12-17): 142 lines in two crystals waited up to 20 days, left by ten sessions, nine of them intercom sessions that ended with «the main session will commit»; three later sessions committed their own work and left their new lines in those files beside the others'.
 
 **A push is the user's, and never for notes alone** — unless the project grants push (see above). The hand-off is a commit line; offering `git push` beside it is a second proposal. Every push to the branch of an open merge request reruns its pipeline and shows the reviewer one more commit, so notes alone are never pushed there except at the user's word. Field case (a project, 2026-10-22): a crystal in the branch of a merge request under review took three of its four commits, each pushed on its own; the owner asked why so many commits and pushes.
 
@@ -180,26 +183,30 @@ When the assistant has finished work that warrants a commit — implementation d
 
 2. **Compose the subject** in the project's commit format. The PreToolUse hook would emit format rules if `git commit` were attempted directly — prefer that source. Otherwise infer from session context: a `## Commit Message Format` section in the project's AI-context file (CLAUDE.md, QWEN.md, AGENTS.md, GEMINI.md — whichever harness the project uses), or in `CONTRIBUTING.md` / `README.md`; failing those, `commitlint*`, `.gitmessage*`, or recent `git log` patterns. **Match the local style: if recent commits are subject-only single-line, do not write a body** — the body, if any, belongs in `PROJECT_CHANGELOG.md` or equivalent. Only fall through to the [default table](#default-fallback-table-when-nothing-else-detected) when nothing else is detected.
 
-3. **Write the message via the helper.** The plugin ships `git-guard-prepare` on the PATH:
+3. **Write the message via the helper.** The harness puts the plugin's `git-guard-prepare` on your PATH; where it did not, see [`command not found`](#command-not-found):
 
-       git-guard-prepare "[+] Add foo helper" -- <files>
+       git-guard-prepare '[+] Add foo helper' -- <files>
+
+   **The subject stands in single quotes.** In double ones the shell runs what is in backquotes and expands `$…` before the helper sees the subject: `"… $20"` arrives as `… ` or `… 0`, and nothing tells the helper. A subject with an apostrophe goes on stdin, and so does one that names a git command in backquotes, which the hook stops even in single quotes:
+
+       git-guard-prepare - -- <files> <<'EOF'
+       [-] guard: don't stop at `git commit` in a subject
+       EOF
 
    Name the files this session staged. Without a list the line takes the whole index as it is, with whatever a
    neighbour staged or a sync tool brought from the other machine; the paths then stand in the line, and nobody reads
    them if the output is cut. **Every path named has to have something to commit.** One that equals HEAD is refused by
    name, and nothing is prepared or committed: if you did change it, the edit is not on disk, so look before you go on;
    otherwise drop it from the list. A deletion, a rename, a mode and a new file are changes; a directory is refused
-   when nothing under it changed. A merge's list is not asked. Where the project grants commit, the list is required: `git-guard-prepare "<subject>" -- <files>` (see [A project that grants commit or push](#a-project-that-grants-commit-or-push)).
+   when nothing under it changed. A merge's list is not asked. Where the project grants commit, the list is required: `git-guard-prepare '<subject>' -- <files>` (see [A project that grants commit or push](#a-project-that-grants-commit-or-push)).
 
    It writes the message to a per-prep file under `${XDG_STATE_HOME:-~/.local/state}/vdm-git` (see [Where the files live](#where-the-files-live)) and prints a single-line `git commit -F <path> -- <paths>` command on stdout, followed by its short call as a second line, a shell comment: `# short call: sh <script>` (see [The short call](#the-short-call)). The line runs in a subshell that first changes into the directory its paths are named from (`( cd '<dir>' || exit 1; … )`), so it commits where it was prepared from whatever directory it is run, and leaves the user's shell where it stood. Inside, it opens with a check that its message file still exists (`[ -f <path> ] || { echo …; false; } &&`) and then, in the pathspec forms, a check that the listed paths still match the index (`{ git --no-pager … diff --stat --exit-code -- <paths> >&2 || …; } &&`). Capture it and hand it off **verbatim** — the explicit pathspec is the point (see [Why the pathspec](#why-the-pathspec-is-not-optional)), the first check is what stops a dead line before any hook runs (see [A line that is still waiting](#a-line-that-is-still-waiting)), and the second stops an edit nobody staged; a third stops what someone else staged since (see [A file someone else staged](#a-file-someone-else-staged-is-not-yours-to-edit)).
 
-   For a multi-line message (subject + body), pipe via `-`:
-
-       printf '%s\n\n%s\n' "[+] Add foo helper" "Why: needed for X." | git-guard-prepare -
+   A message with a body goes the same way: the subject, an empty line, the body.
 
    **One line per finished block.** Don't prepare while the user is still discussing the work or busy with a step of their own — a letter to send, a reply to wait for. A line handed off stands: edits to the paths it names ride with it once you `git add` them, new files go with the next commit. While it waits, the helper refuses to prepare again and deletes nothing (see [A line that is still waiting](#a-line-that-is-still-waiting)); then hand off nothing new.
 
-   **Superseding kills the earlier line — yours, not a neighbour's.** `git-guard-prepare --supersede "<subject>"` is for a line the user reported failed, or a block that changed in substance. It deletes the earlier line's message file, so that command fails instead of committing a message that has since been revised (see [Superseding a prepared line](#superseding-a-prepared-line)). The helper then reports `a prepared command for this branch was never run`; say so on hand-off: the user still has the dead line in their scrollback.
+   **Superseding kills the earlier line — yours, not a neighbour's.** `git-guard-prepare --supersede '<subject>'` is for a line the user reported failed, or a block that changed in substance. It deletes the earlier line's message file, so that command fails instead of committing a message that has since been revised (see [Superseding a prepared line](#superseding-a-prepared-line)). The helper then reports `a prepared command for this branch was never run`; say so on hand-off: the user still has the dead line in their scrollback.
 
    **To look again, `--check` — never `--supersede`.** `git-guard-prepare --check [-- <path>...]` runs the checks a prep makes and prints what a prep prints — the documents left behind in full, with no `+N more` — but writes nothing and leaves a waiting line as handed off; the exit is the prep's (0, or 1 where it would refuse). Without paths it checks the waiting line's, or the index when none waits. Field case (the machines agent, 2026-10-25): it re-ran `--supersede` with a dummy message to see the warnings again, prepared a line «x» and killed the one the owner held.
 
@@ -384,7 +391,7 @@ made on the tip that has just moved: prepare it again with `--supersede`.
 
 **Committing a subset.** When you want fewer paths than are staged, name them:
 
-    git-guard-prepare "[+] Add foo helper" -- src/foo.ts
+    git-guard-prepare '[+] Add foo helper' -- src/foo.ts
 
 Without an explicit list the helper snapshots the index with
 `git diff --cached --name-only -z --no-renames`. `--no-renames` is load-bearing:
@@ -552,7 +559,7 @@ you:
   (pre-commit refused it — nothing on disk tells the helper that, the
   conversation does), or the block changed in substance (the message is no
   longer true, a file joins it, the user sent corrections). Then
-  `git-guard-prepare --supersede "<subject>" [-- <path>...]`, and say the earlier
+  `git-guard-prepare --supersede '<subject>' [-- <path>...]`, and say the earlier
   line is void.
 - **Look without replacing it:** `git-guard-prepare --check` runs the prep's
   checks on the waiting line's paths and writes nothing.
@@ -709,38 +716,23 @@ Commits handed off as anything other than `git commit -F <path> -- <paths>` invi
 
 Always emit `git commit -F <path> -- <paths>` exactly as `git-guard-prepare` printed it, presented as inline code (single backticks).
 
-### Manual fallback
+### `command not found`
 
-If `git-guard-prepare` is not on the PATH (older install / alternate harness), reproduce its convention manually:
+In some sessions the harness has not put the plugin's `bin/` on the PATH (four field cases, 2026-11-01 … 11-23). The
+helper is there all the same, in the version this session runs:
 
-    repo=$(basename "$(git rev-parse --show-toplevel)")
-    branch=$(git symbolic-ref --short HEAD 2>/dev/null \
-      | sed -e 's|[^A-Za-z0-9_-]|-|g' -e 's|-\{2,\}|-|g' -e 's|^-||' -e 's|-$||')
-    state="${XDG_STATE_HOME:-$HOME/.local/state}/vdm-git"; mkdir -p -m 700 "$state"
-    base="$state/${repo}-${branch:-detached}-commit"
-    rm -f "$base"*.txt "$base"*.paths      # any earlier line is superseded — kill it
-    path="${base}-$(date +%s)-$$.txt"      # a name that is never issued twice
+    "${CLAUDE_PLUGIN_ROOT}/bin/git-guard-prepare" '<subject>' -- <files>
 
-This is the per-branch scope: in parallel sessions on one branch it kills a
-neighbour's pending line too, so tell the user which line is current.
-
-Use the Write tool to put the message at `$path` (not a heredoc). Then build the
-pathspec yourself — the fallback owes the same guarantee as the helper:
-
-    git diff --cached --name-only -z --no-renames   # the paths to append after --
-    git diff --name-only -- <those paths>           # MUST be empty; abort if not
-
-Hand off `git commit -F $path -- '<path>' '<path>'` as inline code, single-quoting
-each path. If the second command prints anything, stop: the working tree differs
-from the index on those paths and a pathspec commit would discard what is staged.
-Reconcile with `git add` / `git checkout --` first.
+The reminder and every refusal of the hook that names the helper give this path too. Take it from there, never from a
+listing of the plugin cache: it holds several versions, and another one does not match the hooks of this session. Do
+not build the message file and the line by hand: a line made that way has none of the helper's checks.
 
 ### Edge cases
 
 - **Untracked files from other tickets**: list under "not staged (other tickets)" and exclude from `git add`. Never bundle multiple tickets into one commit unless the user explicitly asks.
 - **Detector output on the next prep**: read it before handing anything off. It means the previous commit is not what was prepared.
 - **Multiple commits in one session**: each prep gets its own message file, never a name already issued, and **deletes the previous prep's files** of this session — a superseded line fails instead of committing a stale message (see [Superseding a prepared line](#superseding-a-prepared-line)). The `.paths` and `.meta` companions always share the message file's stem, so two preps cannot cross their pairs. What this costs you: prepare one commit per turn and wait, because the second prep kills the first line whether or not the user has run it.
-- **Batch commits (multiple separate commits queued from one task)**: prepare each commit *sequentially in your own turn* — `git add <files>` → `git-guard-prepare "<subject>"` → present message preview + `git commit -F <path> -- <paths>` line → wait for the user. Do **not** bundle the sequence into a numbered shell script for the user (`git add ...` / `git-guard-prepare ...` / `# commit` lines stacked together) — `git-guard-prepare` is an assistant-PATH helper, the user's shell does not see it. Only the per-commit `git commit -F <path> -- <paths>` line crosses to the user's shell.
+- **Batch commits (multiple separate commits queued from one task)**: prepare each commit *sequentially in your own turn* — `git add <files>` → `git-guard-prepare '<subject>'` → present message preview + `git commit -F <path> -- <paths>` line → wait for the user. Do **not** bundle the sequence into a numbered shell script for the user (`git add ...` / `git-guard-prepare ...` / `# commit` lines stacked together) — `git-guard-prepare` is an assistant-PATH helper, the user's shell does not see it. Only the per-commit `git commit -F <path> -- <paths>` line crosses to the user's shell.
 - **No type-check available locally** (corepack/yarn not set up, missing deps): take the cheapest verification path (linter, single-file `tsc`, one test file) and report what couldn't be verified, rather than skipping verification silently.
 - **Pre-commit hook fails after the user runs your command**: do not retry blindly and do not suggest `--no-verify`. Investigate, fix, re-stage, prepare a fresh message file, hand off again.
 - **User explicitly says "commit"**: same flow. Don't announce the gate; don't bypass it. Prepare the file, hand off the command.
@@ -859,7 +851,7 @@ Safety Checks:
 
 ### Phase 3: User Decision
 
-Prepare the message via `git-guard-prepare "<subject>"` and present the `git commit -F <path> -- <paths>` line as inline code (see [Auto-prep workflow](#auto-prep-workflow)). Surface anything unexpected in the diff so the user can decide whether to run it, adjust the wording, or abort.
+Prepare the message via `git-guard-prepare '<subject>'` and present the `git commit -F <path> -- <paths>` line as inline code (see [Auto-prep workflow](#auto-prep-workflow)). Surface anything unexpected in the diff so the user can decide whether to run it, adjust the wording, or abort.
 
 ## Crystal pre-commit backup
 
@@ -1044,7 +1036,7 @@ on. A gate is wired when the chain resolves, never when its file exists.
 
 ## Configuration
 
-Helper: `git-guard-prepare` (on PATH via the plugin's `bin/` directory).
+Helper: `git-guard-prepare`, `${CLAUDE_PLUGIN_ROOT}/bin/git-guard-prepare` — on the PATH where the harness put the plugin's `bin/` there.
 Block hook: `${CLAUDE_PLUGIN_ROOT}/scripts/git-guard-hook.sh` — a thin wrapper that
 keeps the guard fail-closed (a missing or crashing `python3` blocks a commit-shaped
 command instead of letting it through silently); the guard itself, including

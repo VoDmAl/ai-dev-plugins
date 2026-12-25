@@ -369,6 +369,7 @@ touch -t "$(date -v-3d +%Y%m%d%H%M 2>/dev/null || date -d '3 days ago' +%Y%m%d%H
   "$N/docs/tasks/old-one/workitem.md" "$N/.claude/memory/lesson.md" "$N/src/old.js"
 ctx="$(hydrate "$N" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null)"
 says "RED: notes three days old with no commit ⇒ named at the start" "$ctx" "2 note file(s) without a commit"
+says "RED: …the prep's subject in single quotes, and where its path is when the shell has no such command" "$ctx" "git-guard-prepare '<subject>' -- <paths>\` (\`command not found\`: its full path is in the [git-guard] reminder)"
 says "RED: …with the age of the oldest" "$ctx" "the oldest 3 day(s)"
 says "…the crystal file and the memory, by path" "$ctx" "docs/tasks/old-one/workitem.md"
 says "…with the remedy: commit them as they are, on their own" "$ctx" "Commit them as they are, on their own"

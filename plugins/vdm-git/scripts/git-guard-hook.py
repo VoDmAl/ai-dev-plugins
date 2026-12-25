@@ -13,6 +13,7 @@ Part of vdm-git:guard skill.
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -26,6 +27,12 @@ BLOCKED_OPERATIONS = [
     ("commit", "git commit", "modifies history"),
     ("push",   "git push",   "affects remote"),
 ]
+
+# The helper of this version. Every refusal that names it gives this path too: in some
+# sessions the harness has not put the plugin's bin/ on PATH, and the hook cannot see
+# that PATH (docs/tasks/git-guard-helper-path-unmounted, DL #1).
+HELPER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "git-guard-prepare")
+HELPER_AT = f"If the shell answers `command not found`, the helper is: {shlex.quote(HELPER)}"
 
 # Every harness tool whose `command` is handed to a shell. Monitor runs its
 # command "in the same shell environment as Bash", so a commit sent there is the
@@ -447,7 +454,21 @@ def get_changed_files(repo_root):
     return {"staged": staged, "unstaged": unstaged}
 
 
-def build_block_message(op_name, reason, command):
+def _push_nowhere(command, cwd):
+    """Is this a plain `git push`, alone in its call, in a repository with no remote?
+    A URL, a path, `--repo=…` or a `cd` before it leaves the question open
+    (docs/tasks/git-guard-push-without-remote, DL #4)."""
+    try:
+        commands = simple_commands(command)
+    except ValueError:
+        return False
+    return (len(commands) == 1 and commands[0][:2] == ["git", "push"]
+            and all(a in _PUSH_LONG_OK or a[:1] == "-" and set(a[1:]) <= _PUSH_SHORT_OK for a in commands[0][2:])
+            and run_git(["rev-parse", "--is-inside-work-tree"], cwd=cwd) == "true"
+            and not run_git(["remote"], cwd=cwd))
+
+
+def build_block_message(op_name, reason, command, cwd=None):
     """Compose the stderr message printed when a blocked command is intercepted."""
     repo_root = find_repo_root()
     is_commit = op_name == "git commit"
@@ -464,6 +485,12 @@ def build_block_message(op_name, reason, command):
             "Switch to the prep-and-hand-off workflow below — do not retry the",
             "command and do not announce that git-guard is blocking. The user",
             "knows; saying it is noise.",
+            "",
+        ])
+    elif _push_nowhere(command, cwd):
+        lines.extend([
+            "This repository has no remote: its commits stay local, and no push is needed.",
+            "Hand the user nothing, and do not announce that git-guard is blocking.",
             "",
         ])
     else:
@@ -528,11 +555,12 @@ def build_block_message(op_name, reason, command):
         )
         lines.append("")
         lines.append(
-            "  3. Write the message via the helper (on PATH from the plugin's"
+            "  3. Write the message via the helper, the subject in single quotes:"
         )
-        lines.append("     bin/ directory):")
         lines.append("")
-        lines.append('       git-guard-prepare "<subject>" -- <file1> <file2> ...')
+        lines.append("       git-guard-prepare '<subject>' -- <file1> <file2> ...")
+        lines.append("")
+        lines.append(f"     {HELPER_AT}")
         lines.append("")
         lines.append(
             "     It writes a per-prep message file under ~/.local/state/vdm-git and"
@@ -585,12 +613,11 @@ def build_block_message(op_name, reason, command):
         lines.append("     it; the refusal is preventing a wrong commit.")
         lines.append("")
         lines.append(
-            "     Multi-line subject + body? Pipe via `-`:"
+            "     A body, an apostrophe or a git command in the subject? On stdin:"
         )
-        lines.append(
-            "       printf '%s\\n\\n%s\\n' \"<subject>\" \"<body>\" | "
-            "git-guard-prepare - -- <file1> <file2> ..."
-        )
+        lines.append("       git-guard-prepare - -- <file1> <file2> ... <<'EOF'")
+        lines.append("       <subject>")
+        lines.append("       EOF")
         lines.append("")
         lines.append(
             "  4. Hand off to the user. Your message should contain:"
@@ -662,7 +689,6 @@ def build_block_message(op_name, reason, command):
 # --grant; docs/tasks/git-commit-privilege, DL #2, #3). A raw `git commit` stays
 # blocked even then: the commit goes through the prep, whose checks are the
 # point. A push under the grant goes through when it is a plain one.
-HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "git-guard-prepare")
 GRANT_WORDS = ("commit", "push")
 
 
@@ -797,10 +823,12 @@ def build_commit_granted(command):
         "Stage the block and run the prep; it runs its checks and commits itself, and there is",
         "no line to hand off:",
         "",
-        "    git add <files> && git-guard-prepare \"<subject>\" -- <files>",
+        "    git add <files> && git-guard-prepare '<subject>' -- <files>",
+        "",
+        HELPER_AT,
         "",
         "Name your own files: the index is shared, and what another session staged stays there.",
-        "A merge or a cherry-pick takes the whole index: git-guard-prepare --whole-index \"<subject>\".",
+        "A merge or a cherry-pick takes the whole index: git-guard-prepare --whole-index '<subject>'.",
         "",
         "Do not retry `git commit`, and never with --no-verify.",
         "",
@@ -819,7 +847,9 @@ def build_short_refusal(granted, command):
         "left waiting when the prep was cut short — its output piped into `head` ends it before the",
         "commit. Run it again, whole, with no pipe after it:",
         "",
-        "    git-guard-prepare --supersede \"<subject>\" -- <paths>",
+        "    git-guard-prepare --supersede '<subject>' -- <paths>",
+        "",
+        HELPER_AT,
         "",
         "If it says the commit changes the grant, the line is the user's to run: hand it off.",
     ] if granted else [
@@ -851,7 +881,7 @@ def build_ssh_refusal(op_name, where, command):
     """For a commit or a push on another machine. The grant and the project's
     commit format were read from this session's repository, so neither is offered
     for that one (docs/tasks/bash-kill-guard, DL #5)."""
-    here = ("stage the files and run `git-guard-prepare \"<subject>\" -- <files>` in this machine's clone"
+    here = ("stage the files and run `git-guard-prepare '<subject>' -- <files>` in this machine's clone"
             if op_name == "git commit" else
             "push from this machine's clone, as you would without ssh")
     return "\n".join([
@@ -866,6 +896,7 @@ def build_ssh_refusal(op_name, where, command):
         "If the repository is not on this machine, hand the user the command to run themselves,",
         "and name the machine it is for.",
         "",
+        *([HELPER_AT, ""] if op_name == "git commit" else []),
         "A project's grant (`git-guard.assistant`) does not reach another machine: it is read",
         "from the repository of this session, and the one over there cannot be seen from here.",
         "",
@@ -883,6 +914,23 @@ def unread_note(op):
         f"deep a nesting), so it was stopped by what it names: `git {op}`, or a short call. If that is only",
         "text — a message, a letter, a note — write the text to a file and pass the file, so the",
         "command does not carry the words; or close the quote.",
+        "",
+    ])
+
+
+def subject_note(command, op):
+    """The way out when the words stand in a commit's subject. In single quotes they are
+    text to the shell, but the helper is not among the commands the reader trusts with
+    such text: under a grant it makes the commit, and one more name on that list is one
+    more door (docs/tasks/git-guard-subject-quotes, DL #2). On stdin they pass."""
+    if "git-guard-prepare" not in command:
+        return ""
+    return "\n".join([
+        f"If `git {op}` is only text in the commit's subject, pass the subject on stdin:",
+        "",
+        "    git-guard-prepare - -- <files> <<'EOF'",
+        "    <subject>",
+        "    EOF",
         "",
     ])
 
@@ -914,6 +962,7 @@ def main():
         if not wheres:
             continue
         note = unread_note(op_subcommand) if ("unread", op_subcommand) in seen else ""
+        note += subject_note(command, op_subcommand)
         if any(wheres):
             print(build_ssh_refusal(op_name, max(wheres), command) + note, file=sys.stderr)
             sys.exit(2)
@@ -931,7 +980,7 @@ def main():
         if op_subcommand == "commit" and "commit" in grant:
             print(build_commit_granted(command) + note, file=sys.stderr)
             sys.exit(2)
-        print(build_block_message(op_name, reason, command) + note, file=sys.stderr)
+        print(build_block_message(op_name, reason, command, cwd) + note, file=sys.stderr)
         sys.exit(2)
 
     sys.exit(0)

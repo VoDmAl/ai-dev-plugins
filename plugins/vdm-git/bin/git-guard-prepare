@@ -6,17 +6,17 @@
 # Claude Code / Qwen Code harnesses add to PATH automatically.
 #
 # Usage:
-#   git-guard-prepare "<commit message>"
-#   git-guard-prepare "<commit message>" -- <path>...
-#   echo "<message>" | git-guard-prepare -
-#   echo "<message>" | git-guard-prepare - -- <path>...
+#   git-guard-prepare '<commit message>'
+#   git-guard-prepare '<commit message>' -- <path>...
+#   git-guard-prepare - [-- <path>...] <<'EOF'
+#                                            # the message on stdin: a body, an apostrophe
 #   git-guard-prepare --verify-last          # audit the previous prep only
-#   git-guard-prepare --supersede "<commit message>" [-- <path>...]
+#   git-guard-prepare --supersede '<commit message>' [-- <path>...]
 #                                            # replace a line still waiting
-#   git-guard-prepare --whole-index "<commit message>"
+#   git-guard-prepare --whole-index '<commit message>'
 #                                            # a merge or cherry-pick, where the assistant commits
 #   git-guard-prepare --pending              # the waiting line's short call
-#   git-guard-prepare --check ["<message>"] [-- <path>...]
+#   git-guard-prepare --check ['<message>'] [-- <path>...]
 #                                            # the prep's checks for a look only
 #   <answer> | git-guard-prepare --check-handoff
 #                                            # does the answer name only the waiting line?
@@ -1445,13 +1445,13 @@ list_some() {
 
 usage() {
   cat >&2 <<'USAGE'
-Usage: git-guard-prepare "<commit message>" [-- <path>...]
-       echo "<message>" | git-guard-prepare - [-- <path>...]
-       git-guard-prepare --supersede "<commit message>" [-- <path>...]
-       git-guard-prepare --whole-index "<commit message>"
+Usage: git-guard-prepare '<commit message>' [-- <path>...]
+       git-guard-prepare - [-- <path>...] <<'EOF'
+       git-guard-prepare --supersede '<commit message>' [-- <path>...]
+       git-guard-prepare --whole-index '<commit message>'
        git-guard-prepare --verify-last
        git-guard-prepare --pending
-       git-guard-prepare --check ["<commit message>"] [-- <path>...]
+       git-guard-prepare --check ['<commit message>'] [-- <path>...]
        <answer> | git-guard-prepare --check-handoff
        git-guard-prepare --grant
        git-guard-prepare --ref-copies
@@ -1992,7 +1992,7 @@ if [ "$supersede" -eq 0 ]; then
       echo
       echo "  Prepare again only if the user reported that line failed, or the block changed in"
       echo "  substance — its message is no longer true, or a file joins it:"
-      echo "      git-guard-prepare --supersede \"<message>\" [-- <path>...]"
+      echo "      git-guard-prepare --supersede '<message>' [-- <path>...]"
       echo "  The earlier line then dies; say so when you hand off the new one."
     } >&2
     exit 1
@@ -2024,7 +2024,7 @@ fi
 if [ "$whole_asked" -eq 1 ] && [ -z "$in_progress" ]; then
   {
     echo "git-guard-prepare: --whole-index is for a merge or a cherry-pick, and no merge or cherry-pick is in progress."
-    echo "                   Name the paths: git-guard-prepare \"<subject>\" -- <path>..."
+    echo "                   Name the paths: git-guard-prepare '<subject>' -- <path>..."
   } >&2
   exit 1
 fi
@@ -2069,7 +2069,7 @@ fi
 
 if [ ${#paths[@]} -eq 0 ]; then
   echo "git-guard-prepare: nothing staged — run 'git add <file>...' first," >&2
-  echo "                   or pass an explicit list: git-guard-prepare \"<msg>\" -- <path>..." >&2
+  echo "                   or pass an explicit list: git-guard-prepare '<msg>' -- <path>..." >&2
   exit 1
 fi
 
@@ -2089,11 +2089,11 @@ if [ "$assist" -eq 1 ] && [ ${#explicit_paths[@]} -eq 0 ] && [ -z "$check_stem" 
     if [ -n "$in_progress" ]; then
       echo "  Is there something here that is neither the $in_progress's nor yours? Another session staged it:"
       echo "  sort that out first. Otherwise commit it all:"
-      echo "      git-guard-prepare --whole-index \"<subject>\""
+      echo "      git-guard-prepare --whole-index '<subject>'"
     else
       echo "  Name what THIS session staged — do not copy this list. A path you do not know is another"
       echo "  session's: leave it out, it stays staged. A file untracked with \`git rm --cached\` is named too."
-      echo "      git-guard-prepare \"<subject>\" -- <path>..."
+      echo "      git-guard-prepare '<subject>' -- <path>..."
     fi
   } >&2
   exit 1
@@ -2218,7 +2218,7 @@ if [ ${#divergent[@]} -gt 0 ]; then
     echo "    git checkout -- <path>   # discard it and keep what is staged"
     echo
     echo "  Or name exactly what to commit:"
-    echo "    git-guard-prepare \"<msg>\" -- <path>..."
+    echo "    git-guard-prepare '<msg>' -- <path>..."
   } >&2
   exit 1
 fi
@@ -2302,8 +2302,8 @@ if [ ${#untracked[@]} -gt 0 ] || [ -n "$in_progress" ]; then
       for p in "${others[@]}"; do echo "                     $p"; done
       echo
       echo "  If they are part of this $in_progress, prepare without a list:"
-      if [ "$assist" -eq 1 ]; then echo "    git-guard-prepare --whole-index \"<subject>\""
-      else echo "    git-guard-prepare \"<msg>\""; fi
+      if [ "$assist" -eq 1 ]; then echo "    git-guard-prepare --whole-index '<subject>'"
+      else echo "    git-guard-prepare '<msg>'"; fi
       echo "  If they belong to someone else, the $in_progress commit would take them: sort that out first."
     } >&2
     exit 1
@@ -2323,7 +2323,7 @@ if [ ${#untracked[@]} -gt 0 ] || [ -n "$in_progress" ]; then
         echo "  If those are part of this commit, name them too."
       else
         echo "  If those are part of this commit, prepare without a list:"
-        echo "    git-guard-prepare \"<msg>\""
+        echo "    git-guard-prepare '<msg>'"
       fi
       echo "  If they belong to someone else, commit the untracking after theirs."
     } >&2

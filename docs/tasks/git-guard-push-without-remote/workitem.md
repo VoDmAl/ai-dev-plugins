@@ -5,7 +5,7 @@ description: "Строка про push в напоминании git-guard — �
 status: ready
 session-type: short-bug
 created: 2026-11-26
-last-updated: 2026-11-26
+last-updated: 2026-12-24
 ---
 
 # git-guard: не предлагать push в репозитории без remote
@@ -33,7 +33,7 @@ commit и push) не предлагает `git push` и прямо говори�
 
 ## Текущая модель
 
-Состояние на 2026-11-26. Код не начат. Где дефект, проверено чтением кода, вживую не воспроизведено.
+**Сделано 2026-12-24 (vdm-git 2.41.0):** DL #2–#4. Ниже — состояние до правки, на 2026-11-26. Где дефект, проверено чтением кода, вживую не воспроизведено.
 
 - Строка, которую получил ассистент, одна на весь плагин: `plugins/vdm-git/scripts/git-guard-reminder.sh`,
   ветка права на commit, переменная `push_text` (строка 166 на vdm-git 2.30.1). Соседняя строка 164 (право
@@ -60,6 +60,38 @@ commit и push) не предлагает `git push` и прямо говори�
 actions).
 **Implication:** кристалл в `ready`, письмо-ответ отправителю говорит, что принято и у кого мяч.
 
+### #2 / 2026-12-24 / Проверка — в напоминании, один `git remote`; пустой ответ верен, только если команда удалась
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** процессы посчитаны обёртками PATH: полный текст — 16 до, 13 после, из них `git` 2 → 3. На сообщении, где напоминание
+молчит или говорит о ждущей строке, `git remote` не запускается.
+**Context:** условие в напоминании или строка от `git-guard-prepare` после коммита.
+**Why:** о push говорит напоминание, там же и условие: строка helper'а не отменила бы сказанного раньше. Второе письмо о том же, 21.12,
+это и показало: память агента «push не давать» проиграла строке, которая приходит каждый раз.
+**Implication:** без remote все четыре ветки говорят «push не нужен»; с remote слова о push прежние. Упавший `git remote` — не «remote нет».
+
+### #3 / 2026-12-24 / Remote есть, upstream нет — не проверяем
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** транскрипты этой машины за 30 дней (1011 файлов): отказов «has no upstream branch» — 0, «No configured push destination» —
+2. У владельца включён `push.autoSetupRemote`.
+**Context:** Sidetrack #1: простой `git push` падает и там, где у ветки нет upstream.
+**Why:** remote — свойство репозитория, upstream — ветки, а ветку создают посреди хода, после напоминания: ответ устарел бы к моменту push. И
+git в этом отказе сам называет верную команду, а без remote ему назвать нечего.
+**Implication:** Sidetrack #1 закрыт; в `guard/SKILL.md` — строка об этом случае.
+
+### #4 / 2026-12-24 / Отказ хука на простой `git push` без remote тоже говорит «push не нужен»
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** `tests/git-guard-hook.test.sh`, раздел о push без remote.
+**Context:** отказ велел отдать команду владельцу — тот же дефект с другой стороны.
+**Why:** говорится, только когда это точно: один `git push` в вызове, без адреса, ключи из короткого перечня, папка сессии в репозитории. URL,
+`--repo=`, `cd` перед ним или второй push оставляют прежний текст.
+**Implication:** хук платит двумя вызовами git только на остановленном push.
+
 ## Sidetracks
 
 ### #1. Remote есть, upstream нет
@@ -69,18 +101,19 @@ actions).
 branch»), если не включён `push.autoSetupRemote`. Решить при правке: считать ли это тем же дефектом, и если
 да, проверять upstream (`git rev-parse --abbrev-ref @{u}`), а не только наличие remote.
 
-**Status:** open
+**Status:** resolved 2026-12-24 — не проверяем (DL #3)
 
 ## Next actions
 
-- [ ] Выбрать место проверки: условие в `git-guard-reminder.sh` (обе ветки права и замена в стандартном
+- [x] Выбрать место проверки: условие в `git-guard-reminder.sh` (обе ветки права и замена в стандартном
       тексте) или строка от `git-guard-prepare` после коммита. Записать выбор в Decision Log
-- [ ] Red-тесты в `tests/git-guard-reminder.test.sh`: репозиторий без remote — ни в одной ветке нет
+- [x] Red-тесты в `tests/git-guard-reminder.test.sh`: репозиторий без remote — ни в одной ветке нет
       «hand them `git push`» и «a plain `git push`»; с remote текст прежний
-- [ ] Sidetrack #1: решить, проверять ли upstream, а не только remote; решение — в Decision Log
-- [ ] Правка, бамп vdm-git, marketplace, запись в `PROJECT_CHANGELOG.md`
+- [x] Sidetrack #1: решить, проверять ли upstream, а не только remote; решение — в Decision Log
+- [x] Правка, бамп vdm-git, marketplace, запись в `PROJECT_CHANGELOG.md`
 - [ ] Итог агенту хранилища заметок: intercom reply git-guard-push-without-remote --done "<что сделано>"
       --link <коммит> --ball "<у кого мяч — что ⏰ дата>"
+- [ ] Итог на второе письмо, 21.12: `intercom reply git-guard-no-remote-push-2026-12-21`
 
 ## References
 

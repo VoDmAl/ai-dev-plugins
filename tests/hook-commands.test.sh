@@ -121,8 +121,10 @@ run_hook() {
       CLAUDE_CODE_SESSION_ID=t CLAUDE_PLUGIN_ROOT="$root" \
       /bin/sh -c "$c" >"$TMP/out" 2>"$TMP/err" )
   RC=$?
-  OUT=$(sed "s#$root#<ROOT>#g" "$TMP/out")
-  ERR=$(sed "s#$root#<ROOT>#g" "$TMP/err")
+  # A command named by a path under the root comes quoted where the root has a space:
+  # the same word to a shell, so the quotes are taken off before the comparison.
+  OUT=$(sed -e "s#$root#<ROOT>#g" -e "s#'\\(<ROOT>[^']*\\)'#\\1#g" "$TMP/out")
+  ERR=$(sed -e "s#$root#<ROOT>#g" -e "s#'\\(<ROOT>[^']*\\)'#\\1#g" "$TMP/err")
 }
 
 for p in "${plugins[@]}"; do
@@ -138,7 +140,7 @@ for p in "${plugins[@]}"; do
       for mode in text env; do
         run_hook "$SPACED/$p" "$cmd" "$mode" "$payload"
         if [ "$RC" = 126 ] || [ "$RC" = 127 ] ||
-           printf '%s' "$ERR" | grep -qE 'No such file or directory|is a directory|command not found'; then
+           printf '%s' "$ERR" | grep -qE 'No such file or directory|is a directory|: command not found'; then
           bad "$label [$mode] starts from a root with a space" \
               "exit $RC: $(printf '%s' "$ERR" | head -1)"
           continue

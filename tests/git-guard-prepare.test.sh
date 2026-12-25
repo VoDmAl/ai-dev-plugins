@@ -1957,7 +1957,7 @@ expect_exit "…exit 1" 1 "$rc"
 expect_eq "RED: …nothing committed" "$before" "$(git rev-parse HEAD)"
 expect_says "RED: …what is staged is shown" "$out" "theirs.txt"
 expect_says "RED: …with the word not to copy it whole" "$out" "not copy this list"
-expect_says "RED: …and the form with a list" "$out" 'git-guard-prepare "<subject>" -- <path>...'
+expect_says "RED: …and the form with a list" "$out" "git-guard-prepare '<subject>' -- <path>..."
 expect_eq "…the index is as it was" "a.txt theirs.txt " "$(staged_now)"
 out=$("$PREP" --check 2>&1); rc=$?
 expect_says "RED: --check without a list says the same" "$out" "name the paths to commit"
@@ -1979,9 +1979,9 @@ git switch -q "$trunk"; printf 'm\n' > main.txt; git add main.txt; git commit -q
 git merge -q --no-ff --no-commit side >/dev/null 2>&1
 out=$("$PREP" "[*] merge side" 2>&1); rc=$?
 expect_exit "a merge without a list under the grant → exit 1" 1 "$rc"
-expect_says "RED: …names the move for a merge" "$out" 'git-guard-prepare --whole-index "<subject>"'
+expect_says "RED: …names the move for a merge" "$out" "git-guard-prepare --whole-index '<subject>'"
 out=$("$PREP" "[*] merge side" -- main.txt 2>&1); rc=$?
-expect_says "RED: …and so does the refusal of a list that misses its paths" "$out" 'git-guard-prepare --whole-index "<subject>"'
+expect_says "RED: …and so does the refusal of a list that misses its paths" "$out" "git-guard-prepare --whole-index '<subject>'"
 out=$("$PREP" --whole-index "[*] merge side" -- side.txt 2>&1); rc=$?
 expect_says "RED: --whole-index beside a list → refused" "$out" "takes no list"
 out=$("$PREP" --whole-index "[*] merge side" 2>&1); rc=$?
