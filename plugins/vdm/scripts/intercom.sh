@@ -1216,6 +1216,14 @@ cmd_send() {
     fi
   fi
 
+  # An answer to a letter of this inbox, sent by `send --reply-to` instead of `reply`,
+  # is an outcome all the same. `reply` has asked already, and asks again for nothing;
+  # a question and a step for the user (_IC_ASK) are the telling itself.
+  if [ "$body_set" -eq 1 ] && [ -n "$reply_path" ] && [ -z "${_IC_ASK:-}" ] && [ -z "${_IC_BODY_LABEL:-}" ] \
+     && [ "${reply_ref%%/*}" = "$sender_id" ] && [ "$(intercom_fm_field "$reply_path" from)" = "$canon" ]; then
+    _ic_refuse_main_ball send "$reply_path" "$sender_id" "$canon" "$body_file"
+  fi
+
   # A body that opens with its own `# heading` is the letter's heading: the
   # template's `# {{TITLE}}` is not written above it. A sender's kept copy
   # usually starts with one, and measured 2026-09-30, 142 of the 344 letters
@@ -3071,6 +3079,174 @@ _ic_own_balls() {
   done < <(grep '^- \[ \] ' "$body" 2>/dev/null)
 }
 
+# ---------------------------------------------------------------------------
+# A ball left to this project's own main session (intercom-main-session-ball-unseen).
+# Only the user opens that session, and an outcome goes to the brief's sender: six
+# reports left "to the main session, no date" were seen by nobody until the user asked
+# a day later why (field case, 2026-12-20). The rule "a step in the same turn" stood in
+# the skill; of 38 such balls since it did, 7 had their step. So an intercom session
+# nobody sits at does not send such an outcome until the user has been told, or their
+# list at HQ. That a crystal names the brief frees nothing: in the field case one did.
+# ---------------------------------------------------------------------------
+
+# _ic_main_balls <body file> <names> — "<item>\t<topic>" for every open item whose ball
+# lies with the main session of the agent <names> are of: the holder is that agent (or
+# nobody but the session) and a main or working session is named; or the agent's name
+# stands right after it, whoever holds the item ("the owner — open a working session of
+# X"). An item may hold several balls, parted by "; ". One that names a queue is passed
+# over: a project with a queue raises its work itself (DL #3).
+_ic_main_balls() {
+  _IC_NAMES="$2" LC_ALL=C awk '
+    function fold(s) { s = tolower(s); gsub(/[ \t_]+/, "-", s); sub(/^-+/, "", s); sub(/-+$/, "", s); return s }
+    # The earliest separator of "<who> — <what>": where it starts; SEPLEN is its length.
+    function sep(s,   i, k, best) {
+      best = 0
+      for (i = 1; i <= nsep; i++) if ((k = index(s, seps[i])) && (!best || k < best)) { best = k; SEPLEN = length(seps[i]) }
+      return best
+    }
+    function ours(s,   k, who, c) {
+      if (!match(s, MARK)) return 0
+      k = sep(s); who = k ? substr(s, 1, k - 1) : s
+      if (match(who, MARK)) who = substr(who, 1, RSTART - 1)
+      if ((c = match(who, /[,(]/))) who = substr(who, 1, c - 1)
+      gsub(/[*`]/, "", who); who = fold(who)
+      if (who == "") return match(s, MARK) && (!k || RSTART < k)
+      return (who in mine)
+    }
+    function named_after(s,   n, re, rest) {
+      while (match(s, MARK)) {
+        s = substr(s, RSTART + RLENGTH); rest = tolower(s); sub(/^([ `(]|\302\253|of )+/, "", rest)
+        for (n in mine) {
+          # A whole name: "hop-w-2" and "hop-w.example" are others, "hop-w." ends a sentence.
+          re = n; gsub(/[.]/, "[.]", re); gsub(/-/, "[ _-]+", re)
+          if (rest ~ ("^" re "($|[.]?($|[^A-Za-z0-9._\200-\377-]|\302\273))")) return 1
+        }
+      }
+      return 0
+    }
+    function topic(s,   k, n, w, i, out) {
+      k = sep(s); if (k) s = substr(s, k + SEPLEN)
+      sub(/[ \t]*\342\217\260.*$/, "", s); n = split(s, w, /[ \t]+/); out = ""
+      for (i = 1; i <= n; i++) { if (length(out) + length(w[i]) > 110) break; out = out (out == "" ? "" : " ") w[i] }
+      return out
+    }
+    BEGIN {
+      n = split(ENVIRON["_IC_NAMES"], a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") mine[a[i]] = 1
+      nsep = split(" \342\200\224 | \342\200\223 | - |: ", seps, "|")
+      MARK = "((О|о)сновн|(Р|р)абоч)[^ ]* +сесси[^] `.,;:()]*( +владельца)?" \
+             "|(в |\\()сесси[^ ]* +владельца|сессией +владельца" \
+             "|([Mm]ain|[Ww]orking|[Oo]wner\047s|[Uu]ser\047s|(^|[^A-Za-z])[Ww]ork) +session"
+    }
+    /^- \[ \] / {
+      item = substr($0, 7)
+      if (item ~ /(О|о)черед|[Qq]ueue/) next
+      n = split(item, seg, /; /); hit = ""
+      for (i = 1; i <= n && hit == ""; i++) if (ours(seg[i]) || named_after(seg[i])) hit = seg[i]
+      if (hit == "" && ours(item)) hit = item
+      if (hit != "") printf "%s\t%s\n", item, topic(hit)
+    }' "$1" 2>/dev/null
+}
+
+# _ic_dated_here <name>… — an open item of a crystal here names the letter by one of
+# these and has a date: the session start names it once the date has come.
+_ic_dated_here() {
+  local lib="$_INTERCOM_SCRIPT_DIR/../lib/crystal-path.sh" dated
+  [ -f "$lib" ] || return 1
+  dated="$( . "$lib" 2>/dev/null || exit 0
+            find_workitems 2>/dev/null | _unchecked_lines_batch | cut -f2- | _IC_RE="$_VDM_DUE_RE" awk '$0 ~ ENVIRON["_IC_RE"]' )"
+  [ -n "$dated" ] && _intercom_names_any "$dated" "$@"
+}
+
+# _ic_own_hq — the HQ that keeps the user's list for this project, as the access layer
+# names it; nothing when there is no access layer here, or it names no known agent.
+_ic_own_hq() {
+  local holder path top hq
+  holder="$(intercom_role_resolve access-layer 2>/dev/null)" || return 0
+  path="$(intercom_checkouts "$holder" | head -n 1)"
+  [ -n "$path" ] && [ -x "$path/bin/echelon" ] || return 0
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || top="$PWD"
+  hq="$("$path/bin/echelon" hq "$top" --obligations 2>/dev/null </dev/null | head -n 1)"
+  [ -n "$hq" ] || return 0
+  intercom_resolve_target "$hq" 2>/dev/null || true
+}
+
+# _ic_user_told <identity> <sender> <hq> <body> <name>… — the user, or their list at HQ,
+# has heard of the letter called <name>: a step handed on it; a letter to the HQ that
+# names it, an answer to the HQ's own brief only with the line that opens the session; or this very outcome, when it goes to the HQ and
+# holds the line that opens the session. No HQ known: the outcome is the one way left.
+_ic_user_told() {
+  local id="$1" sender="$2" hq="$3" body="$4" n f mine rc=1
+  shift 4
+  if [ -z "$hq" ] || [ "$hq" = "$sender" ]; then
+    ! grep -qE 'vdx ai .*--focused' "$body" 2>/dev/null || return 0
+  fi
+  mine="$(_intercom_mktemp 2>/dev/null)" || return 1
+  { _intercom_mine_in "$id" "$sender"
+    [ -z "$hq" ] || [ "$hq" = "$sender" ] || _intercom_mine_in "$id" "$hq"; } > "$mine"
+  for n in "$@"; do
+    while IFS= read -r f; do
+      if [ "$(intercom_fm_field "$f" reply-to)" = "$id/$n" ]; then
+        # To the sender it is a step, or an answer — which tells nobody, unless the
+        # sender is the HQ and the line is in it. To another HQ it is the telling.
+        if [ "$(intercom_fm_field "$f" ask)" = step ]; then rc=0; break 2; fi
+        [ "$hq" != "$sender" ] || grep -qE 'vdx ai .*--focused' "$f" 2>/dev/null || continue
+      fi
+      case "$f" in "$(intercom_inbox_dir "$hq")"/*) rc=0; break 2 ;; esac
+    done < <(_intercom_named_in "$n" "$mine")
+  done
+  rm -f "$mine"
+  return "$rc"
+}
+
+# _ic_refuse_main_ball <verb> <letter> <identity> <sender> <body> — exits 5, before a
+# byte is written, when the outcome <body> leaves a ball to the main session here and
+# the user has not been told. The remedy is one line that runs as printed.
+_ic_refuse_main_ball() {
+  local verb="$1" msg="$2" id="$3" sender="$4" body="$5"
+  intercom_mail_session && ! intercom_stays_session || return 0
+  local balls slug name topic top hq ic run text step n
+  balls="$(_ic_main_balls "$body" "$(_intercom_my_names "$id")")"
+  [ -n "$balls" ] || return 0
+  name="$(basename "$msg" .md)"; slug="$(intercom_fm_field "$msg" slug)"; slug="${slug:-$name}"
+  ! _ic_dated_here "$name" "$slug" || return 0
+  hq="$(_ic_own_hq)"
+  ! _ic_user_told "$id" "$sender" "$hq" "$body" "$name" "$slug" || return 0
+
+  topic="$(printf '%s\n' "$balls" | head -n 1 | cut -f2)"
+  topic="$(_intercom_topic_clean "$name: $topic")"
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || top="$PWD"
+  run="vdx ai $(intercom_sq "$top") --focused $(intercom_sq "$topic")"
+  ic="$(intercom_sq "$_INTERCOM_SCRIPT_DIR/intercom.sh")"
+  {
+    printf 'intercom: ✗ %s: this leaves a ball to the main session of `%s`, and the user has not been told — nothing sent, nothing archived.\n' "$verb" "$id"
+    printf '%s\n' "$balls" | cut -f1 | sed 's/^/    - [ ] /'
+    printf '   Only the user opens that session, and this letter goes to `%s`. ' "$sender"
+    if [ -z "$(_ic_owner_why "$msg")" ]; then
+      printf 'Hand them the step, then run the same %s again:\n' "$verb"
+      printf '     bash %s step %s --work %s\n' "$ic" "$(intercom_sq "$name")" "$(intercom_sq "$topic")"
+    elif [ -n "$hq" ] && [ "$hq" != "$sender" ]; then
+      step="$name-step"; n=2
+      while [ -e "$(intercom_inbox_dir "$hq")/$step.md" ] || [ -e "$(intercom_inbox_dir "$hq")/_done/$step.md" ]; do
+        step="$name-step-$n"; n=$((n + 1))
+      done
+      text="- [ ] the user — open a working session of \`$id\`; the letter $id/$name waits on it: $run"
+      printf 'Put the step on their list at HQ, then run the same %s again:\n' "$verb"
+      printf "     printf '%%s\\\\n' %s | bash %s send %s %s --title %s --body /dev/stdin\n" "$(intercom_sq "$text")" "$ic" \
+        "$(intercom_sq "$hq")" "$(intercom_sq "$step")" "$(intercom_sq "A step for the user: a working session of $id")"
+    else
+      text="the user — open a working session of $id: $run"
+      if [ "$verb" = reply ]; then
+        printf 'Say the step in it: run the same reply with this added (in a --body file: the text as an item, `- [ ] …`):\n'
+      else
+        printf 'Say the step in it: add this to the body as an item, `- [ ] …`, and send again:\n'
+      fi
+      printf '     --ball %s\n' "$(intercom_sq "$text")"
+    fi
+    printf '   Not needed when an open item of a crystal here names `%s` and has a date, (due: YYYY-MM-DD): the session start raises it then.\n' "$name"
+  } >&2
+  exit 5
+}
+
 # `reply` — close a letter you received with its outcome: what was done, where,
 # and whose ball it is now. The recipient and the chain link come from the
 # letter's own envelope, so there is nothing to remember and nothing to mistype;
@@ -3217,6 +3393,16 @@ cmd_reply() {
     } > "$_IC_REPLY_BODY"
     body_file="$_IC_REPLY_BODY"
   fi
+
+  # A stream is read once, here: the checks below and `send` read the copy.
+  if [ "$body_set" -eq 1 ] && [ -n "$body_file" ] && [ ! -f "$body_file" ] && [ ! -d "$body_file" ] && [ -r "$body_file" ]; then
+    _IC_REPLY_BODY="$(mktemp "${TMPDIR:-/tmp}/intercom-reply.XXXXXX" 2>/dev/null)" \
+      || _ic_die "reply: cannot create a temporary body."
+    cat -- "$body_file" > "$_IC_REPLY_BODY" 2>/dev/null || _ic_die "reply: cannot read body '$body_file' — nothing sent."
+    _IC_BODY_LABEL="$body_file"
+    body_file="$_IC_REPLY_BODY"
+  fi
+  _ic_refuse_main_ball reply "$msg" "$id" "$sender" "$body_file"
 
   # Before the outcome goes, not after: it may be the second one on this letter.
   _ic_continuation_lines "$id" "$slug" "$msg"
@@ -3382,8 +3568,12 @@ cmd_step() {
   inbox="$(intercom_inbox_dir "$id")"
   slug="${ref##*/}"; slug="$(_ic_sanitize_slug "${slug%.md}")"
   msg="$inbox/$slug.md"
-  [ -f "$msg" ] || _ic_die "step: no pending message '$slug' in your inbox ($inbox). A step on no letter goes to the list at HQ."
-  [ "$force" -eq 1 ] || _ic_refuse_if_taken "step" "$msg" "$slug"
+  # Archived already: a second outcome of the same brief may leave the step too. Nothing
+  # is released then — the letter waits nowhere.
+  local archived=0
+  if [ ! -f "$msg" ] && [ -f "$inbox/_done/$slug.md" ]; then msg="$inbox/_done/$slug.md"; archived=1; fi
+  [ -f "$msg" ] || _ic_die "step: no message '$slug' in your inbox or its archive ($inbox). A step on no letter goes to the list at HQ."
+  [ "$force" -eq 1 ] || [ "$archived" -eq 1 ] || _ic_refuse_if_taken "step" "$msg" "$slug"
   sender="$(intercom_fm_field "$msg" from)"
   [ -n "$sender" ] || _ic_die "step: '$slug' names no sender in its envelope — nobody to hand the step through."
   [ "$sender" != "$id" ] || _ic_die "step: '$slug' is a note from yourself — there is no other session to hand the step through."
@@ -3437,6 +3627,10 @@ cmd_step() {
   _IC_ASK=step
   cmd_send "$sender" "$slug_out" --title "$title" --reply-to "$id/$slug" --body "$_IC_REPLY_BODY" \
     --waits "the letter $id/$slug, released until the user takes this step"
+  if [ "$archived" -eq 1 ]; then
+    printf '👣 intercom: the step is handed on; %s is in the archive, so nothing here waits on it.\n' "$slug"
+    return 0
+  fi
   intercom_release "$msg" "for the user: $what" \
     || printf 'intercom: ⚠ could not write what %s waits for into its envelope\n' "$slug" >&2
   printf '⏸  intercom: %s waits for the user'"'"'s step, and check says so; close counts it as left for them. Take your next letter now.\n' "$slug"
@@ -3636,7 +3830,10 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         close a letter you received with its outcome: it goes
                                         to the letter's sender as a reply-to link; a letter
                                         still in the inbox is archived in the same step.
-                                        --waits as in send: without it the outcome is deferred
+                                        --waits as in send: without it the outcome is deferred.
+                                        In an intercom session, a ball left to this project's own
+                                        main session goes out only after the user was told of it:
+                                        exit 5, nothing sent, and the line to run first
   intercom ask <letter> --question '<q>' [--option '<o>']... [--slug S] [--force]
                                         a question for the user on a letter you received:
                                         it goes to the session that wrote that letter, and

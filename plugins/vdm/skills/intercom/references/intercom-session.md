@@ -114,7 +114,17 @@ start line said nobody sits there.
   into the other's commit. Only the user opens that session, so in the same turn
   they are told: `step <letter> --work '<topic>'` (§ A question for the user goes
   through the session that asked), never a bare `release --note`, which reaches
-  nobody. A question for the user is not asked in its pane,
+  nobody. **Nor an outcome alone:** a ball "<this project> main session — …" goes to the
+  brief's sender, and that session never hears of it. `reply`, and `send --reply-to` to
+  the sender, exit 5 on such a ball and send nothing until the user has been told: by
+  `step` on the letter, by a letter to their list at HQ that names it, or, when the
+  outcome goes to that HQ, by the line that opens the session in the outcome itself.
+  Run the line the refusal prints, then the same command again. Not asked of: an item
+  that names a queue the project raises itself, and a letter named by an open crystal
+  item with a date, `(due: …)`. A crystal item without a date frees nothing. In a
+  session the user sits at nothing is refused. Field case (2026-12-20): six reports
+  left so, in a crystal too, were found when the user asked a day later why nobody had
+  come to them. A question for the user is not asked in its pane,
   which nobody reads. On a letter it goes to the session that wrote the letter
   (§ A question for the user goes through the session that asked); with no such
   session, or on no letter, one line goes to the user's list at HQ (the access

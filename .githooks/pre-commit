@@ -322,6 +322,7 @@ if printf '%s\n' "$staged" | grep -qE '^plugins/vdm/scripts/intercom[^/]*\.sh$';
   run_suite intercom-midturn
   run_suite intercom-race   # one letter taken on two machines: the hook, check, take, send
   run_suite intercom-wake-on   # a letter for a time that names its machine
+  run_suite intercom-main-ball   # a ball left to the main session goes out only once the user was told
   run_suite intercom-registry   # what the directory's writers write, and which paths are paths
 fi
 
