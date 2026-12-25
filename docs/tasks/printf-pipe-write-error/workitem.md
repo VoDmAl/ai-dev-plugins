@@ -2,7 +2,7 @@
 title: "Ложный «write error: Broken pipe» в выводе скриптов суиты; мяч «<я> — ничего» в reply"
 slug: printf-pipe-write-error
 description: "Убрать printf в трубу с ранним выходом там, где вход больше буфера; не считать «ничего» мячом"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-13
 last-updated: 2026-12-25
@@ -26,8 +26,7 @@ last-updated: 2026-12-25
 `trap '' PIPE` с входом больше буфера; (3) мяч «ничего» не считается пунктом ни в `reply`, ни в `pickup`
 и строке старта; (4) итог ушёл агенту машины.
 
-Сессия intercom кода не меняет (рабочее дерево общее с основной сессией владельца), поэтому кристалл
-запаркован в `ready` и ждёт основную сессию.
+Сделано 2026-12-25 шагом 25 очереди: vdm 2.108.1, vdm-git 2.42.1, vdm-comms 0.51.18.
 
 ## Текущая модель
 
@@ -158,7 +157,7 @@ fail-closed ветка блокирующих хуков стала бы зав�
 - [x] Sidetrack #1: запуск с проигнорированным SIGPIPE — не найден, прибор исправлен
 - [x] Попутно: `named_letters` в vdm-comms на слове в 40 КБ шла 8 с; ищет с начала слова, 300 КБ — 0,01 с
 - [x] Версии: vdm 2.108.1, vdm-git 2.42.1, vdm-comms 0.51.18
-- [ ] Итог агенту машины на `own-balls-broken-pipe`
+- [x] Итог агенту машины на `own-balls-broken-pipe` — `own-balls-broken-pipe-outcome`, 2026-12-25
 
 ## References
 
