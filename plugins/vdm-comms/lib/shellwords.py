@@ -94,9 +94,11 @@ _LIVE = str.maketrans({mark: c for c, mark in _TEXT.items()})
 # A parenthesis glued to a word is a shell reading the text (`>(sh)`), a function,
 # or zsh's glob qualifier, which runs a string: `*(e:'…':)`. Braces, patterns and
 # zsh's `$v:h` make other words of the ones read here: an option, another file.
-_DOUBT = {None: re.compile(r"`|\$\{(?!\w+\})|\$'|\(\(|(?<=[^\s;&|($])\("
-                    r"|(?<!\$)(\{\S|\?)|\*|\[|\$(\w+|\{\w+\}):"),
-          '"': re.compile(r"`|\$\(|\$\{(?!\w+\})|\$\w*\[|\$(\w+|\{\w+\}):")}
+# Of `$` the safe forms are named, and any other is a doubt, `$(…)` included: zsh
+# has `$=v`, `$~v`.
+_PLAIN = r"\?|(\w+|\{\w+\})(?![\w:\[])"
+_DOUBT = {None: re.compile(r"`|\$(?!%s)|(?<=[^\s;&|(])\(|(?<!\$)(\{\S|\?)|\*|\[" % _PLAIN),
+          '"': re.compile(r"`|\$(?!%s)" % _PLAIN)}
 # Commands that take a string for data, and those that may stand beside them.
 # Short on purpose: none of them runs a program or writes a file by an option, as
 # `git log`, `sed`, `tee` and `uniq` do. A word added here is a door until proven.

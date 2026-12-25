@@ -151,7 +151,7 @@ LIVE = [  # (what, command, are its substitutions read?)
     ("beside a double-quoted word", 'echo "b" §', False),
     ("after \\'", "echo it\\'s §", False),
     ("after a plain ${name}", 'echo "${F}" §', False),
-    ("inside $( )", "echo $(printf §)", False),
+    ("inside $( )", "echo $(printf §)", True),
     ("after a heredoc a line closes", "cat <<'E'\nit's\nE\necho §", False),
     ("as an argument of a script file", "bash x/intercom.sh --body §", False),
     ("a here-string of a reader", "cat <<< §", False),
@@ -261,6 +261,13 @@ LIVE = [  # (what, command, are its substitutions read?)
     ("…to a name set by an option in braces", "printf {-vF,%s} x.sh; echo § > $F", True),
     ("…to a directory zsh cuts", "echo § > $F:s/zz/x.md", True),
     ("…in double quotes", 'echo § > "${F}:s/zz/x.md"', True),
+    ("…with a flag of zsh before the name", "echo § > $=F:s/zz/x.md", True),
+    ("…another", "echo § > $~F/x.md", True),
+    ("…in double quotes", 'echo § > "$^F/x.md"', True),
+    ("beside a plain substitution", "echo $(date) §", True),
+    ("beside a subscript in double quotes", 'echo "$v[w]" §', True),
+    ("beside arithmetic", "((v)); echo §", True),
+    ("beside plain variables", 'echo "$a/${b}" $c §', False),
     ("beside a pattern, which may be an option", "ls *; echo §", True),
     ("…of one character", "ls ?; echo §", True),
     ("…of a set", "ls [a-z]; echo §", True),
@@ -336,7 +343,7 @@ for lib in "$REPO_ROOT"/plugins/*/lib; do
     ran=$((ran + 1))
     if [ "$verdict" = ok ]; then ok "$what"; else bad "$verdict $what" "${detail:-}"; fi
   done < <(python3 "$TMP/cases.py" "$lib" 2>&1)
-  if [ "$ran" -ge 194 ]; then ok "canary: all $ran cases ran"
+  if [ "$ran" -ge 201 ]; then ok "canary: all $ran cases ran"
   else bad "canary: all cases ran" "only $ran — the cases were cut or the reader did not load"; fi
 done
 if [ "$copies" = 3 ]; then ok "canary: all three copies were read (vdm, vdm-git, vdm-comms)"
