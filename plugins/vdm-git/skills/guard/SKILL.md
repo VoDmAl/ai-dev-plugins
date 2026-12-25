@@ -89,10 +89,11 @@ does not read is not a loophole to use, it is one more reason the guard is a
 discipline.
 
 The command is read the way the shell reads it. **Text in single quotes runs nothing**, so `printf '…' >> letter.md`
-may carry the push command in backquotes. Still refused, because there it does run: the same in double quotes or in a
-heredoc with a bare delimiter (write `<<'EOF'`), and in any call that hands its text to a shell — `sh -c`, `eval`, `ssh`,
-`| sh`, a file the call writes and then runs. Where the guard cannot be sure, it refuses; put the text in a file with the
-editing tool then.
+may carry the push command in backquotes. That holds only when every command of the call is known to take text for data:
+`printf`, `echo`, `cat`, `grep`, `tee`, `git log`, `intercom.sh`, beside `cd`, `ls`, `head`, `tail` and the like. Any other
+program in the call, or `"$(…)"`, `$((…))`, `${v…}` other than a plain `${v}` anywhere in it, and the text is read as if it
+ran. In double quotes and in a heredoc with a bare delimiter it does run (write `<<'EOF'`). Refused on plain text: put it in
+a file with the editing tool.
 
 That is stated plainly rather than left to be discovered, because the discovery is
 cheap and the false impression is expensive. And it follows from something more

@@ -2,7 +2,7 @@
 title: "git-guard-prepare: путь без изменений в списке — отказ до коммита, а не стоп сессии после"
 slug: git-guard-prepare-unchanged-path
 description: "Названный путь без изменений против HEAD отказывает до подготовки; MISSING-только не останавливает сессию"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-12-02
 last-updated: 2026-12-24
@@ -91,7 +91,7 @@ own in this session until they say so». Владелец был в отъезд
 - [x] Отказ до подготовки на пути без изменений (дерево и индекс равны HEAD, нет неотслеживаемых под путём), красный тест в `tests/git-guard-prepare.test.sh` по критерию успеха
 - [x] Ветка права на коммит: MISSING-только с путями, равными HEAD, — предупреждение без стопа сессии; красный тест
 - [x] `guard/SKILL.md`: строка о новом отказе там, где описан список путей
-- [ ] Итог автору брифа: `intercom reply git-guard-prepare-unchanged-path-blocks-session --slug git-guard-prepare-unchanged-path-blocks-session-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог (принято, кристалл) ушёл 02.12
+- [x] (2026-12-24, 8cc64f0) Итог автору брифа: `intercom reply git-guard-prepare-unchanged-path-blocks-session --slug git-guard-prepare-unchanged-path-blocks-session-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог (принято, кристалл) ушёл 02.12
 
 ## References
 

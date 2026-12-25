@@ -284,6 +284,12 @@ QUOTE_CASES = [
     (True,  "a bare heredoc a reader is fed",         f"cat > f <<E\n`{W}`\nE"),
     (False, "…a quoted one",                          f"cat > f <<'E'\n`{W}`\nE"),
     (True,  "in the target of a redirection",          f'echo x > "$({W})"'),
+    # The security review of 2.40.0: a list of what runs its text had gaps.
+    (True,  "expanded again by ${v@P}",               f"v='`{W}`'; echo ${{v@P}}"),
+    (True,  "git submodule foreach",                  f"git submodule foreach '`{W}`'"),
+    (True,  "python -c, the code glued to it",        f"python3 -c'`{W}`'"),
+    (True,  "a shell named by a pattern",             f"/bin/ba?h -c '`{W}`'"),
+    (True,  "a program the guard does not know",      f"frobnicate '`{W}`'"),
     (True,  "a real one beside the text",              f"printf '`{W}`' >> f.md && {W}"),
 ]
 CASES += QUOTE_CASES

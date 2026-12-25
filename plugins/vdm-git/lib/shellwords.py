@@ -34,11 +34,11 @@ kill-guard had a copy each until vdm-git 2.35.0, and only one of them knew `ssh`
 
 A single-quoted string is text, and the backquotes and `$(` in it run nothing:
 `printf '`git push`' >> letter.md` writes a letter (a project's agent, 2026-12-24).
-They are passed over only where that is certain. Past a form whose quotes this
-reader does not follow (_DOUBT) the string is read as before, substitutions and
-all; so it is in the whole of a call that may run the text it holds
-(_may_run_text). There a quoted `$( )` still counts as run: a needless stop is
-cheaper than a missed command.
+They are passed over only where that is certain: no form in the command whose
+quotes this reader does not follow (_DOUBT), and every command of the call known
+to take text for data (_only_text). Otherwise the string is read as before,
+substitutions and all. The list names what is safe, not what is dangerous: a
+program nobody thought of leaves a needless stop, not a missed command.
 
 Not modelled: `$'…'` quoting, aliases and functions; a script that reaches a
 shell through a pipe or a file (`echo … | bash`, `bash < f`, `bash f`) — the
@@ -85,21 +85,19 @@ _SSH_VALUE = "BbcDEeFIiJLlmOoPpQRSWw"
 # gets no such reading.
 _TEXT = {"`": "\x01", "$": "\x02"}
 _LIVE = str.maketrans({mark: c for c, mark in _TEXT.items()})
-# Past one of these the quotes may not be what they look like: a backquote ends
-# at the next one whatever the quotes say; `${v/'…'/}`, `$(( ))`, `$[ ]` and a
-# subscript run what stands in single quotes; `$'…'` has an escaped quote; inside
-# "…" a `$( )` starts quoting afresh. `${name}` alone is harmless.
+# With one of these anywhere in the command nothing marked holds. Past it the
+# quotes may not be what they look like: a backquote ends at the next one whatever
+# they say; `${v/'…'/}`, `$(( ))`, `$[ ]` and a subscript run what stands in single
+# quotes; `$'…'` has an escaped quote; inside "…" a `$( )` starts quoting afresh.
+# And before it: `${v@P}`, zsh's `${(e)v}` and arithmetic run a text kept earlier,
+# a quoted `$( )` holds commands _only_text does not see. `${name}` is harmless.
 _DOUBT = {None: re.compile(r"`|\$\{(?!\w+\})|\$'|\(\(|\$\[|\['"),
           '"': re.compile(r"`|\$\(|\$\{(?!\w+\})|\$\[")}
-# Words that run a string they are given, or take it for code with backquotes of
-# its own. SHELLS are asked separately: with a script file they run the file.
-_RUNS_TEXT = {"eval", "ssh", "trap", "alias", "let", "declare", "typeset", "su", "watch", "script", "parallel",
-              "at", "batch", "crontab", "tmux", "screen", "expect", "osascript", "perl", "ruby", "php", "awk", "gawk",
-              "fish", "csh", "tcsh", "mksh", "ash", "busybox", "make", "npx", "nix-shell", "hyperfine", "entr", "fzf"}
-# The same for a program only under one of its options: code for an interpreter, a
-# command for git to run (`rebase --exec`, `-c alias.x='!…'`, `--tree-filter`).
-_RUNS_TEXT_WITH = [(re.compile(r"(python[\d.]*|node|deno|bun)$"), re.compile(r"-\w*[cep]$|--?eval|--print|-$")),
-                   (re.compile(r"git$"), re.compile(r"-[cx]|--exec|--config-env|--\S*-filter"))]
+# Commands that take a string for data, and those that may stand beside them.
+_TAKES_TEXT = {"echo", "printf", "cat", "grep", "egrep", "fgrep", "tee", "intercom.sh"}
+_BESIDE = _TAKES_TEXT | {"cd", "ls", "head", "tail", "wc", "cut", "tr", "uniq", "mkdir", "touch", "date", "pwd", "true", "false", "exit",
+                         "fi", "done", "}"}
+_KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{"}
 
 
 class _Word(str):
@@ -191,16 +189,16 @@ def _read(command, newline, bodies=None, mark=False):
     fills it with the heredoc bodies (None for one no line closes) and writes
     each delimiter as NUL and the body's index — no command can hold a NUL. With
     `mark`, what starts a substitution is written as _TEXT has it inside single
-    quotes, as long as nothing in _DOUBT stood before."""
+    quotes, unless the command holds something of _DOUBT."""
+    doubt = False
     mark = mark and not any(m in command for m in _TEXT.values())
-    whole = True  # False: the words themselves are cut wrong, so nothing marked holds
     out, heredocs = [], []
     i, n, quoted = 0, len(command), []
     quote, word_start = None, True
     while i < n:
         c = command[i]
         if mark and quote != "'" and _DOUBT[quote].match(command, i):
-            mark = False
+            mark, doubt = False, True
         if quote:
             if c == "\\" and quote == '"' and i + 1 < n:
                 if command[i + 1] != "\n":
@@ -224,7 +222,7 @@ def _read(command, newline, bodies=None, mark=False):
             continue
         if command.startswith("<<", i):
             j, word, strip = _heredoc_word(command, i + 2)
-            whole = whole and "`" not in command[i:j]  # the shell reads on to the closing one
+            doubt = doubt or "`" in command[i:j]  # the shell reads on to the closing one
             if word:
                 heredocs.append((word, strip))
             if word and bodies is not None:
@@ -241,14 +239,14 @@ def _read(command, newline, bodies=None, mark=False):
         i += 1
         if c == "\n" and heredocs:
             i, read = _past_bodies(command, i, heredocs)
-            mark = mark and bool(read)  # else what follows may be a body, where quotes are text
+            doubt = doubt or not read  # what follows may be a body, where quotes are text
             if read and bodies is not None:
                 bodies[len(bodies) - len(read):] = [
                     _body(text, q) for text, q in zip(read, quoted[len(bodies) - len(read):])]
             heredocs = []
         word_start = quote is None and c in " \t\n;&|()<>`"
     text = "".join(out)
-    return text if whole else text.translate(_LIVE)
+    return text.translate(_LIVE) if doubt else text
 
 
 def simple_commands(command):
@@ -309,38 +307,48 @@ def read_commands(command):
             targets.append(fed)
     # `> "$(cmd)"`: no argument, but the shell runs it.
     pairs += [([t], None) for t in targets if substitutions(t)]
-    if any(isinstance(w, _Word) for argv, _ in pairs for w in argv) and _may_run_text(pairs, targets):
+    if any(isinstance(w, _Word) for argv, _ in pairs for w in argv) and not _only_text(pairs, targets):
         pairs = [([str(w) for w in argv], fed) for argv, fed in pairs]
     return pairs
 
 
-def _may_run_text(pairs, targets):
-    """Can the call run a string it holds: a word of _RUNS_TEXT anywhere in it, a
-    shell given a script in words or on stdin, a command whose name is not known,
-    or a script file that the call also names elsewhere, and so may have written.
-    A shell with a script file of its own (`bash send.sh --body '…'`) only passes
-    the string on."""
-    ran, named = set(), {os.path.basename(t) for t in targets}
+def _only_text(pairs, targets):
+    """Is every command of the call one that takes a string for data (_TAKES_TEXT),
+    or stands beside such a one (_BESIDE) with no such string of its own? What the
+    call may have written or been given a name for (`./cat`) does not count."""
+    named = {os.path.basename(t) for t in targets}
     for argv, _ in pairs:
         heads = {command_word(argv, start)[0] for start in _starts(argv)}
-        for i, word in enumerate(argv):
-            name = os.path.basename(word).lstrip("=")  # zsh: `=bash` is bash's path
-            if name in _RUNS_TEXT or any(
-                    prog.match(name) and any(opt.match(a) for a in argv[i + 1:]) for prog, opt in _RUNS_TEXT_WITH):
-                return True
-            if name in SHELLS or (i in heads and name in (".", "source")):
-                kind, script = shell_source(argv, i)
-                # `sh $X`, `sh $(cat f)`: come out empty, they leave the shell its stdin
-                if kind != "file" or "$" in os.path.basename(script) or script == "<(" or script.startswith("/dev/"):
-                    return True
-                ran.add(os.path.basename(script))
-            elif i in heads:
-                if "$" in name:  # `$X`, `${X}sh`, and `$` alone, all that is left of `$(cat f)`
-                    return True
-                ran.add(name)
-            elif not (i and os.path.basename(argv[i - 1]) in SHELLS):
-                named.add(name)
-    return bool(ran & named)
+        named |= {os.path.basename(w) for i, w in enumerate(argv)
+                  if i not in heads and not (i and argv[i - 1] in SHELLS)}
+    for argv, _ in pairs:
+        for start in _starts(argv):
+            k, passed = command_word(argv, start)
+            if k is None:
+                # assignments alone: safe while they hold no such string
+                if any(isinstance(w, _Word) for w in argv) or not passed <= _KEYWORDS:
+                    return False
+                continue
+            run = argv[k]
+            if run in SHELLS and k + 1 < len(argv):  # `bash x/intercom.sh`, no option between
+                k += 1
+                run = argv[k] if os.path.basename(argv[k]) == "intercom.sh" else ""
+            name = os.path.basename(run)
+            if not passed <= _KEYWORDS or "/" in run and name in named:
+                return False
+            if name not in _BESIDE and not _reads(argv[k:]):
+                return False
+            marked = [i for i, w in enumerate(argv) if isinstance(w, _Word)]
+            if marked and (marked[0] <= k or name == "printf" and argv[k + 1] == "-v"
+                           or name not in _TAKES_TEXT and argv[k:k + 2] != ["git", "log"]):
+                return False
+    return True
+
+
+def _reads(argv):
+    """`git log` and `sed -n 1,5p`: programs that only read when run like this."""
+    return argv[:2] == ["git", "log"] or (
+        argv[:2] == ["sed", "-n"] and len(argv) > 2 and re.match(r"[\d,$]+p$", argv[2]) is not None)
 
 
 def _past_options(argv, i, valued):
