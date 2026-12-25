@@ -2,7 +2,7 @@
 title: "intercom: release снимает свою метку, даже когда письмо стало чужим"
 slug: intercom-release-own-mark
 description: "Откат своего take проходит всегда; отказ остаётся только для release --note на чужом письме"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-06
 last-updated: 2026-12-25
@@ -161,8 +161,8 @@ focused-сессии.
       «ждущим владельца»; тест
 - [x] Sidetrack #2: `check` называет своё взятое письмо, которое стало чужим, и даёт `release`, или
       решение «не нужно» с причиной в DL
-- [ ] Итог echelon: `intercom reply release-own-mark-on-owned-letter --slug release-own-mark-on-owned-letter-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог уже ушёл (частичный, DL #1), второму нужен свой slug
-- [ ] Итог штабу программы: `intercom reply take-race-leftover-letter --slug take-race-leftover-letter-outcome-3 --done "<что сделано>" --ball "<у кого мяч>"` — промежуточный ушёл 09.11, у итога из `intercom-take-race` slug `…-outcome-2`
+- [x] (2026-12-25, 5bdd5c0) Итог echelon: `intercom reply release-own-mark-on-owned-letter --slug release-own-mark-on-owned-letter-outcome-2 --done "<что сделано>" --link <коммит> --ball "<чей мяч>"` — первый итог уже ушёл (частичный, DL #1), второму нужен свой slug
+- [x] (2026-12-25, 5bdd5c0) Итог штабу программы: `intercom reply take-race-leftover-letter --slug take-race-leftover-letter-outcome-3 --done "<что сделано>" --ball "<у кого мяч>"` — промежуточный ушёл 09.11, у итога из `intercom-take-race` slug `…-outcome-2`
 
 ## References
 
