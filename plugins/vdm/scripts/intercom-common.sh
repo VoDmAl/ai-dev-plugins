@@ -667,10 +667,16 @@ intercom_register() {
   # it is the project, by an explicit register or by its config. Never the home
   # directory: every unregistered folder below it would then belong to the machine's
   # agent (_intercom_owner_of), and its intercom session would be started there. Nor a
-  # place inside .git, where the remote answers and the toplevel does not.
+  # place inside .git, where the remote answers and the toplevel does not. A config is
+  # the folder's own word: by being opened it may start an entry, and only an explicit
+  # register adds the folder to an agent already there — `role --path` leads to a
+  # program that is run (push review, 2026-12-25).
   local checkout="$top"
   if [ -z "$checkout" ] && ! _intercom_pwd_is_not_a_project; then
-    case "$(intercom_identity_source)" in cwd|config) checkout="$(pwd -P)" ;; esac
+    case "$(intercom_identity_source)" in
+      cwd)    checkout="$(pwd -P)" ;;
+      config) if [ "$implicit" -eq 0 ] || [ ! -f "$regfile" ]; then checkout="$(pwd -P)"; fi ;;
+    esac
   fi
 
   # An alias is machine-derived guesswork, not something the user asked for, so

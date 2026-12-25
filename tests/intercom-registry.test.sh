@@ -171,6 +171,13 @@ eq "RED: a project outside git registers its own directory" "$(paths vault)" "[\
 mkdir -p "$TMP/plain/.claude"; printf '{"intercom":{"identity":"plain-id"}}\n' > "$TMP/plain/.claude/vdm-plugins.json"
 ( cd "$TMP/plain" && bash "$IC" check ) >/dev/null 2>&1
 eq "RED: …and so does one that is named in its config" "$(paths plain-id)" "[\"$TMP/plain\"]"
+# A folder's config is the folder's word about itself. Opened, it must not write itself
+# into the entry of an agent already there: `role --path` leads to a program that is run.
+mkdir -p "$TMP/claims/.claude"; cp "$TMP/plain/.claude/vdm-plugins.json" "$TMP/claims/.claude/"
+( cd "$TMP/claims" && bash "$IC" check; printf '{}' | bash "$HOOK" ) >/dev/null 2>&1
+eq "RED: a folder that claims a registered identity adds no path by being opened" "$(paths plain-id)" "[\"$TMP/plain\"]"
+( cd "$TMP/claims" && bash "$IC" register ) >/dev/null 2>&1
+eq "…an explicit register does" "$(paths plain-id)" "[\"$TMP/plain\",\"$TMP/claims\"]"
 # In .git the remote answers and the toplevel does not: the identity is right, and the
 # directory is no checkout.
 ( cd "$TMP/gadget/.git" && bash "$IC" check ) >/dev/null 2>&1
