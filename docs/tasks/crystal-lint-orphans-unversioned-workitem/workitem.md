@@ -2,10 +2,10 @@
 title: "crystal-lint: в workitem, которого нет в HEAD, каждая правка называет все старые побеги новыми"
 slug: crystal-lint-orphans-unversioned-workitem
 description: "Сравнивать побеги без чекбокса с прежним состоянием файла, а не с HEAD, когда файла в HEAD нет"
-status: ready
+status: in-progress
 session-type: short-bug
 created: 2026-11-17
-last-updated: 2026-11-28
+last-updated: 2026-12-25
 relates-to:
   - "[[crystal-roots-git-excluded/workitem|crystal-roots-git-excluded]]"
   - "[[crystal-lint-bash-false-change/workitem|crystal-lint-bash-false-change]]"
@@ -31,6 +31,7 @@ have no checkbox» и перечислял восемь побегов, откр
 
 ## Текущая модель
 
+- **С vdm 2.109.0 исправлено** (DL #2); ниже — как было.
 - **Причина.** `orphans_at_head` в `plugins/vdm/scripts/crystal-lint.sh` (комментарий над ней: «Nothing for a file HEAD
   does not have (new, untracked) or outside git: then every orphan in the file is one this change introduced»). Для
   нового файла это верно. Для файла, который давно лежит на диске и никогда не попадёт в HEAD (исключён через
@@ -77,6 +78,19 @@ workitem.
 другой скрипт, другой набор тестов, свой итог отправителю.
 **Implication:** итог отправителю — ссылка на коммит (письмо: «ответ не нужен; если поправишь — ссылку на коммит»).
 
+### #2 / 2026-12-25 / База — текст до правки из `tool_response.originalFile`
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** Живой payload на Claude Code 2.1.358: у Edit `originalFile` приходит целиком, на файле в 110 КБ тоже; у Write
+поверх файла — тоже есть; у Write, создавшего файл, — `null` и `type: create`. В транскрипте это поле у больших файлов
+пустое, по нему судить нельзя. Проверено тестами на неотслеживаемом и исключённом файле.
+**Context:** варианты (a) обратная замена и (b) перенос в `--pre-hook`.
+**Why:** прежний текст отдаёт сам харнесс: точнее обратной замены и покрывает Write. (b) превратил бы совет в отказ. Файл,
+который в HEAD есть, по-прежнему сверяется с HEAD: иначе незакоммиченный побег назывался бы один раз.
+**Implication:** вышло в vdm 2.109.0. Нет `originalFile` (другой харнесс) — перечислены все, и текст говорит, что среди них могут быть
+старые. Побег, внесённый прежней правкой файла вне HEAD, на следующей правке не повторяется: дальше его держит только `done`.
+
 ## Sidetracks
 
 ### #1. `--bash-hook` не видит исключённые workitem
@@ -87,15 +101,15 @@ workitem.
 `crystal-roots-git-excluded`. Решить вместе с выбором базы: брать ли исключённые workitem из корней кристаллов, а не
 из индекса.
 
-**Status:** open
+**Status:** resolved — видит с vdm 2.95.1 (`crystal-roots-git-excluded`); с 2.109.0 — тем же интервалом команды, что и остальные
 
 ## Next actions
 
-- [ ] Красный тест в `tests/crystal-lint.test.sh`: workitem вне HEAD (исключённый и неотслеживаемый) со старым
+- [x] Красный тест в `tests/crystal-lint.test.sh`: workitem вне HEAD (исключённый и неотслеживаемый) со старым
       побегом без чекбокса; Edit, добавляющий новый побег с чекбоксом, проходит молча; новый побег без чекбокса
       по-прежнему назван. Сюита коммитит в своей фикстуре (`commit_wi`) — запуск отдаётся владельцу
-- [ ] Выбор базы (a)/(b) записью в Decision Log; починка `plugins/vdm/scripts/crystal-lint.sh`, выпуск `vdm`
-- [ ] Sidetrack #1: решить, проверяет ли `--bash-hook` исключённые workitem
+- [x] Выбор базы (a)/(b) записью в Decision Log; починка `plugins/vdm/scripts/crystal-lint.sh`, выпуск `vdm`
+- [x] Sidetrack #1: решить, проверяет ли `--bash-hook` исключённые workitem
 - [ ] Итог агенту демо-проекта: `intercom reply crystal-lint-sidetracks-excluded-crystal --done "<что поправлено>"
       --link <коммит> --ball "<кто — что ⏰ дата>"`
 

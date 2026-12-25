@@ -212,8 +212,9 @@ stay in sync.
 **Deterministic enforcement (shipped), at two moments:**
 
 - **At the write** (vdm 2.36.0): the `crystal-lint` PostToolUse hook reports
-  an open card the change left without its marker — measured against HEAD,
-  so older orphans are not recited on every edit. Write the marker in the
+  an open card the change left without its marker — measured against HEAD, or
+  against the text before the edit when HEAD has no version of the file, so
+  older orphans are not recited on every edit. Write the marker in the
   same edit as the card, or first: a card written a step ahead of its marker
   is reported in between. The number sits in the open item, the checkbox line or
   its wrapped continuation, one number per checkbox — "Sidetracks #1 и #2",

@@ -661,6 +661,47 @@ expect_exit "RED: a second open card added next to a committed orphan ⇒ exit 2
 expect_says     "…names the new card"            "$OUT" "#2. Card 2"
 expect_not_says "…and leaves the committed one alone" "$OUT" "#1. Card 1"
 
+# A file HEAD does not have — untracked, or excluded from git and never to be there —
+# was compared with nothing, and every edit named its old cards as new
+# (crystal-lint-orphans-unversioned-workitem). The harness hands over the text
+# before the edit: `tool_response.originalFile`.
+hook_lint_was() {   # <tool> <type> <file with the text before | "">
+  OUT=$(cd "$HR" && python3 -c 'import json,sys
+r={"filePath":sys.argv[2],"originalFile":open(sys.argv[4],encoding="utf-8").read() if sys.argv[4] else None}
+if sys.argv[3]: r["type"]=sys.argv[3]
+print(json.dumps({"tool_name":sys.argv[1],"tool_input":{"file_path":sys.argv[2]},"tool_response":r}))' "$1" "$HWI" "$2" "$3" \
+          | CLAUDE_PROJECT_DIR="$HR" bash "$LINT" --hook 2>&1 >/dev/null)
+  RC=$?
+}
+HWI_KEPT="$HWI"
+for kind in untracked excluded; do
+  HWI="$HR/docs/tasks/$kind/workitem.md"; mkdir -p "$HR/docs/tasks/$kind"
+  [ "$kind" = excluded ] && printf '/docs/tasks/excluded/\n' >>"$HR/.git/info/exclude"
+  wi_cards '- [ ] x' '1|open'; cp "$HWI" "$TMP/was-$kind.md"
+  wi_cards '- [ ] x\n- [ ] Sidetrack #2: y' '1|open' '2|open'
+  hook_lint_was Edit "" "$TMP/was-$kind.md"
+  expect_exit "RED: $kind, an old card, an edit that adds one with its checkbox ⇒ exit 0" 0 "$RC"
+  wi_cards '- [ ] x' '1|open' '2|open'
+  hook_lint_was Edit "" "$TMP/was-$kind.md"
+  expect_exit "RED-guard: $kind, …one without a checkbox ⇒ exit 2" 2 "$RC"
+  expect_says "RED: …this edit's" "$OUT" "this edit introduced"
+  expect_says "…the new card" "$OUT" "#2. Card 2"
+  expect_not_says "RED: …and not the old one" "$OUT" "#1. Card 1"
+  hook_lint_was Write update "$TMP/was-$kind.md"
+  expect_not_says "RED: $kind, a Write over the file: the same" "$OUT" "#1. Card 1"
+  hook_lint_was Write create ""
+  expect_says "$kind, a Write that created it: every card is new" "$OUT" "#1. Card 1"
+  expect_says "RED: …and said as this edit's" "$OUT" "this edit introduced"
+  hook_lint_was Edit "" ""
+  expect_says "RED: $kind, no text before the edit: the message does not call them new" "$OUT" "older ones are listed too"
+  rm -rf "$HR/docs/tasks/$kind"
+done
+HWI="$HWI_KEPT"
+wi_cards '- [ ] x' '1|open' '2|open'; cp "$HWI" "$TMP/was-head.md"
+hook_lint_was Edit "" "$TMP/was-head.md"
+expect_says "RED-guard: a file HEAD has is compared with HEAD: uncommitted, still named" "$OUT" "#2. Card 2"
+expect_says "RED: …and called what it is" "$OUT" "new since HEAD"
+
 # --staged makes the gate's comparison with HEAD in place of the disk (canon-gate-scope
 # DL #7): a past entry at HEAD owes nothing, an entry this commit adds owes it all.
 SWI="$HR/docs/tasks/staged/workitem.md"

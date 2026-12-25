@@ -18,7 +18,10 @@
 #     another tool, a directory outside git, crystal off: silence;
 #   - against HEAD: only what the change brought — an unchanged file, a prose
 #     edit, an old Decision Log entry are not named, a new one without its
-#     fields is, and so is a flip to done.
+#     fields is, and so is a flip to done;
+#   - only a file whose last change fell inside a shell command of this session:
+#     this one, or an earlier one the hook never checked — not a read, not a
+#     Write or Edit, not another session between the calls.
 #
 # No commit anywhere: the HEAD cases borrow a commit of this repository through
 # objects/info/alternates, as tests/docs-pairs.test.sh does.
@@ -150,9 +153,6 @@ out=$(hook "$F" Bash "sed -i '' 's/^status: in-progress\$/status: done/' docs/ta
 eq "RED: excluded, flipped to done with open items → named (exit 2)" "2" "$(rc_of "$out")"
 says "…by its path" "$(err_of "$out")" "── docs/tasks/demo/workitem.md"
 says "…with the obligations left" "$(err_of "$out")" "Unchecked items"
-touch -t 202601010000 "$F/docs/tasks/demo/workitem.md"
-out=$(hook "$F" Bash "cat docs/tasks/demo/workitem.md")
-eq "RED: …and an old one is not named again on every later command" "0|" "$out"
 
 echo "== silence =="
 F="$TMP/other"; fresh "$F"
@@ -184,7 +184,8 @@ eq "unchanged since HEAD, only touched → silence" "0|" "$(hook "$B" Bash "$LG"
 # be silent too. A committed workitem written under an older canon, rewritten
 # byte for byte by a no-op `sed -i`, would not be — so the same bytes as HEAD
 # are not linted at all.
-eq "RED-guard: …and not linted: no python3 launched for it" "0" "$(grep -c . "$TMP/py.log" 2>/dev/null || echo 0)"
+eq "RED-guard: …and not linted" "0" "$(grep -c 'crystal-lint[.]py' "$TMP/py.log")"
+eq "…while the check of what changed did run" "1" "$(grep -c 'crystal-lint-bash-wrote[.]py' "$TMP/py.log")"
 
 python3 - "$W" <<'EOF'
 import sys
@@ -237,6 +238,151 @@ eq "RED: a copy beside it → named (exit 2)" "2" "$(rc_of "$out")"
 says "RED: …by its name" "$(err_of "$out")" "$CP"
 rm -f "$F/docs/tasks/demo/$CP"
 eq "…and with the copy gone, silence" "0|" "$(hook "$F" Bash "$PY")"
+
+echo "== only what changed while a shell command ran (crystal-lint-bash-false-change) =="
+# The harness's own shape, dumped by a hook on Claude Code 2.1.358: PostToolUse carries
+# `tool_use_id`, `duration_ms` and `transcript_path`, and by then the transcript
+# holds the call. The hook reads the start of the command there and compares it
+# with the ctime of the file: no state of its own, and `cp -p` and `mv`, which
+# keep an old mtime, are seen.
+# The id is taken from the length of the transcript: the calls below run in `$( )`,
+# where a counter would not outlive the call.
+TR=""; CUR=""
+next_id() { CUR="t$(grep -c "" "$TR")"; }
+now_iso() { python3 -c 'import datetime as d; print(d.datetime.now(d.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]+"Z")'; }
+# tr_line <use|result> <id> <timestamp> <tool or true/false> <json input or text>
+tr_line() {
+  python3 - "$TR" "$@" <<'EOF'
+import json, sys
+tr, kind, i, ts, a, b = sys.argv[1:7]
+if kind == "use":
+    d = {"type": "assistant", "timestamp": ts, "message": {"content": [{"type": "tool_use", "id": i, "name": a, "input": json.loads(b)}]}}
+else:
+    d = {"type": "user", "timestamp": ts, "message": {"content": [{"type": "tool_result", "tool_use_id": i, "is_error": a == "true", "content": b}]}}
+open(tr, "a", encoding="utf-8").write(json.dumps(d, ensure_ascii=False) + "\n")
+EOF
+}
+cmd_json() { python3 -c 'import json,sys; print(json.dumps({"command": sys.argv[1]}))' "$1"; }
+# begin <command> — the call as it stands in the transcript when the command starts.
+begin() { next_id; tr_line use "$CUR" "$(now_iso)" Bash "$(cmd_json "$1")"; }
+# finish <true|false> <output> — its result: the hook is over by then.
+finish() { tr_line result "$CUR" "$(now_iso)" "$1" "$2"; }
+# fire <dir> <command> [<transcript> [<duration_ms>]] — the hook at the end of the call.
+fire() {
+  local payload err rc
+  payload=$(python3 -c 'import json,sys
+d={"session_id":"t","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[1]},"tool_response":{"stdout":""},"tool_use_id":sys.argv[2],"transcript_path":sys.argv[3]}
+if sys.argv[4]: d["duration_ms"]=int(sys.argv[4])
+if sys.argv[5]: d["agent_id"]=sys.argv[5]
+print(json.dumps(d))' "$2" "$CUR" "${3-$TR}" "${4:-}" "${AGENT:-}")
+  err=$( { cd "$1" && printf '%s' "$payload" | bash "$LINT" --bash-hook 2>&1 >/dev/null; } ); rc=$?
+  printf '%s|%s' "$rc" "$err"
+}
+# shell_call <dir> <command> — the command really runs between the two.
+shell_call() {
+  begin "$2"
+  ( cd "$1" && bash -c "$2" ) >/dev/null 2>&1
+  fire "$1" "$2"
+  finish false "workitem"
+}
+# write_call <file> — a Write through the tool, whose own gates have reported on it.
+write_call() {
+  next_id
+  tr_line use "$CUR" "$(now_iso)" Write "$(python3 -c 'import json,sys; print(json.dumps({"file_path": sys.argv[1]}))' "$1")"
+  cat >"$1"
+  tr_line result "$CUR" "$(now_iso)" false ok
+}
+DW=docs/tasks/demo/workitem.md
+BROKEN=$(printf '%s\n' "$DONOR" | sed 's/^status: in-progress$/status: done/')
+OK_THEN="sed -i.bak 's/^status: in-progress\$/status: done/' $DW; rm -f $DW.bak"
+
+W1="$TMP/w1"; fresh "$W1"; TR="$TMP/w1.jsonl"; : >"$TR"
+printf '%s\n' "$BROKEN" >"$W1/$DW"
+for c in "cat $DW" "ls -la docs/tasks/demo" "git status --short # workitem"; do
+  out=$(shell_call "$W1" "$c")
+  eq "RED: a broken file nobody touches, a read-only command → silence: $c" "0|" "$out"
+done
+out=$(shell_call "$W1" "sed -i.bak 's/^created: .*/created: 2026-10-01/' $DW; rm -f $DW.bak")
+eq "RED-guard: …and a write to that same file → named (exit 2)" "2" "$(rc_of "$out")"
+says "RED: …changed while this command ran" "$(err_of "$out")" "$DW — changed while this command ran"
+says_not "RED: …and not «a shell command changed»" "$(err_of "$out")" "A shell command changed"
+says "…the author is not claimed" "$(err_of "$out")" "not the author"
+out=$(shell_call "$W1" "cat $DW")
+eq "RED: …and the next read does not repeat it" "0|" "$out"
+
+printf '%s\n' "$BROKEN" | write_call "$W1/$DW"
+out=$(shell_call "$W1" "cat $DW")
+eq "RED: a fresh Write, then a read → silence (Sidetrack #2)" "0|" "$out"
+# In one message with the Write: both calls stand in the transcript before
+# either runs, so the call's own line is older than the written file.
+begin "cat $DW"
+printf '%s\n' "$BROKEN" | write_call "$W1/$DW"
+out=$(fire "$W1" "cat $DW"); finish false workitem
+eq "RED: …in one message with the Write → silence" "0|" "$out"
+
+echo "== every way to write is seen =="
+printf '%s\n' "$BROKEN" >"$TMP/old.md"; touch -t 202601010000 "$TMP/old.md"
+out=$(shell_call "$W1" "cp -p '$TMP/old.md' $DW")
+eq "RED-guard: cp -p, the mtime of January → named" "2" "$(rc_of "$out")"
+cp -p "$TMP/old.md" "$TMP/old2.md"
+out=$(shell_call "$W1" "mv '$TMP/old2.md' $DW")
+eq "RED-guard: mv, the mtime of January → named" "2" "$(rc_of "$out")"
+out=$(shell_call "$W1" "python3 -c \"p='$DW'; s=open(p).read(); open(p,'w').write(s)\"")
+eq "RED-guard: python → named" "2" "$(rc_of "$out")"
+# A long command that wrote at its start: the start is read, not guessed from now.
+begin "long $DW"
+python3 - "$TR" <<'EOF'
+import json, sys
+L = open(sys.argv[1], encoding="utf-8").read().splitlines()
+d = json.loads(L[-1]); d["timestamp"] = "2026-01-01T00:00:00.000Z"; L[-1] = json.dumps(d)
+open(sys.argv[1], "w", encoding="utf-8").write("\n".join(L) + "\n")
+EOF
+sleep 0.2; printf '%s\n' "$BROKEN" >"$W1/$DW"; sleep 0.2
+out=$(fire "$W1" "long $DW" "$TR" 100); finish false workitem
+eq "RED-guard: written long before the end of a long command → named" "2" "$(rc_of "$out")"
+
+echo "== a write this hook could not check at its own time =="
+W2="$TMP/w2"; fresh "$W2"; TR="$TMP/w2.jsonl"; : >"$TR"
+begin "python3 transfer.py"; ( cd "$W2" && bash -c "$OK_THEN" ); finish false "moved 3 files"
+out=$(shell_call "$W2" "cat $DW")
+eq "RED-guard: a script that never says the word wrote it → the next command that does names it" "2" "$(rc_of "$out")"
+says "RED: …as an earlier command's, by its text" "$(err_of "$out")" "python3 transfer.py"
+eq "RED: …once" "0|" "$(shell_call "$W2" "cat $DW")"
+begin "$OK_THEN; false"; ( cd "$W2" && printf '%s\n' "$DONOR" >"$DW" && bash -c "$OK_THEN" ); finish true "workitem: exit 1"
+out=$(shell_call "$W2" "cat $DW")
+eq "RED-guard: a command that wrote and failed gets no PostToolUse → named by the next" "2" "$(rc_of "$out")"
+# Between two calls of this session the file is somebody else's.
+begin "ls"; finish false "a"
+sleep 0.05; printf '%s\n' "$BROKEN" >"$W2/$DW"; sleep 0.05
+eq "RED: written between the calls, by someone else → silence" "0|" "$(shell_call "$W2" "cat $DW")"
+
+echo "== without the transcript =="
+printf '%s\n' "$BROKEN" >"$W2/$DW"
+out=$(fire "$W2" "cat $DW" "$TMP/none.jsonl" 60000)
+eq "no transcript: written within the duration → named" "2" "$(rc_of "$out")"
+out=$(fire "$W2" "cat $DW" "$TMP/none.jsonl" 0)
+eq "RED-guard: …and in the seconds the hook itself took to start → named" "2" "$(rc_of "$out")"
+out=$(fire "$W2" "cat $DW" "$TMP/none.jsonl")
+eq "no transcript, no duration: written in the last five minutes → named" "2" "$(rc_of "$out")"
+says "RED: …and only that is said" "$(err_of "$out")" "changed in the last five minutes"
+sleep 5.3
+eq "RED: no transcript: written before the duration → silence" "0|" "$(fire "$W2" "cat $DW" "$TMP/none.jsonl" 10)"
+# A subagent has a transcript of its own beside the session's.
+TR="$TMP/sess/subagents/agent-a1.jsonl"; mkdir -p "$TMP/sess/subagents"; : >"$TR"; : >"$TMP/sess.jsonl"
+begin "write $DW"; sleep 0.05; printf '%s\n' "$BROKEN" >"$W2/$DW"
+out=$(AGENT=a1 fire "$W2" "write $DW" "$TMP/sess.jsonl" 0); finish false workitem
+says "a subagent's call: its own transcript is read" "$(err_of "$out")" "changed while this command ran:"
+
+echo "== out of git: untracked and excluded =="
+for kind in untracked excluded; do
+  X="$TMP/x-$kind"; mkdir -p "$X/docs/tasks/demo"; TR="$TMP/x-$kind.jsonl"; : >"$TR"
+  git -C "$X" init -q; [ "$kind" = excluded ] && printf '/docs/tasks/\n' >>"$X/.git/info/exclude"
+  printf '%s\n' "$DONOR" | sed 's|^## Next actions$|### #3. An old card\n\n**Status:** open\n\n## Next actions|' >"$X/$DW"
+  eq "RED: $kind, old violations, a read → silence" "0|" "$(shell_call "$X" "cat $DW")"
+  out=$(shell_call "$X" "echo >> $DW")
+  eq "$kind, a write → named" "2" "$(rc_of "$out")"
+  says "RED: …the old card is not called new" "$(err_of "$out")" "HEAD has no version of this file"
+done
 
 printf '\ncrystal-lint-bash: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -27,8 +27,8 @@
 #   [--summary]                            machine-readable: path<TAB>label<TAB>n
 #   crystal-lint.sh --hook                 PostToolUse payload on stdin: new sidetracks without a checkbox
 #   crystal-lint.sh --pre-hook             PreToolUse payload on stdin: the canon gate — blocks the edit
-#   crystal-lint.sh --bash-hook            PostToolUse (Bash) payload on stdin: workitems a shell command
-#                                          changed, checked against HEAD after the fact
+#   crystal-lint.sh --bash-hook            PostToolUse (Bash) payload on stdin: workitems that changed while a
+#                                          shell command ran, checked against HEAD after the fact
 #   [--quiet]                              suppress per-file OK lines
 #   [--project-root <path>]                root for resolving relative paths
 #
@@ -236,23 +236,41 @@ is_workitem_path() {
   esac
 }
 
-# orphans_at_head <workitem> — the orphan sidetracks of the version committed at
-# HEAD. Nothing for a file HEAD does not have (new, untracked) or outside git:
-# then every orphan in the file is one this change introduced.
-orphans_at_head() {
-  local f="$1" dir prefix top snap
+# orphans_before <workitem> — the orphan sidetracks the file had before this edit,
+# after a first line that names what it was compared with:
+#   HEAD   the version committed there;
+#   edit   HEAD has none (untracked, excluded from git, outside it): the text the
+#          harness hands over with the edit, `tool_response.originalFile`, observed
+#          on Claude Code 2.1.358 for Edit and for a Write over a file. A Write that
+#          created the file: nothing was there, so every orphan in it is new;
+#   none   neither. A file HEAD will never have was then compared with nothing, and
+#          every edit named its old cards as new (crystal-lint-orphans-unversioned-workitem).
+orphans_before() {
+  local f="$1" dir prefix top snap was
   dir=$(dirname "$f")
-  top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || return 0
-  prefix=$(git -C "$dir" rev-parse --show-prefix 2>/dev/null) || return 0
-  snap=$(mktemp 2>/dev/null) || return 0
-  if git -C "$top" show "HEAD:${prefix}$(basename "$f")" >"$snap" 2>/dev/null; then
+  snap=$(mktemp 2>/dev/null) || { printf 'none\n'; return 0; }
+  if top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) \
+     && prefix=$(git -C "$dir" rev-parse --show-prefix 2>/dev/null) \
+     && git -C "$top" show "HEAD:${prefix}$(basename "$f")" >"$snap" 2>/dev/null; then
+    printf 'HEAD\n'
     audit_sidetracks_without_markers "$snap"
+  else
+    was=$(read_field "tool_response.originalFile")
+    if [ -n "$was" ]; then
+      printf 'edit\n'
+      printf '%s\n' "$was" >"$snap"
+      audit_sidetracks_without_markers "$snap"
+    elif [ "$(read_field "tool_response.type")" = "create" ]; then
+      printf 'edit\n'
+    else
+      printf 'none\n'
+    fi
   fi
   rm -f "$snap"
 }
 
-# only_new_orphans <now> <at-head> — the lines of <now> whose card number is not
-# an orphan at HEAD. Compared by number: a retitled card is the same card.
+# only_new_orphans <now> <before> — the lines of <now> whose card number was not
+# an orphan before. Compared by number: a retitled card is the same card.
 only_new_orphans() {
   local now="$1" was="$2" line n
   while IFS= read -r line; do
@@ -401,14 +419,18 @@ EOF
   # the machine this plugin is developed on (2026-09-25): 276 such orphans in 64
   # of 134 live workitems, 235 of them with no checkbox at all and the rest with
   # a marker the parser cannot see. Two were written in this repo that day and
-  # went into a commit. Measured against HEAD so that the backlog stays with the
+  # went into a commit. Measured against HEAD — or, where HEAD has no version of
+  # the file, against its text before this edit — so that the backlog stays with the
   # done gate: a hook that recited it on every edit would pull it into sessions
   # that came for something else.
   orphans_new=""
+  against=""
   if command -v audit_sidetracks_without_markers >/dev/null 2>&1; then
     orphans_now=$(audit_sidetracks_without_markers "$file_path")
     if [ -n "$orphans_now" ]; then
-      orphans_new=$(only_new_orphans "$orphans_now" "$(orphans_at_head "$file_path")")
+      was=$(orphans_before "$file_path")
+      against="${was%%$'\n'*}"
+      orphans_new=$(only_new_orphans "$orphans_now" "$was")
     fi
   fi
 
@@ -421,7 +443,11 @@ EOF
     first_n="${first_n%%.*}"
     first_n="${first_n#\#}"
     {
-      printf '\n[crystal-lint] Open sidetracks this change introduced have no checkbox:\n'
+      case "$against" in
+        HEAD) printf '\n[crystal-lint] Open sidetracks new since HEAD have no checkbox:\n' ;;
+        edit) printf '\n[crystal-lint] Open sidetracks this edit introduced have no checkbox:\n' ;;
+        *)    printf '\n[crystal-lint] Open sidetracks have no checkbox (HEAD has no version of this file and the\nharness gave none, so older ones are listed too — yours are the ones you just wrote):\n' ;;
+      esac
       printf '%s\n' "$orphans_new" | sed 's/^/  /'
       cat <<EOF
 
@@ -432,8 +458,7 @@ in that item:
   - [ ] Sidetrack #${first_n}: <what closes it>
 Not seen: "Sidetracks #1 и #2" (one checkbox per number), "побег #${first_n}", an
 example in a fence, a closed \`- [x]\` item. If a card is not actually open,
-change its **Status:** instead. Sidetracks committed before this change are
-left to the done gate.
+change its **Status:** instead. Older cards are left to the done gate.
 EOF
     } >&2
   fi
@@ -445,12 +470,18 @@ fi
 # run; a shell command they never see. In the field seven of nine sessions looked
 # at closely wrote their workitem with python or `sed -i`, one flipping the status
 # to done that way (late-grow DL #6, Sidetrack #3). What a command will leave on
-# disk is not in its text, so this looks after it: every workitem that differs
-# from HEAD or is not committed yet is checked against HEAD by the rules the
-# write gates apply — the canon, an open sidetrack this change introduced without
-# a checkbox, and a terminal status with obligations left (crystal-completion-
-# guard's checker, fed the file as a Write of what is on disk). The same move as
-# comms-sent-check for letters (outgoing-ladder DL #6).
+# disk is not in its text, so this looks after it. Of the workitems that differ from
+# HEAD or are not committed, it takes those whose last change fell inside a shell
+# command of this session — this one, or an earlier one it never checked
+# (crystal-lint-bash-wrote.py) — and checks them against HEAD by the rules the write gates apply:
+# the canon, an open sidetrack without a checkbox, and a terminal status with
+# obligations left (crystal-completion-guard's checker, fed the file as a Write of what
+# is on disk). The same move as comms-sent-check for letters (outgoing-ladder DL #6).
+#
+# Until vdm 2.109.0 it took every such workitem, whatever the command did, and said
+# «a shell command changed» it: 190 of 441 blocking hook errors in ten days, most of
+# them after a read (crystal-lint-bash-false-change DL #6). The text says what is
+# known: the time, not the author.
 #
 # After the fact it cannot stop the write. It names it while the file can still
 # be fixed, before the commit and before "done" is reported.
@@ -468,11 +499,11 @@ if [ "$mode" = "bash-hook" ]; then
       local how="${2:-}"
       [ -n "$how" ] || how=$(vdm_gate_how_python "install python3 — the linter is a python script — then re-run: \"\${CLAUDE_PLUGIN_ROOT}/scripts/crystal-lint.sh\" <file>, or")
       vdm_gate_unverified "crystal-lint" "$1" \
-        "a shell command named a workitem — whether what it left matches the canon and keeps its obligations was never checked" \
+        "a shell command ran that names a workitem, or printed the word — whether it wrote one, and whether that one holds the canon and its obligations, was never checked" \
         "$how" \
         "compare the file against templates/workitem-template.md by hand"
     else
-      printf '\n[crystal-lint] NOT CHECKED — %s\n  A shell command named a workitem and the check could not run.\n\n' "$1" >&2
+      printf '\n[crystal-lint] NOT CHECKED — %s\n  A shell command ran that names a workitem, or printed the word, and the check could not run.\n\n' "$1" >&2
     fi
     exit 2
   }
@@ -492,21 +523,26 @@ if [ "$mode" = "bash-hook" ]; then
   fi
   # A crystal the repository keeps out of git (.gitignore, .git/info/exclude) is
   # in neither list, so a status flipped by `sed -i` there went unchecked
-  # (crystal-roots-git-excluded, Sidetrack #1). Only one written in the last five
-  # minutes: it is never committed, so without the window every later command
-  # that says "workitem" would name it again — the false alarm of
-  # crystal-lint-bash-false-change (its DL #2 recommends the same window).
+  # (crystal-roots-git-excluded, Sidetrack #1).
   root_dirs=()
   while IFS= read -r r; do
     if [ -n "$r" ]; then root_dirs+=("$r"); fi
   done <<<"$roots"
-  ignored=$(find "${root_dirs[@]}" -maxdepth 2 -type f -name workitem.md -mmin -5 -print0 2>/dev/null \
+  ignored=$(find "${root_dirs[@]}" -maxdepth 2 -type f -name workitem.md -print0 2>/dev/null \
     | git check-ignore -z --stdin 2>/dev/null | LC_ALL=C tr '\0' '\n')
   while IFS= read -r f; do
     case "$f" in "$repo_root"/*) cands="${cands}"$'\n'"${f#"$repo_root"/}" ;; esac
   done <<<"$ignored"
   cands=$(printf '%s\n' "$cands" | LC_ALL=C grep -E '(^|/)workitem\.md$' | LC_ALL=C sort -u)
   [ -z "$cands" ] && exit 0
+
+  # Of those, only what changed while a shell command of this session ran.
+  cand_args=()
+  while IFS= read -r f; do cand_args+=("$f"); done <<<"$cands"
+  touched=$(printf '%s' "$payload" | python3 "$SELF_DIR/crystal-lint-bash-wrote.py" "${cand_args[@]}" 2>&1) \
+    || bash_unverified "could not tell which workitems changed while the command ran: $(printf '%s\n' "$touched" | tail -n 1)" \
+         "$(vdm_gate_how_failed "install python3, then re-run the linter, or" 2>/dev/null)"
+  [ -z "$touched" ] && exit 0
 
   # The completion rule's terminal sets: the canonical status and every alias
   # the project maps to it — what crystal-completion-guard.sh hands its checker.
@@ -528,7 +564,7 @@ if [ "$mode" = "bash-hook" ]; then
 
   report=""
   n=0
-  while IFS= read -r f; do
+  while IFS=$'\t' read -r f when; do
     [ -n "$f" ] || continue
     abs="$repo_root/$f"
     [ -f "$abs" ] || continue
@@ -562,7 +598,8 @@ if [ "$mode" = "bash-hook" ]; then
            "$(vdm_gate_how_failed "install python3, then re-run the linter, or" 2>/dev/null)" ;;
     esac
 
-    # 2. Open sidetracks without a checkbox — only those this change brought.
+    # 2. Open sidetracks without a checkbox — only those HEAD does not have. With no
+    #    version there, nothing tells the old ones apart, and the line says so.
     if command -v audit_sidetracks_without_markers >/dev/null 2>&1; then
       orphans_now=$(audit_sidetracks_without_markers "$abs")
       if [ -n "$orphans_now" ]; then
@@ -570,7 +607,9 @@ if [ "$mode" = "bash-hook" ]; then
         [ -n "$before" ] && was=$(audit_sidetracks_without_markers "$before")
         orphans_new=$(only_new_orphans "$orphans_now" "$was")
         if [ -n "$orphans_new" ]; then
-          found="${found}Open sidetracks this change introduced have no checkbox — one \`- [ ] Sidetrack #N: <what closes it>\` line each:"$'\n'
+          since="new since HEAD"
+          [ -n "$before" ] || since="— HEAD has no version of this file, so older ones may be among them —"
+          found="${found}Open sidetracks ${since} have no checkbox; each one of yours needs its own \`- [ ] Sidetrack #N: <what closes it>\` line:"$'\n'
           found="${found}$(printf '%s\n' "$orphans_new" | sed 's/^/  /')"$'\n'
         fi
       fi
@@ -596,18 +635,19 @@ print(json.dumps({"tool_name": "Write", "tool_input": {"file_path": p, "content"
       esac
     fi
 
-    [ -n "$found" ] && report="${report}"$'\n'"── ${f}"$'\n'"${found}"
-  done <<<"$cands"
+    [ -n "$found" ] && report="${report}"$'\n'"── ${f} — ${when}"$'\n'"${found}"
+  done <<<"$touched"
 
   [ -z "$report" ] && exit 0
   {
     cat <<'EOF'
 
-[crystal-lint] A shell command changed a workitem, and the write gates never saw
-it — they hold Write, Edit and MultiEdit. Checked against HEAD after the fact:
-the change is already on disk. Fix the file before it is committed or reported
-done — with Edit, so the gates see the fix. A workitem changed by someone else's
-session is theirs: name it to the user rather than rewrite it.
+[crystal-lint] A workitem changed while a shell command ran, and the write gates
+never saw it — they hold Write, Edit and MultiEdit. The change is already on disk;
+checked against HEAD after the fact. This check knows the time, not the author. If
+your command wrote the file, fix it before it is committed or reported done — with
+Edit, so the gates see the fix. If it did not, someone else wrote it in the same
+moment: leave the file as it is and name it to the user.
 EOF
     printf '%s' "$report"
   } >&2
