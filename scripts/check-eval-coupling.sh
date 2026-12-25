@@ -32,15 +32,15 @@ staged=$(git diff --cached --name-only -z 2>/dev/null | LC_ALL=C tr '\0' '\n' ||
 touched=$(printf '%s\n' "$staged" | grep -E '^(plugins/vdm/skills/intercom/|plugins/vdm/scripts/intercom(-common)?\.sh$)' || true)
 [ -n "$touched" ] || exit 0
 
-if printf '%s\n' "$staged" | grep -qE '^evals/intercom/'; then
+if grep -qE '^evals/intercom/' <<<"$staged"; then
   exit 0
 fi
 
 # Only what this commit adds to the changelog counts: an old entry's `Эвал:` line
 # says nothing about this change.
-if printf '%s\n' "$staged" | grep -qx 'PROJECT_CHANGELOG.md'; then
+if grep -qx 'PROJECT_CHANGELOG.md' <<<"$staged"; then
   if git diff --cached -U0 -- PROJECT_CHANGELOG.md 2>/dev/null \
-      | grep -E '^\+' | grep -vE '^\+\+\+ ' | grep -q -e 'Эвал:' -e 'Eval:'; then
+      | LC_ALL=C awk '/^[+]/ && !/^[+][+][+] / && /Эвал:|Eval:/ { f = 1 } END { exit !f }'; then
     exit 0
   fi
 fi

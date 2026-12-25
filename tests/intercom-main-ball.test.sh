@@ -175,6 +175,11 @@ out="$(mail send hop-hq b-relay --reply-to hop-w/b-send --body "$TMP/body.md")"
 sent b-relay && ok "a relay to a third agent is not an answer" || bad "a relay to a third agent is not an answer" "$out"
 
 echo "== whose ball it is =="
+passes "RED: nothing is no ball"                      'hop-w (main session) — ничего'
+passes "RED: …nor with a closing clause"              'hop-w main session — nothing; closed'
+stops  "nothing in one part, a job in the next"       'hop-s — ничего; hop-w main session — the page report'
+stops  "nothing, then a job"                          'hop-w main session — ничего; снять ключ'
+stops  "a prohibition is a ball"                      'hop-w main session — ничего не трогать до 05.01'
 stops  "RED: a comma before the session"              'hop-w, основная сессия — отчёт'
 stops  "RED: another name of the project, in Russian" 'Сайт (рабочая сессия владельца) — отчёт'
 stops  "RED: the session in the text"                 'hop-w — правка в основной сессии, срока нет'

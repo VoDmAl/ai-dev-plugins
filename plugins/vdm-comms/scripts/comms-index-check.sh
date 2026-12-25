@@ -61,7 +61,7 @@ printf '[comms] %s generated artefact(s) are behind the meetings — registry, s
 # The first few by name. A count alone arrived every session and said nothing
 # about WHAT was behind — reported from the field, where "21 artefacts" stood
 # unchanged for days because nobody could tell from it whether it mattered.
-printf '%s\n' "$out" | grep -E '^  (update|remove) ' | head -3 | sed 's/^  /        /'
+awk '/^  (update|remove) / && n < 3 { n++; sub(/^  /, "        "); print }' <<<"$out"
 [ "$behind" -gt 3 ] && printf '        … and %s more\n' "$((behind - 3))"
 printf '        Rebuild with /vdm-comms:index (it prints what it changed), or inspect first:\n'
 printf '        "${CLAUDE_PLUGIN_ROOT}/scripts/comms-index.py" --check\n'

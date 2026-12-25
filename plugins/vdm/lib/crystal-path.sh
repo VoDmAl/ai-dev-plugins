@@ -324,7 +324,7 @@ resolve_crystal_roots() {
 resolve_crystal_root() {
   # Backward-compat wrapper — returns first root or empty. Callers that need
   # full multi-root awareness must use resolve_crystal_roots directly.
-  resolve_crystal_roots | head -n 1
+  resolve_crystal_roots | sed -n 1p
 }
 
 vdm_prime_crystal_roots() {
@@ -960,7 +960,7 @@ audit_sidetracks_without_markers() {
           case "$status_text" in
             open*)
               if [ -z "$items_read" ]; then items=$(_unchecked_lines "$file"); items_read=1; fi
-              if ! printf '%s\n' "$items" | grep -qE "Sidetrack #${current_n}([^0-9]|$)"; then
+              if ! grep -qE "Sidetrack #${current_n}([^0-9]|$)" <<<"$items"; then
                 missing="${missing}#${current_n}. ${current_title}
 "
               fi

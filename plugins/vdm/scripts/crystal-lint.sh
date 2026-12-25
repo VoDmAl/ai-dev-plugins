@@ -362,7 +362,7 @@ if cur is not None:
     # and neither may read as a finding.
     case "$rc" in
       0) exit 0 ;;
-      1) printf '%s\n' "$out" | grep -q '^  ✗ ' \
+      1) grep -q '^  ✗ ' <<<"$out" \
            || lint_unverified "the linter exited 1 without naming a finding: $(printf '%s\n' "$out" | tail -n 1)" \
                 "$(vdm_gate_how_failed "install python3, then re-run the linter, or" 2>/dev/null)" ;;
       *) lint_unverified "the linter exited $rc without reaching a verdict: $(printf '%s\n' "$out" | tail -n 1)" \
@@ -554,7 +554,7 @@ if [ "$mode" = "bash-hook" ]; then
     out=$(run_linter --against "$before" "$abs" 2>&1)
     case "$?" in
       0) ;;
-      1) printf '%s\n' "$out" | grep -q '^  ✗ ' \
+      1) grep -q '^  ✗ ' <<<"$out" \
            || bash_unverified "the linter exited 1 without naming a finding: $(printf '%s\n' "$out" | tail -n 1)" \
                 "$(vdm_gate_how_failed "install python3, then re-run the linter, or" 2>/dev/null)"
          found="${found}${out}"$'\n' ;;

@@ -2820,6 +2820,16 @@ hcrystal "- [ ] run the chains when the number comes (due: 2026-11-20)"
 says_not "RED: …and closes it once that ball is written at home" "$(hstart env)" "run the three chains"
 hcrystal ""
 says "…and is named again if it goes from there: nothing is recorded" "$(hstart env)" "run the three chains"
+# A letter whose ball is "nothing" leaves none, and an answer that says so closes the ball.
+hl hb-none hop-a/ask-r "- [ ] hold — ничего" "- [ ] hold — ничего не трогать до 05.01"
+( cd "$TMP/hold" && bash "$IC" pickup hb-none > "$TMP/hold.out" 2>&1 )
+says "RED: pickup names the ball that forbids" "$(cat "$TMP/hold.out")" "- [ ] ничего не трогать до 05.01"
+eq "RED: …and not the one that is nothing" "$(grep -c '\- \[ \] ничего$' "$TMP/hold.out")" "0"
+eq "RED: …nor does the session start" "$(hstart env | grep -o 'ничего' | grep -c .)" "1"
+hl hb-shut hop-a/ask-r "- [ ] hold — weigh the parcel"
+hback hb-shut-outcome 2026-10-31T10:00:00Z "reply-to: hold/hb-shut" "- [ ] hold — ничего"
+( cd "$TMP/hold" && bash "$IC" pickup hb-shut >/dev/null 2>&1 )
+says_not "RED: an answer whose own ball is nothing closes the outcome" "$(hstart env)" "weigh the parcel"
 # Listed after the first one, which still leaves its ball.
 hback hb-kept-ready 2026-11-01T10:00:00Z "reply-to: hold/hb-kept" "All three ran."
 says_not "RED: a later answer that leaves nothing closes it" "$(hstart env)" "run the three chains"
@@ -2998,6 +3008,37 @@ printf -- '---\nstatus: in-progress\n---\n\n## Next actions\n\n- [ ] finish the 
 ( cd "$TMP/hop-a" && bash "$IC" send hop-b ask-own3 --body "$B/ask.md" >/dev/null 2>&1 )
 out="$( cd "$TMP/hop-b" && bash "$IC" reply ask-own3 --done "x" --ball "hop-b — finish the rest ⏰ 2026-11-01" 2>&1 )"
 says_not "RED: a ball already an open item of a crystal here is not named" "$out" "your own ball"
+# "<who> — nothing" asks nobody for anything (the machine agent, 2026-11-13: "ничего" was
+# looked for among the open items, and found there by luck). Closed forms only: a word
+# more and it may be work.
+i=0
+while IFS='|' read -r want what; do
+  i=$((i+1)); ( cd "$TMP/hop-a" && bash "$IC" send hop-b "nothing-$i" --body "$B/ask.md" >/dev/null 2>&1 )
+  out="$( cd "$TMP/hop-b" && bash "$IC" reply "nothing-$i" --done "x" --ball "hop-b — $what" 2>&1 )"
+  [ -f "$R/hop-b/_done/nothing-$i.md" ] || bad "nothing-$i was replied to" "$out"
+  case "$out" in *"your own ball"*) got=ball ;; *) got=none ;; esac
+  eq "RED: reply, own ball «${what}»" "$got" "$want"
+done <<'FORMS'
+none|ничего
+none|**Ничего.**
+none|nothing
+none|ничего ⏰ 2027-01-05
+none|ничего от вас
+none|ничего не ждёт от echelon
+none|nothing open on this brief
+none|ничего; пункт закрыт
+none|ничего, моя часть закрыта
+ball|ничего не трогать до 05.01
+ball|ничего, пока не придёт бланк
+ball|ничего до вашего итога
+ball|ничего; снять ключ после выпуска
+ball|ничего, пока вопрос не закрыт
+ball|ничего по ключу не менять
+ball|nothing until then
+ball|nothingness check
+ball|ничего по ключу; ключ снимаю
+ball|проверить, что там ничего
+FORMS
 # Field case 2026-12-17: 31 briefs closed with the ball on the replying agent, 22 of them
 # held by an open item that names the brief by its slug; all 31 were warned of, and the 9
 # real ones were found by hand (intercom-reply-own-ball-by-slug). The same shape, smaller.

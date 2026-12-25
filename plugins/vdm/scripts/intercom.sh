@@ -320,7 +320,7 @@ cmd_role() {
     return 0
   fi
   local found
-  found="$(intercom_checkouts "$holder" | head -n 1)"
+  found="$(intercom_checkouts "$holder" | sed -n 1p)"
   if [ -z "$found" ]; then
     printf 'intercom: ✗ `%s` holds the role %s, but none of its checkouts is on this machine: %s\n' \
       "$holder" "$role" "$(_ic_reg_list "$holder" "$_INTERCOM_JQ_PATHS abs_paths")" >&2
@@ -808,7 +808,7 @@ _ic_word_line() {
   machine="$(intercom_fm_field "$1" owner-machine)"
   ref="$(intercom_fm_field "$1" reply-to)"
   q=""
-  [ -z "$ref" ] || q="$(intercom_find_letter "$ref" | head -1)"
+  [ -z "$ref" ] || q="$(intercom_find_letter "$ref" | sed -n 1p)"
   if [ -z "$q" ] || [ "$(intercom_fm_field "$q" ask)" != owner ]; then
     printf '    ⚠ claimed as the user'"'"'s word: «%s» — no question for the user is found behind this letter (`%s`), here and now: do not act on it as their word\n' "$2" "${ref:-no reply-to}"
     return 0
@@ -875,7 +875,7 @@ cmd_chain() {
     done >&2
     exit 3
   fi
-  path="$(intercom_find_letter "$input" | head -1)"
+  path="$(intercom_find_letter "$input" | sed -n 1p)"
   ref="$(intercom_letter_ref "$path")"
   printf '%s — %s\n   %s\n' "$ref" "$(grep -m1 '^# ' "$path" 2>/dev/null | sed 's/^# //')" "$path"
   prev="$(intercom_fm_field "$path" reply-to)"
@@ -1127,7 +1127,7 @@ cmd_send() {
       fi
       exit 3
     fi
-    reply_path="$(intercom_find_letter "$reply_to" | head -1)"
+    reply_path="$(intercom_find_letter "$reply_to" | sed -n 1p)"
     reply_ref="$(intercom_letter_ref "$reply_path")"
     reply_title="$(grep -m1 "^# " "$reply_path" 2>/dev/null | sed "s/^# //")"
   fi
@@ -1929,7 +1929,7 @@ cmd_sent() {
       live)
         local fref fwaited=""
         fref="$(intercom_fm_field "$file" reply-to)"
-        [ -z "$fref" ] || fwaited="$(intercom_fm_field "$(intercom_find_letter "$fref" | head -1)" waits)"
+        [ -z "$fref" ] || fwaited="$(intercom_fm_field "$(intercom_find_letter "$fref" | sed -n 1p)" waits)"
         if engaged="$(_intercom_hold "$fb" "$fc" "$(intercom_fm_field "$file" for-session)" "$fwaited")"; then
           printf '      the answer to a letter of the session %s — %s\n' "$fa" "$(_ic_held_short "$engaged")"
         else
@@ -2532,7 +2532,7 @@ cmd_claim() {
   fi
   [ -d "$src" ] || _ic_die "claim: no inbox \`$inbox\` in the store ($(intercom_store_root))."
   if [ "$force" -eq 0 ]; then
-    if ! intercom_orphans_matching "$id" | grep -qxF "$inbox"; then
+    if ! grep -qxF -- "$inbox" <<<"$(intercom_orphans_matching "$id")"; then
       _ic_die "claim: \`$inbox\` matches none of your names/aliases (intercom whoami). If it really is yours: intercom claim $inbox --force"
     fi
   fi
@@ -3054,6 +3054,7 @@ cmd_pickup() {
 # Written down: an open item has the ball's text, or names the letter answered by one
 # of its <name>s — its slug, its file's name — as `pickup` reads a home. Open items
 # only: a ticked one is done, and this ball is new (intercom-reply-own-ball-by-slug).
+# "<who> — nothing" is no item (_IC_AWK_NOTHING).
 _ic_own_balls() {
   local body="$1" id="$2" item who what core r open="" lib
   shift 2
@@ -3074,9 +3075,9 @@ _ic_own_balls() {
     r="$(intercom_resolve_target "$who" 2>/dev/null)" && [ "$r" = "$id" ] || continue
     core="${what%%⏰*}"; core="${core%"${core##*[![:space:]]}"}"
     [ -n "$core" ] || core="$what"
-    printf '%s\n' "$open" | grep -qF -- "$core" && continue
+    grep -qF -- "$core" <<<"$open" && continue
     printf '%s\n' "$what"
-  done < <(grep '^- \[ \] ' "$body" 2>/dev/null)
+  done < <(LC_ALL=C awk "$_IC_AWK_NOTHING"'/^- \[ \] / && !nothing(ball_what(substr($0, 7)))' "$body" 2>/dev/null)
 }
 
 # ---------------------------------------------------------------------------
@@ -3096,7 +3097,7 @@ _ic_own_balls() {
 # X"). An item may hold several balls, parted by "; ". One that names a queue is passed
 # over: a project with a queue raises its work itself (DL #3).
 _ic_main_balls() {
-  _IC_NAMES="$2" LC_ALL=C awk '
+  _IC_NAMES="$2" LC_ALL=C awk "$_IC_AWK_NOTHING"'
     function fold(s) { s = tolower(s); gsub(/[ \t_]+/, "-", s); sub(/^-+/, "", s); sub(/-+$/, "", s); return s }
     # The earliest separator of "<who> — <what>": where it starts; SEPLEN is its length.
     function sep(s,   i, k, best) {
@@ -3124,8 +3125,9 @@ _ic_main_balls() {
       }
       return 0
     }
-    function topic(s,   k, n, w, i, out) {
-      k = sep(s); if (k) s = substr(s, k + SEPLEN)
+    function after_sep(s,   k) { k = sep(s); return k ? substr(s, k + SEPLEN) : s }
+    function topic(s,   n, w, i, out) {
+      s = after_sep(s)
       sub(/[ \t]*\342\217\260.*$/, "", s); n = split(s, w, /[ \t]+/); out = ""
       for (i = 1; i <= n; i++) { if (length(out) + length(w[i]) > 110) break; out = out (out == "" ? "" : " ") w[i] }
       return out
@@ -3141,8 +3143,8 @@ _ic_main_balls() {
       item = substr($0, 7)
       if (item ~ /(О|о)черед|[Qq]ueue/) next
       n = split(item, seg, /; /); hit = ""
-      for (i = 1; i <= n && hit == ""; i++) if (ours(seg[i]) || named_after(seg[i])) hit = seg[i]
-      if (hit == "" && ours(item)) hit = item
+      for (i = 1; i <= n && hit == ""; i++) if ((ours(seg[i]) || named_after(seg[i])) && !nothing(after_sep(seg[i]))) hit = seg[i]
+      if (hit == "" && ours(item) && !nothing(after_sep(item))) hit = item
       if (hit != "") printf "%s\t%s\n", item, topic(hit)
     }' "$1" 2>/dev/null
 }
@@ -3162,7 +3164,7 @@ _ic_dated_here() {
 _ic_own_hq() {
   local holder path top hq
   holder="$(intercom_role_resolve access-layer 2>/dev/null)" || return 0
-  path="$(intercom_checkouts "$holder" | head -n 1)"
+  path="$(intercom_checkouts "$holder" | sed -n 1p)"
   [ -n "$path" ] && [ -x "$path/bin/echelon" ] || return 0
   top="$(git rev-parse --show-toplevel 2>/dev/null)" || top="$PWD"
   hq="$("$path/bin/echelon" hq "$top" --obligations 2>/dev/null </dev/null | head -n 1)"

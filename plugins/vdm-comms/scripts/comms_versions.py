@@ -56,9 +56,11 @@ import comms_frontmatter as fmmod  # noqa: E402
 
 ROOT_ENV = "VDM_LETTER_VERSIONS_ROOT"
 LETTER = re.compile(r"/comms/[^/]*-out\.md$")
-# A letter a shell command names: quoted (a path with a space), or bare.
+# A letter a shell command names: quoted (a path with a space), or bare. A bare one is
+# sought from the start of a word only: tried from every character, one word of 40 KB
+# (base64 in a heredoc) took 8 s, and past the hook's 30 s the check is off.
 NAMED = re.compile(r""""([^"\n]*comms/[^"\n]*-out\.md)"|'([^'\n]*comms/[^'\n]*-out\.md)'"""
-                   r"""|([^\s'"`=<>|;&()]*comms/[^\s'"`=<>|;&()]*-out\.md)""")
+                   r"""|(?<![^\s'"`=<>|;&()])([^\s'"`=<>|;&()]*comms/[^\s'"`=<>|;&()]*-out\.md)""")
 CD = re.compile(r"""\s*cd\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))\s*(?:&&|;)""")
 WRITE_TOOLS = ("Write", "Edit", "MultiEdit")
 # What is kept of the owner's turn and of a command: enough to read the request,

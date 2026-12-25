@@ -578,6 +578,7 @@ brew install uv
 | hook fail-closed | `tests/hook-fail-closed.test.sh` | a blocking hook the plugins ship, or `lib/gate-guard.sh`, is staged (~5s) |
 | hook commands | `tests/hook-commands.test.sh` | same trigger — every `hooks.json` command run through `/bin/sh -c` from a plugin root with a space (~15s) |
 | hook index writes | `tests/hook-index-writes.test.sh` | same trigger — every `hooks.json` command run against a stat-dirty fixture must leave `.git/index` untouched; RED: each `GIT_OPTIONAL_LOCKS` guard, cut out of a copy, makes some hook write (~20s) |
+| broken pipe | `tests/broken-pipe.test.sh` | same trigger — every `hooks.json` command on a 300 KB payload with SIGPIPE ignored, each place that once printed `write error: Broken pipe` beside a correct result, and a source pass: no function of the suite is piped into a reader that stops early (~40s) |
 | write checks | `tests/crystal-lint.test.sh` + `tests/crystal-lint-bash.test.sh` + `tests/shell-syntax-check.test.sh` | same trigger — the suites of the write checks (the canon gate on PreToolUse since vdm 2.49.0, the rest on PostToolUse; the shell surface since vdm 2.63.0), which no gate ran before vdm 2.36.0 (~5s) |
 | snippet red-tests | `tests/githook-snippets.test.sh` | anything under a plugin's `skills/` is staged — the git-hook blocks a SKILL hands to a user's own pre-commit, read out of the SKILL and run against fake installs (~5s) |
 | shell-syntax | `plugins/vdm/scripts/shell-syntax-check.sh --staged` | unconditionally — every staged shell file must parse under the interpreter it will meet (the shebang's; for bash also the PATH one), and a sh or bash file may not name a variable right against a non-ASCII character; read from the staged blob |
@@ -616,6 +617,7 @@ bash tests/reminder-throttle.test.sh       # the two-axis reminder window, and t
 bash tests/reminders-dispatch.test.sh      # the six vdm reminders composed into one ranked section; deadline, crash, plugin-cache silence
 bash tests/hook-commands.test.sh           # hooks.json commands as the harness runs them, from a plugin root with a space: start, agree with a plain root, still block
 bash tests/hook-index-writes.test.sh       # no hook rewrites .git/index (git status refresh); a guard cut out of a copy must go red
+bash tests/broken-pipe.test.sh             # a correct result is not printed beside "write error: Broken pipe"; BP_ROOT=<dir> runs it on another copy
 bash tests/githook-snippets.test.sh        # vdm-git's pre-commit snippets as pasted: registered clone over an abandoned one, no guessing between two
 bash scripts/pii-gate.sh index             # 0 = clean, 1 = what is staged would publish a person, a work identifier or an agent
 bash tests/pii-scan.test.sh                # the PII gate against fixture address books and a fake Jev (needs uv)

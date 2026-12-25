@@ -237,7 +237,9 @@ Where intercom sees a brief taken without its outcome, it says so:
   you pick up — is named the same way: `pickup` prints it, and the start line
   of each later session lists it ("Balls you hold…") while your home does not
   hold it. The home is every crystal here, whatever its status, and the files
-  `comms.pending-paths` declares. A ball counts as held when the home has the
+  `comms.pending-paths` declares. `<you> — nothing` (`ничего`, `ничего от вас`,
+  `ничего; пункт закрыт`) is no ball; with a condition or a job after it, it is one.
+  A ball counts as held when the home has the
   item's text (the date after ⏰ does not matter), when it names the letter by
   its slug or its path, `…/_done/<slug>.md` — a crystal grown from it or citing
   it — or when your answer went back: a brief's outcome, or an answer to an

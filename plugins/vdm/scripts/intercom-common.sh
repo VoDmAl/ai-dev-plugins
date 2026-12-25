@@ -342,7 +342,7 @@ intercom_chain() {
       *"|$ref|"*) printf '%s\t\t(cycle — this letter is already in the chain)\n' "$ref"; return 0 ;;
     esac
     seen="$seen|$ref"
-    path="$(intercom_find_letter "$ref" | head -1)"
+    path="$(intercom_find_letter "$ref" | sed -n 1p)"
     if [ -z "$path" ]; then
       printf '%s\t\t(missing — no letter with that reference is in the store)\n' "$ref"
       return 0
@@ -876,7 +876,7 @@ intercom_filed_but_pending() {
   while IFS= read -r p; do
     [ -n "$p" ] || continue
     base="$(basename "$p" .md)"
-    hit="$(printf '%s' "$filed" | awk -F'\t' -v s="$base" '$1 == s { print $2; exit }')"
+    hit="$(awk -F'\t' -v s="$base" '$1 == s { print $2; exit }' <<<"$filed")"
     [ -n "$hit" ] && printf '%s\t%s\n' "$base" "$hit"
   done <<<"$pending"
   return 0
@@ -1687,7 +1687,7 @@ intercom_checkouts() {
 # over), or nothing. No key is read: a `session` or `mail-session` left in a
 # project's settings decides nothing any more.
 _intercom_mail_clone() {
-  intercom_checkouts "$1" | head -n 1
+  intercom_checkouts "$1" | sed -n 1p
 }
 
 # _intercom_vdx_version — the version of the vdx on PATH, or nothing.
@@ -2204,7 +2204,7 @@ _intercom_transcript_machine() {
 # the first turn is still the one the first start brought.
 _intercom_transcript_by() {
   grep -F '"hookEvent":"SessionStart"' "$1" 2>/dev/null | grep -F '"type":"hook_success"' \
-    | LC_ALL=C grep -E '(🪪 You are|INCOMPLETE for) `[^`]*` on `' | head -1 \
+    | LC_ALL=C grep -E '(🪪 You are|INCOMPLETE for) `[^`]*` on `' | sed -n 1p \
     | LC_ALL=C sed -nE 's/.*, started by an agent \(`@vdx_by` ([a-z]+)\).*/\1/p'
 }
 
@@ -3538,6 +3538,34 @@ INTERCOM_HELD_BALL_DAYS="${VDM_INTERCOM_HELD_DAYS:-14}"
 _IC_NAME_HEAD='(^|[^A-Za-z0-9._-])'
 _IC_NAME_TAIL='([.]md)?[.]?([^A-Za-z0-9._-]|$)'
 
+# For awk: ball_what(item) — what stands after "<who> — "; nothing(what) — that asks
+# nobody for anything, so it is no ball: "ничего", "ничего от вас", "nothing open on this
+# brief", "ничего; пункт закрыт". One predicate for every reader of balls
+# (printf-pipe-write-error, DL #4). Closed forms only, matched whole: a word more and it
+# may be work — "ничего не трогать до 05.01", "ничего, пока нет бланка", "ничего; снять
+# ключ" stay balls, for a reminder too many costs less than a promise lost.
+_IC_AWK_NOTHING='
+    function ball_what(s,   k) {
+      if ((k = index(s, " \342\200\224 ")) || (k = index(s, " \342\200\223 "))) return substr(s, k + 5)
+      return (k = index(s, " - ")) ? substr(s, k + 3) : ""
+    }
+    function nothing(w,   n, t, c) {
+      sub(/[ \t]*\342\217\260.*$/, "", w); gsub(/[*_`"]|«|»/, "", w)
+      gsub(/^[ \t]+|[ \t.;,]+$/, "", w)
+      if (!match(w, /^((Б|б)ольше +)?((Н|н)ичего|[Nn]othing)/)) return 0
+      w = substr(w, RLENGTH + 1)
+      # A closing clause: "; пункт закрыт", ", моя часть закрыта".
+      if (match(w, /[,;:.] +[^,;:.]*$/)) {
+        c = substr(w, RSTART + 1)
+        if (c ~ /^( +[^ ]+)?( +[^ ]+)?( +[^ ]+)?( +[^ ]+)? +(закрыт|закрыто|закрыта|закрываю|closed|done)$/ && c !~ / (не|пока|если|когда|not|until|if|when) /) w = substr(w, 1, RSTART - 1)
+      }
+      sub(/^ +(не +(нужно|требуется|надо|жду|ждём|ждем|ждёт|ждет)|open|owed|left|needed|more|else)/, "", w)
+      if (w == "") return 1
+      # Whom or what it concerns, in up to three words, none of them a verb to do.
+      return w ~ /^ +(от|по|for|from|on|to) +[^ ,;:.]+( +[^ ,;:.]+)?( +[^ ,;:.]+)?$/ && (w " ") !~ /( (не|not) |ть )/
+    }
+'
+
 # _intercom_named_in <slug> <list file> — those of the listed letters that name <slug>.
 _intercom_named_in() {
   local re
@@ -3554,12 +3582,12 @@ intercom_outcome_sent() {
   if [ -z "$mine" ]; then
     mine="$(_intercom_mktemp 2>/dev/null)" || return 1
     _intercom_mine_in "$me" "$sender" > "$mine"
-    _intercom_named_in "$slug" "$mine" | grep -q .
+    [ -n "$(_intercom_named_in "$slug" "$mine")" ]
     local rc=$?
     rm -f "$mine"
     return "$rc"
   fi
-  _intercom_named_in "$slug" "$mine" | grep -q .
+  [ -n "$(_intercom_named_in "$slug" "$mine")" ]
 }
 
 # _intercom_answers <slug> <created> <mine> <names> — what answers the outcome <slug> among
@@ -3628,10 +3656,11 @@ _intercom_my_names() {
 # live (`ball-home:`). The fold is the directory's own: ASCII lower case, runs of
 # blanks and underscores to one dash, no edge dashes. An item reads
 # "<who> — <what>" (an en dash or a hyphen between spaces also does).
+# An item whose <what> is "nothing" is not one (_IC_AWK_NOTHING).
 _intercom_own_items() {
   local names="$1"; shift
   [ $# -gt 0 ] || return 0
-  _IC_NAMES="$names" LC_ALL=C awk '
+  _IC_NAMES="$names" LC_ALL=C awk "$_IC_AWK_NOTHING"'
     function fold(s) { s = tolower(s); gsub(/[ \t_]+/, "-", s); sub(/^-+/, "", s); sub(/-+$/, "", s); return s }
     function strip(v) { gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); return v }
     BEGIN {
@@ -3653,7 +3682,7 @@ _intercom_own_items() {
           if ((k = index(item, " \342\200\224 ")) || (k = index(item, " \342\200\223 "))) { who = substr(item, 1, k - 1); what = substr(item, k + 5) }
           else if (k = index(item, " - ")) { who = substr(item, 1, k - 1); what = substr(item, k + 3) }
           else continue
-          if (fold(who) in mine) { c++; w[c] = what }
+          if ((fold(who) in mine) && !nothing(what)) { c++; w[c] = what }
         }
         close(f)
         if (slug == "") { slug = f; sub(/^.*\//, "", slug); sub(/\.md$/, "", slug) }

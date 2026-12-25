@@ -2961,6 +2961,20 @@ expect_exit "RED: …and an ordinary edit of a sent letter still goes through �
 OUT=$(vbash "sed -i '' 's/x/y/' t/comms/2026-10-28-vera-out.md" | bash "$BROKEN/scripts/comms-sent-check.sh" 2>&1); rc=$?
 expect_exit "GREEN: …and the check after a shell command still answers" 0 "$rc"
 
+# One long word in a command — base64 in a heredoc: 40 KB took 8 s, and past the hook's
+# 30 s the check is off. The bound is loose on purpose: at 300 KB the old pattern needs minutes.
+eq_out="$(python3 -I - "$P/scripts" <<'PY' 2>&1
+import signal, sys
+sys.path.insert(0, sys.argv[1])
+import comms_versions as v
+signal.alarm(20)
+print(v.named_letters("cp x t/comms/a-out.md # " + "x" * 300000 + " 'my comms/b c-out.md' z=t/comms/d-out.md", "/r"))
+PY
+)"
+if [ "$eq_out" = "['/r/t/comms/a-out.md', '/r/my comms/b c-out.md', '/r/t/comms/d-out.md']" ]; then
+  ok "RED: letters named beside a word of 300 KB are found, and at once"
+else bad "RED: letters named beside a word of 300 KB are found, and at once" "[${eq_out:-killed after 20 s}]"; fi
+
 # An edit in an editor, then a shell command on the same letter: before the
 # command the hook keeps what lies on disk, so the two do not merge into one.
 VE="$VX/t/comms/2026-10-31-edit-out.md"
