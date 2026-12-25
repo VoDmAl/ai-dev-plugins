@@ -96,9 +96,13 @@ _LIVE = str.maketrans({mark: c for c, mark in _TEXT.items()})
 _DOUBT = {None: re.compile(r"`|\$\{(?!\w+\})|\$'|\(\(|\$\w*\[|\['|(?<=[^\s;&|($])\("),
           '"': re.compile(r"`|\$\(|\$\{(?!\w+\})|\$\w*\[")}
 # Commands that take a string for data, and those that may stand beside them.
-_TAKES_TEXT = {"echo", "printf", "cat", "grep", "egrep", "fgrep", "tee", "intercom.sh"}
-_BESIDE = _TAKES_TEXT | {"cd", "ls", "head", "tail", "wc", "cut", "tr", "uniq", "mkdir", "touch", "date", "pwd", "true", "false", "exit",
-                         "fi", "done", "}"}
+# Short on purpose: none of them runs a program or writes a file by an option, as
+# `git log`, `sed`, `tee` and `uniq` do. A word added here is a door until proven.
+_TAKES_TEXT = {"echo", "printf", "cat", "grep", "egrep", "fgrep", "intercom.sh"}
+_BESIDE = _TAKES_TEXT | {"cd", "ls", "head", "tail", "wc", "cut", "tr", "mkdir", "date", "pwd", "true", "false",
+                         "exit", "fi", "done", "}"}
+# Where such a call may write: files nobody runs, sources or reads for settings.
+_DATA_FILE = re.compile(r"(/dev/null|&?\d+|-|.*[^/]\.(md|txt|log))$", re.S)
 # Names a call may set beside such a string: no shell and no program reads these.
 # `PATH`, `GIT_PAGER`, zsh's `path` change what runs.
 _PLAIN_NAME = re.compile(r"([A-Za-z]\d?|OUT|FILE|DIR|BODY|MSG)=")
@@ -319,17 +323,9 @@ def read_commands(command):
 
 def _only_text(pairs, targets):
     """Is every command of the call one that takes a string for data (_TAKES_TEXT),
-    or stands beside such a one (_BESIDE) with no such string of its own? What the
-    call may have written or been given a name for (`./cat`) does not count."""
-    written, named = list(targets), set()
-    for argv, _ in pairs:
-        heads = {command_word(argv, start)[0] for start in _starts(argv)}
-        words = [w for i, w in enumerate(argv) if i not in heads and not (i and argv[i - 1] in SHELLS)]
-        named |= {os.path.basename(part) for w in words for part in (w, w.partition("=")[2])}
-        written += words if "tee" in map(os.path.basename, argv) else []
-    named |= {os.path.basename(t) for t in targets}
-    # a file name put together by the shell may be any name
-    unclear = any(re.search(r"[$*?\[{]", re.sub(r"^\$(\w+|\{\w+\})$", "", os.path.basename(t))) for t in written)
+    or stands beside such a one (_BESIDE) with no such string of its own, and does
+    the call write to data files alone (_DATA_FILE)?"""
+    values = {}
     for argv, _ in pairs:
         marked = [i for i, w in enumerate(argv) if isinstance(w, _Word)]
         for start in _starts(argv):
@@ -339,29 +335,27 @@ def _only_text(pairs, targets):
             if k is None:  # assignments alone
                 if marked or not all(w in _KEYWORDS or _PLAIN_NAME.match(w) for w in argv[start:]):
                     return False
+                for name, _, value in (w.partition("=") for w in argv[start:]):
+                    values.setdefault(name, []).append(value)
                 continue
             if any("=" in w for w in argv[start:k]):
                 return False
-            run, by_path = argv[k], "/" in argv[k]
-            if run in SHELLS and k + 1 < len(argv):  # `bash x/intercom.sh`, no option between
-                k, by_path = k + 1, True
-                run = argv[k] if os.path.basename(argv[k]) == "intercom.sh" else ""
-            name = os.path.basename(run)
-            if by_path and (unclear or name in named):
+            if argv[k] in SHELLS and os.path.basename((argv + [""])[k + 1]) == "intercom.sh":
+                k += 1  # `bash x/intercom.sh`, no option between
+            name = os.path.basename(argv[k])
+            if name not in _BESIDE or "/" in argv[k] and name != "intercom.sh":
                 return False
-            log = argv[k:k + 2] == ["git", "log"]
-            if name not in _BESIDE and not log and not _prints_lines(argv[k:]):
-                return False
-            if marked and (marked[0] <= k or name not in _TAKES_TEXT and not log
+            if marked and (marked[0] <= k or name not in _TAKES_TEXT
                            or name == "printf" and not _plain_printf(argv[k + 1:], marked[-1] - k - 1)):
                 return False
+    for target in targets:
+        whole = re.match(r"\$(\w+|\{\w+\})$", target)
+        name = whole[1].strip("{}") if whole else ""
+        # a plain name the call never sets is empty: the shell refuses to write
+        if not (whole and name not in values and _PLAIN_NAME.match(name + "=")) and not all(
+                map(_DATA_FILE.match, values.get(name, [target]))):
+            return False
     return True
-
-
-def _prints_lines(argv):
-    """`sed -n 1,5p file`, with nothing after it that may be one more script."""
-    return argv[:2] == ["sed", "-n"] and len(argv) > 2 and re.match(r"[\d,$]+p$", argv[2]) is not None and not any(
-        w.startswith(("-", "$")) for w in argv[3:])
 
 
 def _plain_printf(args, last):

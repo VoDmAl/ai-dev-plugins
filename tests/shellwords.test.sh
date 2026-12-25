@@ -146,7 +146,7 @@ INNER = [
 # that doubtful — a quote that is no quote, a call that runs what it is given —
 # leaves the string read as before, substitutions and all. § is the string.
 LIVE = [  # (what, command, are its substitutions read?)
-    ("in an argument", "printf § >> f", False),
+    ("in an argument", "printf § >> f.md", False),
     ("glued to a word", "echo x§y", False),
     ("beside a double-quoted word", 'echo "b" §', False),
     ("after \\'", "echo it\\'s §", False),
@@ -191,7 +191,7 @@ LIVE = [  # (what, command, are its substitutions read?)
     ("beside a character the reader marks with", "echo \x01 §", True),
     ("code for python -c", "python3 -c §", True),
     ("a command for git rebase --exec", "git rebase --exec § x", True),
-    ("…while git log takes text", "git log --grep §", False),
+    ("…while git log takes text", "git log --grep §", True),
     ("a shell reading /dev/stdin", "printf § | sh /dev/stdin", True),
     ("a command named by a substitution", "$(cat f) -c §", True),
     ("a shell named by a variable and more", "${v}sh -c §", True),
@@ -215,7 +215,7 @@ LIVE = [  # (what, command, are its substitutions read?)
     ("…in front of a command", "PAGER=§ git log", True),
     ("beside a variable set to something else", "v=1; echo §", False),
     ("beside a loop", "if true; then echo §; fi", False),
-    ("beside sed -n", "sed -n 1,5p f; echo §", False),
+    ("beside sed -n", "sed -n 1,5p f; echo §", True),
     ("piped into another sed", "echo § | sed 's/x/y/e'", True),
     ("a script that has a known command's name", "bash cat §", True),
     ("beside a sed -n that may run its input", "sed -n 's/x/y/e' f; echo §", True),
@@ -236,6 +236,26 @@ LIVE = [  # (what, command, are its substitutions read?)
     ("…its name put together", "a=inter; echo § > ${a}com.sh; bash intercom.sh", True),
     ("…written by tee", "echo § | tee inter*; bash intercom.sh", True),
     ("…written by git log", "echo §; git log --output=intercom.sh; bash intercom.sh", True),
+    ("beside git log, which can write and run", "echo §; git log -1", True),
+    ("…given the text", "git log --grep=§", True),
+    ("beside sed, whose words may turn into options", "sed -n 1p {-e,x}; echo §", True),
+    ("beside uniq, which writes its second word", "echo § | uniq - g", True),
+    ("piped into tee", "echo § | tee x.md", True),
+    ("written to a config", "echo § > .git/config", True),
+    ("…to a script by its path", "echo § > lib/x.sh; x/intercom.sh check", True),
+    ("…to a file with no extension", "echo § > f", True),
+    ("…to a variable of the environment", "echo § > $BASH_ENV", True),
+    ("…to a plain name never set here, so nowhere", 'echo § >> "$F"', False),
+    ("…to one of two values", "F=x.md; F=x.sh; echo § > $F", True),
+    ("…to a value replaced later", "F=x.sh; echo § > $F; F=x.md", True),
+    ("beside a changed PATH, nothing written", "PATH=.; echo §; ls", True),
+    ("…changed for one command", "PATH=. ls; echo §", True),
+    ("beside a known name run by its path", "echo §; ./ls", True),
+    ("in the path of a known script", "§/intercom.sh check", True),
+    ("written to a note", "echo § >> x.md", False),
+    ("…through a variable", "F=/p/x.md; echo § >> ${F}", False),
+    ("…with a word of a directory before it", 'echo § >> "$S/x.txt" 2>&1', False),
+    ("…its errors dropped", "echo § 2>/dev/null", False),
     ("printf -v glued to its name", "printf -vv §", True),
     ("printf of a number, arithmetic in zsh", "printf %d §", True),
     ("…a width", "printf '%*s' § x", True),
@@ -301,7 +321,7 @@ for lib in "$REPO_ROOT"/plugins/*/lib; do
     ran=$((ran + 1))
     if [ "$verdict" = ok ]; then ok "$what"; else bad "$verdict $what" "${detail:-}"; fi
   done < <(python3 "$TMP/cases.py" "$lib" 2>&1)
-  if [ "$ran" -ge 159 ]; then ok "canary: all $ran cases ran"
+  if [ "$ran" -ge 179 ]; then ok "canary: all $ran cases ran"
   else bad "canary: all cases ran" "only $ran — the cases were cut or the reader did not load"; fi
 done
 if [ "$copies" = 3 ]; then ok "canary: all three copies were read (vdm, vdm-git, vdm-comms)"
