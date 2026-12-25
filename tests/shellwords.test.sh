@@ -258,6 +258,14 @@ LIVE = [  # (what, command, are its substitutions read?)
     ("…by read", "read F; echo § > $F", True),
     ("…to a name zsh cuts", "echo § > $F:r.md", True),
     ("…to a name put together", "echo § > $F.md", True),
+    ("…to a name set by an option in braces", "printf {-vF,%s} x.sh; echo § > $F", True),
+    ("…to a directory zsh cuts", "echo § > $F:s/zz/x.md", True),
+    ("…in double quotes", 'echo § > "${F}:s/zz/x.md"', True),
+    ("beside a pattern, which may be an option", "ls *; echo §", True),
+    ("…of one character", "ls ?; echo §", True),
+    ("…of a set", "ls [a-z]; echo §", True),
+    ("beside the last exit code", "echo §; echo $?", False),
+    ("in a group", "{ echo §; }", False),
     ("written to a note", "echo § >> x.md", False),
     ("…through a variable", "F=/p/x.md; echo § >> ${F}", False),
     ("…with a word of a directory before it", 'echo § >> "$S/x.txt" 2>&1', False),
@@ -328,7 +336,7 @@ for lib in "$REPO_ROOT"/plugins/*/lib; do
     ran=$((ran + 1))
     if [ "$verdict" = ok ]; then ok "$what"; else bad "$verdict $what" "${detail:-}"; fi
   done < <(python3 "$TMP/cases.py" "$lib" 2>&1)
-  if [ "$ran" -ge 186 ]; then ok "canary: all $ran cases ran"
+  if [ "$ran" -ge 194 ]; then ok "canary: all $ran cases ran"
   else bad "canary: all cases ran" "only $ran — the cases were cut or the reader did not load"; fi
 done
 if [ "$copies" = 3 ]; then ok "canary: all three copies were read (vdm, vdm-git, vdm-comms)"

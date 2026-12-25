@@ -92,9 +92,11 @@ _LIVE = str.maketrans({mark: c for c, mark in _TEXT.items()})
 # And before it: `${v@P}`, zsh's `${(e)v}` and arithmetic run a text kept earlier,
 # a quoted `$( )` holds commands _only_text does not see. `${name}` is harmless.
 # A parenthesis glued to a word is a shell reading the text (`>(sh)`), a function,
-# or zsh's glob qualifier, which runs a string: `*(e:'…':)`.
-_DOUBT = {None: re.compile(r"`|\$\{(?!\w+\})|\$'|\(\(|\$\w*\[|\['|(?<=[^\s;&|($])\("),
-          '"': re.compile(r"`|\$\(|\$\{(?!\w+\})|\$\w*\[")}
+# or zsh's glob qualifier, which runs a string: `*(e:'…':)`. Braces, patterns and
+# zsh's `$v:h` make other words of the ones read here: an option, another file.
+_DOUBT = {None: re.compile(r"`|\$\{(?!\w+\})|\$'|\(\(|(?<=[^\s;&|($])\("
+                    r"|(?<!\$)(\{\S|\?)|\*|\[|\$(\w+|\{\w+\}):"),
+          '"': re.compile(r"`|\$\(|\$\{(?!\w+\})|\$\w*\[|\$(\w+|\{\w+\}):")}
 # Commands that take a string for data, and those that may stand beside them.
 # Short on purpose: none of them runs a program or writes a file by an option, as
 # `git log`, `sed`, `tee` and `uniq` do. A word added here is a door until proven.
