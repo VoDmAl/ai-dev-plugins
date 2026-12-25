@@ -91,12 +91,17 @@ _LIVE = str.maketrans({mark: c for c, mark in _TEXT.items()})
 # quotes; `$'…'` has an escaped quote; inside "…" a `$( )` starts quoting afresh.
 # And before it: `${v@P}`, zsh's `${(e)v}` and arithmetic run a text kept earlier,
 # a quoted `$( )` holds commands _only_text does not see. `${name}` is harmless.
-_DOUBT = {None: re.compile(r"`|\$\{(?!\w+\})|\$'|\(\(|\$\[|\['"),
-          '"': re.compile(r"`|\$\(|\$\{(?!\w+\})|\$\[")}
+# A parenthesis glued to a word is a shell reading the text (`>(sh)`), a function,
+# or zsh's glob qualifier, which runs a string: `*(e:'…':)`.
+_DOUBT = {None: re.compile(r"`|\$\{(?!\w+\})|\$'|\(\(|\$\w*\[|\['|(?<=[^\s;&|($])\("),
+          '"': re.compile(r"`|\$\(|\$\{(?!\w+\})|\$\w*\[")}
 # Commands that take a string for data, and those that may stand beside them.
 _TAKES_TEXT = {"echo", "printf", "cat", "grep", "egrep", "fgrep", "tee", "intercom.sh"}
 _BESIDE = _TAKES_TEXT | {"cd", "ls", "head", "tail", "wc", "cut", "tr", "uniq", "mkdir", "touch", "date", "pwd", "true", "false", "exit",
                          "fi", "done", "}"}
+# Names a call may set beside such a string: no shell and no program reads these.
+# `PATH`, `GIT_PAGER`, zsh's `path` change what runs.
+_PLAIN_NAME = re.compile(r"([A-Za-z]\d?|OUT|FILE|DIR|BODY|MSG)=")
 _KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{"}
 
 
@@ -316,39 +321,57 @@ def _only_text(pairs, targets):
     """Is every command of the call one that takes a string for data (_TAKES_TEXT),
     or stands beside such a one (_BESIDE) with no such string of its own? What the
     call may have written or been given a name for (`./cat`) does not count."""
-    named = {os.path.basename(t) for t in targets}
+    written, named = list(targets), set()
     for argv, _ in pairs:
         heads = {command_word(argv, start)[0] for start in _starts(argv)}
-        named |= {os.path.basename(w) for i, w in enumerate(argv)
-                  if i not in heads and not (i and argv[i - 1] in SHELLS)}
+        words = [w for i, w in enumerate(argv) if i not in heads and not (i and argv[i - 1] in SHELLS)]
+        named |= {os.path.basename(part) for w in words for part in (w, w.partition("=")[2])}
+        written += words if "tee" in map(os.path.basename, argv) else []
+    named |= {os.path.basename(t) for t in targets}
+    # a file name put together by the shell may be any name
+    unclear = any(re.search(r"[$*?\[{]", re.sub(r"^\$(\w+|\{\w+\})$", "", os.path.basename(t))) for t in written)
     for argv, _ in pairs:
+        marked = [i for i, w in enumerate(argv) if isinstance(w, _Word)]
         for start in _starts(argv):
             k, passed = command_word(argv, start)
-            if k is None:
-                # assignments alone: safe while they hold no such string
-                if any(isinstance(w, _Word) for w in argv) or not passed <= _KEYWORDS:
+            if not passed <= _KEYWORDS:
+                return False
+            if k is None:  # assignments alone
+                if marked or not all(w in _KEYWORDS or _PLAIN_NAME.match(w) for w in argv[start:]):
                     return False
                 continue
-            run = argv[k]
+            if any("=" in w for w in argv[start:k]):
+                return False
+            run, by_path = argv[k], "/" in argv[k]
             if run in SHELLS and k + 1 < len(argv):  # `bash x/intercom.sh`, no option between
-                k += 1
+                k, by_path = k + 1, True
                 run = argv[k] if os.path.basename(argv[k]) == "intercom.sh" else ""
             name = os.path.basename(run)
-            if not passed <= _KEYWORDS or "/" in run and name in named:
+            if by_path and (unclear or name in named):
                 return False
-            if name not in _BESIDE and not _reads(argv[k:]):
+            log = argv[k:k + 2] == ["git", "log"]
+            if name not in _BESIDE and not log and not _prints_lines(argv[k:]):
                 return False
-            marked = [i for i, w in enumerate(argv) if isinstance(w, _Word)]
-            if marked and (marked[0] <= k or name == "printf" and argv[k + 1] == "-v"
-                           or name not in _TAKES_TEXT and argv[k:k + 2] != ["git", "log"]):
+            if marked and (marked[0] <= k or name not in _TAKES_TEXT and not log
+                           or name == "printf" and not _plain_printf(argv[k + 1:], marked[-1] - k - 1)):
                 return False
     return True
 
 
-def _reads(argv):
-    """`git log` and `sed -n 1,5p`: programs that only read when run like this."""
-    return argv[:2] == ["git", "log"] or (
-        argv[:2] == ["sed", "-n"] and len(argv) > 2 and re.match(r"[\d,$]+p$", argv[2]) is not None)
+def _prints_lines(argv):
+    """`sed -n 1,5p file`, with nothing after it that may be one more script."""
+    return argv[:2] == ["sed", "-n"] and len(argv) > 2 and re.match(r"[\d,$]+p$", argv[2]) is not None and not any(
+        w.startswith(("-", "$")) for w in argv[3:])
+
+
+def _plain_printf(args, last):
+    """Does this printf only print? `-v` (glued too) sets a variable, and a number
+    (`%d`, a `*` width) is arithmetic in zsh, which runs `a[$(…)]`. `last` is the
+    index of the last string that matters: none past the format, nothing to ask."""
+    at = 1 if args[0] == "--" else 0
+    if args[at].startswith("-"):
+        return False
+    return last <= at or not re.search(r"[%$]", re.sub(r"%(-?\d*[sbq]|%)", "", args[at]))
 
 
 def _past_options(argv, i, valued):

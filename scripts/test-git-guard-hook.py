@@ -289,6 +289,8 @@ QUOTE_CASES = [
     (True,  "git submodule foreach",                  f"git submodule foreach '`{W}`'"),
     (True,  "python -c, the code glued to it",        f"python3 -c'`{W}`'"),
     (True,  "a shell named by a pattern",             f"/bin/ba?h -c '`{W}`'"),
+    (True,  "a script written, then run",             f"echo '`{W}`' > intercom.sh; bash intercom.sh"),
+    (True,  "written into a shell",                   f"echo '`{W}`' > >(sh)"),
     (True,  "a program the guard does not know",      f"frobnicate '`{W}`'"),
     (True,  "a real one beside the text",              f"printf '`{W}`' >> f.md && {W}"),
 ]

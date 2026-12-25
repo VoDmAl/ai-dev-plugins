@@ -91,7 +91,7 @@ discipline.
 The command is read the way the shell reads it. **Text in single quotes runs nothing**, so `printf '…' >> letter.md`
 may carry the push command in backquotes. That holds only when every command of the call is known to take text for data:
 `printf`, `echo`, `cat`, `grep`, `tee`, `git log`, `intercom.sh`, beside `cd`, `ls`, `head`, `tail` and the like. Any other
-program in the call, or `"$(…)"`, `$((…))`, `${v…}` other than a plain `${v}` anywhere in it, and the text is read as if it
+program in the call, a variable set under a name longer than a letter (`FILE`, `OUT`, `DIR`, `BODY`, `MSG` are fine), or `"$(…)"`, `$((…))`, `${v…}` other than a plain `${v}` anywhere in it, and the text is read as if it
 ran. In double quotes and in a heredoc with a bare delimiter it does run (write `<<'EOF'`). Refused on plain text: put it in
 a file with the editing tool.
 

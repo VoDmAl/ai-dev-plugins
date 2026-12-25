@@ -231,6 +231,26 @@ LIVE = [  # (what, command, are its substitutions read?)
     ("…by braces", "{/bin/bash,-c} §", True),
     ("…by a quoted substitution with a path after it", '"$(echo /bin)/bash" -c §', True),
     ("a known name, written by the call", "echo § > cat; ./cat", True),
+    ("…and given to a shell", "echo § > intercom.sh; bash intercom.sh", True),
+    ("…written through a variable", "F=intercom.sh; echo § > $F; bash intercom.sh", True),
+    ("…its name put together", "a=inter; echo § > ${a}com.sh; bash intercom.sh", True),
+    ("…written by tee", "echo § | tee inter*; bash intercom.sh", True),
+    ("…written by git log", "echo §; git log --output=intercom.sh; bash intercom.sh", True),
+    ("printf -v glued to its name", "printf -vv §", True),
+    ("printf of a number, arithmetic in zsh", "printf %d §", True),
+    ("…a width", "printf '%*s' § x", True),
+    ("…a format from a variable", "printf $f §", True),
+    ("printf of strings", "printf '%s\\n%-5s 100%%' § x", False),
+    ("printf, options ended", "printf -- §", False),
+    ("beside a sed with a second script", "sed -n 1p -e '1e sh' f; echo §", True),
+    ("…a script in a file", "echo § > g; sed -n 1p -f g f", True),
+    ("beside a changed PATH", "PATH=.; echo § > ls; ls", True),
+    ("…zsh's path", "path=.; echo § > ls; ls", True),
+    ("beside a pager set for one command", "GIT_PAGER=sh git log --format=§", True),
+    ("written into a shell", "echo § > >(sh)", True),
+    ("a glob qualifier that runs a string", "echo *(e:§:)", True),
+    ("a subscript of a variable", "echo $v[1+§]", True),
+    ("beside a function under a known name", "ls() { cat; }; echo §; ls", True),
 ]
 def ran(cmd, depth=0):
     """Every command `cmd` would run, as the guards collect them."""
@@ -281,7 +301,7 @@ for lib in "$REPO_ROOT"/plugins/*/lib; do
     ran=$((ran + 1))
     if [ "$verdict" = ok ]; then ok "$what"; else bad "$verdict $what" "${detail:-}"; fi
   done < <(python3 "$TMP/cases.py" "$lib" 2>&1)
-  if [ "$ran" -ge 139 ]; then ok "canary: all $ran cases ran"
+  if [ "$ran" -ge 159 ]; then ok "canary: all $ran cases ran"
   else bad "canary: all cases ran" "only $ran — the cases were cut or the reader did not load"; fi
 done
 if [ "$copies" = 3 ]; then ok "canary: all three copies were read (vdm, vdm-git, vdm-comms)"
