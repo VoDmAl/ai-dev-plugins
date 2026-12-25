@@ -201,5 +201,63 @@ says "a message that starts with a dash passes on stdin" "$line" "git commit -F"
 line="$(prep "$RU" s-flag --supersede "[-] a bugfix")"
 says "a subject in the project's own form passes" "$line" "git commit -F"
 
+echo "== a line taken back: --withdraw (git-guard-withdraw-waiting-line, DL #2, #4) =="
+REMIND="${GIT_GUARD_REMINDER:-$(cd "$(dirname "$PREP")/.." && pwd)/scripts/git-guard-reminder.sh}"
+remind() { ( cd "$1" && printf '{"session_id":"%s"}' "$2" | bash "$REMIND" 2>/dev/null ); }
+as() { local d="$1" s="$2"; shift 2; ( cd "$d" && CLAUDE_CODE_SESSION_ID="$s" "$PREP" "$@" ); }
+index_of() { git -C "$1" ls-files -s; git -C "$1" diff --name-status; }
+RT="$TMP/r-back"; repo "$RT"
+mine="$(prep "$RT" s-back "[*] taken back")"; short="$(as "$RT" s-back --pending 2>/dev/null | head -n 1)"; short="${short#sh }"
+theirs="$(prep "$RT" s-near "[*] a neighbour's")"
+before="$(index_of "$RT")"
+says "canary: the reminder asks for the line" "$(remind "$RT" s-back)" "still waiting to be run: [*] taken back"
+says "RED: …and names the way out with its condition" "$(remind "$RT" s-back)" "Only if the user said not to run it, or another session leads this step: \`git-guard-prepare --withdraw '<reason>'\`"
+says "RED: the refusal of a second prep names it too" "$(as "$RT" s-back "[*] another" 2>&1)" "git-guard-prepare --withdraw '<reason>'"
+for why in "" "   " "--force"; do
+  out="$(as "$RT" s-back --withdraw "$why" 2>&1)"; rc=$?
+  says "RED: a reason of [$why] is refused" "$out" "--withdraw needs one reason"
+  eq "…exit 1" "$rc" "1"
+done
+says "RED: no reason at all is refused" "$(as "$RT" s-back --withdraw 2>&1)" "--withdraw needs one reason"
+says "RED: two words without quotes are refused" "$(as "$RT" s-back --withdraw not now 2>&1)" "--withdraw needs one reason"
+out="$(opening "$mine")"; eq "…and the line still lives after them" "$?" "0"
+out="$(as "$RT" s-back --withdraw "it's not now: \$5 \`x\`"$'\n'"later" 2>&1)"; rc=$?
+says "RED: the line is withdrawn, by its subject" "$out" "withdrawn, nothing prepared:"$'\n'"  [*] taken back"
+eq "RED: …exit 0" "$rc" "0"
+says_not "RED: …and no commit line is printed" "$out" "git commit -F"
+says_not "…nor is it taken for a lost one" "$out" "already gone"
+eq "the index is as it was" "$(index_of "$RT")" "$before"
+as "$RT" s-back --pending >/dev/null 2>&1; eq "RED: --pending has nothing to name" "$?" "1"
+says "the reminder is about work, not about the line" "$(remind "$RT" s-back; echo end)" "end"
+says_not "RED: …no word of the line in it" "$(remind "$RT" s-back; echo end)" "handed off is"
+out="$(opening "$mine")"; rc=$?
+says "RED: the full line gives the reason, whole and on one line" "$out" "this line is void — withdrawn $(date '+%Y-%m-%d')"
+says "RED: …with the caller's words" "$out" "it's not now: \$5 \`x\` later; ask for a new one when it is wanted"
+eq "…and fails" "$rc" "1"
+out="$(sh "$short" 2>&1)"; rc=$?
+says "RED: the short call gives it too" "$out" "it's not now: \$5 \`x\` later"
+eq "…and fails as well" "$rc" "1"
+out="$(opening "$theirs")"; eq "a neighbour's line is untouched" "$?" "0"
+out="$(as "$RT" s-back --withdraw "again" 2>&1)"; rc=$?
+says "RED: with no line waiting it says so" "$out" "no line of this session waits in $RT — nothing was withdrawn"
+eq "RED: …exit 1" "$rc" "1"
+eq "RED: …and prepares nothing" "$(find "$STATE/s-back" -name '*.txt' | grep -c .)" "0"
+out="$(as "$TMP/r1" s-near --withdraw "from the wrong place" 2>&1)"; rc=$?
+says "RED: a line waiting in another repository is named with the way there" "$out" "cd '$RT' && git-guard-prepare --withdraw '<reason>'"
+eq "…exit 1" "$rc" "1"
+out="$(opening "$theirs")"; eq "…and that line lives" "$?" "0"
+line="$(prep "$RT" s-back "[*] and again")"
+says "a new prep needs no --supersede afterwards" "$line" "git commit -F"
+rm -f "$STATE/s-back/"*.txt
+as "$RT" s-back --pending >/dev/null 2>&1; eq "canary: the line is lost" "$?" "4"
+out="$(as "$RT" s-back --withdraw "gone anyway" 2>&1)"; rc=$?
+says "RED: a lost line is withdrawn too" "$out" "a line whose message file was already gone"
+eq "RED: …and nothing is lost any more" "$(as "$RT" s-back --pending >/dev/null 2>&1; echo $?)" "1"
+prep "$RT" s-back "[*] being committed" >/dev/null
+for f in "$STATE/s-back/"*.meta; do printf '%s\n' "$$" > "${f%.meta}.running"; done
+out="$(as "$RT" s-back --withdraw "too late" 2>&1)"; rc=$?
+says "RED: a line being committed now is not withdrawn" "$out" "being committed right now — nothing was withdrawn"
+eq "…exit 1, its message file in place" "$rc $(find "$STATE/s-back" -name '*.txt' | grep -c .)" "1 1"
+
 printf '\ngit-guard-line-lifetime: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

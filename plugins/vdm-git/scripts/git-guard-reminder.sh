@@ -122,10 +122,14 @@ pending_notice() {
   out=$(CLAUDE_CODE_SESSION_ID="$sid_env" GIT_GUARD_SYNC_CHECK=off \
         "$HELPER" --pending 2>/dev/null)
   rc=$?
+  # The condition is part of the way out: named without one, a line the user is
+  # about to run is withdrawn to quiet this text
+  # (docs/tasks/git-guard-withdraw-waiting-line, DL #3, #4).
+  local withdraw_text="Only if the user said not to run it, or another session leads this step: \`git-guard-prepare --withdraw '<reason>'\`, and tell the user the line is void."
   case "$rc" in
     0) call=${out%%$'\n'*}; what=${out#*$'\n'}
-       text="[git-guard] A commit line you handed off is still waiting to be run: ${what}. End this turn with its short call, as inline code on a line of its own — \`${call}\` — the same commit, with the message-file check and the path list inside; the full line is further up. Repeat it at the end of every turn until the user runs it (\`git-guard-prepare --pending\` prints it again), and prepare nothing new meanwhile. $helper_text" ;;
-    3) text="[git-guard] A commit line you handed off is still waiting to be run: ${out}. It has no short call: repeat the full line at the end of this turn if it has scrolled far up, and prepare nothing new meanwhile." ;;
+       text="[git-guard] A commit line you handed off is still waiting to be run: ${what}. End this turn with its short call, as inline code on a line of its own — \`${call}\` — the same commit, with the message-file check and the path list inside; the full line is further up. Repeat it at the end of every turn until the user runs it (\`git-guard-prepare --pending\` prints it again), and prepare nothing new meanwhile. $withdraw_text $helper_text" ;;
+    3) text="[git-guard] A commit line you handed off is still waiting to be run: ${out}. It has no short call: repeat the full line at the end of this turn if it has scrolled far up, and prepare nothing new meanwhile. $withdraw_text" ;;
     4) text="[git-guard] The commit line you handed off is lost: ${out}. Its full line and short call now fail with that reason. Prepare it again — git-guard-prepare, no --supersede needed — and hand off the new line, saying the earlier one is void. $helper_text" ;;
     5) text="[git-guard] The commit line you handed off is void, retired just now — ${out}. Its full line and short call now say so; stop repeating it. Tell the user in one line that it is no longer needed, and why. Prepare it again only where the reason says its change is not in HEAD and the change is still wanted. $helper_text" ;;
     6) text="[git-guard] The commit line you handed off was run, but its commit is outside the branch — ${out}, do not hand it off, and do not prepare the same change again. Bring the commit back before any new one and tell the user in one line. If someone undid it on purpose, leave it: the next prep retires the record." ;;

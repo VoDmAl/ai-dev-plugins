@@ -85,7 +85,7 @@
 | 44 | `git-guard-subject-quotes` | Примеры `git-guard-prepare` — тема в одинарных кавычках. **Шаг 19, 24.12 (vdm-git 2.41.0, vdm 2.107.9): закрыт** | — | — | нет |
 | 45 | `git-guard-push-without-remote` | Строка про push — только когда есть куда пушить. **Шаг 19, 24.12 (vdm-git 2.41.0): закрыт** — upstream не проверяется | — | — | нет |
 | 46 | `git-guard-author-ident-check` | Отказ в строке коммита, когда git не знает автора | echelon — без даты | 1 | нет |
-| 47 | `git-guard-withdraw-waiting-line` | `git-guard-prepare --withdraw`: снять ждущую строку, индекс не трогать | отправитель, echelon — без даты | 1 | нет |
+| 47 | `git-guard-withdraw-waiting-line` | `git-guard-prepare --withdraw`: снять ждущую строку, индекс не трогать. **Шаг 20, 24.12 (vdm-git 2.42.0): сделано**; неизвестный флаг больше не тема коммита (2.41.1) | — | — | нет |
 | 48 | `git-guard-line-wait-step` | Шаг ожидания ветки другой машины в строке git-guard | echelon — без даты | 1 | нет |
 | 49 | `crystal-lint-bash-false-change` | Хук на командах только для чтения не тревожит ложно | отправитель брифа — без даты | 1–2 | нет |
 | 50 | `crystal-lint-orphans-unversioned-workitem` | Побеги без чекбокса сравниваются с прежним файлом, когда в HEAD его нет | агент демо-проекта — без даты | 1 | нет |

@@ -561,6 +561,13 @@ you:
   longer true, a file joins it, the user sent corrections). Then
   `git-guard-prepare --supersede '<subject>' [-- <path>...]`, and say the earlier
   line is void.
+- **Withdraw it when it is not to be run at all:** the user said not now, or
+  another session leads this step. `git-guard-prepare --withdraw '<reason>'`
+  retires the line and prepares nothing; the full line and the short call then
+  answer with the reason, and what is staged stays staged. Tell the user in one
+  line that it is void, and why. Never to quiet the reminder: an unrun line
+  usually means the user is not done. Another session's line stays that
+  session's to withdraw.
 - **Look without replacing it:** `git-guard-prepare --check` runs the prep's
   checks on the waiting line's paths and writes nothing.
 - **A line with nothing left to commit is void, and says so once.** Another
@@ -577,8 +584,7 @@ you:
   and is still wanted. A line whose edits sit in `git stash` is retired the same
   way, with the same reason. Field case (vdx, 2026-11-28): another session
   committed a line's eight paths, and for six days `--pending` kept naming the
-  line and the reminder asked to end every turn with it. Its run said "nothing
-  to commit", and no command could withdraw it.
+  line and the reminder asked to end every turn with it.
 
 A dead line still gets run — from the scrollback, by a mistaken paste, in a
 restored session where every old line looks current. Git runs pre-commit before
