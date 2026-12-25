@@ -2,7 +2,7 @@
 title: "crystal-hydrate в бюджете: длинный список прячет сигналы старта за превью"
 slug: session-start-hook-budget
 description: "Держит вывод хука кристаллов на старте ниже порога харнесса, сигналы — первыми"
-status: in-progress
+status: dormant
 session-type: short-bug
 created: 2026-11-24
 last-updated: 2026-12-25
@@ -129,8 +129,10 @@ Echelon спросил по поручению владельца, скольк�
 - [x] Согласовать с [[crystal-entry-point/workitem|crystal-entry-point]] — строка в его «Текущей модели», 2026-12-25
 - [x] Доставка на настоящем Claude Code 2.1.358 (`claude plugin eval`, выдуманный проект): прежний текст убран в 6 сессиях из 6, новый дошёл целиком
       в 9 из 9 (три — на итоговом коде, 8 763 знака) — 2026-12-25
-- [ ] Выпуск vdm 2.111.0 и проверка установленной версии на трёх живых проектах
-- [ ] Итог echelon: `reply session-start-load --slug session-start-load-outcome-2`
+- [x] Выпуск vdm 2.111.0 (30c016f) и проверка установленной версии на тех же проектах, только чтение — 2026-12-25: П1 35 572 → 8 521 знак
+      за 0,5 с, П2 60 775 → 8 263 за 1,6 с, П3 7 538 целиком за 0,6 с. Новой сессии с установленной версией ещё не было: доставка в
+      настоящую рабочую сессию не проверена, её покажет перезамер
+- [x] Итог echelon: `session-start-load-outcome-2` — 2026-12-25
 - [ ] Перезамер доли потерянных стартов против базы — when: неделя после выпуска; check: `python3
       docs/tasks/session-start-hook-budget/references/start-cut-share.py 2026-12-26 2027-01-02`; letter: start-cut-share-remeasure (due: 2027-01-03)
 
