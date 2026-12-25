@@ -191,6 +191,17 @@ def classify_push(out):
     return 'other-failure' if out.strip() else 'no-output'
 
 
+def push_block_reason(why):
+    """A fixed label: the hook's own words quote the command, and the report carries no names."""
+    for key, label in (('only command of the call', 'not-the-only-command'),
+                       ('stands between git and push', 'option-before-push'),
+                       ('redirection', 'redirection'),
+                       ('affects remote', 'no-push-grant')):
+        if key in why:
+            return label
+    return 'other'
+
+
 def push_shas(out):
     m = PUSH_OK_RE.search(out)
     return [g for g in m.groups() if g] if m else []
@@ -312,7 +323,7 @@ def scan_file(args):
                     if 'git-guard: BLOCKED' in out and x.get('is_error'):
                         why = PUSH_WHY_RE.search(out)
                         ev['agent_git'].append(dict(base, kind='agent-push' if why else 'agent-commit', shas=[],
-                                                    result='blocked', why=why.group(1)[:90] if why else None))
+                                                    result='blocked', why=push_block_reason(why.group(1)) if why else None))
                         continue
                     if 'maybe-prep' in what and (SELF_RE.search(out) or re.search(
                             r'^(?:git-guard-prepare: |# short call: )', out, re.M)) and read_prep(out)['outcome'] != 'unread':
@@ -555,7 +566,7 @@ def main():
         ev = {k: tr[k] for k in KINDS}
         ev['activity'] = {k: sorted(m) for k, m in tr['activity'].items()}
         ev.update(files=tr['files'], gone=dict(gone), waiting=waiting, since=tr['since'])
-        with (sys.stdout if a.dump_events == '-' else open(a.dump_events, 'w')) as fh:
+        with (sys.stdout if a.dump_events == '-' else os.fdopen(os.open(a.dump_events, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w')) as fh:
             json.dump(ev, fh)
         print('events: %s (%d s)' % (a.dump_events, time.time() - t0), file=sys.stderr)
         return
