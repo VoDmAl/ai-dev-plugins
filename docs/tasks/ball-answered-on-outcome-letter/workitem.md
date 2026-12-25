@@ -2,7 +2,7 @@
 title: "intercom: мяч из письма-итога держится, когда на это письмо ушёл ответ"
 slug: ball-answered-on-outcome-letter
 description: "«Balls you hold» не называет мяч письма с reply-to, на которое получатель уже ответил"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-20
 last-updated: 2026-12-25
@@ -122,7 +122,7 @@ slug и не закрывшее мяч, засчитает его ложно; д
 - [x] (текст живёт в `references/receiving.md`) SKILL.md intercom, § Closing a brief with its outcome: «or, for a brief, when its outcome went back» → для любого
       письма, на которое ушёл ответ отправителю
 - [x] Версия vdm (PATCH), `marketplace.json`, `PROJECT_CHANGELOG.md`
-- [ ] Outcome to `vdx`: intercom reply ball-answered-on-outcome-letter --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
+- [x] (ушло 2026-12-25) Outcome to `vdx`: intercom reply ball-answered-on-outcome-letter --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
 
 ## References
 

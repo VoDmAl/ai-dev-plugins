@@ -2,7 +2,7 @@
 title: "intercom: письмо, названное путём `…/<slug>.md`, считается названным"
 slug: letter-named-by-path
 description: "Сторож мячей и проверка «итог ушёл» принимают путь к письму как его имя"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-24
 last-updated: 2026-12-25
@@ -103,7 +103,7 @@ hold…» его не называет. Slug внутри длинного им�
 - [x] (текст живёт в `references/receiving.md`) SKILL.md intercom, § Closing a brief with its outcome: «when it names the letter by its slug» — назвать и путь
       `…/<slug>.md`
 - [x] Версия vdm (PATCH), `marketplace.json`, `PROJECT_CHANGELOG.md`
-- [ ] Outcome to the HQ (`hq`), одним письмом и на `ball-hook-done-path-unseen`: intercom reply ball-slug-before-md --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
+- [x] (ушло 2026-12-25) Outcome to the HQ (`hq`), одним письмом и на `ball-hook-done-path-unseen`: intercom reply ball-slug-before-md --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
 
 ## References
 
