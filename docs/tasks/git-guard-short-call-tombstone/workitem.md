@@ -2,7 +2,7 @@
 title: "git-guard: короткий вызов после коммита пропадает без заглушки, повторный запуск даёт голое «No such file»"
 slug: git-guard-short-call-tombstone
 description: "Короткий вызов на выходе оставляет заглушку с причиной, а не пропадает молча"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-10
 last-updated: 2026-12-24
@@ -150,7 +150,7 @@ call», `rm_trio`, цикл с `consumed` → `rm_trio … "already committed as
       сессии, своим коммитом) — 2026-12-24, vdm-git 2.39.0, одним выпуском
 - [x] (2026-12-24, vdm-git 2.39.0) Sidetrack #2: красный тест без коммита — короткий вызов, оборванный `HUP`/`TERM` в теле, оставляет скрипт целым
       и не пишет «already committed»; затем правка (1)–(3) из побега, бамп vdm-git, changelog
-- [ ] Second outcome to the HQ of the project that reported Sidetrack #2 (разбор ушёл 27.11, `git-guard-short-call-false-committed-outcome`): правка git-guard (vdm-git) и второй ответ с версией — intercom reply git-guard-short-call-false-committed --slug git-guard-short-call-false-committed-fixed --done "<версия vdm-git, что теперь пишет оборванный вызов>" --ball "nobody — closed"
+- [x] (2026-12-24, `3c607f2`) Second outcome to the HQ of the project that reported Sidetrack #2 (разбор ушёл 27.11, `git-guard-short-call-false-committed-outcome`): правка git-guard (vdm-git) и второй ответ с версией — intercom reply git-guard-short-call-false-committed --slug git-guard-short-call-false-committed-fixed --done "<версия vdm-git, что теперь пишет оборванный вызов>" --ball "nobody — closed"
 - [x] (19.11, после закрытия замершей сессии; пункт о напоминании не подтвердился по транскрипту) Итог отправителю второго случая: `reply git-guard-short-call-vanishes-after-failed-check` — письмо держит
       сессия intercom, замершая на недельном лимите; взять после того, как владелец её закроет
 - [x] (19.11, `vdm-git-short-call-tombstone-outcome`, `e588bbf`) Outcome to `echelon`: intercom reply vdm-git-short-call-tombstone --done "<версия vdm-git и что печатает второй запуск>" --ball "nobody — closed"

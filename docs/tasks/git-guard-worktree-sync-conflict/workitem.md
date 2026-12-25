@@ -2,7 +2,7 @@
 title: "git-guard-prepare: отказ, пока рядом с коммитимым файлом лежит конфликтная копия Syncthing"
 slug: git-guard-worktree-sync-conflict
 description: "Подготовка коммита называет копию <основа>.sync-conflict-*<расш> рядом с коммитимым путём и отказывает"
-status: in-progress
+status: done
 session-type: prd-work
 created: 2026-10-30
 last-updated: 2026-12-24
@@ -240,10 +240,10 @@ UserPromptSubmit по файлам, тронутым в сессии. У echelon
 - [x] (2026-12-24) Sidetrack #6: решить, называть ли `index.lock` с другой машины и где
 - [x] Outcome to агент машин after Sidetrack #3: intercom reply git-guard-ref-sync-conflict --slug git-guard-ref-sync-conflict-done --done "<what was done>" --link <commit> --ball "nobody — closed" — 2026-12-24, `git-guard-ref-sync-conflict-done`
 - [x] (2026-12-24) Sidetrack #4: решить, где закрывается ждущая строка другой машины по тем же путям — здесь, в `git-guard-staged-neighbour-sweep` или в `git-guard-line-other-machine`
-- [ ] Outcome to агент машин after the release: intercom reply git-guard-sync-conflict-sibling --slug git-guard-sync-conflict-sibling-done --done "<what was done>" --link <commit> --ball "nobody — closed"
-- [ ] Outcome to `executor` after the release: intercom reply git-guard-worktree-sync-conflict --slug git-guard-worktree-sync-conflict-done --done "<what was done>" --link <commit> --ball "nobody — closed"
+- [x] (2026-12-24, `3c607f2`) Outcome to агент машин after the release: intercom reply git-guard-sync-conflict-sibling --slug git-guard-sync-conflict-sibling-done --done "<what was done>" --link <commit> --ball "nobody — closed"
+- [x] (2026-12-24, `3c607f2`) Outcome to `executor` after the release: intercom reply git-guard-worktree-sync-conflict --slug git-guard-worktree-sync-conflict-done --done "<what was done>" --link <commit> --ball "nobody — closed"
 - [x] (2026-12-24) Sidetrack #5: решить, брать ли проверку копии на следующей правке того же файла (`crystal-lint --hook` или UserPromptSubmit по тронутым в сессии файлам) рядом с отказом подготовки
-- [ ] Outcome to echelon after Sidetrack #5: intercom reply crystal-edit-sync-conflict-third-case --done "<что решено и где>" --link <commit> --ball "nobody — closed"
+- [x] (2026-12-24, `3c607f2`) Outcome to echelon after Sidetrack #5: intercom reply crystal-edit-sync-conflict-third-case --done "<что решено и где>" --link <commit> --ball "nobody — closed"
 
 ## References
 
