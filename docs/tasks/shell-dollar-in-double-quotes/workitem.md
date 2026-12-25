@@ -2,7 +2,7 @@
 title: "Примеры с текстом в двойных кавычках теряют `$`-суммы"
 slug: shell-dollar-in-double-quotes
 description: "Примеры intercom и git-guard учат одинарным кавычкам; решить общий Bash-гейт на `$<цифра>` в двойных кавычках"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-22
 last-updated: 2026-12-24
@@ -39,7 +39,8 @@ last-updated: 2026-12-24
   перемерены.
 - **Сделано 2026-12-24 (vdm 2.107.10).** Примеры и печатаемые строки intercom, `wrap`, `learn` и `README.md` дают свободный текст в
   одинарных кавычках (DL #2). Подставленное значение печатается через `intercom_sq`, одним словом оболочки. Общего гейта нет (DL #3).
-- Примеры `git-guard-prepare` закрыты шагом 19 ([[git-guard-subject-quotes/workitem|git-guard-subject-quotes]], vdm-git 2.41.0).
+- Примеры `git-guard-prepare` закрыты шагом 19 ([[git-guard-subject-quotes/workitem|git-guard-subject-quotes]], vdm-git 2.41.0),
+  примеры черновика письма — vdm-comms 0.51.15.
 
 ## Decision Log
 
@@ -98,7 +99,7 @@ helper'е у того кристалла закрывается ссылкой �
 - [x] Решить общий гейт: отклонён (DL #3)
 - [x] Красный тест: `tests/intercom-quoting.test.sh`
 - [x] Версии и запись в `PROJECT_CHANGELOG.md`
-- [ ] Outcome to the site content agent: intercom reply double-quoted-examples-eat-dollar-amounts --done '<what was done>' --ball '<who holds the ball — what ⏰ date>'
+- [x] (2026-12-24, 2840599) Outcome to the site content agent: intercom reply double-quoted-examples-eat-dollar-amounts --done '<what was done>' --ball '<who holds the ball — what ⏰ date>'
 
 ## References
 

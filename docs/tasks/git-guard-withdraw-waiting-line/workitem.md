@@ -2,7 +2,7 @@
 title: "git-guard: ждущую строку коммита нечем отозвать, когда владелец говорит «не сейчас»"
 slug: git-guard-withdraw-waiting-line
 description: "Добавляет git-guard-prepare --withdraw: снимает ждущую строку, индекс не трогает"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-05
 last-updated: 2026-12-24
@@ -107,8 +107,8 @@ relates-to:
 - [x] Назвать выход с условием (слово владельца или шаг ведёт другая сессия, DL #3, #4): напоминание (коды 0 и 3) в `plugins/vdm-git/scripts/git-guard-reminder.sh`, отказ «still waiting» в хелпере, раздел о ждущей строке в `plugins/vdm-git/skills/guard/SKILL.md` (DL #3)
 - [x] Sidetrack #1: отказ на неизвестный флаг, отдельным коммитом, с красным тестом
 - [x] Версия `vdm-git` (MINOR) в `plugin.json` и `marketplace.json`, запись в `PROJECT_CHANGELOG.md`, сигнал дрейфа `docs/model/suite.md`
-- [ ] Outcome to the sender: intercom reply git-guard-withdraw-waiting-line --slug git-guard-withdraw-waiting-line-shipped --done "<что сделано, версия vdm-git>" --ball "<у кого мяч — что ⏰ дата>"
-- [ ] Outcome to echelon (второй случай, DL #4): intercom reply git-guard-drop-own-line --slug git-guard-drop-own-line-shipped --done "<что сделано, версия vdm-git>" --ball "<у кого мяч — что>"
+- [x] (2026-12-24, 7003a78) Outcome to the sender: intercom reply git-guard-withdraw-waiting-line --slug git-guard-withdraw-waiting-line-shipped --done "<что сделано, версия vdm-git>" --ball "<у кого мяч — что ⏰ дата>"
+- [x] (2026-12-24, 7003a78) Outcome to echelon (второй случай, DL #4): intercom reply git-guard-drop-own-line --slug git-guard-drop-own-line-shipped --done "<что сделано, версия vdm-git>" --ball "<у кого мяч — что>"
 
 ## References
 
