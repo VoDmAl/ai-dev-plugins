@@ -2026,6 +2026,17 @@ printf '{\n  "comms": {\n    "labels": "ru",\n    "letter-form": {"*": ["channel
 run_new --channel email --to "Пётр Коваленко" --track gaps/alpha; rc=$?
 expect_exit "RED: a non-latin --to is refused ⇒ exit 2" 2 "$rc"
 expect_says "…and says how to write it" "$OUT" "--name"
+# The name it hands back is one word for the shell, whatever is in it: in double
+# quotes `$145` was gone before the script started (shell-dollar-in-double-quotes).
+odd="Пётр 'П.' \$145 \`echo no\` \"К\""
+run_new --channel email --to "$odd" --track gaps/alpha
+for sh in bash zsh; do
+  command -v "$sh" >/dev/null 2>&1 || continue
+  name="$("$sh" -c "printf '%s' $(printf '%s\n' "$OUT" | sed -n 's/.*--to <slug> --name //p')" 2>&1)"
+  if [ "$name" = "$odd" ]; then ok "RED: $sh reads that name back whole"; else bad "RED: $sh reads that name back whole" "got: $name"; fi
+done
+OUT="$(grep -nE -- '--(name|subject|goal|text|title|note)[ =]"' "$P/scripts/comms-new.py" "$P/skills/meetings/SKILL.md"; echo scanned)"
+if [ "$OUT" = scanned ]; then ok "RED: no example gives free text in double quotes"; else bad "RED: no example gives free text in double quotes" "$OUT"; fi
 SC="$FX/gaps/alpha/comms/$TODAY-kovalenko-out.md"; rm -f "$SC"
 run_new --channel email --to kovalenko --name "Пётр Коваленко" --track gaps/alpha; rc=$?
 expect_exit "GREEN: slug for the file, name for the heading ⇒ exit 0" 0 "$rc"

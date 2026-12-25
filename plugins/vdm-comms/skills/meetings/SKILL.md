@@ -523,7 +523,7 @@ not be saved, the hook says so. Nothing is ever blocked.
 ### Start a draft from the scaffold
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/comms-new.py" --channel email --to <slug> --name "<how you address them>" --track <track> --subject "<subject>"
+"${CLAUDE_PLUGIN_ROOT}/scripts/comms-new.py" --channel email --to <slug> --name '<how you address them>' --track <track> --subject '<subject>'
 ```
 
 `--to` is the file-name slug, in latin letters as in `people/`; `--name` is what
@@ -547,11 +547,13 @@ received», a date confirmed — give it to the scaffold with the goal, and the
 letter is written whole, with nothing left to edit by hand:
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/comms-new.py" --channel email --to <slug> --track <track> --subject "RE: <subject of the thread>" --goal "<what changes once it is read>" --text "<the text>"
+"${CLAUDE_PLUGIN_ROOT}/scripts/comms-new.py" --channel email --to <slug> --track <track> --subject 'RE: <subject of the thread>' --goal '<what changes once it is read>' --text '<the text>'
 ```
 
 - `--text` is the text itself, for one line; `--body <file>` takes several
-  paragraphs from a file as they stand, and `--body -` from stdin;
+  paragraphs from a file as they stand, and `--body -` from stdin. Free text
+  goes in single quotes: in double ones the shell eats `$145` before the script
+  starts. One with an apostrophe goes through `--body`, or as `'\''`;
 - `--cc <slug or address>`, once per copy, puts `cc:` into the frontmatter;
 - the text goes below a separator whether or not the project's form asks for
   one: without it the heading and the subject line would be sent as text;

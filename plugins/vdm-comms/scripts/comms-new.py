@@ -36,7 +36,7 @@ carried that letter's habits along. A neighbour is evidence of what someone
 once wrote, not of what the project asks for.
 
 `--to` is the file-name slug, in latin letters as in `people/`; `--name` is how
-the heading addresses them (`--to kovalenko --name "Пётр Коваленко"`). The first
+the heading addresses them (`--to kovalenko --name 'Пётр Коваленко'`). The first
 field try passed a Cyrillic name to `--to` and got a Cyrillic file name — a
 repository that names its letters in latin now has one that sorts, greps and
 lists differently from the rest.
@@ -50,8 +50,8 @@ WITH A TEXT the letter is written whole in one call (the access layer,
 three steps — this scaffold, an edit by hand, the mail draft; the file is made
 by the tool, and the friction of a short reply is the template's to take):
 
-    comms-new.py --channel email --to <slug> --track <track> --subject "RE: …" \
-                 --goal "<what changes once it is read>" --text "Thanks, received."
+    comms-new.py --channel email --to <slug> --track <track> --subject 'RE: …' \
+                 --goal '<what changes once it is read>' --text 'Thanks, received.'
 
   * `--text` is the text itself, for one line; `--body <file>` takes several
     paragraphs from a file as they stand, `--body -` from stdin — the flag
@@ -86,6 +86,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shlex
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -315,7 +316,7 @@ def main(argv):
     to = slug_of(args.to)
     if to is None:
         print("✖ --to is the file-name slug, in latin letters as in people/; put the "
-              "name for the heading in --name: --to <slug> --name \"%s\"" % args.to.strip(),
+              "name for the heading in --name: --to <slug> --name %s" % shlex.quote(args.to.strip()),
               file=sys.stderr)
         return 2
     if not channel or not to:
