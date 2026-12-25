@@ -252,6 +252,12 @@ LIVE = [  # (what, command, are its substitutions read?)
     ("…changed for one command", "PATH=. ls; echo §", True),
     ("beside a known name run by its path", "echo §; ./ls", True),
     ("in the path of a known script", "§/intercom.sh check", True),
+    ("…to a name set by printf -v", "printf -vF %s x.sh; echo § > $F", True),
+    ("…by an option from a variable", "printf $o %s x.sh; echo § > $F", True),
+    ("…by a loop", "for F in x.sh; do echo § > $F; done", True),
+    ("…by read", "read F; echo § > $F", True),
+    ("…to a name zsh cuts", "echo § > $F:r.md", True),
+    ("…to a name put together", "echo § > $F.md", True),
     ("written to a note", "echo § >> x.md", False),
     ("…through a variable", "F=/p/x.md; echo § >> ${F}", False),
     ("…with a word of a directory before it", 'echo § >> "$S/x.txt" 2>&1', False),
@@ -261,6 +267,7 @@ LIVE = [  # (what, command, are its substitutions read?)
     ("…a width", "printf '%*s' § x", True),
     ("…a format from a variable", "printf $f §", True),
     ("printf of strings", "printf '%s\\n%-5s 100%%' § x", False),
+    ("printf of the text alone", "printf § >> x.md", False),
     ("printf, options ended", "printf -- §", False),
     ("beside a sed with a second script", "sed -n 1p -e '1e sh' f; echo §", True),
     ("…a script in a file", "echo § > g; sed -n 1p -f g f", True),
@@ -321,7 +328,7 @@ for lib in "$REPO_ROOT"/plugins/*/lib; do
     ran=$((ran + 1))
     if [ "$verdict" = ok ]; then ok "$what"; else bad "$verdict $what" "${detail:-}"; fi
   done < <(python3 "$TMP/cases.py" "$lib" 2>&1)
-  if [ "$ran" -ge 179 ]; then ok "canary: all $ran cases ran"
+  if [ "$ran" -ge 186 ]; then ok "canary: all $ran cases ran"
   else bad "canary: all cases ran" "only $ran — the cases were cut or the reader did not load"; fi
 done
 if [ "$copies" = 3 ]; then ok "canary: all three copies were read (vdm, vdm-git, vdm-comms)"

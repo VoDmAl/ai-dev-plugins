@@ -102,7 +102,8 @@ _TAKES_TEXT = {"echo", "printf", "cat", "grep", "egrep", "fgrep", "intercom.sh"}
 _BESIDE = _TAKES_TEXT | {"cd", "ls", "head", "tail", "wc", "cut", "tr", "mkdir", "date", "pwd", "true", "false",
                          "exit", "fi", "done", "}"}
 # Where such a call may write: files nobody runs, sources or reads for settings.
-_DATA_FILE = re.compile(r"(/dev/null|&?\d+|-|.*[^/]\.(md|txt|log))$", re.S)
+# The name itself is literal: zsh's `$F:r.md` is another name than it looks.
+_DATA_FILE = re.compile(r"(/dev/null|&?\d+|-|(.*/)?[\w. -]+\.(md|txt|log))$", re.S)
 # Names a call may set beside such a string: no shell and no program reads these.
 # `PATH`, `GIT_PAGER`, zsh's `path` change what runs.
 _PLAIN_NAME = re.compile(r"([A-Za-z]\d?|OUT|FILE|DIR|BODY|MSG)=")
@@ -345,6 +346,9 @@ def _only_text(pairs, targets):
             name = os.path.basename(argv[k])
             if name not in _BESIDE or "/" in argv[k] and name != "intercom.sh":
                 return False
+            first = (argv + [""])[k + 1]
+            if name == "printf" and re.match(r"-(?!-$)|\$", getattr(first, "live", first)):
+                return False  # `-vF` sets a variable, the name of a file to write too
             if marked and (marked[0] <= k or name not in _TAKES_TEXT
                            or name == "printf" and not _plain_printf(argv[k + 1:], marked[-1] - k - 1)):
                 return False
@@ -359,12 +363,10 @@ def _only_text(pairs, targets):
 
 
 def _plain_printf(args, last):
-    """Does this printf only print? `-v` (glued too) sets a variable, and a number
-    (`%d`, a `*` width) is arithmetic in zsh, which runs `a[$(…)]`. `last` is the
-    index of the last string that matters: none past the format, nothing to ask."""
+    """Does this printf only print? A number (`%d`, a `*` width) is arithmetic in
+    zsh, which runs `a[$(…)]`. `last` is the index of the last string that matters:
+    none past the format, nothing to ask."""
     at = 1 if args[0] == "--" else 0
-    if args[at].startswith("-"):
-        return False
     return last <= at or not re.search(r"[%$]", re.sub(r"%(-?\d*[sbq]|%)", "", args[at]))
 
 
