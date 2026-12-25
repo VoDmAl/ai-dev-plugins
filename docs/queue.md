@@ -70,7 +70,7 @@
 | 29 | `intercom-reply-own-project-session` | `send` пишет `from-session` письму своему проекту; `reply` на него отвечает, а не отказывает | echelon, проект второго случая — без даты | 2 | нет |
 | 30 | `intercom-send-for-session` | `send --for-session` пишет поле по ключу, с проверкой id | echelon — без даты | 1 | нет |
 | 31 | `intercom-ask-route-and-withdraw` | `ask` спрашивает там, где владелец; снятие вопроса; письмо в цепочку; с 17.12 — вопрос по находке в HQ получателя, повторяемый `--word` | echelon, штаб направления — без даты | 2+ | нет |
-| 32 | `intercom-registry-write-guards` | `describe`, `names`, `roles`, `register`, `unregister` не пишут вопрос ответом; регистрация не пишет пустой путь, читатели его пропускают. **Шаг 21, 25.12 (vdm 2.107.11, vdm-comms 0.51.16): сделано** | echelon (2 письма), `hq` (п. 4) — итоги уходят шагом 21 | — | нет |
+| 32 | `intercom-registry-write-guards` | `describe`, `names`, `roles`, `register`, `unregister` не пишут вопрос ответом; регистрация не пишет пустой путь, читатели его пропускают. **Шаг 21, 25.12 (vdm 2.107.11, vdm-comms 0.51.16): закрыт** | — | — | нет |
 | 33 | `intercom-release-own-mark` | Откат своего `take` проходит всегда | echelon, `program` — без даты | 1 | нет |
 | 34 | `intercom-reply-own-ball-by-slug` | Свой мяч в `reply` сверяется по slug письма, как в `pickup` | никто извне | 1 | нет |
 | 35 | `ball-answered-on-outcome-letter` | «Balls you hold» не называет мяч письма, на которое уже ответили | `vdx` — без даты | 1 | нет |

@@ -2,7 +2,7 @@
 title: "Запись в каталог intercom: `describe` с именем агента, `--help` текстом, пустой путь регистрации"
 slug: intercom-registry-write-guards
 description: "Команды каталога не пишут чужое: `describe <агент>` и `describe --help` не переписывают описание, регистрация не пишет пустой путь"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-12-17
 last-updated: 2026-12-25
@@ -103,9 +103,9 @@ last-updated: 2026-12-25
 - [x] Письмо от 22.10 в ящике агента домашнего каталога: решено — агента машин, он его отправил и он же его закрывает; не тронуто
 - [x] Версия vdm, marketplace, `PROJECT_CHANGELOG.md`; правка печатаемого intercom — эвал или строка `Эвал:`
       (CLAUDE.md, правило 8)
-- [ ] Итог echelon на оба его письма: `send echelon <slug> --reply-to ai-dev-plugins/intercom-describe-writes-own` и
+- [x] (2026-12-25, 393f9bd) Итог echelon на оба его письма: `send echelon <slug> --reply-to ai-dev-plugins/intercom-describe-writes-own` и
       `--reply-to ai-dev-plugins/intercom-registry-empty-path` — версия vdm
-- [ ] Итог штабу по п. 4 его письма: `send <from: письма> <slug> --reply-to ai-dev-plugins/letters-whose-topic-step` —
+- [x] (2026-12-25, 393f9bd) Итог штабу по п. 4 его письма: `send <from: письма> <slug> --reply-to ai-dev-plugins/letters-whose-topic-step` —
       версия vdm
 
 ## References
