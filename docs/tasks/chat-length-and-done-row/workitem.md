@@ -2,7 +2,7 @@
 title: "Сообщение в чат короче письма; «сделал» владельца и открытая строка"
 slug: chat-length-and-done-row
 description: "Два урока программы для vdm-comms: длина сообщения в чат (взят строкой в letters) и закрытие строки по слову «сделал» (не взят по замеру и прогонам)"
-status: in-progress
+status: done
 session-type: other
 created: 2026-12-26
 last-updated: 2026-12-26
@@ -27,7 +27,7 @@ last-updated: 2026-12-26
 
 **С чего браться (2026-12-26):**
 
-1. Ответить отправителю: урок 1 вышел в vdm-comms 0.77.0, урок 2 не взят и почему.
+1. Ничего: урок 1 вышел в vdm-comms 0.77.0, урок 2 не взят, отправителю отвечено.
 
 - Правило о чате — `plugins/vdm-comms/skills/letters/SKILL.md` § 2, «An SMS or a messenger text is one thought…»; короткая форма — строка «The
   channel's form» в `plugins/vdm-comms/scripts/comms_checklist.py`. Проверки в линтере нет.
@@ -84,7 +84,7 @@ last-updated: 2026-12-26
 - [x] Замер по обоим урокам
 - [x] Строка в `letters` и в чек-листе, прогоны на старом и новом тексте
 - [x] Версия vdm-comms (0.77.0), marketplace, `PROJECT_CHANGELOG.md`, `docs/queue.md`, `docs/model/suite.md`
-- [ ] Ответ отправителю: что взято, что нет и почему
+- [x] (отправлен 26.12) Ответ отправителю: что взято, что нет и почему
 
 ## References
 
