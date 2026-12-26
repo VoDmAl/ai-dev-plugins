@@ -19,7 +19,7 @@ only the part that genuinely differs between those repositories:
 Everything else is hardcoded here, because it did NOT differ:
 
   * a meeting lives in <meetings-dir>/<YYYY-MM-DD>-<slug>/
-  * roles are file names — index | prep | agenda | pitch[-vN]
+  * roles are file names — index | prep | agenda | pitch[-vN] | questions
   * `type` selects which contract applies: meeting | meeting-series | index |
     readme; an unknown value is a warning, not an error, since a project may
     add classes of its own
@@ -30,6 +30,8 @@ Everything else is hardcoded here, because it did NOT differ:
   * a meeting that did not take place says so — `cancelled: <YYYY-MM-DD> — <why>`
     in any role file — and then owes no record; a value without a date or a
     reason is an error, and cancels nothing
+  * `presence: attend | read` says whether the owner goes; a meeting they only
+    read, not yet held, has no agenda and no pitch — `questions.md` instead
   * a track may resolve as `<track>/` OR `<track>.md`, at any depth, with no
     assumption about case
   * `series:` without its file is a warning; the invariant is membership in
@@ -101,10 +103,11 @@ import comms_config as cfgmod  # noqa: E402
 import comms_frontmatter as fm  # noqa: E402
 import comms_unwrap as unwrapmod  # noqa: E402
 import comms_letter as lettermod  # noqa: E402
+import comms_meeting as meetingmod  # noqa: E402
 import comms_markup as markupmod  # noqa: E402
 
 DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-([^/]+)$")
-ROLE_RE = re.compile(r"^(index|prep|agenda|pitch(-v\d+)?)\.md$")
+ROLE_RE = meetingmod.ROLE_RE
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TOPIC_HEAD_RE = re.compile(r"^##\s+((?:Тема|Topic)\s+\d+\.\s*.+?)\s*$")
 TAIL_WORDS = ("хвост", "tail")
@@ -268,7 +271,7 @@ def lint_file(path, cfg, project_root):
     #     `type` would have left its `agenda.md` unchecked while shouting about
     #     a dozen handouts that were never anyone's contract.
     #
-    # So: a role file (index|prep|agenda|pitch) owes the meeting contract
+    # So: a role file (index|prep|agenda|pitch|questions) owes the meeting contract
     # whatever its `type` says; `type` selects only for everything else.
     if not data:
         if is_role:
@@ -698,11 +701,12 @@ def _lint_meeting(rep, data, body, path, rel, kind, dir_name, leaf, cfg, project
     dir_date = m.group(1)
 
     if not ROLE_RE.match(leaf):
-        rep.warn("file name %r is not a known role (index|prep|agenda|pitch)" % leaf)
+        rep.warn("file name %r is not a known role (%s)" % (leaf, "|".join(meetingmod.ROLES)))
 
     mdir = os.path.dirname(os.path.abspath(path))
     cancelled = cancelledmod.cancellation(mdir, today())
     _lint_cancelled(rep, data, mdir, cancelled)
+    _lint_organizer(rep, data)
 
     upcoming = False
     raw_date = data.get("date")
@@ -767,6 +771,7 @@ def _lint_meeting(rep, data, body, path, rel, kind, dir_name, leaf, cfg, project
     _lint_agenda_stage(rep, data, leaf)
     if upcoming:
         _lint_pitch_screen(rep, data, body, path, leaf)
+    _lint_presence(rep, data, mdir, leaf, upcoming and not cancelled)
     _lint_meeting_rules(rep, data, body, leaf, cfg, project_root, path)
     _lint_hidden_promises(rep, data, path, cfg, project_root)
     _lint_promise_section(rep, data, body, path, leaf, dir_date, cfg, project_root, cancelled)
@@ -852,6 +857,36 @@ def _lint_cancelled(rep, data, mdir, cancelled):
     if cancelled and _pending().has_transcript(mdir):
         rep.warn("the meeting is marked cancelled («%s») and has a transcript — one of the two "
                  "is wrong" % cancelled)
+
+
+def _lint_presence(rep, data, mdir, leaf, ahead):
+    """`presence:` — whether the owner goes (`comms_meeting.py`). The two files
+    of a meeting they attend are refused only before it: one that was held has
+    its record, and the agenda beside it is what was prepared before the owner
+    said they would not go. Rewriting it would falsify that."""
+    value = data.get(meetingmod.PRESENCE)
+    if value is not None and value not in meetingmod.PRESENCE_VALUES:
+        rep.error("`presence: %s` is neither `attend` nor `read` — it is the owner's word on whether they go; "
+                  "not said yet — remove the key" % value)
+    held = os.path.isfile(os.path.join(mdir, "index.md"))
+    said = meetingmod.presence_said(mdir)
+    if not held and leaf in said and len(set(said.values())) > 1:
+        rep.error("the meeting's files disagree on `presence:` (%s) — keep the owner's last word in each"
+                  % ", ".join("%s: %s" % kv for kv in said.items()))
+    if ahead and not held and meetingmod.presence(mdir) == meetingmod.READ:
+        extra = meetingmod.not_for_reading(mdir)
+        if extra:
+            rep.error("`presence: read` — the owner does not go, and the meeting has %s; what we want to ask "
+                      "goes to questions.md and to the organizer" % ", ".join(extra))
+
+
+def _lint_organizer(rep, data):
+    """`organizer:` names who runs the meeting when it is not the owner. Any
+    text will do — people with no profile run meetings too; a yes or a no names
+    nobody."""
+    if isinstance(data.get("organizer"), bool):
+        rep.warn("`organizer: %s` names nobody — write who runs the meeting, or remove the key when it is ours"
+                 % str(data["organizer"]).lower())
 
 
 AGENDA_STAGES = ("skeleton", "draft", "approved")
@@ -1321,7 +1356,7 @@ def _lint_meeting_rules(rep, data, body, leaf, cfg, project_root, path=None):
 
     prefix = rules.get("topic-track-line")
     if (isinstance(prefix, str) and prefix.strip() and not migrated
-            and role in ("index", "prep", "agenda")):
+            and role in ("index", "prep", "agenda", "questions")):
         _lint_track_lines(rep, body, prefix.strip())
 
     if rules.get("covered-bool") and role == "index":
@@ -1424,7 +1459,16 @@ def print_contract():
     for t in KNOWN_TYPES:
         print("type\t%s" % t)
     print("layout\t<meetings-dir>/<YYYY-MM-DD>-<slug>/<role>.md")
-    print("role\tindex | prep | agenda | pitch[-vN]")
+    print("role\tindex | prep | agenda | pitch[-vN] | questions")
+    print("role\tquestions: our questions to a meeting — one the owner only reads, or whose presence is not known")
+    print("key\tpresence: attend | read, in any role file — the owner's word on whether they go; no key — not known; "
+          "the record's word wins over the files written before it")
+    print("key\torganizer: who runs the meeting, free text, when it is not the owner — its agenda.md is then our "
+          "questions, and `must` our importance, not an order")
+    print("error\t`presence:` with another value — and such a meeting is treated as any other")
+    print("error\ttwo files of a meeting not yet held that disagree on `presence:`")
+    print("error\tagenda.md or pitch*.md in a meeting ahead, not yet held, with `presence: read`")
+    print("warning\t`organizer:` true or false")
     print("error\tmissing type")
     print("error\tmissing or unparseable date")
     print("error\tdate disagrees with directory")

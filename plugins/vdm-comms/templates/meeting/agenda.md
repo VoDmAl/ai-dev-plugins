@@ -3,6 +3,7 @@ type: meeting
 date: YYYY-MM-DD
 series: null            # the series slug, or null for a one-off meeting
 # cancelled: YYYY-MM-DD — why   # uncomment when the meeting did not take place; moved — «moved to meetings/<new directory>»
+# presence: attend      # the owner's word: attend — they go; read — they do not, and this file is questions.md; no word yet — leave it out
 prepared: skeleton      # skeleton → draft → approved; who gathered it and when, in a comment here
 people: []              # who is expected
 tracks: []
@@ -15,6 +16,9 @@ topics:
 ---
 
 # <Meeting> <date> — the owner's sheet
+
+<!-- Somebody else runs the meeting? Then the order is theirs: start this file from questions.md instead — our
+questions, no part on running it — and name them in `organizer:`. -->
 
 > For the owner only: the order, the owners, what to do when someone is missing, the warnings. Internal
 > wording belongs here. What is said aloud is in [pitch](pitch.md); the reasoning and the branches in

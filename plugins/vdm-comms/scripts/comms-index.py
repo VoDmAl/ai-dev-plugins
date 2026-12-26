@@ -53,12 +53,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import comms_cancelled as cancelledmod  # noqa: E402
 import comms_config as cfgmod  # noqa: E402
 import comms_frontmatter as fm  # noqa: E402
+import comms_meeting as meetingmod  # noqa: E402
 
 DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-([^/]+)$")
-ROLE_RE = re.compile(r"^(index|prep|agenda|pitch(-v\d+)?)\.md$")
+ROLE_RE = meetingmod.ROLE_RE
 TOPIC_HEAD_RE = re.compile(r"^##\s+((?:Тема|Topic)\s+\d+\.\s*(.+?))\s*$", re.M)
-SOURCE_ORDER = ("index.md", "agenda.md", "prep.md")
-ROLE_ORDER = {"index.md": 0, "agenda.md": 1, "prep.md": 2}
+SOURCE_ORDER = meetingmod.SOURCE_ORDER
+ROLE_ORDER = {leaf: i for i, leaf in enumerate(SOURCE_ORDER)}
 GENERATED_BY = "vdm-comms"
 
 REGISTRY_START = "<!-- registry:start -->"
@@ -88,6 +89,7 @@ class Meeting:
         self.body = ""
         self.title = self.slug
         self.cancelled = cancelledmod.cancellation(self.abs_dir, cfgmod.today())
+        self.presence = meetingmod.presence(self.abs_dir)
         for leaf in SOURCE_ORDER:
             path = os.path.join(root, meetings_dir, dir_name, leaf)
             if os.path.isfile(path):
@@ -111,9 +113,12 @@ class Meeting:
 
     def heading(self, lab):
         """The title, and that the meeting did not take place when it did not: a
-        row or a pointer without it reads as a meeting that was held."""
+        row or a pointer without it reads as a meeting that was held. So does
+        one the owner only reads: without the word it looks like one they go to."""
         if self.cancelled:
             return lab["meeting-cancelled"] % {"title": self.title}
+        if self.presence == meetingmod.READ:
+            return lab["meeting-read"] % {"title": self.title}
         return self.title
 
     @property
@@ -177,7 +182,7 @@ class Meeting:
         except OSError:
             return []
         roles = sorted((leaf for leaf in leaves if ROLE_RE.match(leaf) and leaf != self.source),
-                       key=lambda leaf: (ROLE_ORDER.get(leaf, 3), leaf))
+                       key=lambda leaf: (ROLE_ORDER.get(leaf, len(ROLE_ORDER)), leaf))
         transcripts = [leaf for leaf in leaves if leaf.startswith("transcript")]
         return roles + transcripts
 

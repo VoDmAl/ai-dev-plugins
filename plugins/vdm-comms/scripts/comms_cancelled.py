@@ -24,10 +24,10 @@ import os
 import re
 
 import comms_frontmatter as fm
+import comms_meeting as meetingmod
 
 KEY = "cancelled"
 MISSPELT = "canceled"
-ROLE_RE = re.compile(r"^(index|prep|agenda|pitch(-v\d+)?)\.md$")
 VALUE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?!\d)(.*)$", re.S)
 FORM = "`cancelled: <YYYY-MM-DD> — <why>`"
 
@@ -54,11 +54,7 @@ def read_value(value, today):
 def cancellation(mdir, today):
     """Why the meeting of this directory did not take place, or None. The key is
     read by its own lines, so an unreadable shape elsewhere does not hide it."""
-    try:
-        leaves = sorted(leaf for leaf in os.listdir(mdir) if ROLE_RE.match(leaf))
-    except OSError:
-        return None
-    for leaf in leaves:
+    for leaf in meetingmod.role_files(mdir):
         try:
             with open(os.path.join(mdir, leaf), encoding="utf-8") as fh:
                 fm_text, _ = fm.split_frontmatter(fh.read())

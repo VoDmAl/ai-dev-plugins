@@ -13,7 +13,7 @@ files. One home for a tool three repositories had each copied and drifted.
 | questions a meeting left for the owner | same linter + `SessionStart` hook, `comms.meeting-rules.unclear` | after a write to a record held on or after the project's date: a question in its «Unclear» section that is not a checkbox — a warning; at session start, the records with open ones (`meetings_unclear` in `--json`) (v0.48.0) |
 | parsing a meeting | `templates/prompts/meeting-parse.md` + skill `meetings` | the subagent's prompt, filled by the session per meeting: it writes only into the meeting's directory and returns a route ready to apply; the main session checks the quotes and applies (v0.48.0) |
 | who reads which meeting file | same linter | a pitch names the agenda's topics by `name`, and an agenda topic with `pitch: true` has a pitch that lists it; a pitch of a meeting not yet held is shown on the screen whole — no `tracks:` value and no link into the project (v0.38.0); with `comms.meeting-rules`, no speech marker in the agenda and no internal marker in the pitch or a topic name |
-| meeting templates | `templates/meeting/` | agenda, prep, pitch and index, split by who reads them — copied when a meeting file is started |
+| meeting templates | `templates/meeting/` | agenda, prep, pitch, questions and index, split by who reads them — copied when a meeting file is started |
 | attachment checklist of a letter | same linter | after a write to an unsent `*/comms/*-out.md` that attaches something: the `📎` section is where attachments are read from — the first link of an item is the file, a markdown link from the letter's folder, a wikilink from the letter's folder and then the project root, and never a file outside the project; the section is read above the separator, a link outward is http(s) (v0.50.1); a non-empty `attachments:` in the frontmatter names the same files (v0.50.0) |
 | letter reader | `scripts/comms-letter.py --json` | on request, for a tool that turns the file into what goes out: recipients (`to:` / `person:`, `cc:`, `bcc:` — slug, address from `people/`), subject (frontmatter or the line of the body), the text below the separator, the files of `📎`; `problems` and exit 1 where the letter says two things. The linter takes the same reading. Its keys are a contract held by the tests (v0.50.0) |
 | pending-item linter | `PostToolUse` hook + CLI | after a write into a `pending-paths` file — **new lines only** |
@@ -34,6 +34,7 @@ files. One home for a tool three repositories had each copied and drifted.
 | the agenda's ladder | same `SessionStart` hook + `comms-pending --json` / `--lint` | an agenda's `prepared:` (skeleton → draft → approved) against working days to the meeting — a skeleton 7 ahead, a draft 2 ahead; the session-start line names a meeting 2 working days ahead whose agenda is behind or whose spoken topic has no pitch, and counts threads knotted on a meeting its agenda or plan does not cover; `meetings_upcoming` in `--json` (v0.46.0) |
 | a meeting that did not take place | meetings linter + `comms-pending` + `comms-index`, `cancelled: <date> — <why>` in a role file | no record, transcript or agenda is asked for it; the registry and the pointers say it was cancelled; an item waiting on it by its directory is named; a value without a date or a reason is an error and cancels nothing (v0.59.0) |
 | a topic put off too many times | `comms-pending` + meetings linter, `comms.meeting-rules.deferrals` | a topic in a declared series' queue whose counter reached the project's limit: listed in the full view, counted at session start when the series meets within 7 days; a counter that opens with no number is a warning (v0.60.0) |
+| does the owner go, and whose meeting it is | meetings linter + `comms-pending` + `comms-index`, `presence: attend \| read` and `organizer:` in a role file | a meeting ahead that the owner only reads has no agenda and no pitch — `questions.md` instead; the ladder does not call it; the registry and the pointers say "read"; at a meeting somebody else runs, `agenda.md` is our questions, not an order (v0.61.0) |
 | `/vdm-comms:meetings` | skill | the contract, configuration, onboarding |
 | `/vdm-comms:index` | skill | rebuild the registry, series lists and track pointers |
 | `/vdm-comms:pending` | skill | who owes what, to whom, and by when |
@@ -46,7 +47,7 @@ meetings/
   INDEX.md                          generated registry (markers required)
   <series>.md                       type: meeting-series — body never checked
   <YYYY-MM-DD>-<slug>/
-    prep.md  agenda.md  index.md    role files — under contract
+    prep.md  agenda.md  questions.md  index.md    role files — under contract
     transcript.md, handout.md       raw material — left alone
 <track>/comms/
   <date>-<slug>-out.md              a letter; `draft: true` until a person sends it;

@@ -97,6 +97,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import comms_meeting as meetingmod  # noqa: E402
 import comms_cancelled as cancelledmod  # noqa: E402
 import comms_config as cfgmod  # noqa: E402
 import comms_closing as closing  # noqa: E402
@@ -1115,7 +1116,7 @@ def meetings_unclear(root, cfg, today):
 
 def _series_of_dir(dirpath):
     """The `series:` a meeting directory declares in any of its role files."""
-    for leaf in ("agenda.md", "prep.md", "index.md"):
+    for leaf in ("agenda.md", "questions.md", "prep.md", "index.md"):
         f = os.path.join(dirpath, leaf)
         if not os.path.isfile(f):
             continue
@@ -1169,8 +1170,10 @@ def owed_stage(workdays):
 def meeting_prep(mdir):
     """What a meeting directory holds before the meeting, read from its files:
     the agenda and its stage, the prep, the pitch, whether a topic is spoken
-    (`pitch: true` — then a pitch is owed), the topics' tracks, the series."""
+    (`pitch: true` — then a pitch is owed), the topics' tracks, the series; our
+    questions to it, and whether the owner goes (`comms_meeting.py`)."""
     out = {"agenda": None, "stage": None, "prep": None, "pitch": None, "pitch_owed": False,
+           "questions": None, "presence": meetingmod.presence(mdir),
            "tracks": [], "series": None, "held": False}
     try:
         leaves = sorted(os.listdir(mdir))
@@ -1178,7 +1181,8 @@ def meeting_prep(mdir):
         return out
     out["held"] = "index.md" in leaves
     out["prep"] = "prep.md" if "prep.md" in leaves else None
-    out["pitch"] = next((f for f in leaves if re.match(r"^pitch(-v\d+)?\.md$", f)), None)
+    out["questions"] = "questions.md" if "questions.md" in leaves else None
+    out["pitch"] = next((f for f in leaves if meetingmod.PITCH_RE.match(f)), None)
     if "agenda.md" in leaves:
         out["agenda"] = "agenda.md"
         try:
@@ -1344,7 +1348,8 @@ def knot_findings(root, cfg, items, today):
                                   "text": "`plan::` names #%s, and no file of %s declares it"
                                           % (plan_id, mrel)})
                     continue
-                if prep["agenda"] and thread_on_agenda(it, prep["tracks"]) is False:
+                if (prep["agenda"] and prep["presence"] != meetingmod.READ
+                        and thread_on_agenda(it, prep["tracks"]) is False):
                     found.append({"meeting": mrel, "kind": "not-in-agenda",
                                   "text": "knotted on %s, and its agenda is not on this thread's "
                                           "track — add a topic there, or move the knot" % mrel})
@@ -1358,8 +1363,9 @@ def meetings_upcoming(root, cfg, today, items=()):
     `index.md`) and not cancelled: its date, working days to it, the agenda's stage against the
     one the ladder owes, the pitch, and the open threads knotted on it that its
     agenda does not cover. A meeting with an agenda that names no stage is not
-    behind: the field is soft until the agenda writes it. One with neither an
-    agenda nor a prep is behind once a skeleton is owed."""
+    behind: the field is soft until the agenda writes it. One with no agenda, no
+    prep and no questions of ours is behind once a skeleton is owed. A meeting
+    the owner only reads owes nothing: no stage, no pitch."""
     base = os.path.join(root, str(cfg.get("meetings-dir") or "meetings"))
     if not os.path.isdir(base):
         return []
@@ -1384,13 +1390,14 @@ def meetings_upcoming(root, cfg, today, items=()):
             continue
         rel = os.path.relpath(mdir, root)
         workdays = workdays_until(today, day)
-        owed = owed_stage(workdays)
+        reads = prep["presence"] == meetingmod.READ
+        owed = None if reads else owed_stage(workdays)
         if owed is None:
             behind = False
         elif prep["agenda"]:
             behind = prep["stage"] is not None and rank[prep["stage"]] < rank[owed]
         else:
-            behind = prep["prep"] is None
+            behind = prep["prep"] is None and prep["questions"] is None
         out.append({
             "meeting": rel,
             "date": day.isoformat(),
@@ -1401,7 +1408,9 @@ def meetings_upcoming(root, cfg, today, items=()):
             "behind": behind,
             "agenda": os.path.join(rel, prep["agenda"]) if prep["agenda"] else None,
             "pitch": os.path.join(rel, prep["pitch"]) if prep["pitch"] else None,
-            "pitch_owed": prep["pitch_owed"],
+            "pitch_owed": prep["pitch_owed"] and not reads,
+            "questions": os.path.join(rel, prep["questions"]) if prep["questions"] else None,
+            "presence": prep["presence"],
             "not_in_agenda": missing.get(rel, []),
         })
     return out
@@ -1441,7 +1450,7 @@ def series_upcoming(root, cfg, today):
         days = (d - today).days
         if days > SOON_DAYS:
             continue
-        prepared, stage, off, live = None, None, None, False
+        prepared, stage, off, live, goes = None, None, None, False, None
         for dirpath in sorted(glob.glob(os.path.join(root, meetings_dir, "%s-*" % d.isoformat()))):
             if not os.path.isdir(dirpath):
                 continue
@@ -1453,7 +1462,8 @@ def series_upcoming(root, cfg, today):
                     off = why
                     continue
                 live = True
-                for leaf in ("agenda.md", "prep.md"):
+                goes = meetingmod.presence(dirpath)
+                for leaf in ("agenda.md", "questions.md", "prep.md"):
                     if os.path.isfile(os.path.join(dirpath, leaf)):
                         prepared = os.path.relpath(os.path.join(dirpath, leaf), root)
                         break
@@ -1464,7 +1474,7 @@ def series_upcoming(root, cfg, today):
         # that name is `stage` here — one name, two meanings, would be a rename.
         out.append({"series": series, "date": d.isoformat(), "days": days,
                     "passed": days < 0, "prepared": prepared, "stage": stage,
-                    "cancelled": None if live else off,
+                    "cancelled": None if live else off, "presence": goes,
                     "file": os.path.relpath(path, root)})
     return sorted(out, key=lambda x: x["date"])
 
@@ -1723,6 +1733,7 @@ def report(root, cfg, items, today, by_owner=False, show_all=False):
         for u in soon_series:
             when = "today" if u["days"] == 0 else "tomorrow" if u["days"] == 1 else "in %d days" % u["days"]
             prep = ("🔴 cancelled («%s») — write the date of the next one" % u["cancelled"] if u["cancelled"]
+                    else "read, not attended" if u["presence"] == meetingmod.READ
                     else "prepared: %s" % u["prepared"] if u["prepared"] else "🔴 no agenda yet")
             print("  %s · %s · %s · %s" % (u["date"], u["series"], when, prep))
         print()
@@ -1731,7 +1742,7 @@ def report(root, cfg, items, today, by_owner=False, show_all=False):
     if ladder:
         print("## 📋 Meetings ahead — the agenda by the ladder (%d)" % len(ladder))
         for u in ladder:
-            stage = u["stage"] or ("no stage" if u["agenda"] else "no agenda")
+            stage = u["stage"] or ("no stage" if u["agenda"] else "our questions" if u["questions"] else "no agenda")
             flags = [("🔴 behind: %s owed" % u["owed"]) if u["behind"] else None,
                      "🔴 no pitch" if u["pitch_owed"] and not u["pitch"] else None,
                      ("%d thread(s) not in the agenda" % len(u["not_in_agenda"]))
@@ -1808,7 +1819,8 @@ def brief(root, cfg, items, today, edited=()):
     untranscribed = meetings_without_transcript(root, cfg, today)
     upcoming = series_upcoming(root, cfg, today)
     off = [u for u in upcoming if not u["passed"] and u["cancelled"]]
-    unprepared = [u for u in upcoming if not u["passed"] and not u["prepared"] and not u["cancelled"]]
+    unprepared = [u for u in upcoming if not u["passed"] and not u["prepared"] and not u["cancelled"]
+                  and u["presence"] != meetingmod.READ]
     passed = [u for u in upcoming if u["passed"]]
     named = {(u["date"], u["series"]) for u in unprepared}
     not_ready = []
@@ -1994,9 +2006,11 @@ def print_contract():
     print("json\tseries_upcoming.cancelled: why the meeting `next:` names did not take place, null otherwise")
     print("json\tmeetings_upcoming: every meeting directory dated today or later with no index.md and not cancelled — date, workdays "
           "(Monday to Friday, holidays not known), stage (agenda's prepared:), owed (the ladder: skeleton at 7, draft at 2), "
-          "behind, agenda, pitch, pitch_owed, not_in_agenda")
-    print("ladder\tagenda.md prepared: skeleton | draft | approved; an agenda without it is never behind; no agenda and "
-          "no prep is behind once a skeleton is owed; approved is never owed")
+          "behind, agenda, pitch, pitch_owed, questions (questions.md), presence (attend | read, null — not known; "
+          "read owes nothing: owed null, behind and pitch_owed false), not_in_agenda")
+    print("json\tseries_upcoming.presence: the same word for the meeting `next:` names")
+    print("ladder\tagenda.md prepared: skeleton | draft | approved; an agenda without it is never behind; no agenda, "
+          "no questions.md and no prep is behind once a skeleton is owed; approved is never owed")
     print("knot\ta thread knotted on a meeting ahead whose agenda (tracks: and topics[].track) is not on its track, "
           "or a plan:: #id no file of the meeting declares (^id or id: <id>) — a --lint warning; a declared plan id "
           "is the thread's place in the plan")

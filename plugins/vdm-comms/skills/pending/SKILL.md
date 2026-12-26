@@ -205,7 +205,12 @@ counts the working days to it and compares the stage with what the ladder owes:
 
 `approved` is never owed: a meeting goes by the draft when there was no time. An agenda that
 writes no `prepared:` is never behind — the field is soft until the agenda names it. A meeting
-with neither an agenda nor a prep is behind once a skeleton is owed.
+with no agenda, no prep and no `questions.md` is behind once a skeleton is owed.
+
+**A meeting the owner only reads owes nothing** — `presence: read` in its files
+(`/vdm-comms:meetings`): no stage, no pitch, and its series is not named as meeting without an
+agenda. One with `questions.md` and no word on whether the owner goes is listed with "our
+questions" and is not behind. Once held, either waits for its record like any other.
 
 **Working days are Monday to Friday.** Holidays are not known here yet, so after a long break
 the count says more days than there are, and the signal comes late — before a meeting on
@@ -337,10 +342,12 @@ included, carries the same keys, `null` where the line has none: `file`,
 (`iso`, `dmy`, `loose`, `event`, `broken`, `none`), not whether it is a
 deadline — that is `knot`, the knot's date in ISO, or `null`. `at` and `plan`
 are the values as written. A series meeting ahead carries `series`, `date`,
-`days`, `passed`, `prepared` — the path of its agenda or prep, as before — `stage`
-— its agenda's `prepared:` —, `cancelled` — why that meeting did not take place, or `null` — and `file`. A meeting ahead (`meetings_upcoming`)
+`days`, `passed`, `prepared` — the path of its agenda, `questions.md` or prep — `stage`
+— its agenda's `prepared:` —, `cancelled` — why that meeting did not take place, or `null` —, `presence` and `file`. A meeting ahead (`meetings_upcoming`)
 carries `meeting`, `date`, `series`, `workdays`, `stage`, `owed`, `behind`,
-`agenda`, `pitch`, `pitch_owed` and `not_in_agenda` — the `file:line` of each
+`agenda`, `pitch`, `pitch_owed`, `questions` — the path of its `questions.md`, or `null` —,
+`presence` — `attend`, `read`, or `null` when nobody has said; with `read` the ladder owes nothing, so `owed`
+is `null` and `behind` and `pitch_owed` are `false` — and `not_in_agenda` — the `file:line` of each
 thread knotted on it whose track its agenda is not on (see *The agenda's
 ladder*). The key sets are held by the plugin's tests.
 

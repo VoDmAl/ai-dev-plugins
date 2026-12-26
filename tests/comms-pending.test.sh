@@ -1014,7 +1014,7 @@ kn "RED: the keys of an unsent draft" \
 kn "RED: the keys of a meeting without a transcript" \
   "doc['meetings_without_transcript'] and all(set(m) == {'meeting', 'age'} for m in doc['meetings_without_transcript'])"
 kn "RED: the keys of a series meeting ahead" \
-  "doc['series_upcoming'] and all(set(s) == {'series', 'date', 'days', 'passed', 'prepared', 'stage', 'cancelled', 'file'}
+  "doc['series_upcoming'] and all(set(s) == {'series', 'date', 'days', 'passed', 'prepared', 'stage', 'presence', 'cancelled', 'file'}
    for s in doc['series_upcoming'])"
 
 echo ""
@@ -1067,7 +1067,7 @@ OUT=$(cd "$LD" && COMMS_TODAY="$TODAY" python3 "$PEND" --json --project-root "$L
 mu() { kn "$1" "(lambda m: $2)({u['meeting'].split('/')[-1]: u for u in doc['meetings_upcoming']})"; }
 kn "RED: the keys of a meeting ahead" \
   "doc['meetings_upcoming'] and all(set(u) == {'meeting', 'date', 'series', 'workdays', 'stage', 'owed', 'behind',
-   'agenda', 'pitch', 'pitch_owed', 'not_in_agenda'} for u in doc['meetings_upcoming'])"
+   'agenda', 'pitch', 'pitch_owed', 'questions', 'presence', 'not_in_agenda'} for u in doc['meetings_upcoming'])"
 mu "RED: two working days ahead a skeleton is behind — a draft is owed" \
   "m['2026-09-24-sb']['workdays'] == 2 and m['2026-09-24-sb']['stage'] == 'skeleton' and m['2026-09-24-sb']['owed'] == 'draft' and m['2026-09-24-sb']['behind'] is True"
 mu "RED: a spoken topic with no pitch beside it" \
@@ -1106,6 +1106,36 @@ n=$(printf '%s\n' "$OUT" | grep -c 'knotted on\|names #')
 expect_exit "…and nothing else: on its track, in the plan, a named track, a past meeting, no agenda" 2 "$n"
 OUT=$(cd "$LD" && COMMS_TODAY="$TODAY" python3 "$PEND" --project-root "$LD" 2>&1)
 expect_says "RED: the full view shows the ladder" "$OUT" "2026-09-24 · 2026-09-24-sb · 2 working day(s) · skeleton · 🔴 behind: draft owed · 🔴 no pitch"
+
+echo "== the ladder calls neither a meeting the owner only reads nor one with our questions =="
+# Crystal `meetings-pitch-block-and-their-agenda`, DL #2-#4: the same meetings,
+# each with one file or one key more.
+ldj() { OUT=$(cd "$LD" && COMMS_TODAY="$TODAY" python3 "$PEND" "$@" --project-root "$LD" 2>&1); }
+ldj --json; mu "CONTROL: nobody said whether the owner goes" "m['2026-09-24-sb']['presence'] is None and m['2026-09-24-sb']['questions'] is None"
+sed -i.bak 's/^prepared: skeleton/presence: read\nprepared: skeleton/' "$M/2026-09-24-sb/agenda.md"
+sed -i.bak 's/^prepared: draft/presence: read\nprepared: draft/' "$M/2026-09-24-legal/agenda.md"
+printf -- '---\ntype: meeting\ndate: 2026-09-24\nseries: other\n---\n\n# ours\n' > "$M/2026-09-24-empty/questions.md"
+ldj --json
+mu "RED: read owes no stage and no pitch" \
+  "m['2026-09-24-sb']['presence'] == 'read' and m['2026-09-24-sb']['owed'] is None and m['2026-09-24-sb']['behind'] is False and m['2026-09-24-sb']['pitch_owed'] is False"
+mu "RED: a thread knotted on it is not asked of its agenda" "m['2026-09-24-legal']['not_in_agenda'] == []"
+mu "RED: questions.md alone, no word — listed and not behind" \
+  "m['2026-09-24-empty']['questions'] == 'meetings/2026-09-24-empty/questions.md' and m['2026-09-24-empty']['owed'] == 'draft' and m['2026-09-24-empty']['behind'] is False and m['2026-09-24-empty']['presence'] is None and m['2026-09-24-empty']['series'] == 'other'"
+kn "RED: the series meeting carries the word" "[s for s in doc['series_upcoming'] if s['series'] == 'sb'][0]['presence'] == 'read'"
+ldj --brief; expect_not_says "RED: the session start names neither" "x $OUT" "agenda not ready"
+ldj; expect_says "RED: the full view says what the meeting has" "$OUT" "2026-09-24-empty · 2 working day(s) · our questions"
+expect_not_says "RED: …and does not list the one the owner reads" "$OUT" "2026-09-24-sb · 2 working"
+expect_says "RED: …whose series line says so" "$OUT" "sb · in 2 days · read, not attended"
+sed -i.bak 's/^presence: read/presence: attend/' "$M/2026-09-24-sb/agenda.md"
+ldj --json; mu "GREEN: attend is called as before" "m['2026-09-24-sb']['presence'] == 'attend' and m['2026-09-24-sb']['behind'] is True and m['2026-09-24-sb']['pitch_owed'] is True"
+rm -f "$M/2026-09-24-sb/"agenda.md*; printf -- '---\ntype: meeting\ndate: 2026-09-24\nseries: sb\n---\n\n# ours\n' > "$M/2026-09-24-sb/questions.md"
+ldj --json; kn "RED: a series meeting with questions.md is prepared by it" \
+  "[s for s in doc['series_upcoming'] if s['series'] == 'sb'][0]['prepared'] == 'meetings/2026-09-24-sb/questions.md'"
+ldj --brief; expect_not_says "RED: …not 'series meeting without an agenda'" "x $OUT" "without an agenda"
+mv "$M/2026-09-24-sb/questions.md" "$M/2026-09-24-sb/pitch.md"
+ldj --brief; expect_says "CONTROL: a series meeting with neither is named" "$OUT" "series meeting without an agenda: sb 2026-09-24"
+sed -i.bak 's/^series: sb/series: sb\npresence: read/' "$M/2026-09-24-sb/pitch.md"; mv "$M/2026-09-24-sb/pitch.md" "$M/2026-09-24-sb/index.md"
+ldj --brief; expect_not_says "RED: …unless the owner only reads it" "x $OUT" "without an agenda"
 
 echo ""
 echo "== a cancelled meeting is not held, not ahead, and signals nothing to those who wait =="

@@ -1266,13 +1266,13 @@ TPL="$FX/meetings/$FUTURE-from-templates"; mkdir -p "$TPL"
 cat > "$FX/.claude/vdm-plugins.json" <<'JSON'
 {"comms": {"topic-sections": true, "meeting-rules": {"speech-markers": ["**Pitch**"], "internal-markers": ["⚠️", "For myself"]}}}
 JSON
-for role in agenda prep pitch index; do
+for role in agenda prep pitch questions index; do
   sed -e "s/YYYY-MM-DD/$FUTURE/" -e 's/name: ""/name: "Password policy"/' -e 's/track: null/track: gaps\/alpha/' -e 's/<name>/Password policy/' \
       -e 's/tracks: \[\]/tracks: [gaps\/alpha]/' -e 's/^topics: \[\]/topics: ["Password policy"]/' \
       "$P/templates/meeting/$role.md" > "$TPL/$role.md"
 done
-run_lint "$TPL/agenda.md" "$TPL/prep.md" "$TPL/pitch.md" "$TPL/index.md"; rc=$?
-expect_exit "GREEN: the four templates, filled, are clean under the rules ⇒ exit 0" 0 "$rc"
+run_lint "$TPL/agenda.md" "$TPL/prep.md" "$TPL/pitch.md" "$TPL/questions.md" "$TPL/index.md"; rc=$?
+expect_exit "GREEN: the five templates, filled, are clean under the rules ⇒ exit 0" 0 "$rc"
 expect_silent "…without a single warning" "$OUT"
 rm -rf "$TPL"
 rm -f "$FX/.claude/vdm-plugins.json"
@@ -1898,6 +1898,118 @@ expect_says "RED: the registry says the meeting was cancelled" "$(cat "$CC/meeti
 expect_says "GREEN: …and nothing of a held one" "$(cat "$CC/meetings/INDEX.md")" "[The plain]"
 expect_says "RED: so does the series' list" "$(cat "$CC/meetings/sync.md")" "[The off — cancelled]"
 expect_says "RED: so does the track's pointer" "$(cat "$CC/gaps/alpha/comms/$PAST-off-meeting.md")" "# The off — cancelled"
+
+echo ""
+echo "== does the owner go, and whose meeting it is: presence:, organizer:, questions.md =="
+# Crystal `meetings-pitch-block-and-their-agenda`. Three agendas of one day, one
+# of them for a meeting the owner had said they would not be at; and an agenda
+# written for a meeting somebody else runs, as if the order were ours.
+PQ="$TMP/presence"; mkdir -p "$PQ/.claude" "$PQ/meetings" "$PQ/gaps/alpha"
+( cd "$PQ" && git init -q . ) >/dev/null 2>&1
+cat > "$PQ/.claude/vdm-plugins.json" <<'JSON'
+{ "comms": { "series": ["sync"], "meeting-rules": { "topic-track-line": "> Track:" } } }
+JSON
+pqm() { # pqm <dir> <leaf> <frontmatter lines> [<body>]
+  mkdir -p "$PQ/meetings/$1"
+  printf -- '---\ntype: meeting\ndate: %s\n%s---\n\n# The %s\n%s\n' "${1:0:10}" "$3" "${1:11}" "${4:-}" > "$PQ/meetings/$1/$2.md"
+}
+pql() { OUT=$(cd "$PQ" && COMMS_TODAY="$TODAY" python3 "$LINT" --quiet --project-root "$PQ" "$PQ/meetings/$1" 2>&1); rc=$?; }
+NOTGO="the owner does not go, and the meeting has"
+
+pqm "$FUTURE-ask" questions ''
+pql "$FUTURE-ask/questions.md"; expect_silent "RED: questions.md is a known role, lawful with no presence" "$OUT"
+pqm "$PAST-ask" questions ''
+pql "$PAST-ask/questions.md"; expect_says "GREEN: …and once past it owes its record like any other" "$OUT" "index.md does not exist"
+pqm "$PAST-ask" questions $'cancelled: 2026-09-01 — the lawyer is ill\n'
+pql "$PAST-ask/questions.md"; expect_silent "RED: cancelled: is read from questions.md" "$OUT"
+printf 'raw\n' > "$PQ/meetings/$FUTURE-ask/questions.md"
+pql "$FUTURE-ask/questions.md"; expect_says "RED: it is under contract — no frontmatter is an error" "$OUT" "a role file (questions.md) is under contract"
+pqm "$FUTURE-ask" questions '' $'\n## Topic 1. One\n\nno track line\n'
+pql "$FUTURE-ask/questions.md"; expect_says "RED: the project's topic-track-line reads it too" "$OUT" "the first line is not «> Track: …»"
+rm -rf "$PQ/meetings/$FUTURE-ask" "$PQ/meetings/$PAST-ask"
+
+pqm "$FUTURE-read" questions $'presence: read   # their word\n'
+pql "$FUTURE-read/questions.md"; expect_silent "GREEN: read, with questions alone" "$OUT"
+for leaf in agenda pitch pitch-v2; do
+  pqm "$FUTURE-read" "$leaf" ''
+  pql "$FUTURE-read/$leaf.md"; expect_says "RED: read, and $leaf.md is there — said of that file" "$OUT" "$NOTGO $leaf.md"
+  pql "$FUTURE-read/questions.md"; expect_says "RED: …and of the file that says read" "$OUT" "$NOTGO $leaf.md"
+  rm -f "$PQ/meetings/$FUTURE-read/$leaf.md"
+done
+pqm "$FUTURE-read" prep ''
+pql "$FUTURE-read/prep.md"; expect_silent "GREEN: a prep is not refused" "$OUT"
+pqm "$FUTURE-read" agenda ''; pqm "$FUTURE-read" index $'presence: read\n'
+pql "$FUTURE-read/agenda.md"; expect_silent "GREEN: held already, its record written the same day" "$OUT"
+rm -f "$PQ/meetings/$FUTURE-read/index.md"; pqm "$FUTURE-read" questions $'presence: read\ncancelled: 2026-09-01 — ill\n'
+pql "$FUTURE-read/agenda.md"; expect_silent "GREEN: called off — nothing to prepare" "$OUT"
+rm -rf "$PQ/meetings/$FUTURE-read"
+pqm "$PAST-read" agenda $'presence: read\n'; pqm "$PAST-read" pitch ''; pqm "$PAST-read" index $'presence: read\n'
+pql "$PAST-read/agenda.md"; expect_silent "GREEN: a meeting already held keeps the agenda it had" "$OUT"
+pql "$PAST-read/index.md"; expect_silent "GREEN: …its record says read and is clean" "$OUT"
+pqm "$PAST-norec" agenda $'presence: read\n'
+pql "$PAST-norec/agenda.md"; expect_says "GREEN: past with no record owes the record" "$OUT" "index.md does not exist"
+expect_not_says "GREEN: …and is not told to drop its agenda" "$OUT" "$NOTGO"
+rm -rf "$PQ/meetings/$PAST-norec"
+pqm "$FUTURE-go" agenda $'presence: attend\n'; pqm "$FUTURE-go" pitch ''
+pql "$FUTURE-go/agenda.md"; expect_silent "GREEN: attend has its agenda and pitch" "$OUT"
+pqm "$FUTURE-go" agenda $'presence:\n'
+pql "$FUTURE-go/agenda.md"; expect_silent "GREEN: an empty value is 'not said yet'" "$OUT"
+for v in Read maybe true '[read]'; do
+  pqm "$FUTURE-go" agenda "presence: $v"$'\n'
+  pql "$FUTURE-go/agenda.md"; expect_says "RED: \`presence: $v\` is an error" "$OUT" "is neither \`attend\` nor \`read\`"
+  expect_not_says "GREEN: …and the meeting is treated as any other" "$OUT" "$NOTGO"
+done
+pqm "$FUTURE-go" agenda $'presence: read\n'; pqm "$FUTURE-go" prep $'presence: attend\n'
+pql "$FUTURE-go/agenda.md"; expect_says "RED: two files that disagree" "$OUT" "disagree on \`presence:\` (agenda.md: read, prep.md: attend)"
+expect_not_says "GREEN: …say nothing about the meeting" "$OUT" "$NOTGO"
+rm -rf "$PQ/meetings/$FUTURE-go"
+pqm "$PAST-plan" agenda $'presence: attend\n'; pqm "$PAST-plan" index $'presence: read\n'
+pql "$PAST-plan/agenda.md"; expect_silent "GREEN: planned to go, did not — the record's word wins, no error" "$OUT"
+
+pqm "$FUTURE-their" agenda $'organizer: Petrov (no profile)\ntopics:\n  - name: One\n    tail: true\n    must: true\n  - name: Two\n    tail: true\n    must: true\n'
+pql "$FUTURE-their/agenda.md"; expect_silent "GREEN: an organizer in free words, and must topics at their meeting" "$OUT"
+pqm "$FUTURE-their" agenda $'organizer: true\n'
+pql "$FUTURE-their/agenda.md"; expect_says "RED: \`organizer: true\` names nobody" "$OUT" "names nobody"
+expect_exit "…a warning, not an error" 0 "$rc"
+rm -rf "$PQ/meetings/$FUTURE-their"
+
+T="$P/templates/meeting/questions.md"
+for as in questions agenda; do
+  mkdir -p "$PQ/meetings/$FUTURE-tpl"; rm -f "$PQ/meetings/$FUTURE-tpl/"*
+  sed -e "s/YYYY-MM-DD/$FUTURE/" -e 's/^# organizer: <who runs it>/organizer: Petrov/' -e 's/name: ""/name: "One"/' \
+      -e 's/<name>/One/' -e 's/track: null/track: gaps\/alpha/' -e 's/tracks: \[\]/tracks: [gaps\/alpha]/' -e 's/Track: <link>/Track: [a](a)/' "$T" > "$PQ/meetings/$FUTURE-tpl/$as.md"
+  pql "$FUTURE-tpl/$as.md"; expect_silent "GREEN: the questions template, filled as $as.md, is clean" "$OUT"
+done
+expect_not_says "the questions template has no part on running the meeting" "$(cat "$T")" "If "
+grep -q '^# presence: read' "$T" && ok "…and carries presence to uncomment" || bad "…and carries presence to uncomment"
+grep -qE '^# (presence|organizer)' "$P/templates/meeting/pitch.md" && bad "the pitch template keeps neither key: its properties are on the screen" || ok "the pitch template keeps neither key: its properties are on the screen"
+rm -rf "$PQ/meetings/$FUTURE-tpl"
+OUT=$(python3 "$LINT" --print-contract --project-root "$PQ" 2>&1)
+expect_says "--print-contract names presence" "$OUT" "presence: attend | read"
+
+n=$(cd "$P/scripts" && grep -lE 'index\|prep\|agenda.*pitch' *.py | xargs grep -lE 're\.compile\(r"\^\((index|prep)' | tr '\n' ' ')
+expect_exit "one definition of the roles" "comms_meeting.py " "$n"
+
+pqm "$PAST-read" index $'presence: read\nseries: sync\ntracks: [gaps/alpha]\n'; rm -f "$PQ/meetings/$PAST-read/agenda.md"
+pqm "$PAST-read" questions ''
+pqm "$PAST-plain" index $'series: sync\n'
+pqm "$FUTURE-ask" questions $'tracks: [gaps/alpha]\n'; pqm "$FUTURE-ask" prep ''
+pqm "$FUTURE-goes" agenda $'presence: attend\n'
+pqm "$PAST-both" index $'presence: read\ncancelled: 2026-09-01 — ill\n'
+printf '<!-- registry:start -->\n<!-- registry:end -->\n' > "$PQ/meetings/INDEX.md"
+printf -- '---\ntype: meeting-series\n---\n<!-- meetings:start -->\n<!-- meetings:end -->\n' > "$PQ/meetings/sync.md"
+COMMS_TODAY="$TODAY" python3 "$INDEX" --write --project-root "$PQ" >/dev/null 2>&1
+OUT=$(cat "$PQ/meetings/INDEX.md")
+expect_says "RED: the registry says the owner only reads it" "$OUT" "[The read — read, not attended]"
+expect_says "GREEN: …and nothing of a meeting with no word" "$OUT" "[The plain]"
+expect_says "GREEN: …nor of one they go to" "$OUT" "[The goes]"
+expect_says "RED: planned to go, did not — the record's word is what is shown" "$OUT" "[The plan — read, not attended]"
+expect_says "GREEN: called off says cancelled, not read" "$OUT" "[The both — cancelled]"
+expect_says "RED: so does the series' list" "$(cat "$PQ/meetings/sync.md")" "[The read — read, not attended]"
+OUT=$(cat "$PQ/gaps/alpha/comms/$PAST-read-meeting.md")
+expect_says "RED: so does the track's pointer" "$OUT" "# The read — read, not attended"
+expect_says "RED: …and questions.md is one of its materials" "$OUT" "[questions]("
+expect_says "RED: a meeting ahead with questions and a prep points at the questions" "$(cat "$PQ/gaps/alpha/comms/$FUTURE-ask-meeting.md")" "[questions.md]("
 
 echo "== a series names its next meeting =="
 printf -- '---\ntype: meeting-series\nnext: soon\n---\n\n# s\n' > "$FX/meetings/nxbad.md"

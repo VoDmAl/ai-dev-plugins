@@ -3,6 +3,7 @@ type: meeting
 date: YYYY-MM-DD
 series: null
 # cancelled: YYYY-MM-DD — why   # uncomment when the meeting did not take place; moved — «moved to meetings/<new directory>»
+# presence: read         # the owner was not there and reads the record; the owner's word, never guessed
 people: []              # who was there
 absent: []              # who was expected and did not come; remove the key when everyone came
 tracks: []

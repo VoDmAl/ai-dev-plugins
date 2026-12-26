@@ -128,7 +128,9 @@ table belongs inside those files is the project's call, so:
 
 A meeting marked `cancelled:` (`/vdm-comms:meetings`) keeps its row and its
 pointer — letters link to it — and its title there says it was cancelled, in
-the wording of `comms.labels` (`meeting-cancelled`).
+the wording of `comms.labels` (`meeting-cancelled`). One the owner only reads
+(`presence: read`) says that after its title too (`meeting-read`): without the
+word it looks like a meeting they go to.
 
 ## Pointers
 
@@ -140,9 +142,9 @@ For every meeting × every track in its `tracks:`, when that track resolves to a
 ```
 
 with `type: meeting-link`, the meeting's date, a link back to the meeting's
-source file, a line of its other materials (agenda, prep, pitches, transcript),
+source file, a line of its other materials (agenda, questions, prep, pitches, transcript),
 and this track's topics. The source is `index.md` when it exists, otherwise
-`agenda.md`, otherwise `prep.md` — so a meeting that has not happened yet still
+`agenda.md`, otherwise `questions.md`, otherwise `prep.md` — so a meeting that has not happened yet still
 gets a pointer, aimed at its agenda.
 
 **Every link is computed from the directory of the file it is written into.** A

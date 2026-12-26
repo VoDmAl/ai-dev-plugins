@@ -29,12 +29,13 @@ reported.
     prep.md                         before, for the owner: reasoning, branches
     agenda.md                       before, for the owner at the meeting: order, owners, warnings
     pitch.md, pitch-v2.md           before, for the counterpart: what is said aloud
+    questions.md                    before, for the owner: what we ask of a meeting they only read
     index.md                        after: the record
     anything-else.md                raw material — NOT under contract
 ```
 
 **The role comes from the FILE NAME, not from `type:`.** `index`, `prep`,
-`agenda`, `pitch[-vN]` are role files and owe the contract whatever their
+`agenda`, `pitch[-vN]`, `questions` are role files and owe the contract whatever their
 `type` says; everything else in the directory is raw material (transcripts,
 handouts, checklists) and is left alone. This is not a detail: one field
 repository keeps thirteen transcripts with no frontmatter at all next to its
@@ -55,7 +56,39 @@ mixed in one sentence, and the clean pitch was assembled minutes before it began
 | `prep.md` | the owner, before | the reasoning, objections and answers, the tree of branches | — |
 | `agenda.md` | the owner, at the meeting | the order, the owners, what to do when someone is missing, warnings; internal wording is fine. No speech | would the owner mind the counterpart seeing it? It is not for them anyway |
 | `pitch.md` | the counterpart, on the owner's shared screen | only what is said aloud or shown on the screen; headings are the topics as the counterpart knows them — from the letter, if there was one | every line can be read to them as it stands, and the whole file — properties and links — can be on their screen |
+| `questions.md` | the owner, before a meeting they do not go to, or have not said whether they go | our questions to the organizer: no order, no timebox; `must` is how much the answer matters to us | each could go to the organizer as it stands |
 | `index.md` | the participants, later | the record | it may be forwarded to anyone who was there |
+
+**Does the owner go? `presence: attend | read`** — in the frontmatter of the
+meeting's role files, and only by the owner's word: `read` is "I do not go, I
+read the record". A calendar does not say it: an owner who wants the recording
+accepts every invitation (three agendas of one day, one of them for a meeting
+the owner had said they would not be at — "it confuses", 2026-12-07). No word
+yet — no key: that is "not known", never `attend`; until the word comes, what we
+have to ask is a `questions.md`, not an agenda.
+
+- **`read`** — no `agenda.md` and no `pitch*.md`; before the meeting either
+  nothing or `questions.md`, after it the record as always, saying the owner was
+  not there. The linter refuses the two files while the meeting is ahead; one
+  that was held keeps what it had. The agenda's ladder does not call it, and the
+  registry and the track pointers say "read" after its title.
+- **The record's word wins** (`index.md`): it says what happened. Files written
+  before the meeting that disagree are an error, and so is a value outside the
+  two; the meeting is then treated as any other.
+
+**Whose meeting is it? `organizer:`** — who runs it, in any words, when it is
+not the owner; the plugin does not guess. The order of topics there is the
+organizer's, and we do not set one for a peer (the owner, 2026-11-19: "it is their
+meeting — they are the organizer, so the agenda is not mine"). So:
+
+- what we prepare is **our list of questions**: `questions.md`, or `agenda.md`
+  when the owner goes, started from the `questions` template either way — it has
+  no "if not everyone came" and no "if time runs short";
+- it reaches the meeting as **a message to the organizer** — a draft in the
+  track's `comms/` — or as blocks on the board the meeting is prepared on;
+- `must: true` there is our importance, what we do not leave without asking. It
+  is not a place in their order, and is not shown to them as one;
+- do not report it to the owner as "the agenda is ready".
 
 **An ask in an agenda topic is measured before it is asked.** A question to
 someone about the state of their system — a version, a config, a count, a
@@ -103,8 +136,8 @@ topics:                              topics: ["Password policy"]
     pitch: true
 ```
 
-**Start a meeting file from the template** — `agenda`, `prep`, `pitch` or
-`index` — not from a neighbouring meeting:
+**Start a meeting file from the template** — `agenda`, `prep`, `pitch`,
+`questions` or `index` — not from a neighbouring meeting:
 
 ```bash
 cp "${CLAUDE_PLUGIN_ROOT}/templates/meeting/agenda.md" meetings/<YYYY-MM-DD>-<slug>/agenda.md
@@ -124,6 +157,9 @@ language.
 | `index.md` exists **only if the meeting is in the past** and is not `cancelled:` | error |
 | `cancelled:`, when present, holds a date that is not ahead of today, and a reason; the key is not spelt `canceled:` | error |
 | a meeting is `cancelled:` and has a transcript | warning |
+| `presence:`, when present, is `attend` or `read`; the files of a meeting not yet held agree on it | error |
+| a meeting ahead with `presence: read` has an `agenda.md` or a `pitch*.md` | error |
+| `organizer:` is `true` or `false` — it names nobody | warning |
 | `series:` is one of the declared series (when the list is configured) | error |
 | each track in `tracks:` resolves as `<track>/` **or** `<track>.md` | error |
 | a track's first segment is a configured root (when configured) | error |
@@ -188,7 +224,7 @@ the next one". A series whose next meeting is written nowhere cannot be prepared
 Two of these carry more weight than their one line suggests:
 
 - **`index.md` only for a past meeting.** A planned meeting legitimately has
-  only `prep.md` and `agenda.md`; the record is written afterwards. A linter
+  only `prep.md` and `agenda.md`, or `questions.md`; the record is written afterwards. A linter
   demanding `index.md` unconditionally blocks every write into a perfectly
   healthy directory, and that phase is exactly the one in which the files are
   being edited.
