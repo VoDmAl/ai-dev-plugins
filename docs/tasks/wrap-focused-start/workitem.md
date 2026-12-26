@@ -2,7 +2,7 @@
 title: "wrap: старт focused-сессии — одна строка vdx, тема и есть первый промпт"
 slug: wrap-focused-start
 description: "wrap отдаёт для focused-сессии одну строку `vdx ai … --focused`, без второй «первой фразы»"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-06
 last-updated: 2026-12-25
@@ -31,8 +31,7 @@ last-updated: 2026-12-25
 
 **С чего браться (2026-12-25):**
 
-1. Выпуск vdm 2.115.0: наборы, мутанты, эвал, commit и push.
-2. Итоги трём отправителям и закрытие.
+1. Нечего: выпуск vdm 2.115.0 вышел (`98f71c9`), итоги трём отправителям отправлены.
 
 **Устройство с vdm 2.115.0 (шаг 37 очереди, DL #3–#5).** Строку `vdx ai '<папка>' --focused '<тема>'` пишет одна функция,
 `_ic_focused_line`. Её зовут `open-line` (для `wrap`), `send` и `topic` по отложенному письму с темой, `step` и отказ `reply`.
@@ -147,12 +146,12 @@ intercom адресата, туда правило не легло.
 - [x] `wrap` § 7: в строке «Новая сессия:» либо фраза, либо команда `vdx`, никогда обе
 - [x] `wrap` → анти-паттерны: строка с полевым случаем 06.11. Команда focused и «первая фраза `pickup`» стоят рядом,
       владелец спрашивает, откуда второй формат
-- [ ] Версия `vdm` (PATCH), `marketplace.json`, `PROJECT_CHANGELOG.md`
-- [ ] Outcome to `program` (итоговый; промежуточный ушёл 06.11 — `wrap-focused-start-phrase-outcome`):
+- [x] Версия `vdm` (вышла MINOR, 2.115.0: новая подкоманда), `marketplace.json`, `PROJECT_CHANGELOG.md`
+- [x] Outcome to `program` (итоговый; промежуточный ушёл 06.11 — `wrap-focused-start-phrase-outcome`):
       intercom reply wrap-focused-start-phrase --slug wrap-focused-start-phrase-outcome-2 --done "<что сделано, версия vdm>" --ball "<who — what ⏰ date | nobody — closed>"
 - [x] `send` печатает строку для владельца, `topics` — тему для копирования, `send --topic` и `topic` читают свою же строку
-- [ ] Итог отправителю `open-line-carries-topic-not-task` — `reply` после выпуска
-- [ ] Итог отправителю `topic-with-session-name-misses` — `reply` после выпуска
+- [x] Итог отправителю `open-line-carries-topic-not-task` — `reply` после выпуска
+- [x] Итог отправителю `topic-with-session-name-misses` — `reply` после выпуска
 
 ## References
 
