@@ -119,10 +119,10 @@
 | 77 | `series-queue-deferral-count` | Тема очереди серии, отложенная N раз, не идёт на встречу — сигнал | `command-center` — без даты | 1 | нет |
 | 78 | `meetings-cancelled-not-held` | Признак отмены встречи для `pending` | отправитель брифа — без даты | 1 | нет |
 | 79 | `meetings-pitch-block-and-their-agenda` | Блок обновления в `pitch.md`, `agenda.md` чужой встречи; с 17.12 — `presence: attend \| read` | echelon, штаб направления — без даты | 2 | нет |
-| 80 | `draft-letter-session-field` | `comms-new.py` пишет `session:` в шапку черновика | `program` — без даты | 1 | нет |
+| 80 | `draft-letter-session-field` | `comms-new.py` пишет `session:` в шапку черновика. **Шаг 42, 26.12:** id уже пишется полем `drafted-by:`; осталось согласовать имя с просителем | `program` — без даты | 1 | нет |
 | 81 | `comms-initiative-letter` | Письмо, которого не просили, — файлом с `initiative:` и видно в `pending` | `program` — без даты | 1–2 | нет |
 | 82 | `two-stage-letter` | Черновик несёт сухую суть для одобрения и письмо по ней | `program` — без даты | 1–2 | нет |
-| 83 | `owner-text-drafted-by` | Черновик несёт `drafted-by:`; текст в канале владельца — не его слово, пока не сверено | echelon — без даты | 1 | нет |
+| 83 | `owner-text-drafted-by` | Черновик несёт `drafted-by:`; текст в канале владельца — не его слово, пока не сверено. **Шаг 42, 26.12 (vdm-comms 0.52.0): сделан** | echelon — без даты | 1 | нет |
 | 84 | `letters-claim-boundary` | Вычитка снимает срок и обещание, а границу измеренного оставляет | штаб, echelon — без даты | 1 | нет |
 | 85 | `letters-discussed-text-draft` | Без лишнего вопроса перед черновиком, когда текст обсуждён | штаб — без даты | 1 | да — утвердить формулировку |
 | 86 | `letters-greeting-continuation` | Приветствие по последнему контакту сторон | `hq` — без даты | 1 | нет |

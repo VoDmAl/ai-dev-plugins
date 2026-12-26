@@ -497,6 +497,11 @@ every text the letter has, as it is written:
   differs from HEAD or is not committed, and each letter the command names,
   inside a git work tree or not.
 
+Each version names the session it was kept in. `after Write`, `after Edit` and
+`after Bash` — that session wrote the text; `before …` — it found the text there,
+written by someone else, the owner in an editor included; `found after Bash` —
+either: a script of its own wrote it (the scaffold does), or it was there.
+
 The same text twice is one version. Each version carries the owner's turn
 that came before it: the version shows what changed, the turn shows what was
 asked.
@@ -510,7 +515,7 @@ history: the date in the name is the day of the send, and the first version
 under the new name points to the old one.
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/comms-versions.py" list <letter.md>    # every version, oldest first
+"${CLAUDE_PLUGIN_ROOT}/scripts/comms-versions.py" list <letter.md>    # every version, oldest first, and its session
 "${CLAUDE_PLUGIN_ROOT}/scripts/comms-versions.py" diff <letter.md>    # what each changed, after which turn
 ```
 
@@ -537,12 +542,22 @@ the heading says. A non-latin `--to` is refused rather than turned into a
 file name.
 
 It writes `<track>/comms/<today>-<slug>-out.md` with the header this project's
-`comms.letter-form` asks of that channel — `draft: true`, `channel:`, `to:` with
-the recipient's slug, an empty `goal:`, the subject line and the separator where
-they are owed — and prints the path. Then write the goal and the text into that
+`comms.letter-form` asks of that channel — `draft: true`, `drafted-by:`,
+`channel:`, `to:` with the recipient's slug, an empty `goal:`, the subject line
+and the separator where they are owed — and prints the path. Then write the goal and the text into that
 file. Do not copy the header of a neighbouring letter instead: a neighbour shows
 what someone once wrote, not what the project asks for, and the copy carries its
 habits along. An existing file is never overwritten.
+
+`drafted-by: <project>/<session id>` is the session that started the draft: the
+project by its intercom name, the id whole — the name of its transcript. Run by a
+person or under a harness that names no session, the letter has no such line. It
+is never edited and stays after the send; it is not part of the text that goes
+out. It says who started the draft, not who wrote what is in it now: the owner
+and other sessions edit the file, and that is in the kept versions. A draft made
+with Write, past the scaffold, has no field and is not asked for one: its first
+version (`after Write`) names the session. How a text is attributed —
+`/vdm-comms:letters` § 7.
 
 The empty `goal:` is deliberate: the goal is the one thing a scaffold cannot
 know, and in a project that switched on the `goal` element the linter reminds

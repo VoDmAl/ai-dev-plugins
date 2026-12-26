@@ -5,7 +5,7 @@ description: "comms-new.py пишет `session:` из CLAUDE_CODE_SESSION_ID в 
 status: ready
 session-type: prd-prep
 created: 2026-11-20
-last-updated: 2026-11-20
+last-updated: 2026-12-26
 ---
 
 # vdm-comms: черновик исходящего письма помнит сессию, которая его завела
@@ -74,11 +74,21 @@ id; заведённый без переменной — не несёт; это
 **Implication:** работа — одна правка `render()`/`main()` с тестом и бампом vdm-comms; ответ отправителю —
 открытый пункт в Next actions.
 
+### #2 / 2026-12-26 / Id сессии уже в шапке — полем `drafted-by:`; осталось согласовать имя
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** vdm-comms 0.52.0, [[owner-text-drafted-by/workitem|owner-text-drafted-by]] DL #3, #4, #6.
+**Context:** Соседний кристалл добавил в ту же шапку `drafted-by: <проект>/<id сессии>`.
+**Why:** Второе поле с тем же id разошлось бы с первым. Читателю просителя нужен только id — часть после последнего `/`.
+**Implication:** Просьба закрывается, если проситель читает `drafted-by:` наравне со своим `session:`. Если имя `session:` ему
+обязательно, вопрос открывается заново. Sidetrack #1 решён там же, DL #4: черновик через Write поля не требует.
+
 ## Sidetracks
 
 ### #1. Черновик, заведённый через Write, а не через comms-new, остаётся без `session:`
 
-**Status:** open
+**Status:** resolved — 2026-12-26, DL #2
 **Возникло в:** разбор письма, 2026-11-20
 Штамп ставит только скрипт. Черновик, написанный инструментом Write напрямую, поля не получит, и читатель
 отправителя откатится к догадке по транскриптам. `comms-draft-guard.sh` (PreToolUse Write) и
@@ -96,11 +106,11 @@ id; заведённый без переменной — не несёт; это
 
 ## Next actions
 
-- [ ] `comms-new.py` пишет `session: "<id>"` из `CLAUDE_CODE_SESSION_ID`; переменной нет — поля нет.
+- [ ] Согласовать с просителем чтение `drafted-by:` вместо `session:` (DL #2); нет — вернуться к исходному: `comms-new.py` пишет `session: "<id>"` из `CLAUDE_CODE_SESSION_ID`; переменной нет — поля нет.
       Строка о поле в описании скрипта; красный тест в `tests/comms.test.sh` (переменная задана / не задана); `comms-lint` на поле
       молчит; если шапку описывает SKILL (`meetings` / `letters`) — строка там; бамп vdm-comms +
       `marketplace.json` + `PROJECT_CHANGELOG.md`
-- [ ] Sidetrack #1: решить вместе с основной правкой — требовать ли `session:` у черновика, заведённого через Write, или оставить догадку отправителя
+- [x] Sidetrack #1 (owner-text-drafted-by, DL #4: не требовать): решить вместе с основной правкой — требовать ли `session:` у черновика, заведённого через Write, или оставить догадку отправителя
 - [ ] Sidetrack #2: брать «чей черновик» из первой версии в работу или снять с причиной — when: у плагина появился свой хук, называющий черновики других сессий, или попросил второй HQ
 - [ ] Outcome to `program`: `intercom reply draft-letter-session-field --done "<что сделано>" --link <коммит> --ball "<у кого мяч — что ⏰ дата>"`
 

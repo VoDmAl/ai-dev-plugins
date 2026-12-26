@@ -2,7 +2,8 @@
 # -*- coding: utf-8 -*-
 """comms-versions — the versions an outgoing letter had, as they were written.
 
-    comms-versions.py list <letter.md>          every version, oldest first, across renames
+    comms-versions.py list <letter.md>          every version, oldest first, across renames, and the
+                                                session it was kept in, where that changes
     comms-versions.py diff <letter.md>          what each version changed, with the owner's turn before it
     comms-versions.py diff <letter.md> A [B]    between two versions: numbers from `list`, or `now`
                                                 for the file as it is (B defaults to `now`)
@@ -73,7 +74,7 @@ def cmd_list(path):
     if not found:
         print("no versions kept for %s (looked in %s)" % (path, folders[-1]), file=sys.stderr)
         return 1
-    prev, where = None, None
+    prev, where, session = None, None, None
     for number, meta, text in found:
         if meta.get("path") != where:
             where = meta.get("path")
@@ -82,6 +83,9 @@ def cmd_list(path):
         print("  %2d  %s  %-6s %-17s %-5s %s" % (
             number, _local(meta.get("at")), meta.get("machine", "?"), meta.get("how", "?"),
             _state(text), ("±%d words" % changed) if prev is not None else "first"))
+        if meta.get("session") != session:
+            session = meta.get("session")
+            print("        session: %s" % (session or "?"))
         if meta.get("owner_turn"):
             print("        owner: %s" % _one_line(meta["owner_turn"]))
         prev = text

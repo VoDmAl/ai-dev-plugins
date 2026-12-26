@@ -10,6 +10,16 @@ This file tracks significant changes: features, bugs, architecture decisions, an
 
 ## 2026-12-26
 
+### ✨ FEATURE — черновик письма называет сессию, которая его завела (vdm-comms 0.52.0)
+
+- **`comms-new.py` пишет `drafted-by: <проект>/<id сессии>`** в шапку. Проект — под именем из intercom. Сессия неизвестна — поля нет.
+  В уходящий текст поле не попадает.
+- **`comms-versions.py list` печатает сессию** каждой версии, там, где она меняется. Записана она была и раньше.
+- **Правило в `letters` § 7:** сообщение «от: я» в канале владельца — не его слово, пока не сверено, кто его составил.
+
+Проверка: `tests/comms.test.sh`, раздел «drafted-by». Кристалл: `docs/tasks/owner-text-drafted-by/workitem.md`.
+Эвал: не нужен — навык intercom не тронут; у `letters` случаев эвала нет.
+
 ### ✨ FEATURE — git-guard не готовит строку, которую git откажется подписать (vdm-git 2.46.0)
 
 - **`git-guard-prepare` спрашивает git об авторе** и коммитере до подготовки. Git их не знает — отказ с причиной и командами `git config`

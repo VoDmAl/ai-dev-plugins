@@ -519,6 +519,16 @@ will hold is outgoing too.
   comment, and the HQ nearly filed a request against their position
   (2026-09-30); an invitation leant on half of the owner's sentence and cut the
   half after "but" (2026-10-14).
+- **A message from the owner's account is not the owner's word until it is known
+  who drafted it.** The channel says "from: me" of an agent's text too, and a
+  fact in it is only as good as that agent's check. Before "you wrote" to the
+  owner, or a fact taken from such a message, look at who drafted it:
+  `drafted-by:` of its file in `comms/`, the sessions of its kept versions
+  (`comms-versions.py list`), the access layer's mark where it gives one, the
+  sessions' transcripts. The field names who started the draft, not whose every
+  word is; no field, no trace found — "not known", never "so the owner wrote
+  it". Not settled: to the owner — "the message sent from your account"; to
+  anyone else — the fact itself, checked now, with no "as you were told".
 - **A number about the owner that no record here shows exactly goes as a bound
   they can stand behind** — "20+ days", not "20 days". An exact figure invites a
   check against a record nobody here holds. Field case (2026-10-01): a letter
@@ -751,6 +761,8 @@ And around them:
   transcript is incoming too: its parse goes by `/vdm-comms:meetings` →
   *Parsing a meeting*, and a letter from another agent is filed as it came
   (*Incoming mail* there).
+- **The owner's own message found in a channel** is read the same way, and whose
+  text it is comes first — § 7, *A message from the owner's account*.
 - **An incoming letter is input to a filter, not a work plan**: what is really
   required (one or two points) · someone else's zone · noise · a widening of scope
   that needs the owner's sanction.

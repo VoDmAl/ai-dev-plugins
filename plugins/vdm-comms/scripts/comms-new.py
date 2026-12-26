@@ -13,6 +13,8 @@ the one the PROJECT's `comms.letter-form` asks of that channel — the same
 reader the linter uses, so the scaffold and the check cannot disagree:
 
   * `draft: true` — the plugin's own draft marker;
+  * `drafted-by: <project>/<session id>` — the session that runs this call, when
+    there is one (`comms_author.py`); run by a person, the letter has no such line;
   * `channel:` — declared at the one moment it is known;
   * `register:` — the project's `comms.register`, when declared; a letter to a
     different kind of reader changes it (skill `letters` § 6);
@@ -90,6 +92,7 @@ import shlex
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import comms_author  # noqa: E402
 import comms_config as cfgmod  # noqa: E402
 
 SLUG_RE = re.compile(r"[^0-9a-z]+")
@@ -121,14 +124,17 @@ def yaml_lines(key, value):
     return ["%s: |-" % key, "  " + value]
 
 
-def render(cfg, channel, to, subject, slug=None, goal="", cc=(), text=None):
+def render(cfg, channel, to, subject, slug=None, goal="", cc=(), text=None, author=None):
     lab = cfgmod.labels(cfg)
     need = cfgmod.form_need(cfg, channel) or []
     # One line each, whatever was passed: a subject is often the one of a letter
     # that came, and a line break in it would open a line of its own in the file
     # — a second separator, a 📎 section, a recipients line.
     to, subject = " ".join(str(to).split()), " ".join(str(subject or "").split())
-    lines = ["---", "draft: true", "channel: %s" % channel]
+    lines = ["---", "draft: true"]
+    if author:
+        lines += yaml_lines("drafted-by", author)
+    lines.append("channel: %s" % channel)
     if slug:
         lines.append("to: %s" % slug)   # where a reader of the file finds the recipient
     if cc:
@@ -350,7 +356,8 @@ def main(argv):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(render(cfg, channel, args.name.strip() or args.to.strip(),
-                        args.subject.strip(), slug=to, goal=args.goal, cc=cc, text=text))
+                        args.subject.strip(), slug=to, goal=args.goal, cc=cc, text=text,
+                        author=comms_author.drafted_by(root, os.getcwd())))
     print(os.path.relpath(path, root))
     verdict = 0
     if text is not None:

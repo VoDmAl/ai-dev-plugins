@@ -3283,6 +3283,104 @@ expect_not_says "…and no linter verdict, since nothing is written to check yet
 rm -f "$SC" "$TMP/lt-body.txt"
 
 echo ""
+echo "== drafted-by: the letter's file says which session drafted it =="
+# The access layer's brief, 2026-11-06: a text the owner had sent was quoted back
+# as the owner's own words, and an agent of another project had drafted it. The
+# scaffold knows the project and the session — it writes them (crystal
+# `owner-text-drafted-by`).
+SID="0f0e0d0c-1111-4222-8333-444455556666"
+DB="$TMP/db/Pilot Repo"; mkdir -p "$DB/t/comms" "$DB/.claude" "$DB/people"
+( cd "$DB" && git init -q . && git remote add origin git@git.example.com:team/Pilot-App.git ) >/dev/null 2>&1
+DB=$(cd "$DB" && pwd -P)
+DL_="$DB/t/comms/$TODAY-anna-out.md"
+db_new() { # db_new <session id or ""> [args…]
+  local sid="$1"; shift; rm -f "$DL_"
+  OUT=$(cd "$DB" && env -u ECHELON_BIN -u ECHELON_HOME CLAUDE_CODE_SESSION_ID="$sid" VDM_INTERCOM_ROOT="$TMP/db-store" COMMS_TODAY="$TODAY" \
+        python3 "$NEWBIN" --project-root "$DB" --channel email --to anna --track t --subject "RE: Access" "$@" 2>&1)
+}
+db_field() { sed -n 's/^drafted-by: //p' "$DL_" 2>/dev/null; }
+db_is() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected «$3», got «$2»"; fi; }
+db_new "$SID" --goal "Anna knows" --text "Thanks, received."; rc=$?
+expect_exit "a letter drafted in a session is written ⇒ exit 0" 0 "$rc"
+db_is "RED: …and names its project and session, the id whole" "$(db_field)" "pilot-app/$SID"
+expect_says "RED: …the linter takes the field" "$OUT" "$TODAY-anna-out.md: ok"
+OUT=$(cd "$DB" && env -u ECHELON_BIN VDM_INTERCOM_ROOT="$TMP/db-store" python3 "$P/scripts/comms-letter.py" --json --project-root "$DB" "$DL_" 2>&1); rc=$?
+expect_exit "…the letter reader takes it ⇒ exit 0" 0 "$rc"
+expect_says "…the letter is still a draft with its text" "$OUT" '"text": "Thanks, received."'
+expect_not_says "RED: …and nothing it hands to the sender carries the session" "$OUT" "$SID"
+if [ -n "$(db_field)" ]; then ok "RED: …while the file does"; else bad "RED: …while the file does"; fi
+OUT=$(cd "$DB" && HOME="$TMP/db-home" VDM_INTERCOM_ROOT="$TMP/db-store" bash "$REPO_ROOT/plugins/vdm/scripts/intercom.sh" send desk db-letter --first-contact --body "$DL_" 2>&1)
+SENT_="$(cat "$TMP/db-store/desk/db-letter.md" 2>/dev/null)"
+expect_says "a letter sent through intercom arrives with its text" "$SENT_" "Thanks, received."
+expect_not_says "…and without the field" "$SENT_" "drafted-by"
+
+printf '{"comms": {"pending-paths": ["t/**/*.md"]}}\n' > "$DB/.claude/vdm-plugins.json"
+# The other readers of the header: `drafted-by:` is neither `draft:` nor a proof.
+OUT=$(cd "$DB" && COMMS_TODAY=2026-10-21 python3 "$P/scripts/comms-pending.py" --all --project-root "$DB" 2>&1)
+expect_says "…\`pending\` still lists the draft as unsent" "$OUT" "$TODAY-anna-out.md"
+sed -i.bak "s/^draft: true$/sent: $TODAY/" "$DL_" && rm -f "$DL_.bak"
+OUT=$(cd "$DB" && COMMS_TODAY=2026-10-21 python3 "$P/scripts/comms-pending.py" --all --project-root "$DB" 2>&1; echo ran)
+expect_not_says "…and no longer once it is sent, the field staying" "$OUT" "$TODAY-anna-out.md"
+OUT=$(payload Write "$DB/t/comms/$TODAY-boris-out.md" "$(sed 's/anna/boris/' "$DL_")" | bash "$GUARD" 2>&1); rc=$?
+expect_exit "…a letter marked sent with the field and no proof is still refused ⇒ exit 2" 2 "$rc"
+expect_says "…for the proof it lacks" "$OUT" "sent-proof"
+rm -f "$DB/.claude/vdm-plugins.json"
+db_new "" --goal "Anna knows" --text "Thanks, received."
+expect_says "GREEN: no session known ⇒ the letter is written" "$(cat "$DL_" 2>/dev/null)" "Thanks, received."
+expect_not_says "GREEN: …with no field: a project alone does not say an agent drafted it" "$(cat "$DL_")" "drafted-by"
+db_new $'x\nsent: 2026-01-01'
+expect_not_says "GREEN: a value that is no session id writes no field" "$(cat "$DL_")" "drafted-by"
+expect_not_says "…and no line of its own" "$(cat "$DL_")" "sent:"
+
+# The project is named the way intercom names it: the two are compared by eye.
+db_same() { # db_same <what> <expected>
+  db_new "$SID"
+  local ic; ic=$(cd "$DB" && HOME="$TMP/db-home" bash "$REPO_ROOT/plugins/vdm/scripts/intercom.sh" identity 2>/dev/null)
+  db_is "RED: $1 ⇒ $2" "$(db_field)" "$2/$SID"
+  db_is "…the name intercom gives" "$ic" "$2"
+}
+for url in https://git.example.com/team/Pilot-App.git ssh://git@git.example.com/Pilot-App/ git@git.example.com:Pilot-App; do
+  git -C "$DB" remote set-url origin "$url"; db_same "remote $url" "pilot-app"
+done
+printf '{"intercom": {"identity": "Pilot-Desk"}}\n' > "$DB/.claude/vdm-plugins.json"
+db_same "a name set in the config wins" "pilot-desk"
+rm -f "$DB/.claude/vdm-plugins.json"
+git -C "$DB" remote remove origin
+db_same "no remote: the repository's directory" "pilot repo"
+git -C "$DB" remote add origin git@git.example.com:team/pilot-app.git
+# A session of another project that writes into this one's tree is the author.
+mkdir -p "$TMP/db/other" "$TMP/db/nowhere"; ( cd "$TMP/db/other" && git init -q . ) >/dev/null 2>&1
+db_from() { rm -f "$DL_"; ( cd "$1" && env -u ECHELON_BIN CLAUDE_CODE_SESSION_ID="$SID" VDM_INTERCOM_ROOT="$TMP/db-store" COMMS_TODAY="$TODAY" \
+  python3 "$NEWBIN" --project-root "$DB" --channel email --to anna --track t --subject x ) >/dev/null 2>&1; }
+db_from "$TMP/db/other"; db_is "RED: a session of another project goes by its own name" "$(db_field)" "other/$SID"
+db_from "$DB/t"; db_is "RED: a session deeper in the project goes by the project's" "$(db_field)" "pilot-app/$SID"
+db_from "$TMP/db/nowhere"
+expect_says "GREEN: from a directory that is no project the letter is written" "$(cat "$DL_" 2>/dev/null)" "draft: true"
+expect_not_says "GREEN: …with no field" "$(cat "$DL_")" "drafted-by"
+rm -rf "$DB/.git"
+db_same "no git at all: the project's directory" "pilot repo"
+db_from "$DB/t"; db_is "RED: …from a directory inside it too" "$(db_field)" "pilot repo/$SID"
+
+# The kept versions say which session wrote each text — the reader shows it.
+VO=$(python3 - "$P/scripts" "$DL_" <<'PY'
+import os, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+import comms_versions as v
+p = sys.argv[2]
+v.save(p, "after Write", {"session_id": "s-one"})
+for sid in ("s-one", "s-two"):
+    open(p, "a").write(sid + "\n")
+    v.save(p, "after Edit", {"session_id": sid})
+print(subprocess.run([sys.executable, os.path.join(sys.argv[1], "comms-versions.py"), "list", p],
+                     capture_output=True, text=True).stdout)
+PY
+)
+expect_says "RED: \`list\` names the session of a version" "$VO" "session: s-one"
+expect_says "RED: …and the next one, where it changes" "$VO" "session: s-two"
+db_is "…each once, not at every version" "$(printf '%s\n' "$VO" | grep -c 'session: s-one')" "1"
+rm -rf "$TMP/db" "$TMP/db-store" "$TMP/db-home"
+
+echo ""
 echo "== comms-letter: a letter's file read once — recipients, subject, text, attachments =="
 # The access layer, 2026-11-03: one contract, one parser. It read the file
 # itself, the subject from the frontmatter only — and two HQs of three write it
