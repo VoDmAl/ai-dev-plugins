@@ -96,6 +96,7 @@ RECORD_LIMIT = 1 << 20
 # On the 58 changes of 2026-12-17..26 the new lessons added 112 to 845 and the
 # one under 250 had gone to its home already; statuses and links mostly stay below.
 GREW = 200
+OWN = 40   # a run of the added text this long, found in the command, makes it the session's own
 
 
 def field(fm, name):
@@ -200,7 +201,8 @@ def added_msg(found, lead):
         msg += ("owner → a line of ~/.claude/vdm/owner.md by /vdm:learn → Facts about the owner, from the owner's own "
                 "words only; what is private stays here. ")
     return msg + ("Then add to `shared:` where it went (`; brief <slug>`): that is the mark that it is lifted. A "
-                  "status, a link, or words that came from that home need nothing.")
+                  "status, a link, or words that came from that home need nothing; text copied from another person "
+                  "or repository is a claim, not a lesson of yours: leave it here.")
 
 
 def hook():
@@ -299,9 +301,13 @@ def command_start(payload):
 
 def before_command(folder, name, start):
     """The record in the last commit made before the command began, or None: not
-    HEAD, since the command that writes a lesson often commits it too."""
+    HEAD, since the command that writes a lesson often commits it too. The folder
+    is a tree's, maybe a stranger's: files in it shaped as a bare repository are
+    not taken for one, with their config, and a missing object is not fetched
+    (security review of the 2.123.0 push)."""
     def git(*args):
-        done = subprocess.run(["git", "--literal-pathspecs", "-C", folder] + list(args),
+        done = subprocess.run(["git", "-c", "safe.bareRepository=explicit", "--literal-pathspecs", "-C", folder]
+                              + list(args), env=dict(os.environ, GIT_NO_LAZY_FETCH="1"),
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10)
         return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else ""
     until = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(start) - 1))
@@ -309,11 +315,26 @@ def before_command(folder, name, start):
     return git("cat-file", "blob", "%s:./%s" % (commit, name)) if commit else None
 
 
+def typed_here(before, after, command):
+    """Does the command itself carry a run of the text added? A pull, a patch, a
+    file sync or another session changes a record the command names just as well,
+    and its words are another's: git and its dates prove no author."""
+    for line in after.splitlines():
+        if line in before:
+            continue
+        for at in range(0, len(line) - OWN + 1, OWN // 2):
+            run = line[at:at + OWN]
+            if run in command and run not in before:
+                return True
+    return False
+
+
 def bash_hook():
     """Most lessons added to a lifted record come through Bash (`cat >>`, a python
     replace). What a command wrote is not in its text, so the disk is asked: a
     record the command names, changed since it began, against git. A record git
-    does not hold has nothing to be compared with and is passed over."""
+    does not hold has nothing to be compared with and is passed over, and so is
+    text the command does not carry: it may be someone else's."""
     try:
         payload = json.loads(sys.stdin.read() or "{}")
     except ValueError:
@@ -343,8 +364,9 @@ def bash_hook():
                     return 0
             if os.stat(path).st_ctime < start:
                 continue
-            grown = lesson_added(before_command(folder, name, start), whole(path))
-            if grown:
+            before, after = before_command(folder, name, start), whole(path)
+            grown = lesson_added(before, after)
+            if grown and typed_here(before, after, command):
                 found.append((name, grown))
     if found:
         emit(added_msg(found, "while this command ran, text was added to"))

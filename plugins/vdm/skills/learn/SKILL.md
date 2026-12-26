@@ -342,7 +342,9 @@ it is there, add where it went to `shared:` (`; brief <slug>`, or the rule's
 heading): the changed `shared:` is the mark. A hook asks when the body of a
 lifted record grew by 200 characters or more and `shared:` did not change, on
 Write, Edit and Bash alike; a status, a link, or words that came from that home
-need nothing.
+need nothing, and text copied from another person or repository is a claim:
+it stays here. After a shell command the hook asks only about text that command
+itself carries.
 
 Why: an HQ kept its procedural lessons in its own memory, and the owner
 (2026-10-07): «Твоя память по процедурным вещам которые полезны другим HQ не
