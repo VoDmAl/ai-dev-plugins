@@ -360,6 +360,8 @@ echo "== without the transcript =="
 printf '%s\n' "$BROKEN" >"$W2/$DW"
 out=$(fire "$W2" "cat $DW" "$TMP/none.jsonl" 60000)
 eq "no transcript: written within the duration → named" "2" "$(rc_of "$out")"
+# Written anew: the slack is 5 s of clock, and under load the call above alone took them.
+printf '%s\n' "$BROKEN" >"$W2/$DW"
 out=$(fire "$W2" "cat $DW" "$TMP/none.jsonl" 0)
 eq "RED-guard: …and in the seconds the hook itself took to start → named" "2" "$(rc_of "$out")"
 out=$(fire "$W2" "cat $DW" "$TMP/none.jsonl")

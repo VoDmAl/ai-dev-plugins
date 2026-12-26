@@ -100,6 +100,11 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
   paragraph per thought — the fact, the request, the question, the close — and thanks at the end where the register calls
   for it (§ 6). An email in one block is a defect of form even when every word is right; a messenger message may be one
   block.
+- **An SMS or a messenger text is one thought and one or two questions.** Count what the reader has to answer, not the
+  question marks: "tell me the route, the price and who leads" is three. Ask the ones the rest hangs on; the others wait
+  for the answer, a letter or a talk, and a line above the separator names them to the owner. How to answer is not
+  explained. Not cut by this: an answer to the reader's own questions, a point the owner dictated (§ 9), a plan a group is
+  asked to weigh.
 - **One paragraph is one line** in the text that goes out: mail, SMS, a chat and a CMS field keep every line break, and
   only a receiver that renders Markdown joins the lines. A draft that declares its channel is checked for this and for
   markup at the write (`/vdm-comms:meetings` → *One paragraph, one line*, *Markup the channel does not show*).
@@ -108,7 +113,7 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
   link. Telegram and SMS show none of it — plain text, and an address as it is.
 - **An address that is not for opening does not go as a bare link** — the value of an `Origin`, a host, an API path: many
   channels make a link of it, and the reader opens it. The words say what it is — "the Origin value, not a page to open"
-  — and `https://` is dropped where the meaning survives without it. Code markup only where the channel shows it.
+  — and `https://` is dropped where the meaning survives without it.
 - **A signature only where the owner signs.** To people the owner knows well — a correspondence already running, a short
   form of the name, a profile in the HQ's `people/` — mail is like a message, and the owner does not sign it; a first
   letter to someone they barely know may end with the name. A rule of form is checked against what the owner actually
