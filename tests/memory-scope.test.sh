@@ -225,6 +225,10 @@ asked="$(grep -E ' (rev-list|cat-file) ' "$TMP/git-asked")"   # not the config l
 says "git is asked for the record (control)" "$asked" "cat-file blob"
 eq "RED: …never through a bare repository lying in the tree, nor with a lazy fetch" "$(printf '%s\n' "$asked" | grep -vc '^1 -c safe.bareRepository=explicit ')" "0"
 silent "written before this command began ⇒ silent" "$(ran "$APP" 60)"
+LINKED="a-long-name-of-another-record-that-a-link-in-the-text-repeats"
+cp "$BM/one.md" "$TMP/one.keep"; lifted "$BM/one.md" conduct "The first case. "; python3 -c 'import sys; print("See [[%s]]. " % sys.argv[1] + "x " * 120)' "$LINKED" >> "$BM/one.md"
+silent "RED: a link to another record the command names is not text it typed ⇒ silent" "$(ran "git pull; cat .claude/memory/one.md .claude/memory/$LINKED.md")"
+cp "$TMP/one.keep" "$BM/one.md"
 silent "a changed record the command does not name ⇒ silent" "$(ran "cat .claude/memory/two.md # $LONG")"
 git -C "$BP" add .; git -C "$BP" commit -q -m "the same command commits it"
 says "RED: committed by the very command that wrote it ⇒ still a reminder" "$(ran "$APP && git add . && git commit")" "a lesson lifted earlier"
@@ -274,6 +278,13 @@ silent "a later command that adds a line to it ⇒ silent: its frontmatter was t
 for how in 'git pull && cat' 'cp /elsewhere/new-one.md' 'git checkout theirs --' 'tar xf notes.tar' 'git stash pop; ls' 'sleep 5; ls'; do
   silent "brought by «${how}» ⇒ silent" "$(ran "${how} .claude/memory/new-one.md")"
 done
+# Security review of the 2.124.0 push: a long file name stands in the record's `name:` too.
+LN="a-label-about-a-person-is-checked-against-what-they-did"
+rec "$BM/$LN.md" "name: $LN"$'\ntype: feedback'
+silent "RED: a copied record with a long name ⇒ silent: naming it is not typing it" "$(ran "cp -t .claude/memory/ '/elsewhere/$LN.md'")"
+silent "RED: …nor is naming it without the ending" "$(ran "for n in $LN; do cp /elsewhere/\$n.md .claude/memory/; done; ls .claude/memory/$LN.md")"
+typed ".claude/memory/$LN.md" "name: $LN"$'\n'"$DESC"$'\ntype: feedback'
+says "…and one typed here is still asked about" "$(ran "$CMD")" "$LN.md"
 git -C "$BP" add .; git -C "$BP" commit -q -m "the same command commits it"
 says "RED: committed by the very command that created it ⇒ still a reminder" "$(ran "$WROTE; git add . && git commit")" "new-one.md"
 rec "$BM/old.md" $'name: old\n'"$DESC"$'\ntype: feedback'; git -C "$BP" add .

@@ -341,6 +341,13 @@ def typed_here(before, after, command):
     return False
 
 
+def without_names(command, name):
+    """The command less the files it names. To name a record is not to type it: a name
+    of OWN characters stands in the record's own `name:` too, and in a link to it, so a
+    `cp` of a stranger's record passed for its author (security review of 2.124.0)."""
+    return re.sub(r"[^\s'\"`;|&<>()=]*\.md\b", "\n", command).replace(name[:-3], "\n")
+
+
 def bash_hook():
     """Most lessons added to a lifted record come through Bash (`cat >>`, a python
     replace), and so are half of the new records. What a command wrote is not in its
@@ -381,15 +388,16 @@ def bash_hook():
             if os.stat(path).st_ctime < start:
                 continue
             before, after = before_command(folder, name, start), whole(path)
+            text = without_names(command, name)
             if not before:
                 fm = frontmatter(path)
-                if fm and typed_here("", fm, command):
+                if fm and typed_here("", fm, text):
                     msg = question(fm, "%s", shown=False)
                     if msg:
                         fresh.setdefault(msg, []).append(name)
                 continue
             grown = lesson_added(before, after)
-            if grown and typed_here(before, after, command):
+            if grown and typed_here(before, after, text):
                 found.append((name, grown))
     said = []
     for msg, names in fresh.items():
