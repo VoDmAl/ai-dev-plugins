@@ -299,6 +299,12 @@ silent "RED: …nor a copy of that one under another name" "$(ran "cp '/elsewher
 rec "$BM/quotes.md" "name: x"$'\ndescription: '"when it is stale run git pull && cat .claude/memory/quotes.md"$'\ntype: feedback'
 silent "RED: …nor a pulled record that quotes the very command" "$(ran "git pull && cat .claude/memory/quotes.md")"
 silent "…nor one line of the frontmatter in a search over what came" "$(ran "git pull && grep -L 'type: feedback' .claude/memory/quotes.md")"
+rec "$BM/quotes.md" $' \n '
+silent "RED: …nor a pulled record with a blank frontmatter" "$(ran "git pull && cat .claude/memory/quotes.md")"
+rec "$BM/quotes.md" "cat .claude/memory/quotes.md .claude/memory/one.md"
+silent "RED: …nor one whose frontmatter is the command itself" "$(ran "git pull && cat .claude/memory/quotes.md .claude/memory/one.md")"
+rec "$BM/quotes.md" "type: user"
+silent "RED: …nor one with a single short line, searched for" "$(ran "git pull && grep -L 'type: user' .claude/memory/quotes.md")"
 rec "$BM/quotes.md" "name: x"$'\n'"$DESC"$'\ntype: feedback'
 silent "RED: …nor its description in the message of a commit" "$(ran "git pull && git commit -m '$DESC' .claude/memory/quotes.md")"
 rm "$BM/quotes.md"

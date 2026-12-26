@@ -348,8 +348,9 @@ def created_here(fm, command):
     """Does the command carry the whole frontmatter, line by line? A command that
     copies, pulls or reads a record may repeat its name, even a sentence of it, but not
     its `type:` line: three security reviews in a row found a new way for a name to pass
-    for typed text (hq-lessons-core, DL #18). All 52 records of the measure pass."""
-    return all(line.strip() in command for line in fm.splitlines())
+    for typed text (hq-lessons-core, DL #18). All 52 records of the measure pass. A
+    frontmatter with no `type:` or next to nothing in it proves nothing."""
+    return bool(field(fm, "type")) and len(fm.strip()) >= OWN and all(line.strip() in command for line in fm.splitlines())
 
 
 def bash_hook():
