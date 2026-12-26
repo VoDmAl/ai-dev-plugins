@@ -1335,6 +1335,15 @@ done
 for r in $(grep -oE 'skills/letters/references/[a-z-]+\.md' "$LSK/SKILL.md" | sort -u); do
   [ -f "$P/$r" ] && ok "$r exists" || bad "$r exists" "no such file"
 done
+# § 4 let an urgent track move any recurring meeting the owner organises — the
+# owner's own block, held for hours they cannot give, included (crystal
+# letters-mail-over-meetings). The item alone is read, its lines joined.
+STEP="$(awk '/^- \*\*The step after goes by letter/{p=1; print; next} /^- /{p=0} p' "${COMMS_LETTERS_MD:-$LSK/SKILL.md}" | tr -s ' \n' '  ')"
+expect_says "RED: what can move is a recurring meeting with other attendees" "$STEP" "What can move is a recurring meeting the owner organises with other attendees."
+expect_says "RED: …the owner's own block with no one else in it stays" "$STEP" "own block with no one else in it is busy time and stays"
+expect_says "…and anything else moves only by the owner's word" "$STEP" "anything else moves only by the owner's word"
+expect_says "RED: the window tool is named with its limit — not every project has it" "$STEP" "\`meeting_windows\`, where open to the project"
+expect_says "RED: a recurring meeting's window is free at every occurrence" "$STEP" "free at every occurrence"
 
 echo "== outgoing letters: what to attach is a checklist the sender can click =="
 

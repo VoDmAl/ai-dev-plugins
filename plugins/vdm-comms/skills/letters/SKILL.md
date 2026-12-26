@@ -209,11 +209,12 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
   The step after is the sender's commitment: propose it to the owner above the separator (§ 8), never write it in.
 - **The step after goes by letter; a meeting is with the one who answered.** Proposing that step, offer the owner a
   letter first: mail is the main channel. A meeting with the person who answered may be proposed; anyone else joins only
-  by the owner's word — the addressee's own "let's all get together" is not a plan. A proposed meeting names its time: for
-  an ordinary matter, the nearest window both are free; on an urgent track, the nearest window the other person is free,
-  counting as free the owner's meetings that can move — and it names what to move. Windows come from the calendar,
-  through the access layer; what can move is the owner's recurring meetings they organise, anything else only by the
-  owner's word.
+  by the owner's word — the addressee's own "let's all get together" is not a plan. A proposed meeting names its time,
+  as the calendar gives it through the access layer (its `meeting_windows`, where open to the project), not rounded: for
+  an ordinary matter, the nearest window both are free; on an urgent track, the nearest one when the other person
+  is free and the owner is free or can move what stands there — and it names what to move; for a recurring meeting, one
+  that is free at every occurrence. What can move is a recurring meeting the owner organises with other attendees. The
+  owner's own block with no one else in it is busy time and stays; anything else moves only by the owner's word.
 - **Pre-empt the legitimate "it depends"**: name it, offer two cheap options, take away the fear of choosing wrong — in
   the same sentence.
 - **Offering to take something over, name three things**: what I do · what I need from them, with a date only by § 6 ·
