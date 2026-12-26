@@ -5,7 +5,7 @@ description: "Нити и верёвки — публичное ядро в vdm-
 status: in-progress
 session-type: prd-prep
 created: 2026-10-30
-last-updated: 2026-12-17
+last-updated: 2026-12-26
 relates-to:
   - "[[vdm-comms-commitment-form/workitem|vdm-comms-commitment-form]]"
   - "[[vdm-comms-pending/workitem|vdm-comms-pending]]"
@@ -294,7 +294,7 @@ vdm-comms», держались на отсутствии публичного �
       (гейт на акт правки дома; конфликт с периодом снят DL #6); 1.5 тест на ключи `--json` (теперь и `knot`, связки,
       `every`/`last`/`next`, `keys`, натяжение); 1.6 смысл даты пункта кристалла (Sidetrack #1); новые после DL #3 —
       пороги натяжения и где их конфиг, вид в `/vdm-comms:pending` и строка на старте о провисшей верёвке, свободные
-      концы из intercom и `sent:`; затем вопрос 2 — сторож обещаний ([[promise-watcher/workitem|promise-watcher]]),
+      концы из intercom и `sent:`; вопрос 2 — сторож обещаний ([[promise-watcher/workitem|promise-watcher]]) — снят 26.12, отказ по замеру; затем
       3 — читатель файла письма и `comms-new` с текстом
       ([[comms-letter-file-reader/workitem|comms-letter-file-reader]], итог echelon был к 2026-11-10), 4 — вложения
       из 📎 ([[comms-attachments-from-paperclip/workitem|comms-attachments-from-paperclip]], к 2026-11-10), 5 — что и

@@ -5,7 +5,7 @@ description: "Черновик несёт сухую суть для одобр�
 status: ready
 session-type: prd-prep
 created: 2026-11-20
-last-updated: 2026-11-20
+last-updated: 2026-12-26
 relates-to:
   - "[[letter-versions/workitem|letter-versions]]"
   - "[[outgoing-text-markup/workitem|outgoing-text-markup]]"
@@ -141,7 +141,8 @@ channel» (элементы `separator`, `known`), прочитано 2026-11-20
 - [ ] Прочитать образец program (описание и команду сверки — ссылки в брифе в `_done/`) и два-три
       живых черновика штабов; закрепить форму сути новым DL
 - [ ] Решить, кто держит `essence_only` до черновика в почте — Sidetrack #1
-- [ ] Решить, всем черновикам или по слову проекта — Sidetrack #2
+- [ ] Решить, всем черновикам или по слову проекта — Sidetrack #2. 26.12 `program` отвечено: принято, ждёт этого слова
+      — when: владелец ответил штабу очереди (тот рекомендует по слову проекта); check: ящик intercom
 - [ ] Правило в `plugins/vdm-comms/skills/letters/SKILL.md` и в механике файла письма
       (`plugins/vdm-comms/skills/meetings/SKILL.md`) — пункты 1–4 брифа
 - [ ] Линтер: при `essence_only` под чертой нет письма; факты сути есть в тексте письма; отпечаток
