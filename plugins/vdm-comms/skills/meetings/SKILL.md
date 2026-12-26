@@ -259,6 +259,7 @@ floor, because none of them was shared by all three field repositories.
 | `speech-markers` | list of marks, e.g. `["**Pitch**"]` | no line of `agenda.md` holds one: what is said aloud lives in `pitch.md` |
 | `internal-markers` | list of marks, e.g. `["⚠️", "for myself", "not to say"]` | no line of `pitch.md` holds one, and no topic name does — the pitch is read to the counterpart as it stands, the name is the record's heading. Matched case-blind; `⚠` and `⚠️` are one mark |
 | `promises` | `{"heading": "Promises", "since": "YYYY-MM-DD", "none": "No promises"}` | the record lists the promises made at the meeting, each linked to its track item — see *The promises of a meeting* below. Warnings only |
+| `deferrals` | `{"column": "Put off", "limit": 3}` | the queue in a series file counts how many times a topic was put off, in the column of that heading; the pending summary lists the topics at the limit, and the linter warns of a counter that opens with no number — see *A topic put off too many times* below |
 | `unclear` | `{"heading": "Unclear", "since": "YYYY-MM-DD"}` | a question the meeting left for the owner is a checkbox in that section of a record held on or after `since`; the session-start summary lists the records with open ones — see *Parsing a meeting*. Warnings only |
 
 A file carrying `migrated_from` was imported as it was: the authoring rules
@@ -300,6 +301,21 @@ still edited afterwards. A link with a path is resolved from the record and
 then from the project root; a bare name (`[[index#^a3f]]`) is looked up among
 the files the summary reads. No `⏰` or `(due:)` in the section — the date
 lives in the track.
+
+### A topic put off too many times
+
+A topic that did not happen goes back to the series' queue, and a project may
+count the returns there, in a column of its own. Named in `deferrals`, the
+column is read: a topic whose counter reached `limit` (default 3) **does not go
+into the next agenda**, its skeleton included. It goes another way — a letter
+to its owner, an escalation, or out of the queue as not important enough.
+
+The counter is the project's: a person raises it, by the project's own rule of
+what counts. A cancelled meeting raises nothing by itself. The cell opens with
+the number and may go on (`**3** (20.11; 27.11 — no time)`); empty and `—` are 0.
+Two rows are not named, since they were acted on: a topic struck out
+(`~~…~~`), and one whose counter cell links the outgoing letter
+(`3 — [[../projects/x/comms/2026-12-04-petrov-out|letter 04.12]]`).
 
 ## Parsing a meeting
 

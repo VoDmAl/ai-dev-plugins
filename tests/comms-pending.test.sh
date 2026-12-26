@@ -1184,6 +1184,77 @@ expect_says "RED: …and names the series" "$OUT" "\`next:\` names a cancelled m
 expect_not_says "…which is not also a series without an agenda" "$OUT" "series meeting without an agenda"
 expect_not_says "…nor threads off an agenda" "$OUT" "knotted on a meeting ahead"
 
+echo ""
+echo "== a topic of a series queue put off N times: comms.meeting-rules.deferrals =="
+# Crystal `series-queue-deferral-count`. Measured 2026-12-26 on the one project
+# with such queues: 13 tables, 115 rows, 11 at the limit of 3 — three struck out
+# and three already answered by a letter linked from the counter's cell.
+DF="$TMP/deferrals"; M="$DF/meetings"; mkdir -p "$DF/.claude" "$DF/tracks/a/comms" "$M"
+( cd "$DF" && git init -q . ) >/dev/null 2>&1
+dfcfg() { printf '{ "comms": { "pending-paths": ["tracks/*/index.md"], "series": ["ops", "far"], "meeting-rules": { %s } } }\n' "$1" \
+  > "$DF/.claude/vdm-plugins.json"; }
+printf '# a\n' > "$DF/tracks/a/index.md"
+printf -- '---\ndraft: false\nsent: 2026-09-10\n---\n' > "$DF/tracks/a/comms/2026-09-10-x-out.md"
+cat > "$M/ops.md" <<'MD'
+---
+type: meeting-series
+next: 2026-09-28
+---
+
+| # | Topic | Track | **Put off** | Since |
+|---|:---|---|---|---|
+| 1 | **T1 two** | a | 2 (20.11; 27.11) | 01.09 |
+| 2 | 🔴 **T2 three** | a | **3** (20.11 — no owner; 27.11) | 01.09 |
+| 3 | T3 alias | [[../tracks/a/index|a]] | 4 | 1 |
+| 4 | T4 escaped a\|b | [[../tracks/a/index\|a]] | 5 | 1 |
+| 5 | ~~**T5 struck**~~ gone | a | 6 | 1 |
+| 6 | T6 lettered | a | 3 — [[../tracks/a/comms/2026-09-10-x-out\|letter]] | 1 |
+| 7 | T7 lost letter | a | 3 — [[../tracks/a/comms/2026-09-11-gone-out\|letter]] | 1 |
+| 8 | T8 dash | a | — | 9 |
+| 9 | T9 empty | a | | 9 |
+| 10 | T10 date | a | 20.11 not reached | 9 |
+| 11 | T11 was more | a | ~~5~~ 1 | 9 |
+
+| Date | Topic | Count |
+|---|---|---|
+| 1 | T12 another table | 9 |
+
+```
+| Topic | Put off |
+|---|---|
+| T13 an example | 9 |
+```
+MD
+printf -- '---\ntype: meeting-series\nnext: 2026-11-28\n---\n\n| Topic | Put off |\n|---|---|\n| F1 far | 3 |\n' > "$M/far.md"
+dfr() { OUT=$(cd "$DF" && COMMS_TODAY="$TODAY" python3 "$PEND" "$@" --project-root "$DF" 2>&1); }
+named() { printf '%s\n' "$OUT" | sed -n '/ Put off /,/^$/p' | grep -oE '[TF][0-9]+ ' | tr -d '\n'; }
+dfcfg ''; dfr
+expect_not_says "GREEN: a project that named no rule sees nothing" "$OUT" "ut off"
+dfr --brief; expect_not_says "GREEN: …nor at session start" "$OUT" "ut off"
+dfcfg '"deferrals": { "column": "put off" }'; dfr
+expect_exit "RED: at the default limit of 3 — an alias in the row, escaped or not, shifts no column; struck out, answered by letter, below, a date, another table, an example are not named" \
+  "T2 T3 T4 T7 F1 " "$(named)"
+expect_says "RED: …with the count and the line" "$OUT" "4× · meetings/ops.md:10 · T3 alias"
+dfr --brief
+expect_says "RED: session start counts the series that meets within a week, not the far one" "$OUT" \
+  "4 topic(s) put off 3 times or more in the queue of a series meeting within 7 days: ops"
+expect_not_says "…the far one is not named" "$OUT" "far"
+dfcfg '"deferrals": { "column": "Put off", "limit": 5 }'; dfr
+expect_exit "RED: the limit is the project's" "T4 " "$(named)"
+dfcfg '"deferrals": { "column": "Postponed" }'; dfr
+expect_says "RED: a column no queue has is said, not read as «none»" "$OUT" "no queue of a declared series has a column «Postponed»"
+dfcfg '"deferrals": { "limit": 3 }'; dfr
+expect_says "RED: a rule with no column says it is not applied" "$OUT" "deferrals names no \`column\`"
+dfcfg '"deferrals": { "column": "Put off", "limit": 0 }'; dfr
+expect_says "RED: …and one with a limit of 0" "$OUT" "not a number from 1"
+dfcfg '"deferrals": { "column": "Put off" }'
+OUT=$(COMMS_TODAY="$TODAY" python3 "${COMMS_LINT_BIN:-$P/scripts/comms-lint.py}" --project-root "$DF" "$M/ops.md" 2>&1)
+expect_says "RED: the linter names a counter that opens with no number" "$OUT" "line 17: «Put off» holds «20.11 not reached»"
+expect_exit "GREEN: …and that one alone: a dash and an empty cell are 0" 1 "$(printf '%s\n' "$OUT" | grep -c 'holds «')"
+dfcfg ''
+OUT=$(COMMS_TODAY="$TODAY" python3 "${COMMS_LINT_BIN:-$P/scripts/comms-lint.py}" --quiet --project-root "$DF" "$M/ops.md" 2>&1)
+expect_silent "GREEN: without the rule the body of a series file is not checked" "$OUT"
+
 printf '\n=== an item is closed: who else needs the answer, and a filed ticket left with no open item ===\n'
 
 # Crystals pending-hand-over-on-close and filed-ticket-open-line. The fixture's

@@ -181,6 +181,11 @@ meeting, written by a person. The summary then shows:
   the following date;
 - **a `next:` whose meeting is `cancelled:`** — named the same way: write the date of the next one.
 
+With `comms.meeting-rules.deferrals` named (`/vdm-comms:meetings`, *A topic put off too many
+times*), the full view lists the topics of every declared series' queue whose counter reached the
+limit, and the session-start line counts those of a series that meets within 7 days — while its
+agenda is being built. They do not go into it.
+
 Nothing is computed from `cadence`: "as questions arise" was once read as "no more regulars",
 and that is exactly the promise this field exists to make explicit.
 

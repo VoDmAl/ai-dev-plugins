@@ -69,6 +69,9 @@ only when the project names them — `comms.meeting-rules`:
     promises          {heading, since, none}
                                a record with a transcript holds the section;
                                each line in it links to its track item (warnings)
+    deferrals         {column, limit}
+                               the counter of a series queue opens with a number
+                               (warning); the pending summary lists topics at the limit
     unclear           {heading, since}
                                a question in the record's section is a checkbox;
                                the pending summary lists the open ones (warnings)
@@ -661,7 +664,23 @@ def _lint_series(rep, data, rel, meetings_dir, rules, cfg, project_root):
             slug_v = str(v).strip() if v is not None else ""
             if slug_v and not os.path.isfile(os.path.join(project_root, pdir, slug_v + ".md")):
                 rep.warn("`counterparts`: no profile %s/%s.md" % (pdir, slug_v))
-    # The BODY of a series file is never checked — see the module docstring.
+    # The BODY of a series file is never checked — but for the counter column the
+    # project itself named (`deferrals`): a cell the summary cannot count is a
+    # topic that will never reach the limit.
+    pm = _pending()
+    column, _, problem = pm.deferrals_rule(cfg)
+    if problem:
+        rep.warn(problem)
+    if column:
+        try:
+            with open(os.path.join(project_root, rel), encoding="utf-8") as fh:
+                rows = pm.deferral_rows(fh.read(), column)
+        except (OSError, UnicodeDecodeError):
+            rows = None
+        for n, _topic, cell in rows or []:
+            if pm.deferral_count(cell) is None:
+                rep.warn("line %d: «%s» holds «%s» — open it with the number of times the topic was put off, "
+                         "or the summary cannot count it" % (n, column, cell[:40]))
 
 
 def _lint_meeting(rep, data, body, path, rel, kind, dir_name, leaf, cfg, project_root):
@@ -1442,6 +1461,8 @@ def print_contract():
           "with a transcript and no `heading` section; an empty section; a line in it that is neither "
           "a list item nor starts with `none` (default «%s»); an item with no `#^id` link to a checkbox "
           "in a file the pending summary reads — open or closed" % PROMISE_DEFAULT_NONE)
+    print("rule\tdeferrals {column, limit}\twarning: a cell of that column in a series file that opens with no number "
+          "(empty and — are 0); the pending summary lists the topics at the limit (default 3)")
     print("rule\tunclear {heading, since}\twarning: index.md of a meeting held on or after `since` with a list "
           "line under `heading` that is not a checkbox — the pending summary lists the open ones at session start")
     print("rule\tunique-topics true\twarning: a topic name that repeats")

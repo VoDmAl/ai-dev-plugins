@@ -639,6 +639,17 @@ def in_scope(root, cfg, path):
 
 
 CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
+WIKILINK_RE = re.compile(r"\[\[[^\[\]]*\]\]")
+
+
+def table_cells(line):
+    """The cells of a table row, as written. A `|` inside `[[path|alias]]` is
+    the link's, escaped or not: split there, every later column shifts by one,
+    and a counter is read out of its neighbour."""
+    text = WIKILINK_RE.sub(lambda m: m.group(0).replace("|", "\0"), line.strip())
+    text = text[1:] if text.startswith("|") else text
+    text = text[:-1] if text.endswith("|") and not text.endswith("\\|") else text
+    return [c.replace("\0", "|").strip() for c in CELL_SPLIT_RE.split(text)]
 
 
 def table_item(line):
@@ -656,7 +667,7 @@ def table_item(line):
     up the next column's `08.09.2026`, which is when the topic was queued."""
     if "⏰" not in line and "(due:" not in line:
         return None
-    cells = [c.strip() for c in CELL_SPLIT_RE.split(line.strip().strip("|"))]
+    cells = table_cells(line)
     marker = next((c for c in cells if "⏰" in c or "(due:" in c), None)
     if not marker or marker.startswith("~~"):
         return None
@@ -1458,6 +1469,117 @@ def series_upcoming(root, cfg, today):
     return sorted(out, key=lambda x: x["date"])
 
 
+# A topic that keeps being put off (crystal `series-queue-deferral-count`). The
+# counter is the project's: a person raises it after a meeting, by the project's
+# own idea of what counts — one HQ leaves it alone when the meeting itself was
+# called off — and the plugin only reads it.
+DEFERRALS_LIMIT = 3
+# `**3** (20.11; 27.11)` is 3; `20.11 — not reached` opens with a date, not a count.
+COUNT_RE = re.compile(r"^\W*(\d+)(?![\d.:/-]*\d)")
+STRUCK_RE = re.compile(r"~~.*?~~")
+TABLE_RULE_RE = re.compile(r"^\|[\s:|-]*-[\s:|-]*$")
+NO_COUNT = ("", "—", "–", "-")
+
+
+def deferrals_rule(cfg):
+    """`comms.meeting-rules.deferrals` → (column, limit, problem). Off (all None)
+    until the project names it; named and unreadable, it says so."""
+    rules = cfg.get("meeting-rules")
+    raw = rules.get("deferrals") if isinstance(rules, dict) else None
+    if raw is None or raw is False:
+        return None, None, None
+    column = raw.get("column") if isinstance(raw, dict) else None
+    limit = raw.get("limit", DEFERRALS_LIMIT) if isinstance(raw, dict) else None
+    if not isinstance(column, str) or not column.strip():
+        return None, None, ("comms.meeting-rules.deferrals names no `column` — the heading of the counter's column "
+                            "in a series queue; the rule is not applied until it does")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        return None, None, ("comms.meeting-rules.deferrals.limit is %r, not a number from 1 — the rule is not "
+                            "applied until it is" % (limit,))
+    return column.strip(), limit, None
+
+
+def deferral_rows(text, column):
+    """Rows of the tables of a series file that have the counter's column →
+    [(line number, topic cell, counter cell)]; None when no table has it."""
+    lines, out, seen = (text or "").split("\n"), [], False
+    want, fence, col = fold(column), None, None
+    for n, line in enumerate(lines, 1):
+        fm = FENCE_RE.match(line.lstrip())
+        if fm:
+            fence = None if fence == fm.group(1) else (fence or fm.group(1))
+        if fence is not None or not line.startswith("|"):
+            col = None
+            continue
+        if n < len(lines) and TABLE_RULE_RE.match(lines[n].rstrip()):
+            heads = [fold(clean(c).strip(" *`")) for c in table_cells(line)]
+            col = heads.index(want) if want in heads else None
+            seen = seen or col is not None
+            continue
+        if col is None or TABLE_RULE_RE.match(line.rstrip()):
+            continue
+        cells = table_cells(line)
+        if col < len(cells):
+            topic = next((c for i, c in enumerate(cells) if i != col and re.search(r"[^\W\d_]", clean(c))), "")
+            out.append((n, topic, cells[col]))
+    return out if seen else None
+
+
+def deferral_count(cell):
+    """→ the number that opens the counter cell, 0 for an empty one or a dash,
+    None when it opens with anything else."""
+    text = STRUCK_RE.sub("", cell).strip()
+    if text.strip("* ") in NO_COUNT:
+        return 0
+    m = COUNT_RE.match(text)
+    return int(m.group(1)) if m else None
+
+
+def _series_file(root, cfg, series):
+    return os.path.join(root, str(cfg.get("meetings-dir") or "meetings"), "%s.md" % series)
+
+
+def topics_put_off(root, cfg):
+    """→ (rows, note): topics still in the queue of a declared series whose
+    counter reached the limit, [{"series", "file", "line_no", "count", "topic"}].
+
+    Two rows have already been acted on and are not named: a topic struck out
+    of the queue, and one whose counter cell links an outgoing letter — it went
+    another way. In the one project that keeps such queues (2026-12-26) that
+    was 6 of 11 rows at the limit; named for ever, they would teach the reader
+    to skip the line. `note` says why the rule reads nothing."""
+    column, limit, problem = deferrals_rule(cfg)
+    if column is None:
+        return [], problem
+    out, found = [], False
+    for series in cfg.get("series") or []:
+        if not isinstance(series, str) or not series.strip():
+            continue
+        path = _series_file(root, cfg, series.strip())
+        try:
+            with open(path, encoding="utf-8") as fh:
+                rows = deferral_rows(fh.read(), column)
+        except (OSError, UnicodeDecodeError):
+            continue
+        found = found or rows is not None
+        for n, topic, cell in rows or []:
+            count = deferral_count(cell)
+            if count is None or count < limit or strip_emoji(topic).lstrip("* ").startswith("~~"):
+                continue
+            if any(_letter_exists(root, path, m.group(1) or m.group(2)) for m in OUT_LINK_RE.finditer(cell)):
+                continue
+            out.append({"series": series.strip(), "file": os.path.relpath(path, root), "line_no": n,
+                        "count": count, "topic": re.sub(r"[*`]", "", clean(strip_emoji(topic))).strip()})
+    note = None if found else ("no queue of a declared series has a column «%s» (comms.meeting-rules.deferrals) — "
+                               "the rule reads nothing" % column)
+    return out, note
+
+
+def _letter_exists(root, path, rel):
+    rel = rel if rel.endswith(".md") else rel + ".md"
+    return any(os.path.isfile(os.path.normpath(os.path.join(base, rel))) for base in (os.path.dirname(path), root))
+
+
 def stale_sent_hints(root, items):
     """An item that says "send X" pointing at a letter that already carries
     `sent:`. Not a violation — the item may still owe something after the
@@ -1618,6 +1740,15 @@ def report(root, cfg, items, today, by_owner=False, show_all=False):
                 u["date"], os.path.basename(u["meeting"]), u["workdays"], stage,
                 "".join(" · " + f for f in flags if f)))
         print()
+    put_off, note = topics_put_off(root, cfg)
+    if put_off:
+        print("## 🔁 Put off %d times or more — not for the next agenda: a letter, an escalation, or out of the queue (%d)"
+              % (deferrals_rule(cfg)[1], len(put_off)))
+        for t in put_off:
+            print("  %d× · %s:%d · %s" % (t["count"], t["file"], t["line_no"], t["topic"][:110]))
+        print()
+    if note:
+        print("## ⚠ %s\n" % note)
     passed = [u for u in upcoming if u["passed"]]
     if passed:
         print("## ⚠ `next:` has passed — write the following meeting's date (%d)" % len(passed))
@@ -1711,6 +1842,14 @@ def brief(root, cfg, items, today, edited=()):
             "%s %s" % (u["series"], u["date"]) for u in unprepared[:3]))
     if passed:
         parts.append("%d series with a past `next:`" % len(passed))
+    ahead = {u["series"] for u in upcoming if not u["passed"] and not u["cancelled"]}
+    put_off = [t for t in topics_put_off(root, cfg)[0] if t["series"] in ahead]
+    if put_off:
+        # Said while the agenda is being built, not from the day the counter
+        # turned: a queue with no meeting in sight has nothing to decide yet.
+        names = sorted({t["series"] for t in put_off})
+        parts.append("%d topic(s) put off %d times or more in the queue of a series meeting within %d days: %s"
+                     % (len(put_off), deferrals_rule(cfg)[1], SOON_DAYS, ", ".join(names)))
     if off:
         parts.append("`next:` names a cancelled meeting: %s"
                      % ", ".join("%s %s" % (u["series"], u["date"]) for u in off[:3]))
@@ -1849,6 +1988,9 @@ def print_contract():
     print("cancelled\tan item whose at:: / plan:: names a cancelled meeting's directory, or whose ⏰ after: opens with a "
           "transcript, a record or the meeting itself and names the directory — a --lint warning; a meeting named in words "
           "is not guessed at")
+    print("config\tmeeting-rules.deferrals\t{\"column\": …, \"limit\": N} — a topic in a declared series' queue whose counter "
+          "in that column is N (default 3) or more: listed, and counted at session start when the series meets within "
+          "7 days; not a struck-out topic, not one whose counter cell links an outgoing letter (default: off)")
     print("json\tseries_upcoming.cancelled: why the meeting `next:` names did not take place, null otherwise")
     print("json\tmeetings_upcoming: every meeting directory dated today or later with no index.md and not cancelled — date, workdays "
           "(Monday to Friday, holidays not known), stage (agenda's prepared:), owed (the ladder: skeleton at 7, draft at 2), "
