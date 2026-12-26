@@ -37,7 +37,7 @@ checked first (owner: «не true/false а степень свободности
     team     a hand writes itself
     peer     a hand writes itself; the tone is the skill's
     careful  only the HQ writes; every word checked, the owner sees it first
-    exec     leadership; only the HQ, and the owner decides whether to write
+    exec     leadership; only the HQ; the owner decides whether to write, and sends it
 
 No field, no profile, or a value outside the four reads as `careful`. That
 default is the owner's rule, and it makes an unmarked profile the safe case.
@@ -147,7 +147,7 @@ MEANING = {
     "team": "a hand writes itself",
     "peer": "a hand writes itself; the tone is the skill's",
     "careful": "only the HQ writes; every word checked, the owner sees it before it goes",
-    "exec": "leadership: only the HQ, and the owner decides whether to write at all",
+    "exec": "leadership: only the HQ; the owner decides whether to write at all, and sends it",
 }
 
 # `away:` — what goes out is the dates and one of these; the keys are fixed.
@@ -655,7 +655,8 @@ def next_step(level, hq):
     if level == "careful":
         return "a draft only, every word checked; the owner reads it before it goes"
     if level == "exec":
-        return "ask the owner whether to write at all, before any draft"
+        return ("ask the owner whether to write at all, before any draft; the owner sends it — "
+                "say where the draft lies, not \"shall I send it?\"")
     return "write it yourself"
 
 

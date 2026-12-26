@@ -151,6 +151,9 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
   - The word to send counts when it comes after the final text: an edit and "send" in one message is an edit — show the
     result, and send on the next word.
   - Once the word is said, the step is taken through the tool, not handed back as "press send yourself".
+  - **A letter to `trust: exec` the owner sends themselves.** The draft goes into their box, and the line says where it
+    lies and that it is theirs to send — no "shall I send it?". Once they say "sent", the text is compared with Sent
+    (§ 9). Their direct "send it" about this letter outranks this, and the tool takes the step.
   - A first send by a new path goes as one letter; the rest wait until it is seen delivered and not bounced.
 
 ## 3. What does not go into the letter
@@ -234,7 +237,7 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
   | `team` | writes itself | writes |
   | `peer` | writes itself, tone by this skill | writes |
   | `careful` | does not write — briefs the HQ | a draft only, every word checked; the owner reads it before it goes |
-  | `exec` | does not write — briefs the HQ | asks the owner whether to write at all, before any draft |
+  | `exec` | does not write — briefs the HQ | asks the owner whether to write at all, before any draft; the owner sends it (§ 2) |
 
   No profile, no field, or a value outside these four counts as `careful`; the former `top` reads as `exec`. An access
   layer that cannot answer leaves everyone `careful`: `comms-people.py where` prints what is missing. `trust: peer` is not
@@ -369,6 +372,11 @@ For every register:
 - **The opponent test**, for a counterparty (§ 1): if agreeing with a phrase costs the other side nothing, the argument
   is theirs — rewrite or drop it. With anyone: an argument that hits us too is no argument, and nobody is singled out in a
   group.
+- **Disagreement in the owner's name is softened in its verbs, not in its position**, above all to a peer or in front of
+  witnesses: «я бы пока не спешил», «скорее не соглашусь», «мне кажется, тут открыт вопрос», «хорошо бы сначала…», not «не
+  соглашаюсь», «не принимаю», «предлагаю решить до…». What is not accepted is still named: agreement with a part reads as
+  agreement with the whole. Go over these verbs before the draft is shown. An executor's row stays direct about the need
+  and our own actions, and what a regulated company must be told is not softened (§ 5).
 - **Outward, a frame of cooperation** with the other groups named as partners, no "us against them"; inside our notes,
   say it straight.
 - **Group chat is on the record**: on a broad question with someone else's premise, do not write a position — answer with

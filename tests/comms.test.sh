@@ -352,6 +352,10 @@ expect_says "RED: …the limit of what was checked is not cut" "$OUT" "Not cut: 
 expect_says "RED: …nor a point the owner dictated" "$OUT" "every point the owner dictated for the text"
 expect_says "RED: …an address not meant to be opened is no bare link" "$OUT" "An address not meant to be opened"
 expect_says "RED: …no line to an exec about their answer" "$OUT" "not a line about their answer"
+# Two HQs, 2026-12-01 (crystal letters-soft-disagreement-exec-sends), the owner on a
+# draft to a peer in front of witnesses: soften the verbs; the position stays.
+expect_says "RED: …a disagreement is soft in its verbs" "$OUT" "A disagreement is soft in its verbs"
+expect_says "RED: …and what is not accepted is still named" "$OUT" "what is not accepted is still named"
 expect_says "RED: …a letter to a regulated company is a record" "$OUT" "To a regulated company the letter is a record"
 expect_says "RED: …and that is no advice to hide what must be told" "$OUT" "nothing they must be told left out, softened or moved into a conversation"
 # Step 44 of the queue, 2026-12-26 (crystals letters-recipient-tone,
@@ -3114,10 +3118,13 @@ mv "$TMP/layer.json.away" "$STORE/_registry/layer.json"
 run_people show gleb --project-root "$HQ"; rc=$?
 expect_exit "GREEN: the HQ reads its own people/ ⇒ exit 0" 0 "$rc"
 expect_says "…and for exec it asks the owner first" "$OUT" "ask the owner whether to write at all"
+# The owner, 2026-12-01, asked "shall I send it?" about a letter to leadership: they send it themselves.
+expect_says "RED: …and the owner sends it" "$OUT" "the owner sends it — say where the draft lies"
 run_people show legacy-lead --project-root "$HQ"; rc=$?
 expect_says "RED: the former top keeps the owner's question at the HQ — careful would drop it" "$OUT" "ask the owner whether to write at all"
 run_people show vera --project-root "$HQ"; rc=$?
 expect_says "…and careful is a draft the owner reads" "$OUT" "the owner reads it before it goes"
+expect_not_says "GREEN: …not one the owner has to send" "$OUT" "the owner sends it"
 
 mkdir -p "$HAND/gaps/alpha"
 hq_answer hq-proj
