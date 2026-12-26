@@ -108,7 +108,7 @@ rec "$PROJ/.claude/memory/owner-new.md" $'name: owner-new\ntype: user\nscope: ow
 out="$(hook "$PROJ/.claude/memory/owner-new.md")"
 says "RED: an owner fact with no home ⇒ put into the owner's file now" "$out" "~/.claude/vdm/owner.md"
 says "…read whole first: the fact may be there" "$out" "read it whole"
-says "…with the budget measured" "$out" 'owner-facts.sh\" --measure'
+says "RED: …put in by the writer, not by an edit" "$out" 'owner-write.py\", never by an edit'
 says "…then the pointer" "$out" "shared: owner.md"
 says "RED: …from the owner's own words, not another person's record" "$out" "about their owner, not yours"
 rec "$HMEM/owner-nested.md" $'name: owner-nested\nmetadata:\n  type: user\n  scope: owner'

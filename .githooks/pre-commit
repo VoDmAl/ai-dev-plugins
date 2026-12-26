@@ -358,6 +358,13 @@ if grep -qE '^plugins/vdm/(lib/owner_turns\.py|scripts/intercom-common\.sh)$' <<
   run_suite retro-corpus
 fi
 
+# What replaces a file every session is given is one module for its two writers
+# (hq-lessons-core, DL #20), and the facts writer asks owner-facts.sh what a fact is.
+if grep -qE '^plugins/vdm/(lib/layer_write\.py|scripts/owner-facts\.sh)$' <<<"$staged"; then
+  run_suite rules-write
+  run_suite owner-write
+fi
+
 # The examples of free text, in every file that gives one, and the printed lines run
 # by a shell: a double quote around the text loses `$145` before the script starts.
 if grep -qE '^(plugins/vdm/(scripts/(intercom[^/]*\.sh|rules-write\.py)|skills/(intercom|wrap|learn)/.*\.md)|README\.md)$' <<<"$staged"; then

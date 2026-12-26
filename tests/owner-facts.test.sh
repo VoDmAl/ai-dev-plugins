@@ -71,7 +71,7 @@ done
 out="$(run "$TMP/project-a")"
 says "…every fact, not the first only" "$out" "Prefers a letter to a chat message"
 says "the header names where the facts live" "$out" "$FACTS"
-says "…and where a wrong one is corrected" "$out" "correct it in that file"
+says "RED: …and by what a wrong one is corrected" "$out" "correct it there, by /vdm:learn → Facts about the owner, not by an edit"
 says_not "the title does not ride" "$out" "# About the owner"
 says_not "…nor the comment" "$out" "one line per fact;"
 eq "the hook exits 0 — it never blocks" "$(run "$TMP/project-a" >/dev/null; echo $?)" "0"
@@ -129,6 +129,13 @@ printf -- '- Candidate fact.\n- Another.\n' > "$CAND"
 out="$(bash "$HOOK" --measure "$CAND")"; rc=$?
 says "RED: --measure FILE measures a candidate, not the live file" "$out" "2 line(s)"
 eq "…and exits 0 when it fits" "$rc" "0"
+for m in --measure --facts; do
+  bash "$HOOK" $m "$TMP/no-such.md" >/dev/null 2>&1; eq "RED: $m of a candidate that is not there ⇒ exit 2" "$?" "2"
+  bash "$HOOK" $m "$TMP/project-a" >/dev/null 2>&1; eq "RED: …of a directory ⇒ exit 2" "$?" "2"
+done
+printf '# T\n\n<!-- note -->\n- One.\n- Two.\n' > "$TMP/facts.md"
+eq "RED: --facts prints the lines that ride, and nothing else" "$(bash "$HOOK" --facts "$TMP/facts.md")" "$(printf -- '- One.\n- Two.')"
+eq "RED: …past the budget too" "$(bash "$HOOK" --facts "$FACTS" | wc -l | tr -d ' ')" "40"
 out="$(printf '{"session_id":"t"}' | bash "$HOOK" "$CAND")"
 says_not "RED: a hook run ignores a stray argument: the live file rides" "$out" "Candidate fact"
 

@@ -26,9 +26,12 @@
 # lines, `#` headings and one-line <!-- comments --> do not ride: a title and a
 # note on what goes in are for whoever edits the file.
 #
-# `--measure [FILE]` prints what the output would carry against the budget — for
-# /vdm:learn before it adds a fact — and exits 1 when something does not fit.
-# FILE stands in for the live file (a candidate), measured under the live header.
+# `--measure [FILE]` prints what the output would carry against the budget and
+# exits 1 when something does not fit. FILE stands in for the live file (a
+# candidate), measured under the live header. `--facts FILE` prints the lines of
+# FILE that ride, whatever the budget: what counts as a fact is said here once.
+# A FILE that is not there or is no readable file ⇒ exit 2 in both. Their caller is
+# owner-write.py, the only way into the file (hq-lessons-core, DL #20).
 #
 # Plain stdout, no JSON, no jq: for SessionStart the harness adds it to the
 # context as is. Never blocks. A file that exists but cannot be read is SAID:
@@ -41,11 +44,12 @@
 set -u
 
 MODE="${1:-}"
-[ "$MODE" = "--measure" ] || { cat >/dev/null 2>&1 || true; }   # drain the hook payload
+case "$MODE" in --measure|--facts) ;; *) MODE="" ;; esac
+[ -n "$MODE" ] || { cat >/dev/null 2>&1 || true; }   # drain the hook payload
 
 LIVE="$HOME/.claude/vdm/owner.md"
 FACTS="$LIVE"
-[ "$MODE" = "--measure" ] && [ -n "${2:-}" ] && FACTS="$2"
+[ -n "$MODE" ] && [ -n "${2:-}" ] && FACTS="$2"
 MAX_BYTES=2000
 
 if [ ! -e "$FACTS" ]; then
@@ -53,31 +57,36 @@ if [ ! -e "$FACTS" ]; then
   # shellcheck disable=SC1091
   . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/path-down.sh" 2>/dev/null
   if command -v vdm_path_down >/dev/null 2>&1 && down="$(vdm_path_down "$FACTS" existing)"; then
-    [ "$MODE" = "--measure" ] && { printf 'owner-facts: the facts are unavailable: %s\n' "$down" >&2; exit 1; }
+    [ -n "$MODE" ] && { printf 'owner-facts: the facts are unavailable: %s\n' "$down" >&2; exit 1; }
     printf '[vdm] ⚠ Facts about the owner NOT loaded, the file is unavailable: %s. Read %s once it can be reached.\n' "$down" "$FACTS"
     exit 0
   fi
 fi
-[ -e "$FACTS" ] || { [ "$MODE" = "--measure" ] && echo "owner-facts: no facts file at $FACTS"; exit 0; }
+if [ -n "$MODE" ] && [ -n "${2:-}" ] && { [ ! -f "$FACTS" ] || [ ! -r "$FACTS" ]; }; then
+  printf 'owner-facts: no readable file at %s\n' "$FACTS" >&2
+  exit 2
+fi
+[ -e "$FACTS" ] || { [ -n "$MODE" ] && echo "owner-facts: no facts file at $FACTS"; exit 0; }
 if [ ! -f "$FACTS" ] || [ ! -r "$FACTS" ]; then
   printf '[vdm] ⚠ Facts about the owner NOT loaded: %s exists but cannot be read.\n' "$FACTS"
   exit 0
 fi
 
-header="$(printf '[vdm] About the owner (%s): standing facts about the person these sessions work for, true in every project. Go by them whenever you write to the owner or in their name; a fact that proves wrong — correct it in that file, not in a project'"'"'s memory.' "$LIVE")"
+header="$(printf '[vdm] About the owner (%s): standing facts about the person these sessions work for, true in every project. Go by them whenever you write to the owner or in their name; a fact that proves wrong — correct it there, by /vdm:learn → Facts about the owner, not by an edit and not in a project'"'"'s memory.' "$LIVE")"
 hbytes="$(printf '%s\n\n' "$header" | LC_ALL=C wc -c | tr -d ' ')"
 
 # body — the lines that ride, then the notice for those that did not; exit 3 when
 # something was left out. Bytes, under LC_ALL=C: never fewer than the characters
 # the harness counts, and a line is never split, so no letter is.
 body() {
-  LC_ALL=C awk -v room="$((MAX_BYTES - hbytes))" -v path="$LIVE" '
+  LC_ALL=C awk -v facts="$([ "$MODE" = "--facts" ] && echo 1)" -v room="$((MAX_BYTES - hbytes))" -v path="$LIVE" '
     /^[ \t]*$/ { next }
     /^#/ { next }
     /^[ \t]*<!--.*-->[ \t]*$/ { next }
     { L[++n] = $0 }
     END {
       if (n == 0) exit 0
+      if (facts) { for (i = 1; i <= n; i++) print L[i]; exit 0 }
       notice = 220; used = 0; cut = 0; all = 0
       for (i = 1; i <= n; i++) all += length(L[i]) + 1
       limit = (all <= room) ? room : room - notice
@@ -89,6 +98,8 @@ body() {
       exit (cut ? 3 : 4)
     }' "$FACTS"
 }
+
+[ "$MODE" = "--facts" ] && { body; exit 0; }
 
 out="$(body; printf 'x%s' "$?")"; rc="${out##*x}"; out="${out%x*}"
 # rc 0: nothing rides (blank, or a title and comments only); 4: all rides; 3: cut.

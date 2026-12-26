@@ -28,6 +28,9 @@ rewrite is installed by this script and never by an edit:
   * the version it replaces goes to `~/.claude/vdm/history/`, the last 50 kept,
     and the line that puts it back is printed.
 
+The fingerprint, the question to Syncthing, the history and the rename are
+lib/layer_write.py's, one copy with owner-write.py.
+
 `--diff` prints how the layer — headings and first paragraphs, what a session
 receives — differs between the live file and a candidate: exit 0 when it does
 not, 1 when it does, and names the headings that would go.
@@ -48,34 +51,22 @@ Environment: VDM_RULES_SYNC_CHECK — `off`, or the command to ask instead of
 """
 
 import argparse
-import datetime
 import difflib
-import glob
-import hashlib
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 
+sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+import layer_write  # noqa: E402  (the path is set above)
+from layer_write import fingerprint  # noqa: E402
+
 SHARED_RULES = os.path.join(HERE, "shared-rules.sh")
 INTERCOM_COMMON = os.path.join(HERE, "intercom-common.sh")
 RULE_RE = re.compile(r"(?m)^## \S")
 HEADING_RE = re.compile(r"(?m)^## (.+?)[ \t]*$")
-
-
-def live_path():
-    return os.path.join(os.path.expanduser("~"), ".claude", "vdm", "rules.md")
-
-
-def fingerprint(path):
-    try:
-        with open(path, "rb") as fh:
-            return hashlib.sha256(fh.read()).hexdigest()
-    except FileNotFoundError:
-        return "absent"
 
 
 def layer(path=None):
@@ -112,65 +103,10 @@ def word_refusal(word):
             "the owner answered in")
 
 
-def sync_refusal(path):
-    """A reason not to write, or None. Codes of `syncthing-caught-up`: 0 nothing
-    coming, 1 changes coming, 2 not in Syncthing, 3 cannot tell — only 1 refuses,
-    3 is said; no command, no check (as git-guard-prepare asks it)."""
-    base = os.path.basename(path)
-    stem, suffix = os.path.splitext(base)
-    copies = sorted(glob.glob(os.path.join(os.path.dirname(path), glob.escape(stem) + ".sync-conflict-*" + suffix)))
-    if copies:
-        return ("a Syncthing conflict copy lies beside the file: %s — another machine's edit is not in the "
-                "text the rewrite was made from; merge it into rules.md, then read the file again"
-                % ", ".join(os.path.basename(c) for c in copies))
-    cmd = os.environ.get("VDM_RULES_SYNC_CHECK") or shutil.which("syncthing-caught-up")
-    if not cmd or cmd == "off":
-        return None
-    try:
-        rc = subprocess.run([cmd, "--fast", path], capture_output=True, text=True, timeout=30).returncode
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if rc == 1:
-        return "Syncthing has changes to the file on the way — wait until they land, then read it again"
-    if rc == 3:
-        print("rules-write: Syncthing cannot tell whether changes are coming; writing anyway", file=sys.stderr)
-    return None
-
-
-def keep_history(path, session, keep):
-    hist = os.path.join(os.path.dirname(path), "history")
-    os.makedirs(hist, exist_ok=True)
-    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    tag = re.sub(r"[^A-Za-z0-9-]", "", session or "")[:8] or "unknown"
-    dest = os.path.join(hist, "rules-%s-%s.md" % (stamp, tag))
-    n = 1
-    while os.path.exists(dest):
-        n += 1
-        dest = os.path.join(hist, "rules-%s-%s-%d.md" % (stamp, tag, n))
-    shutil.copy2(path, dest)
-    versions = sorted(glob.glob(os.path.join(hist, "rules-*.md")))
-    for old in versions[:-keep] if keep > 0 else []:
-        os.remove(old)
-    return dest
-
-
-def install(path, candidate_text):
-    """Replace the file in one rename, keeping its mode."""
-    mode = 0o644
-    try:
-        mode = os.stat(path).st_mode & 0o777
-    except FileNotFoundError:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".rules-", dir=os.path.dirname(path))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(candidate_text)
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise
+def changed(path, base, now):
+    print("rules-write: %s changed since it was read (%s, now %s) — another session or machine wrote it; "
+          "fold the lesson into the file as it is now" % (path, base[:12], now[:12]), file=sys.stderr)
+    return 3
 
 
 def main(argv):
@@ -182,7 +118,7 @@ def main(argv):
     ap.add_argument("--owner-word", default="", metavar="VERBATIM")
     ap.add_argument("candidate", nargs="?")
     args = ap.parse_args(argv)
-    path = live_path()
+    path = layer_write.live_path("rules.md")
 
     if args.hash:
         print(fingerprint(path))
@@ -218,10 +154,8 @@ def main(argv):
         return 2
     now = fingerprint(path)
     if now != args.base:
-        print("rules-write: %s changed since it was read (%s, now %s) — another session or machine wrote it; "
-              "fold the lesson into the file as it is now" % (path, args.base[:12], now[:12]), file=sys.stderr)
-        return 3
-    why = sync_refusal(path)
+        return changed(path, args.base, now)
+    why = layer_write.sync_refusal(path, os.environ.get("VDM_RULES_SYNC_CHECK"), "rules-write")
     if why:
         print("rules-write: %s" % why, file=sys.stderr)
         return 4
@@ -239,8 +173,9 @@ def main(argv):
               % ("; ".join(gone), why), file=sys.stderr)
         return 6
     keep = int(os.environ.get("VDM_RULES_HISTORY_KEEP", "50") or 50)
-    saved = keep_history(path, args.session, keep) if now != "absent" else None
-    install(path, text)
+    written, saved = layer_write.install(path, text, args.base, args.session, keep)
+    if not written:
+        return changed(path, args.base, fingerprint(path))
     print("rules-write: written %s%s" % (path, " — the previous version is %s" % saved if saved else ""))
     if saved:
         with open(saved, encoding="utf-8") as fh:

@@ -94,6 +94,14 @@ eq "…untouched" "$(cat "$RULES")" "$ORIG"
 rm -f "$HOME/.claude/vdm/rules.sync-conflict-"*
 [ -d "$HIST" ] && bad "…and no refusal wrote history" "$(ls "$HIST")" || ok "…and no refusal wrote history"
 
+# The checks take seconds: a file written meanwhile is not the one they were made on.
+printf '#!/bin/sh\nprintf "## Rule one\\n\\nA neighbour.\\n" > "$2"\n' > "$TMP/neighbour"; chmod +x "$TMP/neighbour"
+VDM_RULES_SYNC_CHECK="$TMP/neighbour" w --base "$H0" "$TMP/para.md"
+eq "RED: written by another session during the checks ⇒ exit 3" "$rc" "3"
+says "…the neighbour's text stands" "$(cat "$RULES")" "A neighbour."
+eq "…and no version is kept of a write that did not happen" "$(ls "$HIST" 2>/dev/null | wc -l | tr -d ' ')" "0"
+printf '%s\n' "$ORIG" > "$RULES"
+
 echo "== a heading is the owner's to remove =="
 # Memory records in every project point at rules by heading; a session installs
 # the rest on its own (crystal learn-install-and-deep-pass, DL #2, #3).

@@ -293,9 +293,17 @@ fact stays in the memory of the project that holds it, as `project`.
 
 **How to write it**:
 
-1. Read the file whole. The fact may be there already: then that line is
-   corrected, and no second one is added.
-2. One fact per line — the fact, and what follows from it for whoever writes to
+1. Take the file's fingerprint, then read the file whole (`absent` — there is
+   none yet, and the first fact makes it):
+
+       "${CLAUDE_PLUGIN_ROOT}/scripts/owner-write.py" --hash
+
+   The fact may be there already: then that line is corrected, and no second one
+   is added.
+2. Make the change in a copy of the whole file, in the session's scratch
+   directory, outside every repository — never in the file itself: it reaches
+   every session, parallel ones write it too, and it travels between machines.
+   One fact per line — the fact, and what follows from it for whoever writes to
    the owner:
 
        - <The fact about the owner>: <what a text to them or in their name does about it>.
@@ -303,15 +311,23 @@ fact stays in the memory of the project that holds it, as `project`.
    No date and no origin: the memory record that points here keeps the case.
    Blank lines, `#` headings and one-line `<!-- -->` comments stay in the file
    and do not ride.
-3. Measure it:
+3. Install the copy:
 
-       "${CLAUDE_PLUGIN_ROOT}/scripts/owner-facts.sh" --measure
+       "${CLAUDE_PLUGIN_ROOT}/scripts/owner-write.py" --base <fingerprint> <copy>
 
-   The output, header included, has a budget of 2 000 bytes; exit 1 means a line
-   did not fit, and the session start then names what was left out. Merge
-   lines, or replace one that no longer holds — the file is short by design.
+   A line you corrected, merged or took out is one the file loses: say how many
+   with `--gone <N>` — one corrected line is `--gone 1`; only added — leave it
+   out. It refuses rather than lose a fact, and writes nothing: exit 3 — the
+   file changed since the fingerprint: start again from step 1; exit 4 —
+   Syncthing has changes on the way, or a conflict copy lies beside the file:
+   wait, or merge the copy, then start again; exit 5 — over the budget, 2 000
+   bytes for the whole output, header included: merge lines, or replace one that
+   no longer holds — the file is short by design; exit 6 — other lines go than
+   you named: it shows them, and one you did not mean to lose goes back into the
+   copy. The version it replaces goes to `~/.claude/vdm/history/`.
 4. The memory record becomes a pointer: `shared: owner.md`. Say in the answer
-   which line now stands in the file.
+   which line now stands in the file, what it replaced, and the line that puts
+   the previous version back — the writer prints it.
 
 The same harness note applies: without plugin hooks, read the file at the start
 of work.
@@ -466,7 +482,7 @@ Is this about the ASSISTANT'S OWN CONDUCT, true in any project (see criteria)?
 
 Is this a STANDING FACT ABOUT THE OWNER as a person, true in any project and not
 private (see criteria)?
-├─ YES → a line of ~/.claude/vdm/owner.md — and the memory record, if any, points
+├─ YES → a line of ~/.claude/vdm/owner.md, by owner-write.py — and the memory record, if any, points
 │        there: `scope: owner`, `shared: owner.md`
 └─ NO ↓
 

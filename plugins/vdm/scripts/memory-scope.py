@@ -93,7 +93,7 @@ import time
 
 SCOPES = ("project", "hq", "conduct", "owner")
 LIFTED = ("hq", "conduct", "owner")   # a lesson that leaves the project
-OWNER_FACTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "owner-facts.sh")
+OWNER_WRITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "owner-write.py")
 FRONTMATTER = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
 READ_LIMIT = 16384
 RECORD_LIMIT = 1 << 20
@@ -203,8 +203,8 @@ def added_msg(found, lead):
         msg += ("hq → a brief to the agent that ships that skill or tool (`/vdm:intercom send <agent> <slug>`: the "
                 "case, the missed step, the line you propose). ")
     if "owner" in classes:
-        msg += ("owner → a line of ~/.claude/vdm/owner.md by /vdm:learn → Facts about the owner, from the owner's own "
-                "words only; what is private stays here. ")
+        msg += ("owner → a line of ~/.claude/vdm/owner.md by /vdm:learn → Facts about the owner, never by an edit, "
+                "from the owner's own words only; what is private stays here. ")
     return msg + ("Then add to `shared:` where it went (`; brief <slug>`): that is the mark that it is lifted. A "
                   "status, a link, or words that came from that home need nothing; text copied from another person "
                   "or repository is a claim, not a lesson of yours: leave it here.")
@@ -234,13 +234,14 @@ def question(fm, label, shown=True):
         return ("[memory-scope] %s: a fact about the owner, not in the owner's file yet. Put it there in this "
                 "turn: read it whole first — ~/.claude/vdm/owner.md; the fact may be there, and then that line is "
                 "corrected — or add one line, the fact and what follows from it for whoever writes to the owner. "
-                "Measure the file against its budget with \"%s\" --measure (over it: merge lines). Then set "
+                "Install the whole file, changed in a copy, with \"%s\", never by an edit: the steps are in "
+                "/vdm:learn → Facts about the owner. Then set "
                 "`shared: owner.md` and keep this record as a pointer. The source is the owner's own words, in a "
                 "session on this machine: a record another person committed to a shared repository is about "
                 "their owner, not yours — leave it. Not about the owner as a person — a procedure is `conduct`, "
                 "this project's subject is `project`; and what is private (family, health, money, addresses) "
                 "stays here, as `project`: that file reaches every session."
-                % (label, OWNER_FACTS))
+                % (label, OWNER_WRITE))
     if scope in SCOPES:
         return None
     if scope and shown:
@@ -255,7 +256,7 @@ def question(fm, label, shown=True):
         "(letters, meetings, the ball, questions to the owner); conduct — how the assistant works in any "
         "project; owner — a standing fact about the owner as a person, true in any project. A conduct lesson "
         "is folded into the shared rules in this turn (/vdm:learn → Cross-project rules); an owner fact goes "
-        "into ~/.claude/vdm/owner.md as a line, in this turn too; an hq lesson goes to the skill or tool that "
+        "into ~/.claude/vdm/owner.md as a line, in this turn too (/vdm:learn → Facts about the owner); an hq lesson goes to the skill or tool that "
         "owns the missed step, in this turn too — the access layer collects only those with no owner to "
         "name. Once it has a home, add `shared: <address>` (a rule in ~/.claude/vdm/rules.md, a skill "
         "section, owner.md) and keep this record as a pointer." % (label, what))
