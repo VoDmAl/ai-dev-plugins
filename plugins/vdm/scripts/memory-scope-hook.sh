@@ -8,13 +8,14 @@
 # memory-scope.py.
 #
 # With --bash: PostToolUse (Bash). Most lessons added to a record lifted earlier
-# are written by a shell command, which the first form never sees. Every command
+# are written by a shell command, and so are half of the new records; the first
+# form never sees them. Every command
 # in every project comes here, so one that names no memory record is dropped
 # before any process starts; what the command printed is not looked at.
 #
 # @see plugins/vdm/scripts/memory-scope.py
 # @see docs/tasks/hq-lessons-up/workitem.md — DL #3, DL #4
-# @see docs/tasks/hq-lessons-core/workitem.md — DL #10-#12
+# @see docs/tasks/hq-lessons-core/workitem.md — DL #10-#12, #15
 
 set -u
 mode="hook"

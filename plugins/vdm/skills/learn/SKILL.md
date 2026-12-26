@@ -346,11 +346,18 @@ need nothing, and text copied from another person or repository is a claim:
 it stays here. After a shell command the hook asks only about text that command
 itself carries.
 
+A record created by a shell command (`cat >`, a script in a heredoc) is asked the
+same as one created by Write, once: put `scope` in as you type it, and `shared:`
+where it is due. One that came by a pull, a copy or a sync is not asked: its words
+are not yours. A record written by a script file the command only starts is not
+seen — name its `scope` unasked.
+
 Why: an HQ kept its procedural lessons in its own memory, and the owner
 (2026-10-07): «Твоя память по процедурным вещам которые полезны другим HQ не
 может быть твой только.» Writing to memory directly, past this skill, is the
 usual path — so the question is asked by hooks, in every project: a record
-written without a valid `scope` gets one reminder, and session start names the
+written without a valid `scope`, through Write, Edit or a shell command that
+creates it, gets one reminder, and session start names the
 `hq`, `conduct` and `owner` records not lifted yet, and one of them written with
 no `shared:` is reminded of its home then and there. Session start names only
 the harness's own directory; a record in the project's tree, `hq` too, is

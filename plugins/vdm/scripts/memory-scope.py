@@ -48,6 +48,10 @@ body grown by GREW characters or more beside an unchanged `shared:` is asked
 about, on Write, Edit and Bash alike. A changed `shared:` is how a session shows
 the addition went somewhere (crystal hq-lessons-core, DL #10-#12).
 
+A record created by a shell command was asked nothing until the same day. In ten
+days 36 of 52 created so were typed without a `scope`, and 34 still have none; of
+61 created by Write 33 were, and after the reminder 2 are left (DL #15).
+
 "Next to `type`" means wherever `type` is: at the top of the frontmatter, or
 under `metadata:` as the harness writes it. Measured 2026-10-07 on this
 machine: 463 records with `type` on top, 782 under `metadata:`. Both are read.
@@ -61,7 +65,8 @@ Modes:
                                      else nothing
     memory-scope.py bash-hook        the same payload of a Bash call → the last of
                                      those reminders, for a lifted record the
-                                     command names and that changed while it ran
+                                     command names and that changed while it ran,
+                                     and the first three for one it created
     memory-scope.py check <project>  one session-start line naming `hq`,
                                      `conduct` and `owner` records not lifted yet,
                                      and one for pointers to a rule the layer no
@@ -205,6 +210,57 @@ def added_msg(found, lead):
                   "or repository is a claim, not a lesson of yours: leave it here.")
 
 
+def question(fm, label, shown=True):
+    """What a record is asked by its frontmatter alone, or None: the same words after
+    a Write, an Edit and a shell command. `label` names the record or several;
+    `shown` — may the value of a wrong `scope` be printed."""
+    scope = field(fm, "scope")
+    home = field(fm, "shared")
+    if scope == "conduct" and not home:
+        return ("[memory-scope] %s: a conduct lesson, not folded into the shared rules yet. Fold it in this "
+                "turn: /vdm:learn → Cross-project rules, where a subagent folds it into ~/.claude/vdm/rules.md; "
+                "then set `shared: rules.md → <rule heading>` and keep this record as a pointer. A lesson whose "
+                "home is a skill goes to the agent that ships it (`/vdm:intercom send vdm <slug>`), then "
+                "`shared: <skill> §<section>`." % label)
+    if scope == "hq" and not home:
+        return ("[memory-scope] %s: an hq lesson with no home named. Whose step was missed — which skill or tool "
+                "owns it (a section of vdm-comms:letters or :meetings, /vdm:intercom, a command of the access "
+                "layer)? Read that place first: the lesson may be there already, and then it is corrected there. "
+                "It has an owner → brief the agent that ships it in this turn (`/vdm:intercom send <agent> <slug>`: "
+                "the case, the missed step, the line you propose), then `shared: <skill> §<section> (brief <slug>)` "
+                "and keep this record as a pointer. No owner to name → leave it without `shared:`: the access "
+                "layer's collection takes it." % label)
+    if scope == "owner" and not home:
+        return ("[memory-scope] %s: a fact about the owner, not in the owner's file yet. Put it there in this "
+                "turn: read it whole first — ~/.claude/vdm/owner.md; the fact may be there, and then that line is "
+                "corrected — or add one line, the fact and what follows from it for whoever writes to the owner. "
+                "Measure the file against its budget with \"%s\" --measure (over it: merge lines). Then set "
+                "`shared: owner.md` and keep this record as a pointer. The source is the owner's own words, in a "
+                "session on this machine: a record another person committed to a shared repository is about "
+                "their owner, not yours — leave it. Not about the owner as a person — a procedure is `conduct`, "
+                "this project's subject is `project`; and what is private (family, health, money, addresses) "
+                "stays here, as `project`: that file reaches every session."
+                % (label, OWNER_FACTS))
+    if scope in SCOPES:
+        return None
+    if scope and shown:
+        what = "`scope: %s` is not one of project | hq | conduct | owner" % scope
+    elif scope:
+        what = "its `scope:` is not one of project | hq | conduct | owner"
+    else:
+        what = "no `scope:`"
+    return (
+        "[memory-scope] %s: %s. Say whose lesson this is, next to `type:` (at the top, or under "
+        "`metadata:` where `type` is): project — about this project's subject; hq — how an HQ works "
+        "(letters, meetings, the ball, questions to the owner); conduct — how the assistant works in any "
+        "project; owner — a standing fact about the owner as a person, true in any project. A conduct lesson "
+        "is folded into the shared rules in this turn (/vdm:learn → Cross-project rules); an owner fact goes "
+        "into ~/.claude/vdm/owner.md as a line, in this turn too; an hq lesson goes to the skill or tool that "
+        "owns the missed step, in this turn too — the access layer collects only those with no owner to "
+        "name. Once it has a home, add `shared: <address>` (a rule in ~/.claude/vdm/rules.md, a skill "
+        "section, owner.md) and keep this record as a pointer." % (label, what))
+
+
 def hook():
     try:
         payload = json.loads(sys.stdin.read() or "{}")
@@ -218,59 +274,15 @@ def hook():
     fm = frontmatter(path)
     if fm is None:
         return 0  # no frontmatter at all: not the shape this contract is about
-    scope = field(fm, "scope")
     name = os.path.basename(path)
-    if scope == "conduct" and not field(fm, "shared"):
-        emit("[memory-scope] %s: a conduct lesson, not folded into the shared rules yet. Fold it in this "
-             "turn: /vdm:learn → Cross-project rules, where a subagent folds it into ~/.claude/vdm/rules.md; "
-             "then set `shared: rules.md → <rule heading>` and keep this record as a pointer. A lesson whose "
-             "home is a skill goes to the agent that ships it (`/vdm:intercom send vdm <slug>`), then "
-             "`shared: <skill> §<section>`." % name)
-        return 0
-    if scope == "hq" and not field(fm, "shared"):
-        emit("[memory-scope] %s: an hq lesson with no home named. Whose step was missed — which skill or tool "
-             "owns it (a section of vdm-comms:letters or :meetings, /vdm:intercom, a command of the access "
-             "layer)? Read that place first: the lesson may be there already, and then it is corrected there. "
-             "It has an owner → brief the agent that ships it in this turn (`/vdm:intercom send <agent> <slug>`: "
-             "the case, the missed step, the line you propose), then `shared: <skill> §<section> (brief <slug>)` "
-             "and keep this record as a pointer. No owner to name → leave it without `shared:`: the access "
-             "layer's collection takes it." % name)
-        return 0
-    if scope == "owner" and not field(fm, "shared"):
-        emit("[memory-scope] %s: a fact about the owner, not in the owner's file yet. Put it there in this "
-             "turn: read it whole first — ~/.claude/vdm/owner.md; the fact may be there, and then that line is "
-             "corrected — or add one line, the fact and what follows from it for whoever writes to the owner. "
-             "Measure the file against its budget with \"%s\" --measure (over it: merge lines). Then set "
-             "`shared: owner.md` and keep this record as a pointer. The source is the owner's own words, in a "
-             "session on this machine: a record another person committed to a shared repository is about "
-             "their owner, not yours — leave it. Not about the owner as a person — a procedure is `conduct`, "
-             "this project's subject is `project`; and what is private (family, health, money, addresses) "
-             "stays here, as `project`: that file reaches every session."
-             % (name, OWNER_FACTS))
-        return 0
-    if scope in LIFTED:
+    msg = question(fm, name)
+    if msg:
+        emit(msg)
+    elif field(fm, "scope") in LIFTED:
         after = whole(path)
         grown = lesson_added(before_edit(payload, after), after)
         if grown:
             emit(added_msg([(name, grown)], "this edit added text to"))
-        return 0
-    if scope in SCOPES:
-        return 0
-    if scope:
-        what = "`scope: %s` is not one of project | hq | conduct | owner" % scope
-    else:
-        what = "no `scope:`"
-    msg = (
-        "[memory-scope] %s: %s. Say whose lesson this is, next to `type:` (at the top, or under "
-        "`metadata:` where `type` is): project — about this project's subject; hq — how an HQ works "
-        "(letters, meetings, the ball, questions to the owner); conduct — how the assistant works in any "
-        "project; owner — a standing fact about the owner as a person, true in any project. A conduct lesson "
-        "is folded into the shared rules in this turn (/vdm:learn → Cross-project rules); an owner fact goes "
-        "into ~/.claude/vdm/owner.md as a line, in this turn too; an hq lesson goes to the skill or tool that "
-        "owns the missed step, in this turn too — the access layer collects only those with no owner to "
-        "name. Once it has a home, add `shared: <address>` (a rule in ~/.claude/vdm/rules.md, a skill "
-        "section, owner.md) and keep this record as a pointer." % (name, what))
-    emit(msg)
     return 0
 
 
@@ -331,10 +343,12 @@ def typed_here(before, after, command):
 
 def bash_hook():
     """Most lessons added to a lifted record come through Bash (`cat >>`, a python
-    replace). What a command wrote is not in its text, so the disk is asked: a
-    record the command names, changed since it began, against git. A record git
-    does not hold has nothing to be compared with and is passed over, and so is
-    text the command does not carry: it may be someone else's."""
+    replace), and so are half of the new records. What a command wrote is not in its
+    text, so the disk is asked: a record the command names, changed since it began,
+    against git. One git did not hold before is new when the command carries its
+    frontmatter, and is asked what a Write is asked; outside git that is the only
+    sign, so an old record typed anew whole is asked too, as after a Write. Text the
+    command does not carry is passed over: it may be someone else's."""
     try:
         payload = json.loads(sys.stdin.read() or "{}")
     except ValueError:
@@ -344,15 +358,17 @@ def bash_hook():
     command = str((payload.get("tool_input") or {}).get("command") or "")
     if ".md" not in command or "memory" not in command + str(payload.get("cwd") or ""):
         return 0
-    folders = []
+    folders, seen = [], set()
     for place in (os.environ.get("CLAUDE_PROJECT_DIR"), payload.get("cwd")):
-        while place and not os.path.isdir(os.path.join(place, ".claude", "memory")):
+        while place:
+            tree, harness = memory_dirs(place)
+            for folder in (tree, harness):
+                if os.path.isdir(folder) and os.path.realpath(folder) not in seen:
+                    seen.add(os.path.realpath(folder))
+                    folders.append(folder)
             up = os.path.dirname(place)
-            place = up if up != place else None
-        folder = place and os.path.realpath(os.path.join(place, ".claude", "memory"))
-        if folder and folder not in folders:
-            folders.append(folder)
-    start, found = None, []
+            place = up if up != place and not os.path.isdir(tree) else None
+    start, found, fresh = None, [], {}
     for folder in folders:
         for name in sorted(os.listdir(folder)):
             path = os.path.join(folder, name)
@@ -365,11 +381,24 @@ def bash_hook():
             if os.stat(path).st_ctime < start:
                 continue
             before, after = before_command(folder, name, start), whole(path)
+            if not before:
+                fm = frontmatter(path)
+                if fm and typed_here("", fm, command):
+                    msg = question(fm, "%s", shown=False)
+                    if msg:
+                        fresh.setdefault(msg, []).append(name)
+                continue
             grown = lesson_added(before, after)
             if grown and typed_here(before, after, command):
                 found.append((name, grown))
+    said = []
+    for msg, names in fresh.items():
+        plain = [n for n in names if PLAIN_NAME.match(n[:-3])]
+        said.append(msg.replace("%s", listed(plain, len(names) - len(plain)), 1))
     if found:
-        emit(added_msg(found, "while this command ran, text was added to"))
+        said.append(added_msg(found, "while this command ran, text was added to"))
+    if said:
+        emit("\n".join(said))
     return 0
 
 

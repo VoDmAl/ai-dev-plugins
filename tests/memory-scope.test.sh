@@ -179,9 +179,9 @@ lifted "$BM/odd name.md" hq "The first case."
 lifted "$BM/local.md" project "The first case."
 git -C "$BP" add .
 GIT_AUTHOR_DATE="2026-01-01T00:00:00Z" GIT_COMMITTER_DATE="2026-01-01T00:00:00Z" git -C "$BP" commit -q -m base
-# ran <command> [start: seconds from now, or "none" for no transcript] — the hook after that command
+# ran <command> [start: seconds from now, a minute back unless said — a loaded machine is slow, or "none" for no transcript] — the hook after that command
 ran() {
-  python3 - "$1" "${2:--5}" "${3:-$BP}" "$TMP/transcript.jsonl" <<'PY' | CLAUDE_PROJECT_DIR="$BP" bash "$HOOK" --bash
+  python3 - "$1" "${2:--60}" "${3:-$BP}" "$TMP/transcript.jsonl" <<'PY' | CLAUDE_PROJECT_DIR="$BP" bash "$HOOK" --bash
 import json, sys, time
 from datetime import datetime, timezone
 cmd, off, cwd, log = sys.argv[1:]
@@ -214,7 +214,7 @@ $LONG
 E")" "a lesson lifted earlier"
 says "RED: …and with the shell already there" "$(ran "cat >> one.md <<'E'
 $LONG
-E" -5 "$BM")" "a lesson lifted earlier"
+E" -60 "$BM")" "a lesson lifted earlier"
 says "RED: …with no transcript, counted back by the call's duration" "$(ran "$APP" none)" "a lesson lifted earlier"
 # Security review of the 2.123.0 push: words another person brought in are a claim.
 silent "RED: text the command does not carry — a pull, a patch, another session ⇒ silent" "$(ran 'git pull && cat .claude/memory/one.md')"
@@ -242,6 +242,89 @@ mkdir -p "$TMP/shim"; printf '#!/bin/sh\necho ran >> "%s/python-ran"\n' "$TMP" >
 quiet() { printf '{"tool_name":"Bash","cwd":"%s","tool_input":{"command":"%s"},"tool_response":{"stdout":"memory/one.md"}}' "$BP" "$1" | PATH="$TMP/shim:$PATH" bash "$HOOK" --bash; }
 quiet 'ls docs'; [ ! -e "$TMP/python-ran" ] && ok "a command that names no record starts no python, whatever it printed" || bad "a command that names no record starts no python, whatever it printed"
 quiet 'cat .claude/memory/one.md'; [ -e "$TMP/python-ran" ] && ok "…and one that does starts it (control)" || bad "…and one that does starts it (control)"
+
+echo "== a record created through Bash is asked what a Write is asked (DL #15) =="
+DESC="description: The okapi lesson, long enough to be told from any other line"
+# typed <file> <frontmatter lines> — the command that writes a record, and does write it
+typed() { CMD="cat > $1 <<'E'
+---
+$2
+---
+
+Body.
+E"; (cd "$BP" && eval "$CMD"); }
+typed .claude/memory/new-one.md $'name: new-one\n'"$DESC"$'\ntype: feedback'
+out="$(ran "$CMD")"
+says "RED: created by a shell command with no scope ⇒ a reminder" "$out" "no \`scope:\`"
+says "…naming the record" "$out" "new-one.md"
+says_not "…its text is not printed" "$out" "okapi"
+if printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["hookSpecificOutput"]["hookEventName"]=="PostToolUse"' 2>/dev/null; then
+  ok "…as PostToolUse additionalContext"; else bad "…as PostToolUse additionalContext" "$out"; fi
+eq "RED: …in the very words a Write gets" "$out" "$(hook "$BM/new-one.md")"
+says "RED: …and with no transcript, counted back by the call's duration" "$(ran "$CMD" none)" "new-one.md"
+says "RED: …written by python in the command" "$(ran "python3 - <<'P'
+open('.claude/memory/new-one.md','w').write('---\\nname: new-one\\n$DESC\\ntype: feedback\\n---\\n')
+P")" "no \`scope:\`"
+WROTE="$CMD"
+silent "a later command that reads it ⇒ silent" "$(ran 'cat .claude/memory/new-one.md' 60)"
+silent "…or commits it, its words in the message ⇒ silent" "$(ran "git add .claude/memory/new-one.md && git commit -m '$DESC'" 60)"
+printf '\nA status, and the long rest of the line that goes with it.\n' >> "$BM/new-one.md"
+silent "a later command that adds a line to it ⇒ silent: its frontmatter was typed before" "$(ran "echo 'A status, and the long rest of the line that goes with it.' >> .claude/memory/new-one.md")"
+# Each way a record comes from elsewhere: the command names it, and carries none of its words.
+for how in 'git pull && cat' 'cp /elsewhere/new-one.md' 'git checkout theirs --' 'tar xf notes.tar' 'git stash pop; ls' 'sleep 5; ls'; do
+  silent "brought by «${how}» ⇒ silent" "$(ran "${how} .claude/memory/new-one.md")"
+done
+git -C "$BP" add .; git -C "$BP" commit -q -m "the same command commits it"
+says "RED: committed by the very command that created it ⇒ still a reminder" "$(ran "$WROTE; git add . && git commit")" "new-one.md"
+rec "$BM/old.md" $'name: old\n'"$DESC"$'\ntype: feedback'; git -C "$BP" add .
+GIT_AUTHOR_DATE="2026-01-02T00:00:00Z" GIT_COMMITTER_DATE="2026-01-02T00:00:00Z" git -C "$BP" commit -q -m old
+typed .claude/memory/old.md $'name: old\n'"$DESC"$'\ntype: feedback\nmore: x'
+silent "a record git held before the command is not new ⇒ silent" "$(ran "$CMD")"
+typed .claude/memory/right.md $'name: right\n'"$DESC"$'\ntype: feedback\nscope: project'
+silent "created with its scope ⇒ silent" "$(ran "$CMD")"
+typed .claude/memory/right.md $'name: right\n'"$DESC"$'\ntype: feedback\nscope: hq\nshared: some-skill §2'
+silent "…with an hq scope and its home ⇒ silent" "$(ran "$CMD")"
+typed .claude/memory/right.md $'name: right\n'"$DESC"$'\ntype: feedback\nscope: hq'
+says "RED: hq with no home ⇒ asked whose step was missed" "$(ran "$CMD")" "which skill or tool owns it"
+typed .claude/memory/right.md $'name: right\n'"$DESC"$'\nmetadata:\n  type: feedback\n  scope: conduct'
+says "RED: conduct with no home ⇒ folded now" "$(ran "$CMD")" "Fold it in this turn"
+typed .claude/memory/right.md $'name: right\n'"$DESC"$'\ntype: user\nscope: owner'
+says "RED: owner with no home ⇒ the owner's file" "$(ran "$CMD")" "shared: owner.md"
+typed .claude/memory/right.md $'name: right\n'"$DESC"$'\ntype: feedback\nscope: quokka'
+out="$(ran "$CMD")"
+says "RED: a value outside the classes ⇒ said" "$out" "its \`scope:\` is not one of"
+says_not "…the value itself is not printed" "$out" "quokka"
+rm "$BM/right.md"
+typed .claude/memory/many-a.md $'name: a\n'"$DESC"$'\ntype: feedback'; ALL="$CMD"
+typed .claude/memory/many-b.md $'name: b\n'"$DESC"$'\ntype: feedback\nscope: hq'; ALL="$ALL
+$CMD"
+typed "'.claude/memory/many c.md'" $'name: c\n'"$DESC"$'\ntype: feedback'; ALL="$ALL
+$CMD"
+# A text no commit of this fixture holds: the outcome may not hang on how long ago they were made.
+THIRD="$(python3 -c 'print("**A third case.** " + "The list went out before the count was checked again by anyone. " * 5)')"
+printf '\n%s\n' "$THIRD" >> "$BM/one.md"; ALL="$ALL
+cat >> .claude/memory/one.md <<'E'
+$THIRD
+E"
+out="$(ran "$ALL")"
+eq "RED: several by one command ⇒ one reminder" "$(printf '%s\n' "$out" | grep -c hookSpecificOutput)" "1"
+says "RED: …naming one with no scope" "$out" "many-a.md; 1 with a name not shown"
+says "RED: …one with no home" "$out" "many-b.md: an hq lesson"
+says "…and one lifted that grew" "$out" "text was added to a lesson lifted earlier"
+says_not "…a name that reads as text is not shown" "$out" "many c"
+echo ".claude/memory/" > "$BP/.git/info/exclude"
+typed .claude/memory/ignored.md $'name: ignored\n'"$DESC"$'\ntype: feedback'
+says "RED: a memory git ignores ⇒ asked too: the command carries the frontmatter" "$(ran "$CMD")" "ignored.md"
+silent "…but not when it only names the record" "$(ran 'cp /elsewhere/ignored.md .claude/memory/')"
+BH="$HOME/.claude/projects/$(printf '%s' "$BP" | sed 's/[^A-Za-z0-9]/-/g')/memory"; mkdir -p "$BH"
+typed "$BH/in-harness.md" $'name: in-harness\n'"$DESC"$'\nmetadata:\n  type: feedback'
+says "RED: the harness's own directory ⇒ asked too" "$(ran "$CMD")" "in-harness.md"
+HCMD="$CMD"
+mkdir -p "$BP/sub" "$HOME/.claude/projects/$(printf '%s' "$BP/sub" | sed 's/[^A-Za-z0-9]/-/g')/memory"
+typed .claude/memory/from-sub.md $'name: from-sub\n'"$DESC"$'\ntype: feedback'
+says "a folder with a harness memory of its own does not hide the project's" "$(BP="$BP/sub" ran "$CMD")" "from-sub.md"
+rm -rf "$BP/.claude"
+says "RED: …and in a project with no memory in its tree" "$(ran "$HCMD")" "in-harness.md"
 
 echo "== what is not a record is left alone =="
 printf '# index\n- [x](x.md)\n' > "$PROJ/.claude/memory/MEMORY.md"
