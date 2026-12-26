@@ -1010,12 +1010,55 @@ if odd:
 " 2>&1) && ok "RED: every item carries the same keys — a full-form line, an old-form one, a table row" \
   || bad "RED: every item carries the same keys — a full-form line, an old-form one, a table row" "$why"
 kn "RED: the keys of an unsent draft" \
-  "doc['drafts'] and all(set(d) == {'file', 'age'} for d in doc['drafts'])"
+  "doc['drafts'] and all(set(d) == {'file', 'age', 'initiative'} for d in doc['drafts'])"
 kn "RED: the keys of a meeting without a transcript" \
   "doc['meetings_without_transcript'] and all(set(m) == {'meeting', 'age'} for m in doc['meetings_without_transcript'])"
 kn "RED: the keys of a series meeting ahead" \
   "doc['series_upcoming'] and all(set(s) == {'series', 'date', 'days', 'passed', 'prepared', 'stage', 'presence', 'cancelled', 'file'}
    for s in doc['series_upcoming'])"
+
+echo ""
+echo "== a letter the owner did not ask for: send or withdraw, not send =="
+# Crystal `comms-initiative-letter` (program, 2026-11-10): an answer offered to
+# the owner as a quote in the chat had no file; once it is a file, the summary
+# must not call it one more letter waiting to be sent.
+IL="$TMP/initiative"; mkdir -p "$IL/.claude" "$IL/t/comms"
+( cd "$IL" && git init -q . ) >/dev/null 2>&1
+printf '{"comms": {"pending-paths": ["t/*.md"]}}\n' > "$IL/.claude/vdm-plugins.json"
+printf '# t\n\n- [ ] an item ⏰ 2027-01-15\n' > "$IL/t/index.md"
+il() { printf -- '---\n%s\n---\n\n# → Anna\n' "$2" > "$IL/t/comms/2026-09-0$1-out.md"; }
+il_run() { OUT=$(python3 "$P/scripts/comms-pending.py" --project-root "$IL" "$@" 2>&1); }
+il_line() { printf '%s\n' "$OUT" | grep -F "2026-09-0$1-out.md"; }
+il 1-asked $'draft: true'
+il_run --brief
+expect_says "GREEN: with no such letter the session-start line is the old one" "$OUT" "1 unsent draft(s)."
+il 2-why $'sent: false\ninitiative: "2026-09-02 — Anna asked in the *chat*: see [[x/y|the note]], nobody answered"'
+il 3-block $'draft: true\ninitiative: |-\n  2026-09-03 — the form she links to: closed'
+il 4-empty $'draft: true\ninitiative:'
+il 5-no $'draft: true\ninitiative: false'
+il 6-sent $'sent: 2026-09-06\ninitiative: "2026-09-06 — gone"'
+il 7-broken $'draft: true\ninitiative: 2026-09-07 — goes on\n  to the next line'
+il_run --all
+expect_says "RED: the line asks the other question and carries the reason, links by their words" "$(il_line 2-why)" \
+  "↗ not asked for — send or withdraw: Anna asked in the chat: see the note, nobody answered"
+expect_says "RED: …a reason written as a block" "$(il_line 3-block)" "withdraw: the form she links to: closed"
+expect_says "RED: …a field with no reason is still such a letter" "$(il_line 4-empty)" "↗ not asked for — send or withdraw: 🔴 no reason given"
+expect_says "RED: …and so is one whose value cannot be read" "$(il_line 7-broken)" "no reason given"
+expect_not_says "GREEN: a letter the owner asked for is not marked" "$(il_line 1-asked)" "↗"
+expect_not_says "GREEN: …nor one that says false" "$(il_line 5-no)" "↗"
+expect_not_says "GREEN: a sent one is not listed" "$OUT" "6-sent"
+il 8-long "$(printf 'draft: true\ninitiative: "2026-09-08 — %s end"' "$(printf 'word %.0s' $(seq 40))")"
+il_run --all
+expect_says "RED: a long reason is cut — the letter has it whole" "$(il_line 8-long)" "word…"
+rm -f "$IL/t/comms/2026-09-08-long-out.md"
+il_run --brief
+expect_says "RED: the session-start line counts them apart" "$OUT" "6 unsent draft(s), 4 of them not asked for — send or withdraw."
+il_run --json
+kn "RED: --json: the reason, \"\" for none given, null for no field" \
+  "{d['file'].split('/')[-1][11:-7]: d['initiative'] for d in doc['drafts']} == {
+     'asked': None, 'no': None, 'empty': '', 'broken': '',
+     'why': '2026-09-02 — Anna asked in the *chat*: see [[x/y|the note]], nobody answered',
+     'block': '2026-09-03 — the form she links to: closed'}"
 
 echo ""
 echo "== the agenda's ladder: skeleton a week ahead, draft two working days ahead =="

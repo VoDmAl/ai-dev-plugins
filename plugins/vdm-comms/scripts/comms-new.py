@@ -5,6 +5,7 @@
     comms-new.py --channel <channel> --to <slug> --track <track path>
                  [--name <how the heading names them>] [--subject <text>]
                  [--goal <text>] [--cc <slug or address>]...
+                 [--initiative <why we write>]
                  [--text <text> | --body <file, or - for stdin>]
                  [--project-root <dir>]
 
@@ -15,6 +16,8 @@ reader the linter uses, so the scaffold and the check cannot disagree:
   * `draft: true` — the plugin's own draft marker;
   * `drafted-by: <project>/<session id>` — the session that runs this call, when
     there is one (`comms_author.py`); run by a person, the letter has no such line;
+  * `initiative: <today> — <why>` — only with `--initiative`: the owner did not ask
+    for this letter, and decides whether it goes (`comms_initiative.py`);
   * `channel:` — declared at the one moment it is known;
   * `register:` — the project's `comms.register`, when declared; a letter to a
     different kind of reader changes it (skill `letters` § 6);
@@ -94,6 +97,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import comms_author  # noqa: E402
 import comms_config as cfgmod  # noqa: E402
+import comms_initiative as initiativemod  # noqa: E402
 
 SLUG_RE = re.compile(r"[^0-9a-z]+")
 
@@ -124,7 +128,8 @@ def yaml_lines(key, value):
     return ["%s: |-" % key, "  " + value]
 
 
-def render(cfg, channel, to, subject, slug=None, goal="", cc=(), text=None, author=None):
+def render(cfg, channel, to, subject, slug=None, goal="", cc=(), text=None, author=None,
+           initiative=None):
     lab = cfgmod.labels(cfg)
     need = cfgmod.form_need(cfg, channel) or []
     # One line each, whatever was passed: a subject is often the one of a letter
@@ -134,6 +139,8 @@ def render(cfg, channel, to, subject, slug=None, goal="", cc=(), text=None, auth
     lines = ["---", "draft: true"]
     if author:
         lines += yaml_lines("drafted-by", author)
+    if initiative:
+        lines += yaml_lines(initiativemod.KEY, initiative)
     lines.append("channel: %s" % channel)
     if slug:
         lines.append("to: %s" % slug)   # where a reader of the file finds the recipient
@@ -301,6 +308,7 @@ def main(argv):
     ap.add_argument("--subject", default="")
     ap.add_argument("--goal", default="")
     ap.add_argument("--cc", action="append", default=[])
+    ap.add_argument("--initiative", default=None)
     ap.add_argument("--text", default=None)
     ap.add_argument("--body", default=None)
     ap.add_argument("--project-root", default=None)
@@ -340,6 +348,13 @@ def main(argv):
     if text_err:
         print("✖ %s" % text_err, file=sys.stderr)
         return 2
+    initiative = None
+    if args.initiative is not None:
+        if not initiativemod.why(args.initiative):
+            print("✖ --initiative says why we write a letter the owner did not ask for, and the owner decides "
+                  "by it whether the letter goes; for one the owner asked for drop the flag", file=sys.stderr)
+            return 2
+        initiative = initiativemod.dated(args.initiative, cfgmod.today())
     cc = [c.strip() for c in args.cc if c.strip()]
     bad_cc = [c for c in cc if not re.match(r"^[\w.@+-]+$", c)]
     if bad_cc:
@@ -357,7 +372,7 @@ def main(argv):
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(render(cfg, channel, args.name.strip() or args.to.strip(),
                         args.subject.strip(), slug=to, goal=args.goal, cc=cc, text=text,
-                        author=comms_author.drafted_by(root, os.getcwd())))
+                        author=comms_author.drafted_by(root, os.getcwd()), initiative=initiative))
     print(os.path.relpath(path, root))
     verdict = 0
     if text is not None:

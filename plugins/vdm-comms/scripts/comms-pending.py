@@ -99,6 +99,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import comms_meeting as meetingmod  # noqa: E402
 import comms_cancelled as cancelledmod  # noqa: E402
+import comms_initiative as initiativemod  # noqa: E402
 import comms_config as cfgmod  # noqa: E402
 import comms_closing as closing  # noqa: E402
 import comms_frontmatter as fmmod  # noqa: E402
@@ -804,19 +805,29 @@ def collect(root, cfg, today, files=None):
     return out
 
 
+def letter_head(path):
+    """The frontmatter of a letter as text; None when it cannot be read or found."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fmmod.split_frontmatter(fh.read(LETTER_READ_LIMIT))[0]
+    except (OSError, UnicodeDecodeError, fmmod.FrontmatterError):
+        return None
+
+
 def letter_flags(path):
-    """→ (is_draft, is_sent), read from the file's frontmatter and nowhere else.
+    """→ (is_draft, is_sent), read from the file's frontmatter and nowhere else."""
+    return flags_of(letter_head(path))
+
+
+def flags_of(fm_text):
+    """→ (is_draft, is_sent) of a letter's frontmatter (`letter_head`).
 
     `sent:` counts only with a value ON ITS OWN LINE. An empty `sent:` is what
     a ticket-draft template writes on purpose, and `null` / `""` say the same
     thing; none of them is a send. A file whose frontmatter cannot be found is
     neither — it declared nothing, and a detector must not guess.
     """
-    try:
-        with open(path, encoding="utf-8") as fh:
-            text = fh.read(LETTER_READ_LIMIT)
-        fm_text, _ = fmmod.split_frontmatter(text)
-    except (OSError, UnicodeDecodeError, fmmod.FrontmatterError):
+    if fm_text is None:
         return False, False
     keys = fmmod.scalar_keys(fm_text)
     return fmmod.marks_unsent(keys), keys.get("sent") not in (None, "", False)
@@ -859,7 +870,8 @@ def unsent_drafts(root, cfg, today, min_age=None):
             if not name.endswith(".md"):
                 continue
             path = os.path.join(dirpath, name)
-            is_draft, is_sent = letter_flags(path)
+            head = letter_head(path)
+            is_draft, is_sent = flags_of(head)
             if not is_draft or is_sent:
                 continue
             dm = FILE_DATE_RE.match(name)
@@ -867,8 +879,18 @@ def unsent_drafts(root, cfg, today, min_age=None):
             age = (today - fdate).days if fdate else None
             if age is not None and age < threshold:
                 continue
-            out.append({"file": os.path.relpath(path, root), "age": age})
+            out.append({"file": os.path.relpath(path, root), "age": age,
+                        "initiative": initiativemod.reason(head)})
     return sorted(out, key=lambda d: -(d["age"] or 0))
+
+
+def proposed_mark(draft):
+    """The tail of a draft's line when the owner did not ask for the letter: the
+    question it puts is another one — whether it goes at all."""
+    if draft["initiative"] is None:
+        return ""
+    return " · ↗ not asked for — send or withdraw: %s" % (
+        initiativemod.short(draft["initiative"]) or "🔴 no reason given")
 
 
 EDITED_SHOWN = 5
@@ -1724,7 +1746,7 @@ def report(root, cfg, items, today, by_owner=False, show_all=False):
         print("## 📝 Written and never sent (%d)" % len(drafts))
         for d in drafts:
             age = "%3d d" % d["age"] if d["age"] is not None else "  ? d"
-            print("  %s · %s" % (age, d["file"]))
+            print("  %s · %s%s" % (age, d["file"], proposed_mark(d)))
         print()
     upcoming = series_upcoming(root, cfg, today)
     soon_series = [u for u in upcoming if not u["passed"]]
@@ -1840,7 +1862,9 @@ def brief(root, cfg, items, today, edited=()):
     if b["soon"]:
         parts.append("%d due within %d days%s" % (len(b["soon"]), SOON_DAYS, whose(b["soon"])))
     if drafts:
-        parts.append("%d unsent draft(s)" % len(drafts))
+        proposed = sum(d["initiative"] is not None for d in drafts)
+        parts.append("%d unsent draft(s)%s" % (
+            len(drafts), ", %d of them not asked for — send or withdraw" % proposed if proposed else ""))
     if untranscribed:
         parts.append("%d meeting(s) without a transcript" % len(untranscribed))
     unclear = meetings_unclear(root, cfg, today)

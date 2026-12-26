@@ -100,6 +100,7 @@ import urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import comms_cancelled as cancelledmod  # noqa: E402
+import comms_initiative as initiativemod  # noqa: E402
 import comms_config as cfgmod  # noqa: E402
 import comms_frontmatter as fm  # noqa: E402
 import comms_unwrap as unwrapmod  # noqa: E402
@@ -551,6 +552,21 @@ def _lint_markup(rep, text, body, keys, cfg):
     return True
 
 
+def _lint_initiative(rep, fm_text):
+    """`initiative:` — a letter the owner did not ask for (`comms_initiative.py`).
+    No field, no finding. With it the reason is owed: by the reason the owner
+    decides whether the letter goes at all, and whoever wrote the field knows it
+    now. Returns whether the check applied."""
+    reason = initiativemod.reason(fm_text)
+    if reason is None:
+        return False
+    if not reason:
+        rep.error("`initiative:` does not say why we write — the owner did not ask for this letter and "
+                  "decides by the reason whether it goes: %s, on one line, quoted when it holds a colon. "
+                  "A letter the owner asked for has no such key" % initiativemod.FORM)
+    return True
+
+
 def _lint_letter(rep, path, cfg, outside=False, project_root=None):
     """An outgoing letter that attaches files lists them where the person who
     sends it will look: a `📎` section in the body, one `- [ ]` per file, each a
@@ -600,6 +616,7 @@ def _lint_letter(rep, path, cfg, outside=False, project_root=None):
     if is_draft:
         checked = _lint_unwrapped(rep, path, text, keys, cfg) or checked
         checked = _lint_markup(rep, text, body, keys, cfg) or checked
+        checked = _lint_initiative(rep, fm_text) or checked
     if outside:
         if not is_draft:
             rep.skip("declares a channel but is not a draft — nothing to check")
@@ -1589,6 +1606,8 @@ def print_contract():
     print("draft\tknown element: a question in the text, no `**What we know**` / `**Знаем сами**` line above the separator\twarning")
     print("draft\trests-on element: no `**Rests on:**` / `**Держится на:**` (or `**Проверка**`) line above the separator, an empty one, or one with a word of a guess\twarning")
     print("draft\treviewed element: no `reviewed:` — a date and what was done with the remarks, or `skip — why`\twarning")
+    print("draft\tinitiative: present and empty, a date alone, or not a text — %s; no key is no finding\terror"
+          % initiativemod.FORM)
     print("draft\t`register:` (or comms.register) not one of %s\terror" % ", ".join(cfgmod.REGISTERS))
     print("draft\t`channel:` + a draft marker outside comms/ — not tracked there\terror")
     print("config\tmarkdown-channels\tdefault: [\"intercom\", \"gitlab\"]; a project's list is added to it")

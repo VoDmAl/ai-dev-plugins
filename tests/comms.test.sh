@@ -3775,6 +3775,57 @@ rm -rf "$DB/.git"
 db_same "no git at all: the project's directory" "pilot repo"
 db_from "$DB/t"; db_is "RED: …from a directory inside it too" "$(db_field)" "pilot repo/$SID"
 
+echo ""
+echo "== initiative: a letter the owner did not ask for says why we write =="
+# Crystal `comms-initiative-letter` (program, 2026-11-10). No field is never a
+# finding; a field that gives no reason leaves the owner nothing to decide by.
+db_new "$SID" --goal "Anna knows" --initiative "Anna asked twice: \"who comes?\"" --text "Thanks, received."; rc=$?
+expect_exit "a letter nobody asked for is written ⇒ exit 0" 0 "$rc"
+db_ini() { python3 - "$P/scripts" "$DL_" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import comms_frontmatter as fm
+print(fm.read(sys.argv[2])[0].get("initiative"))
+PY
+}
+db_is "RED: …with today's date before the reason, word for word" "$(db_ini)" "$TODAY — Anna asked twice: \"who comes?\""
+OUT=$(cd "$DB" && env -u ECHELON_BIN VDM_INTERCOM_ROOT="$TMP/db-store" python3 "$P/scripts/comms-letter.py" --json --project-root "$DB" "$DL_" 2>&1)
+expect_not_says "RED: …and nothing handed to the sender carries it" "$OUT" "asked twice"
+db_new "$SID" --initiative "2026-10-01 — the form is closed"
+db_is "GREEN: a date of its own is kept, not doubled" "$(db_ini)" "2026-10-01 — the form is closed"
+db_new "$SID"
+expect_not_says "GREEN: without the flag the header has no such line" "$(cat "$DL_")" "initiative"
+for empty in "" "2026-10-01" "2026-10-01 — "; do
+  db_new "$SID" --initiative "$empty"; rc=$?
+  expect_exit "RED: --initiative '$empty' gives no reason ⇒ refused" 2 "$rc"
+  if [ -e "$DL_" ]; then bad "…and nothing is written" "$DL_ exists"; else ok "…and nothing is written"; fi
+done
+ini_lint() { # ini_lint <frontmatter lines>
+  printf -- '---\n%s\n---\n\n# → Anna\n\nText.\n' "$1" > "$DL_"
+  OUT=$(cd "$DB" && python3 "$P/scripts/comms-lint.py" --project-root "$DB" "$DL_" 2>&1); rc=$?
+}
+for v in "initiative:" 'initiative: ""' "initiative: true" "initiative: 2026-10-01" 'initiative: "2026-10-01 — "' \
+         $'initiative:\n  - one' $'initiative: 2026-10-01 — goes on\n  to the next line'; do
+  ini_lint $'draft: true\n'"$v"
+  expect_exit "RED: «${v//$'\n'/⏎}» gives no reason ⇒ exit 1" 1 "$rc"
+  expect_says "…and says what to write" "$OUT" '`initiative:` does not say why we write'
+done
+ini_lint $'sent: false\ninitiative:'
+expect_exit "RED: a draft marked the other way round too" 1 "$rc"
+for v in 'initiative: "2026-10-01 — nobody asked: the thread is closed"' "initiative: the form is closed" \
+         $'initiative: |-\n  2026-10-01 — a: b'; do
+  ini_lint $'draft: true\n'"$v"
+  expect_exit "GREEN: «${v//$'\n'/⏎}» ⇒ exit 0" 0 "$rc"
+  expect_says "GREEN: …checked and clean" "$OUT" ": ok"
+done
+ini_lint "draft: true"
+expect_not_says "GREEN: no field — no finding" "$OUT" "initiative"
+ini_lint $'draft: true\ninitiative: false'
+expect_not_says "GREEN: …nor for false" "$OUT" "initiative"
+ini_lint $'sent: 2026-10-01\ninitiative:'
+expect_not_says "GREEN: a sent letter is history" "$OUT" "initiative"
+db_new "$SID"
+
 # The kept versions say which session wrote each text — the reader shows it.
 VO=$(python3 - "$P/scripts" "$DL_" <<'PY'
 import os, subprocess, sys

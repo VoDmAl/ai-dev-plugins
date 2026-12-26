@@ -19,7 +19,8 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
 
 - **Start a draft from the scaffold** (`/vdm-comms:meetings` → *Start a draft from the scaffold*), not from a
   neighbouring letter and not in the chat: a draft written into the conversation brings no checklist and meets no hook,
-  and the step before the text — who may write to this person, § 5 — is skipped exactly there.
+  and the step before the text — who may write to this person, § 5 — is skipped exactly there. An answer the owner did
+  not ask for is no exception (`/vdm-comms:meetings` → *The letter file is the record*).
 - **Every round goes into the file**: a draft worked over in the chat is rewritten in its file at each round, not only
   the decisions about it. The next session, the letter's versions and the guards read the file, not the chat.
 - **The short form arrives by itself.** Creating a draft — with the scaffold, or with a write of a new
@@ -565,7 +566,8 @@ And around them:
 - **Not every signal needs a reaction, a file or a message outward.** Sitting still is a strategy; silence outside our
   zone is an answer. That is about reactions outward — see the next point for what is always owed inward.
 - **Reading an incoming letter is applying it**: every fact and commitment goes, in the same turn, where it changes state;
-  every "mark / close" in the review carries ✅ or a link to where it was parked, with a date.
+  every "mark / close" in the review carries ✅ or a link to where it was parked, with a date. "An answer was proposed in
+  the chat" is no such place: the link leads to the answer's own file.
 - **Numbering in someone else's speech is theirs**: "this is the second" means they had a first, not that we have one.
 - **Check an answer**: is it on the right axis (they may answer their own framing), and is it the right person answering
   (a consumer of a system speaks about their setup, not about what the system can do).

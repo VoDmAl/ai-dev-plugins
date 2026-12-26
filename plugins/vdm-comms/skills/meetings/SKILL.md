@@ -661,6 +661,21 @@ with Write, past the scaffold, has no field and is not asked for one: its first
 version (`after Write`) names the session. How a text is attributed —
 `/vdm-comms:letters` § 7.
 
+`initiative: <YYYY-MM-DD> — <why we write>` marks a letter **the owner did not ask for**: the
+session proposes it, and the owner decides whether it goes at all, not only when. `--initiative
+'<why>'` writes it, with today's date; without the flag the header has no such line.
+
+- **What counts is whether the owner asked for this letter**, not what led to it. "Write to her",
+  "thank him", "answer that" are a request — no field. A question, a worry or a remark of the
+  owner's that gave you the idea ("did anyone order them?") is not: the field is there, and the
+  remark is quoted as the reason. Nor is a question from the other side: they wait for an answer,
+  but the owner has not said there will be one.
+- **The reason is required once the field is there**: empty, or a date alone, it is an error of the
+  linter, in drafts only. No field is never a finding.
+- It says how the letter began, so it stays as written once the owner agrees and after the send.
+  Like `drafted-by:`, it is not part of the text that goes out.
+- `pending` and `now.md` show such a draft apart, with the reason: "send or withdraw".
+
 The empty `goal:` is deliberate: the goal is the one thing a scaffold cannot
 know, and in a project that switched on the `goal` element the linter reminds
 you of it at the first edit.
@@ -696,6 +711,9 @@ whether it left. Everything else that mentions a letter points at it.
   file before the owner sees it, and the chat shows that file — its text or a
   link. The checks run at the write: a draft that lives only in the chat gets
   none of them, and the owner's edits have nowhere to land.
+- **An answer you propose is a letter too.** "We could reply …, shall I draft it?" with the text
+  quoted in the chat leaves nothing on disk: write the file, with `initiative:` (*Start a draft from
+  the scaffold*), and give the chat its path and the reason. The owner's "no" withdraws it, as below.
 - **Every edit goes into the file.** Sent with changes — by the owner in the
   mail client, after a review — the file is first brought to what went out, and
   only then marked `sent:`. What the recipient read is what the file says.

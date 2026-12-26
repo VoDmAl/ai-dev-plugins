@@ -334,7 +334,9 @@ a session.
 threads from it — so a key is added freely, while a key renamed, dropped or
 given another meaning is announced to its readers first. Read it by key and
 skip the keys you do not know. Top level: `today`, `items`, `drafts`,
-`meetings_without_transcript`, `series_upcoming`, `meetings_upcoming`. Every item, a table row
+`meetings_without_transcript`, `series_upcoming`, `meetings_upcoming`. A draft carries `file`, `age` and
+`initiative` — the reason as the letter gives it, `""` when its field gives none, `null` when the letter has no
+such field. Every item, a table row
 included, carries the same keys, `null` where the line has none: `file`,
 `line_no`, `section`, `strict`, `full`, `owner`, `owner_kind`, `owner_key`,
 `due`, `date_kind`, `state`, `nudges`, `track`, `at`, `plan`, `knot`, `text`,
@@ -350,6 +352,10 @@ carries `meeting`, `date`, `series`, `workdays`, `stage`, `owed`, `behind`,
 is `null` and `behind` and `pitch_owed` are `false` — and `not_in_agenda` — the `file:line` of each
 thread knotted on it whose track its agenda is not on (see *The agenda's
 ladder*). The key sets are held by the plugin's tests.
+
+**A draft the owner did not ask for** — `initiative:` in its header (`/vdm-comms:meetings`, *Start a draft from the
+scaffold*) — is listed with `↗ not asked for — send or withdraw: <why>`, and the session-start line says how many of
+the unsent are such. Put that question to the owner, not "shall I send it"; "no" deletes the file.
 
 ## The two hooks
 

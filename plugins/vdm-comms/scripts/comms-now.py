@@ -49,6 +49,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import comms_config as cfgmod  # noqa: E402
+import comms_initiative as initiativemod  # noqa: E402
 import comms_people as peoplemod  # noqa: E402
 
 DEFAULT_PATH = "signals/now.md"
@@ -85,7 +86,9 @@ def homes_digest(items, drafts):
     every unsent draft. By content, not by time — a touch changes nothing here, a
     box ticked in Obsidian does (DL #9)."""
     rows = sorted("%s\t%s" % (i["file"], (i.get("line") or "").strip()) for i in items)
-    rows += sorted("draft\t%s" % d["file"] for d in drafts)
+    # The reason only where there is one: a draft without it keeps the digest it had.
+    rows += sorted("draft\t%s" % d["file"] + ("" if d["initiative"] is None else "\t" + d["initiative"])
+                   for d in drafts)
     return hashlib.sha1("\n".join(rows).encode("utf-8")).hexdigest()[:12]
 
 
@@ -465,7 +468,11 @@ def build(root, cfg, today, now_cfg, pending):
     digest = homes_digest(items, drafts)
     for draft in drafts:
         name = os.path.basename(draft["file"])[:-3] if draft["file"].endswith(".md") else draft["file"]
-        mine_lines.append("- ✉ %s: %s" % (lab["now-draft"], link(style, here, root, draft["file"], name)))
+        line = "- ✉ %s: %s" % (lab["now-draft"], link(style, here, root, draft["file"], name))
+        if draft["initiative"] is not None:
+            line += " — ↗ " + lab["now-initiative"] % {
+                "why": initiativemod.short(draft["initiative"]) or lab["now-initiative-no-why"]}
+        mine_lines.append(line)
 
     # echelon: the owner's tasks bypass the filter (ТЗ §2), and the calendar
     # fills «today and tomorrow». A task an owner's home item already carries is

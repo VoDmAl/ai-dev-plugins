@@ -404,6 +404,35 @@ python3 "$NOW" --project-root "$F3" >/dev/null 2>&1
 printf -- '---\ndraft: true\n---\n\nТекст.\n' > "$F3/tracks/delta/comms/2026-09-30-x-out.md"
 out="$(chk)"; rc=$?
 expect_exit "a new unsent draft — behind too: the owner's move changed" 1 "$rc"
+# A letter the owner did not ask for puts another question (crystal
+# `comms-initiative-letter`): whether it goes at all, with the reason.
+python3 "$NOW" --project-root "$F3" >/dev/null 2>&1
+expect_not_says "GREEN: a draft the owner asked for carries no mark" "$(grep 'x-out' "$F3/signals/now.md")" "↗"
+expect_says "GREEN: …and the digest it always had" "$(cat "$F3/signals/now.md")" "homes: $(python3 - "$F3" "$P/scripts" <<'PY'
+import hashlib, sys
+sys.path.insert(0, sys.argv[2])
+import importlib.util, datetime, os
+spec = importlib.util.spec_from_file_location("p", os.path.join(sys.argv[2], "comms-pending.py"))
+p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
+import comms_config
+cfg, _ = comms_config.load(sys.argv[1])
+rows = sorted("%s\t%s" % (i["file"], i["line"].strip()) for i in p.collect(sys.argv[1], cfg, comms_config.today()))
+rows.append("draft\ttracks/delta/comms/2026-09-30-x-out.md")
+print(hashlib.sha1("\n".join(rows).encode()).hexdigest()[:12])
+PY
+)"
+printf -- '---\ndraft: true\ninitiative: "2026-09-30 — она спросила в чате"\n---\n\nТекст.\n' > "$F3/tracks/delta/comms/2026-09-30-x-out.md"
+out="$(chk)"; rc=$?
+expect_exit "RED: the draft became one nobody asked for — behind" 1 "$rc"
+python3 "$NOW" --project-root "$F3" >/dev/null 2>&1
+expect_says "RED: …and the build puts the other question, with the reason" "$(grep 'x-out' "$F3/signals/now.md")" "↗ not asked for — send or withdraw: она спросила в чате"
+sed -i.bak 's/она спросила в чате/она спросила дважды/' "$F3/tracks/delta/comms/2026-09-30-x-out.md" && rm -f "$F3/tracks/delta/comms/2026-09-30-x-out.md.bak"
+out="$(chk)"; rc=$?
+expect_exit "RED: …another reason — behind: the line shows it" 1 "$rc"
+printf -- '---\ndraft: true\ninitiative:\n---\n\nТекст.\n' > "$F3/tracks/delta/comms/2026-09-30-x-out.md"
+python3 "$NOW" --project-root "$F3" >/dev/null 2>&1
+expect_says "RED: …no reason — said so" "$(grep 'x-out' "$F3/signals/now.md")" "send or withdraw: no reason given"
+printf -- '---\ndraft: true\n---\n\nТекст.\n' > "$F3/tracks/delta/comms/2026-09-30-x-out.md"
 # While now.md IS behind: a write to a file that feeds nothing must still be
 # silent — otherwise every note in the tree would repeat the same line.
 printf '# Notes\n' > "$F3/tracks/delta/notes.md"
