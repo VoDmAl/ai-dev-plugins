@@ -16,9 +16,20 @@
 #   - no second round, nothing in a program's session, off by config;
 #   - a reply without a key starts no process, and the transcript is never opened.
 #
+# The second case (a work project's HQ, 2026-11-17): every turn ended with a list of what
+# waits for the user's word, its items labels coined earlier in the session. The user came
+# back the next day and could not tell what they were being asked about.
+#   - a label under such words → a message naming it, as a list or in the line itself, with
+#     a question mark or without;
+#   - a reference, a sentence that says what is asked, a choice, a thing the reply explains,
+#     a reply that asks nothing → silence. The silent cases are shapes met in real replies;
+#   - both checks at once → one message, each with its own switch;
+#   - every word of WAITING and ADDRESSED passes the shell's sign: the two never part.
+#
 # Run: bash tests/reply-check.test.sh   (exit 0 = all pass)
 #
 # @see docs/tasks/bare-ticket-number-in-reply/workitem.md
+# @see docs/tasks/owner-ask-items-named/workitem.md
 
 set -u
 
@@ -128,6 +139,93 @@ quiet "…in a URL" 'PROJ-512 — https://example.com/x/512 и https://example.c
 quiet "…in a link target" 'PROJ-512 — [письмо](comms/2026 512 a.md)'
 quiet "…in a wikilink" 'PROJ-512 — [[notes 512 a|заметка]]'
 
+echo "== the user's word asked for by a label =="
+label() { says "$1" "$(said "$2")" "«$3»"; }
+A=$'Черновики готовы.\n\nЖдут твоего слова:\n- задача на сервис входа;\n- ответ в ветку 08.10.'
+ctx=$(said "$A")
+says "RED: a list — the first label" "$ctx" "«задача на сервис входа»"
+says "RED: …and the second" "$ctx" "«ответ в ветку 08.10»"
+says "…asks for a line per item: what it does, and its reference" "$ctx" "ONE short line per item"
+says "…and not for the reply again" "$ctx" "Do not repeat the reply"
+label "RED: the field case, in one line" 'Ждут твоего слова: заведение задачи на сервис входа и после него ответ в ветку 08.10 с её ключом.' 'заведение задачи на сервис входа'
+label "RED: with a question mark" $'Нужно твоё слово:\n- задачу на сервис входа тоже?' 'задачу на сервис входа тоже?'
+label "RED: …in one line" 'Нужны два твоих слова: задача на сервис входа и ответ в ветку?' 'задача на сервис входа'
+label "…under a bold title with no colon" $'**Что ждёт тебя**\n\n1. Большие файлы в репозитории' 'Большие файлы в репозитории'
+label "…under a heading" $'## Нужно от вас\n- фото к вечеру' 'фото к вечеру'
+label "…a pointer to an earlier message is no reference" $'За тобой два решения:\n- **Ролики:** строка запуска выше.' 'Ролики: строка запуска выше'
+label "…«жду ответа» with no pronoun" $'Ещё жду ответа на два вопроса:\n- Q9, пять фильмов.' 'Q9, пять фильмов'
+label "…a checkbox item" $'Ждёт тебя:\n- [ ] вторая комната с учений' 'вторая комната с учений'
+label "RED: …a date and a time before the colon" $'Жду твоего слова до 09.12, 10:00 EST:\n- большие файлы в репозитории' 'большие файлы в репозитории'
+label "RED: in English" $'Two things are waiting for your word:\n- the login service task\n- the reply in the October thread' 'the login service task'
+label "…in one line" 'I need your answer on two things: the login service task and the October thread.' 'the login service task'
+label "RED: only the last sentence of the lead counts" $'По сборке от тебя ничего. Ждут твоего слова:\n- большие файлы в репозитории' 'большие файлы в репозитории'
+label "one item named, the other not" $'Ждут твоего слова:\n- PROJ-512, ротация ключа;\n- ответ в ветку 08.10' 'ответ в ветку 08.10'
+eq "…and only the other is listed" "$(said $'Ждут твоего слова:\n- PROJ-512, ротация ключа;\n- ответ в ветку 08.10' | grep -c '^  - ')" "1"
+L=$'Ждут твоего слова:\n'; for w in альфа бета гамма дельта эпсилон дзета тета; do L="$L- пункт про $w"$'\n'; done
+eq "at most five are listed" "$(said "$L" | grep -c '^  - «')" "5"
+says "…and the rest is counted" "$(said "$L")" "+2 more"
+
+echo "== silence: the item can be read, or nothing is asked =="
+W=$'Ждут твоего слова:\n'
+quiet "RED: a key with its URL" "$W"$'- ротация ключа, PROJ-512 (https://example.com/PROJ-512)'
+quiet "RED: a path in code" "$W"$'- черновик письма, `comms/2026-11-16-out.md`'
+quiet "…a link, a wikilink" "$W"$'- [черновик](comms/a.md)\n- [[notes/a|заметка]]'
+quiet "…a command under the item" "$W"$'- строка запуска:\n  ```\n  make x\n  ```\n'
+quiet "…one file for the whole list" $'Ждут твоего слова, все в `signals/2026-12-09.md`:\n- ответ поставщику\n- большие файлы'
+quiet "RED: …named by a key or a wikilink" $'Ждут твоего слова по PROJ-512:\n- ответ поставщику\n\nИ ждёт тебя [[notes/a|заметка]]:\n- большие файлы'
+quiet "RED: a question of its own" "$W"$'- отправлять ли письмо поставщику;\n- какую роль ставить в двух сбоях;\n- с какой датой заводить'
+quiet "RED: a sentence longer than a label" "$W"$'- задача сервису входа: сессия живёт сутки вместо часа, выход на втором устройстве её не гасит'
+quiet "…a question of six words asks it already" "$W"$'- Новичок десяти лет, пятый класс, едет?'
+quiet "…a second sentence that says it" "$W"$'- Поездка новичка. Зовём, форма есть.'
+quiet "…a recommendation" "$W"$'- поездка новичка: рекомендую не звать'
+quiet "…an instruction" "$W"$'- поставить портрет в колоду;\n- войдите в окно браузера'
+quiet "RED: explained in the same reply" $'Задача сервису входа готова: выход не гасит сессию на втором устройстве.\n\nЖдёт твоего слова:\n- задача сервису входа'
+quiet "…what stands beside it" "$W"$'- Идём по этому плану?'
+quiet "RED: a choice of options" $'Нужен твой выбор:\n- только рамка\n- рамка и крупные названия'
+quiet "RED: «Commit?» after a change" $'Поправил заголовок, тесты зелёные.\n\nКоммитить?'
+quiet "RED: nothing is needed from the user" $'Ещё три вещи, от тебя ничего не нужно:\n- сборка фида'
+quiet "…or it is not their word" $'Ждём не от тебя:\n- возврат на карту'
+quiet "…or it went without it" $'Ушло без твоего слова, ждут отправки:\n- отчёт за ноябрь'
+quiet "RED: a list, and no ask" $'Сделано:\n- задача на сервис входа;\n- ответ в ветку 08.10'
+quiet "…a sentence after a colon is no list" 'Коммит ждёт твоего слова: текст может поменяться, тесты идут.'
+quiet "…nor are counts, where no word of theirs is asked" 'Два ящика ждут тебя: старые отправители и новые рассылки.'
+quiet "…the ask was in another sentence" $'Твоего слова не жду. Дальше по плану:\n- сборка фида'
+quiet "…an ask shown as code" $'Шаблон:\n\n```\nЖдут твоего слова:\n- задача на сервис входа\n```\n'
+
+echo "== two checks, one message =="
+B=$'PROJ-512 закрыт, по 512 жду сборку.\n\nЖдут твоего слова:\n- ответ в ветку 08.10'
+eq "RED: one JSON object" "$(raw "$B" | jq -s length)" "1"
+says "…with the bare number" "$(said "$B")" "→ PROJ-512"
+says "…and the label" "$(said "$B")" "«ответ в ветку 08.10»"
+eq "no second round for it either" "$(raw "$A" true)" ""
+printf '{"reply-check":{"owner-asks":false}}\n' > "$PROJ/.claude/vdm-plugins.json"
+eq "RED: reply-check.owner-asks: false" "$(raw "$A")" ""
+says "…the other check still speaks" "$(said "$B")" "→ PROJ-512"
+eq "…and alone" "$(said "$B" | grep -c 'ветку 08.10')" "0"
+printf '{"reply-check":{"ticket-keys":false}}\n' > "$PROJ/.claude/vdm-plugins.json"
+says "…and the other way round" "$(said "$B")" "«ответ в ветку 08.10»"
+eq "…alone too" "$(said "$B" | grep -c 'PROJ-512')" "0"
+rm -f "$PROJ/.claude/vdm-plugins.json"
+
+echo "== the shell's sign is wider than the words =="
+# One hook run per word of each list, both cases of its first letter.
+PY="$(dirname "$HOOK")/reply-check.py"
+python3 -I - "$PY" > "$TMP/words" <<'PYEOF_WORDS'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("rc", sys.argv[1])
+rc = importlib.util.module_from_spec(spec); spec.loader.exec_module(rc)
+for a, b in [(w, "тебя") for w in rc.WAITING] + [("ждут", w) for w in rc.ADDRESSED]:
+    for lead in ("%s %s:" % (a, b), "%s %s:" % (b.capitalize(), a), "%s %s:" % (a.capitalize(), b.capitalize())):
+        assert rc.asks(lead), lead
+        print(lead)
+PYEOF_WORDS
+eq "the words were read" "$([ "$(grep -c . "$TMP/words")" -gt 90 ] && echo yes)" "yes"
+lost=""
+while IFS= read -r lead; do
+  [ -n "$(raw "$lead"$'\n- вторая комната с учений')" ] || lost="$lost [$lead]"
+done < "$TMP/words"
+eq "RED: every word passes the sign" "$lost" ""
+
 echo "== when it does not speak =="
 eq "RED: no second round (stop_hook_active)" "$(raw "$R" true)" ""
 eq "RED: a program's session: its last message is the result" \
@@ -155,10 +253,21 @@ for tool in python3 jq cat git sed grep awk dirname; do
 done
 count() { : > "$LAUNCHES"; payload "$1" > "$TMP/p"; ( cd "$PROJ" && PATH="$SH:$PATH" bash "$HOOK" < "$TMP/p" >/dev/null 2>&1 ); grep -c . "$LAUNCHES"; }
 eq "RED: a reply with no key starts nothing" "$(count 'Готово: 512 строк, 2025 год, 2026-12-26, abc-123.')" "0"
+eq "RED: nor does one that lists and asks nothing" "$(count $'Готово:\n- задача на сервис входа\n- письмо тебе показано')" "0"
+eq "RED: nor a question with no list" "$(count 'Поправил заголовок. Коммитить?')" "0"
+count "$A" >/dev/null
+eq "…one that asks: one process for all its items" "$(grep -c python3 "$LAUNCHES")" "1"
+count "$B" >/dev/null
+eq "…and one for both checks" "$(grep -c python3 "$LAUNCHES")" "1"
 count "$R" >/dev/null
 eq "…the counter sees the one that has a key" "$(grep -c python3 "$LAUNCHES")" "1"
 count 'PROJ-512 закрыт.' >/dev/null
 eq "RED: nothing to say — the config is not read" "$(tr '\n' ' ' < "$LAUNCHES")" "dirname python3 "
+# A reply can be a log of any size: the work and the message stay bounded.
+long=$(printf 'слово%.0s' $(seq 1 400))
+eq "RED: a label with no end is cut" "$([ "$(said "$W- $long" | wc -c)" -lt 1200 ] && echo yes)" "yes"
+many=""; for a in а б в г д е; do for b in к л м н п; do many="$many"$'Ждут твоего слова:\n- '"$a$b"$'ород\n\nДалее.\n\n'; done; done
+says "RED: twenty places are read, not all thirty" "$(said "$many")" "+15 more"
 
 printf '\nreply-check: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
