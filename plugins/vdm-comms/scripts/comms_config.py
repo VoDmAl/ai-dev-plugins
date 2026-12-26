@@ -24,6 +24,9 @@ Config lives in `.claude/vdm-plugins.json` (or `.qwen/…`) under `comms`:
     pending-sections  {"waiting": [...], "action": [...]}    (default: none)
     owners            accepted owner names, in report order  (default: none)
     people-dir        directory of people profiles           (default "people")
+    letter-cuts       the log of clauses the owner struck out of letters, whose
+                      lines a new draft to the same person is shown
+                                                  (default docs/llm/letter-cuts.md)
     pending-draft-days unsent-draft age threshold, 0 = off   (default 3)
     pending-transcript-days  window for "held, no transcript", 0 = off (default 0)
     register          how requests are made to the usual reader: volunteer |
@@ -89,6 +92,8 @@ DEFAULTS = {
     # A hand keeps no people/ and reads its HQ's; which HQ is the access
     # layer's record, asked by comms_people.hq_of — not a key here.
     "people-dir": "people",
+    # The log of the owner's edits (skill `letters` § 9); read by comms_lessons.
+    "letter-cuts": "docs/llm/letter-cuts.md",
     "pending-draft-days": 3,
     # Off by default: a repository that keeps no transcripts would be told
     # about every meeting it holds, for a reason it never chose.

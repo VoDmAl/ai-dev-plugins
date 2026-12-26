@@ -322,7 +322,18 @@ def hq_of(project_root):
     return lines[0] if lines else None
 
 
+_LOCATED = {}
+
+
 def locate(project_root, cfg):
+    """`_locate`, asked once per process: the scaffold needs it for the level
+    and for the lessons, and each asking costs the access layer's start."""
+    if project_root not in _LOCATED:
+        _LOCATED[project_root] = _locate(project_root, cfg)
+    return _LOCATED[project_root]
+
+
+def _locate(project_root, cfg):
     """→ {"dir", "hq", "hq_root"}; `hq` is None for a project that is its own
     HQ. Raises Unresolved, saying what is missing."""
     try:

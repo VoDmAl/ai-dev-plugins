@@ -3238,6 +3238,112 @@ expect_says "…and the file a 📎 item must lead to" "$OUT" "the first link of
 rm -f "$LTL"
 
 echo ""
+echo "== a new draft shows what the owner corrected before in letters to this person =="
+# Crystal letters-recipient-tone: the lesson lay in the log of struck clauses, and
+# nothing showed it to the session writing the next letter to the same person.
+LS="$TMP/lessons"
+mkdir -p "$LS/.git" "$LS/people" "$LS/t/comms" "$LS/docs/llm"
+printf -- '---\ntrust: peer\n---\n# John Doe\n\n## Как писать\n\n- warm, no orders\n\n```\n## not a heading\n```\n\n## Прочее\n\nprivate remark\n' > "$LS/people/john-doe.md"
+printf -- '---\ntrust: peer\nidentity:\n  email: [jane.roe@example.com, jr@example.org]\n---\n# Jane Roe\n\nWrites to john.doe@example.com.\n' > "$LS/people/jane-roe.md"
+printf -- '---\ntrust: peer\nconfidential: true\n---\n# Kim Poe\n\n## How to write\n\nsecret manner\n' > "$LS/people/kim-poe.md"
+printf -- '---\ntrust: peer\n---\n# Lee Moe\n' > "$LS/people/lee-moe.md"
+letter_to_() { printf -- '---\nto: %s\nsent: 2026-01-01\n---\ntext\n' "$2" > "$LS/t/comms/$1.md"; }
+letter_to_ 2025-12-20-jane-out '[jane-roe]'
+letter_to_ 2025-12-28-jane-out 'jane.roe@example.com   # her work box'
+letter_to_ 2025-11-02-jane-out '[JR@Example.org]'
+letter_to_ 2025-10-02-jane-out 'jane-roe'
+letter_to_ 2025-12-29-both-out '[jane-roe, john-doe]'
+letter_to_ 2025-12-30-lee-out 'lee-moe'
+letter_to_ 2025-12-30-kim-out 'kim-poe'
+long="$(printf 'x%.0s' $(seq 1 700))"
+cat > "$LS/docs/llm/letter-cuts.md" <<LOG
+# Log
+
+## Returned whole
+
+- 20.12 · [[../../t/comms/2025-12-20-jane-out|to Jane, the plan]] · EDIT-DEC20 $long
+- 20.12 · ibid. · EDIT-IBID
+- 02.10 · [[t/comms/2025-10-02-jane-out|to Jane]] · EDIT-OLDEST
+- 02.11 · [letter](../../t/comms/2025-11-02-jane-out.md) · EDIT-NOV
+
+## Struck
+
+- 03.01 · [[../../t/comms/2025-12-28-jane-out|to Jane, the list]] · EDIT-JAN
+- 29.12 · [[../../t/comms/2025-12-29-both-out|to both]] · EDIT-BOTH
+- 29.12 · Jane Roe, no link · EDIT-NAMED
+- 29.12 · [[../../t/comms/2025-12-20-jane-out|a]] and [[../../t/comms/2025-12-30-lee-out|b]] · EDIT-TWO
+- 29.12 · [[../../t/comms/2025-12-31-gone-out|gone]] · EDIT-GONE
+- 29.12 · [[../../t/comms/2025-12-20-jane-out|a]] and [[../../t/comms/2025-12-31-gone-out|gone]] · EDIT-HALF
+- 30.12 · [[../../t/comms/2025-12-30-kim-out|to Kim]] · EDIT-KIM
+LOG
+LESSONS="${COMMS_LESSONS_BIN:-$P/scripts/comms-draft-lessons.sh}"
+# What the hook hands over at a Write of a new draft, as text. $1 — the value of
+# `to:`; $2 — the project; $3 — one more line of the frontmatter; $4 — the tool.
+born() {
+  python3 -c 'import json,sys
+to, root, more, tool = sys.argv[1:5]
+print(json.dumps({"tool_name": tool, "tool_input": {"file_path": root + "/t/comms/2026-01-05-x-out.md",
+  "content": "---\nchannel: email\n%s\nto: %s\n---\nhi\n" % (more, to)}}))' "$1" "${2:-$LS}" "${3:-draft: true}" "${4:-Write}" \
+    | env -u ECHELON_BIN -u ECHELON_HOME VDM_INTERCOM_ROOT="$STORE" "$LESSONS" 2>&1; rc=$?
+  [ "$rc" = 0 ] || echo "exit $rc"
+}
+born_text() { born "$@" | python3 -c 'import json,sys; raw = sys.stdin.read(); print(json.loads(raw)["hookSpecificOutput"]["additionalContext"] if raw.strip() else "")'; }
+OUT="$(born_text '[jane-roe]')"
+expect_says "RED: the latest edits of letters to her are shown" "$OUT" "EDIT-JAN"
+expect_says "…counted, and the log named" "$OUT" "the latest edits, 3 of 4 in docs/llm/letter-cuts.md"
+expect_says "…a link is read as its words" "$OUT" "to Jane, the list · EDIT-JAN"
+expect_says "RED: a cut line says it is cut" "$OUT" "[cut: "
+expect_says "…no section in the card: lift the lesson there" "$OUT" "lift the lesson that will hold next time into people/jane-roe.md"
+order="$(printf '%s\n' "$OUT" | grep -oE 'EDIT-[[:alnum:]]+' | tr '\n' ' ')"
+[ "$order" = "EDIT-JAN EDIT-DEC20 EDIT-NOV " ] \
+  && ok "RED: by date across sections and the new year; no ibid., bare name, two letters, two recipients, deleted letter" \
+  || bad "RED: by date across sections and the new year; no ibid., bare name, two letters, two recipients, deleted letter" "$order"
+OUT="$(born_text 'jane.roe@example.com')"
+expect_says "RED: a recipient written as an address is the same person" "$OUT" "Lessons for \`jane-roe\`"
+OUT="$(born_text 'john-doe')"
+expect_says "RED: the card's section is shown" "$OUT" "warm, no orders"
+case "$OUT" in *"private remark"*|*EDIT-*) bad "…and nothing past it, nobody else's line" "$OUT" ;; *) ok "…and nothing past it, nobody else's line" ;; esac
+expect_says "…a heading inside a fence does not end it" "$OUT" "## not a heading"
+OUT="$(born_text 'john.doe@example.com')"
+case "$OUT" in "") ok "an address in someone else's prose names nobody" ;; *) bad "an address in someone else's prose names nobody" "$OUT" ;; esac
+OUT="$(born_text 'kim-poe')"
+expect_says "RED: a confidential card is named" "$OUT" "is confidential, not printed here"
+case "$OUT" in *"secret manner"*|*EDIT-KIM*) bad "…its text and the edits are not printed" "$OUT" ;; *) ok "…its text and the edits are not printed" ;; esac
+OUT="$(born_text 'nobody-here')"
+case "$OUT" in "") ok "nothing known — silence" ;; *) bad "nothing known — silence" "$OUT" ;; esac
+# A hand reads the HQ's card, and its own log only.
+printf -- '---\ntrust: peer\n---\n# Pat\n\n## How to write (short)\n\nHQ-LESSON\n' > "$HQ/crew/pat.md"
+mkdir -p "$HAND/t/comms" "$HAND/docs/llm" "$HQ/t/comms" "$HQ/docs/llm"
+printf -- '---\nto: anna\n---\nx\n' | tee "$HAND/t/comms/2026-01-02-anna-out.md" > "$HQ/t/comms/2026-01-02-anna-out.md"
+printf -- '- 02.01 · [[t/comms/2026-01-02-anna-out|to Anna]] · HAND-EDIT\n' > "$HAND/docs/llm/letter-cuts.md"
+printf -- '- 02.01 · [[t/comms/2026-01-02-anna-out|to Anna]] · HQ-EDIT\n' > "$HQ/docs/llm/letter-cuts.md"
+hq_answer hq-proj
+OUT="$(born_text pat "$HAND")"; expect_says "RED: a hand sees the section of its HQ's card" "$OUT" "HQ-LESSON"
+OUT="$(born_text anna "$HAND")"
+expect_says "RED: …and the edits of its own log" "$OUT" "HAND-EDIT"
+case "$OUT" in *HQ-EDIT*) bad "…not of the HQ's" "$OUT" ;; *) ok "…not of the HQ's" ;; esac
+expect_says "…the card is the HQ's: brief it" "$OUT" "brief the HQ \`hq-proj\`"
+# A log of another name, one that leads out of the project, one that cannot be read.
+mkdir -p "$LS/.claude"; mv "$LS/docs/llm/letter-cuts.md" "$LS/docs/llm/cuts.md"
+OUT="$(born_text '[jane-roe]')"; case "$OUT" in *EDIT-*) bad "no log at the default path — silence" "$OUT" ;; *) ok "no log at the default path — silence" ;; esac
+printf '{"comms": {"letter-cuts": "docs/llm/cuts.md"}}\n' > "$LS/.claude/vdm-plugins.json"
+OUT="$(born_text '[jane-roe]')"; expect_says "RED: comms.letter-cuts names the log" "$OUT" "EDIT-JAN"
+cp "$LS/docs/llm/cuts.md" "$TMP/outside-cuts.md"
+printf '{"comms": {"letter-cuts": "../outside-cuts.md"}}\n' > "$LS/.claude/vdm-plugins.json"
+OUT="$(born_text '[jane-roe]')"; case "$OUT" in "") ok "a log outside the project is not read" ;; *) bad "a log outside the project is not read" "$OUT" ;; esac
+printf '{"comms": {"letter-cuts": "docs/llm/cuts.md"}}\n' > "$LS/.claude/vdm-plugins.json"
+printf '\377\376 broken' > "$LS/people/jane-roe.md"; chmod 000 "$LS/docs/llm/cuts.md"
+OUT="$(born '[jane-roe]')"; case "$OUT" in "") ok "a log that cannot be read: silence, exit 0" ;; *) bad "a log that cannot be read: silence, exit 0" "$OUT" ;; esac
+chmod 644 "$LS/docs/llm/cuts.md"
+# Only the birth of a draft: not an edit, not a letter already sent, not a rewrite.
+OUT="$(born john-doe "$LS" "draft: true" Edit)$(born john-doe "$LS" "sent: 2026-01-05")"
+printf 'x' > "$LS/t/comms/2026-01-05-x-out.md"; OUT="$OUT$(born john-doe)"; rm "$LS/t/comms/2026-01-05-x-out.md"
+case "$OUT" in "") ok "an edit, a sent letter, a rewrite: silence" ;; *) bad "an edit, a sent letter, a rewrite: silence" "$OUT" ;; esac
+# The scaffold prints it under the level.
+OUT="$(env -u ECHELON_BIN -u ECHELON_HOME VDM_INTERCOM_ROOT="$STORE" python3 "${COMMS_NEW_BIN:-$P/scripts/comms-new.py}" --project-root "$LS" --channel email --to john-doe --track t 2>&1)"; rc=$?
+expect_exit "the scaffold writes the draft ⇒ exit 0" 0 "$rc"
+expect_says "RED: …and prints the lessons under the recipient" "$OUT" "warm, no orders"
+
 echo "== a short reply in one call: comms-new writes the text too =="
 # The access layer, 2026-11-03, with the owner's word of 2026-10-29: a «Thanks,
 # received» took three steps — the scaffold, an edit by hand, the mail draft.

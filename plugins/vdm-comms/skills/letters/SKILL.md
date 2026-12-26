@@ -256,7 +256,8 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
   conversation because a letter stays on record. A direct question gets a true answer. In doubt whether something must be
   told, that is a question to the owner before the draft, not a reason for silence.
 - **Then read the profile and apply its patterns** — what they take, how they answer, what triggers them — to the actual
-  wording.
+  wording. Its `## How to write` (`## Как писать`) section and the owner's latest edits of letters to this person are
+  printed when the draft is born; an edit that will hold next time goes into that section.
 - **The form of address is the profile's `addressed_as:`**, printed with the level when the draft is born: the greeting
   and every mention of the person in the text use it. With no field, the form comes from how the person writes and signs —
   the thread you answer — never shortened from the name in the profile's title: a short form they did not use themselves
@@ -477,7 +478,9 @@ And around them:
   as background, not for the text, is not a point. Before showing the draft, go down their points and find both things of
   each in the text.
 - **Check against a list, not by taste**: the owner's strikes are the list. A project keeps its log of struck clauses
-  (`docs/llm/`); read it before sending, add a line after each new strike. The strikes are read off the letter's versions:
+  (`comms.letter-cuts`, by default `docs/llm/letter-cuts.md`); read it before sending, add a line after each new strike,
+  with a link to the letter: a new draft to the same person is shown the latest lines by that link, and a line with a
+  surname alone is not found. The strikes are read off the letter's versions:
   `comms-versions.py diff <letter>` shows each version under the owner's turn that led to it (`/vdm-comms:meetings` →
   *Every version of a letter is kept*).
 - **A letter the owner sent by hand is reconciled with what left**: the owner edits in the mail client too. Once the
@@ -600,6 +603,7 @@ on — not the first that comes to mind.
 |-----|--------|---------|
 | `register` | `volunteer` \| `executor` \| `peer` \| `arbiter` — how requests are made to this project's usual reader (§ 6) | not declared: the rules for every register apply, no profile |
 | `language` | the language of outgoing letters, e.g. `en`, `ru` | not declared: the recipient's language, decided per letter |
+| `letter-cuts` | the log of clauses the owner struck out of letters (§ 9), a path in the project | `docs/llm/letter-cuts.md` |
 
 A letter to a different kind of reader says so in its own frontmatter — `register: peer` in a project whose default is
 `volunteer` — and is judged by its own register. The scaffold writes the project's value into a new draft; change it there

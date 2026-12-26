@@ -18,6 +18,7 @@ files. One home for a tool three repositories had each copied and drifted.
 | letter reader | `scripts/comms-letter.py --json` | on request, for a tool that turns the file into what goes out: recipients (`to:` / `person:`, `cc:`, `bcc:` — slug, address from `people/`), subject (frontmatter or the line of the body), the text below the separator, the files of `📎`; `problems` and exit 1 where the letter says two things. The linter takes the same reading. Its keys are a contract held by the tests (v0.50.0) |
 | pending-item linter | `PostToolUse` hook + CLI | after a write into a `pending-paths` file — **new lines only** |
 | outgoing-draft guard | `PreToolUse` hook | on a write to `*/comms/*-out.md` — new file or edit: refuses one that makes the letter sent without `sent-proof:`, with an id the access layer finds neither among its sends nor in the project's mail and chats, or with a real send to nobody in the letter's `to:`, and hands a new draft the checklist of `/vdm-comms:letters` |
+| lessons of earlier letters | `PreToolUse` hook, and the scaffold | when a new `*/comms/*-out.md` is written: the `## How to write` section of each recipient's card and the owner's latest three edits of letters to them from this project's log (`comms.letter-cuts`), matched only through the letter a line links — one letter, one recipient. In doubt nothing is shown; a `confidential: true` card is only named. Never blocks |
 | sent-without-proof check | `PostToolUse` hook | after a Bash command that names `comms`, an `-out.md` or writes `sent:` — names every outgoing letter left sent without a `sent-proof:` that holds, by the same questions, that HEAD does not have sent |
 | letter versions | `PreToolUse` (Bash) and `PostToolUse` hook, inside the two above + CLI | before and after a write to `*/comms/*-out.md`, and before and after a Bash command that names one — keeps each new text of the letter, with the owner's turn that led to it, in `~/.claude/vdm/letter-versions/` (outside the repository); never blocks. Read with `comms-versions.py list\|diff <letter>` |
 | draft scaffold | `scripts/comms-new.py` | on request: a new `*/comms/*-out.md` with the header the project's `letter-form` asks of the channel, and what `people/` says about the recipient; with `--text` or `--body` (and `--goal`, `--cc`) a short reply is written whole in one call, the linter's verdict printed with it (v0.50.0); the header names the session that started the draft, `drafted-by: <project>/<session id>` (v0.52.0); `--in <letter>` files a letter from the intercom store as `*-in.md`, its body byte for byte (v0.48.0) |
@@ -85,6 +86,7 @@ is reported.
     "pending-sections": { "waiting": ["Waiting on"], "action": ["Our actions"] },
     "owners": ["research team", "legal", "John"],
     "people-dir": "people",
+    "letter-cuts": "docs/llm/letter-cuts.md",
     "pending-draft-days": 3,
     "pending-transcript-days": 0,
 

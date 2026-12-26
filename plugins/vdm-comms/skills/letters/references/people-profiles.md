@@ -1,7 +1,7 @@
 # People profiles
 
-`/vdm-comms:letters` § 5. Read it before writing or changing a profile in `people/`, when an absence is learned, when
-`trust`, `register` and `confidential` have to be told apart, and when it is not clear which HQ a hand belongs to.
+`/vdm-comms:letters` § 5. Read it before writing or changing a profile in `people/`, when an absence is learned, when a
+lesson from a letter has to outlive it, when `trust`, `register` and `confidential` have to be told apart, and when it is not clear which HQ a hand belongs to.
 
 The fields the skill reads from a profile's frontmatter, in `<people-dir>/<slug>.md` of the HQ; echelon reads `trust`,
 `mail_from` and `away` too. A profile with no frontmatter gets one; every other key stays as the HQ keeps it.
@@ -32,6 +32,14 @@ family matter — stays in the profile's prose, never in `kind`, and so does a d
 December»), with an open item to ask. A date that moved replaces the old one. An absence learned about someone who is not
 in this project's `people/` goes by letter to the HQ that has them, and that HQ writes `away`. The linter names an item in
 another form at the write.
+
+## `## How to write`: the lessons of the letters
+
+A section of the profile's body, `## How to write` or `## Как писать`: what the owner corrected in letters to this person
+and will want again. It is printed with every new draft to them, up to 1 200 characters, so it holds rules, not stories.
+Beside it come the owner's latest three edits from the project's own log of struck clauses (§ 9), found by the link to the
+letter: one letter, one recipient. A card with `confidential: true` is only named, neither is printed. A hand reads its
+HQ's card, and a lesson for it goes to the HQ by brief.
 
 ## `trust` is neither `register` nor `confidential`
 

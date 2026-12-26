@@ -377,6 +377,10 @@ def main(argv):
     print(comms_checklist.render(cfg))
     print("")
     print(comms_people.recipient_line(root, cfg, to))
+    import comms_lessons  # noqa: E402
+    lessons = comms_lessons.block(root, cfg, [to])
+    if lessons:
+        print(lessons)
     return verdict
 
 
