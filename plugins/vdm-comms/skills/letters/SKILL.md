@@ -365,6 +365,29 @@ is shown to anyone, and open the sections below when a line does not settle.
   goes through the HQ. **A new person in a hand's own ticket is a reason to brief
   the HQ** (`/vdm:intercom send <hq> <slug>`): who they are, where they turned
   up, what the ticket needs from them. The HQ adds the profile and its `trust`.
+- **To someone above the sender, not a line about their answer.** `trust: exec`,
+  or the head of the sender's own line: no "no reply needed", "reply by Friday",
+  "if you have a minute" («ответа не нужно», «можно не отвечать»). Whether and
+  when to answer is theirs to decide, and the line reads as an instruction sent
+  upwards. Here this outweighs what § 1 and § 4 say about naming when an answer
+  is owed. What stays: the request itself; the outside date it hangs on (§ 10),
+  as a fact of the matter — "the vendor closes applications on the 14th"; and our
+  own next step, as ours.
+- **A letter to a regulated company is a record its regulator may read** — a
+  broker, a bank, an insurer keeps its mail for that. Before the text, name what
+  we want from this very person, and ask what they are asked in their role; then
+  read the draft as their compliance would: what does each word make them
+  picture, and what must they do having read it? Into the letter go the questions
+  and facts that serve the goal, checked and exact; a guess, a side story, a word
+  that suggests a risk that is not there are cut. A subject not yet clear enough
+  to write may be talked through first — proposed to the owner above the text.
+  **This is about a clear goal and nothing superfluous, never about hiding.** What
+  the company, its control or its regulator has to be told — an incident, a real
+  risk, clients' data involved, whatever a law, a contract or their rules require
+  — is written, in full and on time: not left out, not softened, not moved into a
+  conversation because a letter stays on record. A direct question gets a true
+  answer. In doubt whether something must be told, that is a question to the
+  owner before the draft, not a reason for silence.
 - **Then read the profile and apply its patterns** — what they take, how they
   answer, what triggers them — to the actual wording.
 - **The form of address is the profile's `addressed_as:`**, printed with the

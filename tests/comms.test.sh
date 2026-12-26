@@ -351,6 +351,9 @@ expect_says "RED: …\"sent\" closes the wording" "$OUT" "closes the wording"
 expect_says "RED: …the limit of what was checked is not cut" "$OUT" "Not cut: the limit of what was checked"
 expect_says "RED: …nor a point the owner dictated" "$OUT" "every point the owner dictated for the text"
 expect_says "RED: …an address not meant to be opened is no bare link" "$OUT" "An address not meant to be opened"
+expect_says "RED: …no line to an exec about their answer" "$OUT" "not a line about their answer"
+expect_says "RED: …a letter to a regulated company is a record" "$OUT" "To a regulated company the letter is a record"
+expect_says "RED: …and that is no advice to hide what must be told" "$OUT" "nothing they must be told left out, softened or moved into a conversation"
 # Step 3 of the queue, 2026-12-21 (crystal meetings-parse-section): the check
 # before showing leaves a trace — what the claim rests on, a second reader.
 expect_says "RED: …what the claim the reader acts on rests on" "$OUT" "what we would see were it false"

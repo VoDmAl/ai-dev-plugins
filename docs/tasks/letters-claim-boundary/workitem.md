@@ -2,7 +2,7 @@
 title: "vdm-comms:letters — граница утверждения остаётся на вычитке; адрес не для открытия — не голой ссылкой"
 slug: letters-claim-boundary
 description: "Вычитка снимает срок и обещание, а границу измеренного оставляет; Origin и хост — не ссылкой"
-status: ready
+status: done
 session-type: prd-prep
 created: 2026-11-06
 last-updated: 2026-12-26
@@ -158,7 +158,7 @@ relates-to:
 ## Next actions
 
 - [x] Sidetrack #1: пункты владельца как требования — место в letters рядом с правилом 1 (§ 6 / § 8 п. 2 / § 9), одна формулировка на оба случая или две
-- [ ] Outcome штабу после выпуска: intercom reply owner-dictated-points-kept --done "<§ и версия vdm-comms>" --link <коммит> --ball "<штаб> — запись памяти указателем"
+- [x] (2026-12-26) Outcome штабу после выпуска: intercom reply owner-dictated-points-kept --done "<§ и версия vdm-comms>" --link <коммит> --ball "<штаб> — запись памяти указателем"
 
 - [x] Сверить со сводом echelon от 04.11 (тема 1, путь — в письме `hq-lessons-letters`): нет ли там
       того же пункта. Если есть — ставить один раз и назвать его в обоих итогах
@@ -170,7 +170,7 @@ relates-to:
       Значение Origin, хост, путь API — кодом или текстом, не голой ссылкой, там, где канал делает
       ссылки сам (Telegram, чаты)
 - [x] Версия vdm-comms (MINOR), marketplace, changelog
-- [ ] Outcome to `echelon`: `intercom reply letters-claim-boundary-is-substance --done "<что легло, §>"
+- [x] (2026-12-26) Outcome to `echelon`: `intercom reply letters-claim-boundary-is-substance --done "<что легло, §>"
       --ball "<кто — что ⏰ дата>"` — версия vdm-comms и раздел каждого правила, или почему не там
 
 ## References
