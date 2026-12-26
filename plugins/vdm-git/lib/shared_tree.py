@@ -81,12 +81,12 @@ def _whole(specs, base, tree):
     return False
 
 
-def _takes_all(sub, args, base, tree):
+def _takes_all(sub, args, base, tree, values):
     """What to call it when `git <sub> <args>` takes the whole tree, else None."""
     options = args[:args.index("--")] if "--" in args else args
     if sub == "stash":
         verb = args[0] if args and not args[0].startswith("-") else "push"
-        asks = verb in _STASH_PASSES or {"-h", "--help"} & set(options)
+        asks = verb in _STASH_PASSES or args[:1] in (["-h"], ["--help"])
         return None if asks else "git stash" if verb == "push" else f"git stash {verb}"
     if sub == "reset":  # git takes a unique beginning of a long option
         hard = any(len(a) > 3 and "--hard".startswith(a) for a in options)
@@ -94,13 +94,14 @@ def _takes_all(sub, args, base, tree):
     if sub not in ("checkout", "restore"):
         return None
     if sub == "restore":
-        short = "".join(a[1:] for a in options if re.match(r"-\w", a))
+        short = "".join(a[1:].partition("s")[0] for a in options if re.match(r"-\w", a))  # -s<tree>
         index = "S" in short or any(len(a) > 3 and "--staged".startswith(a) for a in options)
         files = "W" in short or any(len(a) > 2 and "--worktree".startswith(a) for a in options)
         if index and not files:
             return None
     specs = args[len(options) + 1:] or [a for a in options if not a.startswith("-")]
-    specs = [s for s in (_expand(s, {}) for s in specs) if s]
+    # One only the shell can tell is taken for a file by name, as most are.
+    specs = [s for s in (_expand(s, values) for s in specs) if s]
     return f"git {sub} of the whole tree" if _whole(specs, base, tree) else None
 
 
@@ -120,10 +121,9 @@ def discards(command, cwd, depth=0, values=None):
     for (argv, fed), scope in zip(commands, scopes):
         here = next(dirs[s] for s in reversed(scope) if s in dirs)
         k = command_word(argv)[0]
-        for word in argv[:k]:
-            name, eq, value = word.partition("=")
-            if eq:
-                values[name] = value
+        given = dict(w.split("=", 1) for w in argv[:k] if "=" in w)
+        if k is None:  # before a command they are that command's alone
+            values.update(given)
         name = None if k is None else os.path.basename(argv[k])
         if name in ("cd", "pushd", "popd"):
             to = [a for a in argv[k + 1:] if a == "-" or not a.startswith("-")]
@@ -131,7 +131,7 @@ def discards(command, cwd, depth=0, values=None):
         elif name in ("export", "local", "declare", "typeset", "readonly"):
             values.update(w.split("=", 1) for w in argv[k + 1:] if "=" in w)
         elif name == "git":
-            found += _git(argv[k + 1:], here, cwd, values)
+            found += _git(argv[k + 1:], here, cwd, values, given.get("GIT_WORK_TREE"))
         for script, where in inner_scripts(argv, fed):
             if not where:
                 found += [(what, tree, sure and here is not None) for what, tree, sure in
@@ -139,9 +139,9 @@ def discards(command, cwd, depth=0, values=None):
     return found
 
 
-def _git(args, here, cwd, values):
-    """discards() for the words after one `git`."""
-    i, tree = 0, values.get("GIT_WORK_TREE")
+def _git(args, here, cwd, values, tree):
+    """discards() for the words after one `git`; `tree` is its GIT_WORK_TREE."""
+    i, tree = 0, tree or values.get("GIT_WORK_TREE")
     while i < len(args) and args[i].startswith("-"):
         option, eq, value = args[i].partition("=")
         if not eq and option in _GIT_VALUED:
@@ -157,7 +157,7 @@ def _git(args, here, cwd, values):
     if tree:
         here = _goto(here, tree, values)
     root = tree_of(here or cwd)
-    what = root and _takes_all(args[i], args[i + 1:], here or root, root)
+    what = root and _takes_all(args[i], args[i + 1:], here or root, root, values)
     return [(what, root, here is not None)] if what else []
 
 
@@ -175,7 +175,10 @@ def neighbours(tree, own):
             with open(path, encoding="utf-8") as f:
                 s = json.load(f)
             pid = int(s["pid"])
-            if s["sessionId"] == own or pid <= 0 or tree_of(s["cwd"]) != tree:
+            if s["sessionId"] == own or pid <= 0:
+                continue
+            theirs = tree_of(s["cwd"])
+            if not theirs or not os.path.samefile(theirs, tree):  # one tree, two spellings
                 continue
             if not stat.S_ISSOCK(os.stat(s["messagingSocketPath"]).st_mode):
                 continue

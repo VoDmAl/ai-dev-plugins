@@ -426,6 +426,15 @@ TREE_CASES = [
     (True,  "a directory in it that is not there", "cd {r}/nowhere; git stash"),
     (False, "a clone the call itself makes",  "git clone -q {o} {t}/new && cd {t}/new && git reset --hard HEAD~1"),
     (False, "…in a subshell, by a relative path", "cd {t}; cp -R other copy; (cd copy && git checkout -- .)"),
+    # From the security review of the push of 2.45.0, and a rereading after it.
+    (True,  "an assignment before a command is that command's alone", "D={r}; D={o} true; git -C \"$D\" stash"),
+    (True,  "GIT_WORK_TREE before another command", "GIT_WORK_TREE={o} true; git reset --hard"),
+    (True,  "GIT_WORK_TREE before this one",  "cd {o}; GIT_WORK_TREE={r} git reset --hard"),
+    (True,  "the whole tree in a variable",   "P=.; git checkout -- \"$P\""),
+    (False, "a path nobody can tell is a path by name", "git checkout -- \"$SOMEWHERE\""),
+    (True,  "--help as a message",            "git stash push -m --help"),
+    (True,  "restore -s glued to a name with an S", "git restore -sSTABLE ."),
+    (False, "restore -S beside -s",           "git restore -S -sHEAD ."),
     (False, "-C another repository",          "git -C {o} stash"),
     (False, "cd to another repository",       "cd {o} && git stash"),
     (False, "cd to it in a subshell",         "(cd {o} && git stash)"),
@@ -525,6 +534,8 @@ def tree_checks():
         s.alone()
         s.put("them", s.at["r"] + "/sub")
         yield check(True, "a neighbour in a subdirectory", "git stash")
+        if os.path.exists(s.at["r"].replace("tree", "TREE")):  # a filesystem that does not tell case apart
+            yield check(True, "the tree spelled in another case", "git -C " + s.at["r"].replace("tree", "TREE") + " stash")
         s.alone()
         for desc, how in (("with a dead pid", {"pid": s.dead}), ("with no socket", {"sock": s.top + "/none"}),
                           ("in a worktree", {"cwd": s.at["w"]}), ("in a nested repository", {"cwd": s.at["n"]}),
