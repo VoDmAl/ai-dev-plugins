@@ -86,6 +86,7 @@ printf '%s\n' "\$3" >> '$STUB_LOG'
 case "\$3" in
   '<real@mail.example.com>') echo "2026-10-13T10:00:00-04:00 mail_send Re: plan"; exit 0 ;;
   '<invented@mail.example.com>') echo "no send <invented@mail.example.com> from fx in the journal"; exit 1 ;;
+  '<newer@mail.example.com>') echo "в журнале echelon нет отправки <newer@mail.example.com> от fx. Почта, снимок на 2026-11-04T17:38:50-05:00, окно 60 дн.: письма с этим Message-ID нет — новее сбора или старше окна здесь не видно"; exit 1 ;;
   '<garbled@mail.example.com>') echo "Traceback: boom" >&2; exit 5 ;;
   '<hand@mail.example.com>') printf 'отправлено руками, в Отправленных me@example.com: 2026-11-02 Re: plan\nto: john.doe@example.com, ann.lee@example.com\n'; exit 0 ;;
   '<replied@mail.example.com>') printf 'самого письма в снимке нет, на него ответили: 2026-11-02 ann.lee@example.com\nto: ann.lee@example.com\n'; exit 0 ;;
@@ -552,6 +553,19 @@ printf -- '---\nsent: 2026-10-13\nsent-proof: <invented@mail.example.com>\n---\n
 OUT=$(bash_payload "$FLIP" "$SX" | bash "$SENTCHECK" 2>&1); rc=$?
 expect_exit "RED: after a command, an id the journal does not have ⇒ exit 2" 2 "$rc"
 expect_says "…named, with the journal's line" "$OUT" "the access layer does not confirm: no send <invented@mail.example.com>"
+expect_says "RED: …with the ways of an unconfirmed id" "$OUT" "/echelon:pull mail"
+expect_exit "RED: …and \`owner\` offered once there, too" 1 "$(printf '%s\n' "$OUT" | grep -c 'sent-proof: owner')"
+printf -- '---\nsent: 2026-10-13\n---\n\nтекст\n' > "$SX/t/comms/2026-10-13-bare-out.md"
+OUT=$(bash_payload "$FLIP" "$SX" | bash "$SENTCHECK" 2>&1); rc=$?
+expect_exit "RED: beside a letter with no proof at all ⇒ exit 2" 2 "$rc"
+expect_says "…that one gets the general list" "$OUT" "A letter becomes \"sent\" by what shows it left"
+expect_says "RED: …and the unconfirmed one its own" "$OUT" "/echelon:pull mail"
+rm -f "$SX/$SL"
+OUT=$(bash_payload "$FLIP" "$SX" | bash "$SENTCHECK" 2>&1); rc=$?
+expect_exit "control: only the letter with no proof ⇒ exit 2" 2 "$rc"
+expect_not_says "…and nothing about a collection" "$OUT" "/echelon:pull mail"
+rm -f "$SX/t/comms/2026-10-13-bare-out.md"
+printf -- '---\nsent: 2026-10-13\nsent-proof: <invented@mail.example.com>\n---\n\nтекст\n' > "$SX/$SL"
 : > "$STUB_LOG"
 touch -t 202610010000 "$SX/$SL"
 OUT=$(bash_payload "ls t/comms" "$SX" | bash "$SENTCHECK" 2>&1); rc=$?
@@ -662,10 +676,28 @@ printf -- '---\ndraft: true\n---\n\nтекст письма\n' > "$R"
 OUT=$(edit_payload Edit "$R" "draft: true" $'sent: 2026-11-04\nsent-proof: <invented@mail.example.com>' | bash "$GUARD" 2>&1); rc=$?
 expect_exit "RED: an id nobody has ⇒ exit 2" 2 "$rc"
 expect_says "RED: the access layer's line, first" "$OUT" "no send <invented@mail.example.com> from fx"
-expect_says "RED: a letter the owner sent gives its own id" "$OUT" "the owner sent it by hand"
+expect_says "RED: a letter the owner sent gives its own id" "$OUT" "when the owner sent it by hand, its Message-ID"
 expect_says "RED: what is newer than the collection" "$OUT" "next collection"
 expect_says "RED: what stays the owner's word" "$OUT" "older than the window"
 expect_not_says "RED: no minute to wait" "$OUT" "in a minute"
+
+# A real letter that left after the last collection is refused like an invented
+# id, and twice that was answered with `owner` nobody had said (crystal
+# `comms-sent-proof-snapshot-lag`). The refusal opens with the collection and the
+# command that runs it, and `owner` stands only where nothing else can answer.
+way_with() { printf '%s\n' "$OUT" | awk -v w="$1" '/^  - /{if (hit) exit; item=""} {item=item $0 "\n"} index($0,w){hit=1} END{if (hit) printf "%s", item}'; }
+OUT=$(edit_payload Edit "$R" "draft: true" $'sent: 2026-11-04\nsent-proof: <newer@mail.example.com>' | bash "$GUARD" 2>&1); rc=$?
+expect_exit "RED: newer than the collection: refused still, exit 2" 2 "$rc"
+expect_says "…the moment of the collection is in the line" "$OUT" "2026-11-04T17:38:50"
+expect_says "RED: …the command that runs it now" "$OUT" "/echelon:pull mail"
+NEWER=$(way_with "It left after that moment")
+expect_says "RED: …this case ends in the same write, made again" "$NEWER" "write the same two"
+expect_not_says "RED: …and does not offer the owner's word" "$NEWER" "sent-proof: owner"
+expect_says "RED: …it says so: seen in Sent is not the owner's word" "$NEWER" "That you saw it in Sent yourself does not"
+OWNERS=$(printf '%s\n' "$OUT" | grep -c 'sent-proof: owner')
+expect_exit "RED: …\`owner\` is offered once in the whole refusal" 1 "$OWNERS"
+expect_says "RED: …for what will never show, and once the owner has said it" "$(way_with 'sent-proof: owner')" "only once the owner has said"
+expect_says "…the way for what will never show is the one that names it" "$(way_with 'sent-proof: owner')" "never show"
 
 # After a shell command: the same two questions.
 SR="t/comms/2026-11-04-recipients-out.md"

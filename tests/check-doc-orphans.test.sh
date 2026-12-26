@@ -107,6 +107,43 @@ out="$(bash "$AUDIT" --project-root "$N" 2>&1)"; rc=$?
 exits "…in the whole set too ⇒ exit 1" 1 "$rc"
 says "…named" "$out" "docs/llm/x-prep.md"
 
+echo "== an Obsidian wikilink is a path too, without its .md =="
+# In a repository opened in Obsidian the usual link leaves the extension
+# out. Field case (2026-11-23): CLAUDE.md linked the document that way, and every
+# edit of it was blocked as an orphan. A bare path without brackets stays a
+# passing mention. Crystal `orphan-guard-wikilinks`, DL #2, #3.
+W="$TMP/vault"
+mkdir -p "$W/docs/llm" "$W/docs/features" "$W/docs/model" "$W/src"
+git -C "$W" init -q
+printf '# X\n[[docs/llm/x]] is this file: a link to itself is no hook.\n' > "$W/docs/llm/x.md"
+# linked <place> <text> — the text, in that one place only; → $rc, $out
+linked() {
+  rm -f "$W/CLAUDE.md" "$W/src/a.sh" "$W/docs/features/f.md" "$W/docs/llm/sib.md" "$W/docs/model/whole.md"
+  case "$1" in
+    CLAUDE.md)  printf 'Rule 4: %s\n' "$2" > "$W/CLAUDE.md" ;;
+    source)     printf '# see %s\n' "$2" > "$W/src/a.sh" ;;
+    features)   printf 'See %s\n' "$2" > "$W/docs/features/f.md" ;;
+    sibling)    printf 'See %s\n' "$2" > "$W/docs/llm/sib.md" ;;
+    synthesis)  printf -- '---\ntype: model\nquestion: "q"\ncovers:\n  - src/\nobserved: 2026-10-22\n---\nSee %s\n' "$2" > "$W/docs/model/whole.md" ;;
+  esac
+  out="$(bash "$AUDIT" --project-root "$W" --quiet --file docs/llm/x.md 2>&1)"; rc=$?
+}
+for place in CLAUDE.md source features sibling synthesis; do
+  for link in '[[docs/llm/x]]' '[[docs/llm/x|the case]]' '[[docs/llm/x#section]]' '[[docs/llm/x\|the case]]'; do
+    linked "$place" "$link"
+    exits "RED: $place: $link ⇒ exit 0" 0 "$rc"
+  done
+  linked "$place" '[[docs/llm/x.md|the case]]'
+  exits "control: $place: with .md, as before ⇒ exit 0" 0 "$rc"
+  for link in 'docs/llm/x' 'docs/llm/x|a table cell' 'docs/llm/x#section' '[[docs/llm/x-old]]' '[[docs/llm/x-old|x]]' '[[other/docs/llm/x]]'; do
+    linked "$place" "$link"
+    exits "control: $place: $link is no hook ⇒ exit 1" 1 "$rc"
+    says "…said as an orphan" "$out" "docs/llm/x.md has no discovery hook"
+  done
+done
+linked nowhere ''
+exits "control: linked only from itself ⇒ exit 1" 1 "$rc"
+
 echo "== the hook =="
 hook() {
   printf '{"tool_name":"Write","tool_input":{"file_path":"%s","content":"x"},"cwd":"%s"}' "$1" "$P" |

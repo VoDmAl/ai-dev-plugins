@@ -243,11 +243,21 @@ done < <(build_include_args)
 
 find_hooks() {
   local target="$1"
-  local needle="$target"
   local labels=()
 
+  # What a reference to the target looks like: its path — or an Obsidian
+  # wikilink to it, where the usual form leaves `.md` out (field case
+  # 2026-11-23: CLAUDE.md linked a document that way and every edit of it was
+  # blocked as an orphan). The brackets are required: a bare path without the
+  # extension is a passing mention, and `docs/llm/x` is also the start of
+  # `docs/llm/x-old.md`. `\|` is the same alias inside a Markdown table. All of
+  # them go into the one grep of each category, so a form costs no process.
+  # Crystal orphan-guard-wikilinks, DL #2, #3.
+  local stem="${target%.md}"
+  local refs=(-e "$target" -e "[[${stem}]]" -e "[[${stem}|" -e "[[${stem}\\|" -e "[[${stem}#")
+
   # 1. CLAUDE.md (auto-loaded by every session).
-  if [ -f CLAUDE.md ] && grep -Fq -- "$needle" CLAUDE.md 2>/dev/null; then
+  if [ -f CLAUDE.md ] && grep -Fq "${refs[@]}" -- CLAUDE.md 2>/dev/null; then
     labels+=("CLAUDE.md")
   fi
 
@@ -275,14 +285,14 @@ find_hooks() {
     --exclude-dir=docs \
     --exclude=PROJECT_CHANGELOG.md \
     --exclude=CLAUDE.md \
-    -e "$needle" \
+    "${refs[@]}" \
     -- . 2>/dev/null | sed 's|^\./||' | sort -u || true)
   [ -n "$source_hits" ] && labels+=("source-code")
 
   # 3. docs/features/ references.
   if [ -d docs/features ]; then
     local features_hits
-    features_hits=$(grep -rlF -- "$needle" docs/features 2>/dev/null \
+    features_hits=$(grep -rlF "${refs[@]}" -- docs/features 2>/dev/null \
       | sed 's|^\./||' | sort -u || true)
     [ -n "$features_hits" ] && labels+=("docs/features")
   fi
@@ -290,7 +300,7 @@ find_hooks() {
   # 4. Sibling docs/llm/ references (excluding the file itself).
   if [ -d docs/llm ]; then
     local sibling_hits
-    sibling_hits=$(grep -rlF -- "$needle" docs/llm 2>/dev/null \
+    sibling_hits=$(grep -rlF "${refs[@]}" -- docs/llm 2>/dev/null \
       | sed 's|^\./||' | grep -vF "$target" | sort -u || true)
     [ -n "$sibling_hits" ] && labels+=("sibling docs/llm")
   fi
@@ -305,7 +315,7 @@ find_hooks() {
   while IFS= read -r d; do
     [ -n "$d" ] || continue
     [ "$d" = "$target" ] && continue
-    if grep -Fq -- "$needle" "$d" 2>/dev/null; then
+    if grep -Fq "${refs[@]}" -- "$d" 2>/dev/null; then
       labels+=("synthesis doc")
       break
     fi

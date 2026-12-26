@@ -728,6 +728,8 @@ And around them:
   once the owner said in this conversation that they sent it themselves, or
   scheduled it in the mail client — the only way for a letter older than the
   access layer's window or a direct message outside the project's chats.
+  An id refused because the letter left after the last collection waits for the
+  next one and is written again; it does not turn into `owner`.
   The date is the day of the send or of the owner's word. Neither in hand — it is
   still a draft. Write the two lines together, in one write: a guard refuses a
   Write or an Edit that makes a letter sent without the field, with an id the

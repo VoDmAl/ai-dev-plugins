@@ -2,10 +2,10 @@
 title: "Orphan gate: Obsidian wikilink without .md counts as a discovery hook"
 slug: orphan-guard-wikilinks
 description: "find_hooks accepts [[path]], [[path|…]], [[path#…]] — not only the path with .md"
-status: ready
+status: in-progress
 session-type: short-bug
 created: 2026-11-23
-last-updated: 2026-11-23
+last-updated: 2026-12-25
 ---
 
 # Orphan gate: Obsidian wikilink without .md counts as a discovery hook
@@ -30,6 +30,9 @@ mention of the path without the extension still does not. Red test: a document r
 `CLAUDE.md` only by `[[docs/llm/x|alias]]` passes.
 
 ## Текущая модель
+
+**Done 2026-12-25 (vdm 2.112.3):** the three bracketed forms, and the alias as a table writes it, count in all five places; a bare path without
+`.md` still does not (DL #2, #3). Both sidetracks are closed: no field case. Below — how it looked before.
 
 - Defect reproduced locally (DL #1): scratch repo, `CLAUDE.md` = `Rule 4: [[docs/llm/x|разбор]]`
   → `check-doc-orphans.sh --file docs/llm/x.md` exits 1 «orphan»; control with
@@ -81,6 +84,17 @@ link for a case nobody has reported.
 **Implication:** the test needs a control — a bare `docs/llm/x` mention without brackets stays an
 orphan — or the fix could quietly become (b).
 
+### #3 / 2026-12-25 / A fourth pattern: the alias inside a Markdown table
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** counted 2026-12-25 over `CLAUDE.md`, `docs/llm/` and `docs/features/` of the 53 projects on this machine that have a `CLAUDE.md`: links to
+`docs/llm/` or `docs/model/` without `.md` — 26 with `#`, 21 plain, 5 with an alias, 2 with the alias's pipe escaped, `\|`. The regex reads this one path
+shape; other folders were not counted.
+**Context:** DL #2 named three forms; a table needs its pipe escaped.
+**Why:** it is the same link, written where the other form breaks the table, and it costs one more pattern in the same grep.
+**Implication:** four patterns, each held by a mutant; the controls add a bare `docs/llm/x|…` and `docs/llm/x#…`, without which the opening bracket was held by no test.
+
 ## Sidetracks
 
 ### #1. Shortest-path wikilink `[[x]]` without the directory
@@ -90,7 +104,7 @@ orphan — or the fix could quietly become (b).
 The brief does not ask for it, and accepting it needs a uniqueness check (two `x.md` → no hook).
 Decide only if a field case shows it.
 
-**Status:** open
+**Status:** closed 2026-12-25 — not needed: no field case since 2026-11-23
 
 ### #2. Vault root that is not the git toplevel
 
@@ -100,22 +114,22 @@ repo where the vault is a subdirectory, `[[docs/llm/x]]` would be `[[<sub>/docs/
 repo's point of view, or the reverse. The sender's vault is its repo root (assumed from the brief,
 not checked). Leave until a field case.
 
-**Status:** open
+**Status:** closed 2026-12-25 — not needed: no field case since 2026-11-23
 
 ## Next actions
 
-- [ ] Red section in `tests/check-doc-orphans.test.sh`: `CLAUDE.md` with only `[[docs/llm/x|alias]]`
+- [x] Red section in `tests/check-doc-orphans.test.sh`: `CLAUDE.md` with only `[[docs/llm/x|alias]]`
       → ✓; same for `[[docs/llm/x]]` and `[[docs/llm/x#section]]`, and for one of the other four
       places (a sibling `docs/llm/` doc); control — a bare `docs/llm/x` without brackets stays
       orphan. Grep the suite for `commit` before running it.
-- [ ] Implement in `find_hooks()` per Текущая модель: three extra `-e` patterns in the existing
+- [x] Implement in `find_hooks()` per Текущая модель: three extra `-e` patterns in the existing
       grep calls of all five places, no new process.
-- [ ] Mutant check: drop the new patterns in a copy of the plugin dir, see the new section go red
+- [x] Mutant check: drop the new patterns in a copy of the plugin dir, see the new section go red
       on its message, with an unmutated control.
-- [ ] vdm PATCH bump (`plugin.json` + `marketplace.json`) and a `PROJECT_CHANGELOG.md` entry.
-- [ ] Sidetrack #1: accept the shortest-path `[[x]]` with a uniqueness check, or close the card
+- [x] vdm PATCH bump (`plugin.json` + `marketplace.json`) and a `PROJECT_CHANGELOG.md` entry.
+- [x] Sidetrack #1: accept the shortest-path `[[x]]` with a uniqueness check, or close the card
       as not needed — decided when the main fix lands
-- [ ] Sidetrack #2: vault root below the git toplevel — handle, or close the card as not needed —
+- [x] Sidetrack #2: vault root below the git toplevel — handle, or close the card as not needed —
       decided when the main fix lands
 - [ ] Outcome to the program agent: `intercom reply orphan-guard-wikilinks --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"` — when: the fix is committed in a vdm release
 

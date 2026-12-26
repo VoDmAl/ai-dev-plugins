@@ -104,16 +104,31 @@ HOWTO = """\
                  — the owner said, in this conversation, that they sent this letter themselves
 """
 
+# What the access layer does not have is one of three things, and only one of
+# them is the owner's word. A real letter newer than the last collection reads
+# exactly like an invented id, and while the refusal listed `owner` beside "it
+# shows after the next collection", agents took `owner` without the owner having
+# said anything (two projects, November 2026). So the collection comes first,
+# with the command that runs it, and `owner` only where nothing else can ever
+# answer. Crystal `comms-sent-proof-snapshot-lag`, DL #2.
+UNCONFIRMED_WAYS = """\
+  Compare the moment of the collection in that line with when the letter left:
+  - It left after that moment → the id may be right, the collection has not seen the letter yet.
+    Wait for the next collection, or run it now (mail through echelon: `/echelon:pull mail`), then write the same two
+    lines again. Until then the letter is `draft: true`, with no `sent:`. That you saw it in Sent yourself does not
+    make the proof `owner`.
+  - It left before → the id is invented, another letter's or another project's. Put this letter's own:
+    `sent-proof: <id from the sending tool's answer>`, or, when the owner sent it by hand, its Message-ID from Sent or
+    the chat message's id or `t.me/c/…` link.
+  - It is older than the window the line names, or a direct message outside the project's chats → it will never show
+    there. `sent-proof: owner`, and only once the owner has said, in this conversation, that they sent it themselves.
+"""
+
 NOT_CONFIRMED = (
     "🚫 comms-draft-guard: the access layer does not confirm the proof in `sent-proof:`:\n"
     "    %s\n\n"
-    "  An id it finds for this project neither among its sends nor in the project's mail and chats is invented or\n"
-    "  another project's, or newer than what it has collected.\n"
-    + HOWTO
-    + "\n  Sent a moment ago: it shows after the next collection — write again then.\n"
-    "  A letter older than the window its line names, or a direct message outside the project's chats: it will never\n"
-    "  show there, and `sent-proof: owner` is the way.\n"
-    "  Neither in hand → the letter is still a draft: `draft: true`, and no `sent:`.\n"
+    + UNCONFIRMED_WAYS
+    + "\n  None of these → the letter is still a draft: `draft: true`, and no `sent:`.\n"
 )
 
 OTHER_RECIPIENTS = (
@@ -135,8 +150,8 @@ AFTER_BASH = (
     "🚫 comms-sent-check: an outgoing letter is marked sent (`sent:`) without a proof that holds, and HEAD does not have it sent:\n"
     "%s\n\n"
     "  The command has already run: the files are on disk as it left them.\n"
-    + HOWTO
-    + "\n  Neither in hand → put it back: `draft: true`, and no `sent:`.\n"
+    "%s\n"
+    "  No proof that holds yet → put it back: `draft: true`, and no `sent:`.\n"
     "  A letter this session did not mark sent: tell the owner, and leave the file to them.\n"
 )
 
@@ -161,6 +176,10 @@ RECONCILE = (
     "had, each after the owner's turn that preceded it: the last step is what the owner changed in the "
     "mail client, the steps before it what they asked for in the conversation — lines for the same journal."
 )
+
+
+# How an unconfirmed id is named after a shell command.
+UNCONFIRMED = "the access layer does not confirm"
 
 
 def _context(event, text):
@@ -537,7 +556,7 @@ def unproven_since_head(cwd, hand=None, changed=None):
             continue
         refusal, by_hand = proof_verdict(path, keys, text)
         if refusal is not None:
-            said = ("the access layer does not confirm" if refusal[0] is NOT_CONFIRMED else "went to someone else")
+            said = (UNCONFIRMED if refusal[0] is NOT_CONFIRMED else "went to someone else")
             found.append((rel, where + ", `sent-proof:` " + said + ": " + refusal[1]))
         elif by_hand and hand is not None:
             hand.append(rel)
@@ -575,7 +594,11 @@ def bash_verdict(payload):
     lines = ["    %s — %s" % item for item in found[:SHOWN]]
     if len(found) > SHOWN:
         lines.append("    … and %d more" % (len(found) - SHOWN))
-    sys.stderr.write(AFTER_BASH % "\n".join(lines))
+    # An id the access layer does not have gets the ways out of that case; the
+    # general list, `owner` in it, only when another letter needs it.
+    unconfirmed = [UNCONFIRMED in why for _, why in found]
+    ways = ("" if all(unconfirmed) else HOWTO) + (UNCONFIRMED_WAYS if any(unconfirmed) else "")
+    sys.stderr.write(AFTER_BASH % ("\n".join(lines), ways))
     if note:
         sys.stderr.write("\n" + note + "\n")
     return 2

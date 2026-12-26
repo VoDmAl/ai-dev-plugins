@@ -453,9 +453,12 @@ journal does not have, the access layer looks for in the project's mail and chat
 as of its last collection: a letter in Sent, a message of the owner's in a chat of
 the project, or, weaker, a reply to a letter it has no record of. Such an id gets
 the note a `sent-proof: owner` gets, since what left is the owner's text. Its line
-on a refusal says what it looked at and as of when. A letter sent moments ago shows
-after the next collection. A letter older than the snapshot's window, and a direct
-message outside the project's chats, never show: for those, `owner`.
+on a refusal says what it looked at and as of when. A letter that left after that
+moment is refused like an invented id: wait for the next collection or run it now
+(echelon: `/echelon:pull mail`), then write `sent:` and the same id again; until
+then the letter is a draft. Finding it in Sent yourself does not make the proof
+`owner`. A letter older than the snapshot's window, and a direct message outside
+the project's chats, never show: for those, `owner`, once the owner has said it.
 
 **A real id on the wrong letter is refused** (vdm-comms 0.42.0). With a 0 the access
 layer says who the send went to, on a second line, and that is compared with the
