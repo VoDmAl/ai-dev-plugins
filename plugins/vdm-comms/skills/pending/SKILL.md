@@ -56,6 +56,10 @@ can query them:
   counts, its last name being a file in that folder. The meeting's file is not
   opened. A knot does not make a line an item by itself: a section or `who::`
   does.
+  **When the knot is the other side's deadline, `due::` leaves reserve before
+  it**: count the chain back from the knot and give each link room for a miss.
+  The last regular occasion before the deadline is the reserve, never the plan.
+  A meeting where the line is only to be raised needs no reserve.
 - **Not in a table, not nested, not in a callout.** A cell is neither a
   checkbox nor a queryable field, and the summary reads only lines that start
   the line: an indented line or one inside `> ` is never an item.

@@ -1541,5 +1541,15 @@ quiet "closed by an earlier command: a later one that does not write the file"
 touch "$CB/$A"; readonly_bash "$CB"
 expect_says "…and one that does write it is told again, until it is answered or committed" "$OUT" "Petrov — the total"
 
+echo ""
+echo "== the other side's deadline leaves reserve before it =="
+# Crystal `pending-reserve-before-knot`: a collection was set for the last meeting
+# before somebody else's deadline, and one absent person made it late. The skill
+# told the two dates apart and did not say how far apart they stand.
+KNOT="$(awk '/^- \*\*`at::` \/ `plan::`/{p=1; print; next} /^- /{p=0} p' "$P/skills/pending/SKILL.md" | tr -s ' \n' '  ')"
+expect_says "RED: under the knot — \`due::\` leaves reserve before the other side's deadline" "$KNOT" "is the other side's deadline, \`due::\` leaves reserve before it"
+expect_says "RED: …the last regular occasion is the reserve" "$KNOT" "is the reserve, never the plan"
+expect_says "RED: …and a meeting that only raises the line is left alone" "$KNOT" "only to be raised needs no reserve"
+
 printf '\ncomms-pending: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
