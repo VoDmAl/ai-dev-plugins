@@ -279,7 +279,7 @@ expect_says "…and the pronoun check: who really acts" "$ctx" "the pronoun name
 # as an exit, and "courtesies" read as politeness rather than obliging extras.
 expect_says "…an exit is putting it off, not a signal that it is done" "$ctx" "let me know when convenient"
 expect_not_says "…a courtesy is an obliging extra, not a please or a thanks" "$ctx" "no courtesies"
-expect_says "…and the channel sets the body's form" "$ctx" "a greeting on its own line"
+expect_says "…and the channel sets the body's form" "$ctx" "the greeting or the name on its own line"
 # hq, 2026-09-30 (letters-connect-dont-relay): the owner's worker did one
 # half of a request, a third person waited on the other half, and the session
 # carried the news between them. Owner: connect them — a copy, a mention.
@@ -354,6 +354,15 @@ expect_says "RED: …an address not meant to be opened is no bare link" "$OUT" "
 expect_says "RED: …no line to an exec about their answer" "$OUT" "not a line about their answer"
 expect_says "RED: …a letter to a regulated company is a record" "$OUT" "To a regulated company the letter is a record"
 expect_says "RED: …and that is no advice to hide what must be told" "$OUT" "nothing they must be told left out, softened or moved into a conversation"
+# Step 44 of the queue, 2026-12-26 (crystals letters-recipient-tone,
+# letters-greeting-continuation): the owner struck deadlines and orders out of
+# letters to helpers and to their own people alike, and a "hi" to a person
+# already spoken to that day.
+expect_says "RED: …warm with those who report to the sender too" "$OUT" "those who report to the sender too"
+expect_says "RED: …a date only with what breaks without it" "$OUT" "only with what breaks without it"
+expect_says "RED: …the greeting goes by when the two last spoke" "$OUT" "by when the two last spoke"
+OUT_V=$(payload Write "$FX/gaps/alpha/comms/2026-09-21-y-out.md" $'---\ndraft: true\nregister: volunteer\n---\n\nHi.\n' | bash "$GUARD" 2>/dev/null)
+expect_says "RED: …and the volunteer line asks for no bare date" "$OUT_V" "a date only with what breaks without it, and then"
 # Step 3 of the queue, 2026-12-21 (crystal meetings-parse-section): the check
 # before showing leaves a trace — what the claim rests on, a second reader.
 expect_says "RED: …what the claim the reader acts on rests on" "$OUT" "what we would see were it false"

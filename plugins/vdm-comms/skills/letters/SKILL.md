@@ -134,8 +134,8 @@ is shown to anyone, and open the sections below when a line does not settle.
   thread already running: the channel of that thread. Ask only when all of these
   are silent.
 - Declare it as `channel:` in the draft the moment you create it.
-- **The channel sets the body's form too.** An email: a greeting on its own line,
-  a paragraph per thought — the fact, the request, the question, the close — and
+- **The channel sets the body's form too.** An email: the opening — a greeting
+  or the name alone, § 5 — on its own line, a paragraph per thought — the fact, the request, the question, the close — and
   thanks at the end where the register calls for it (§ 6). An email assembled as
   one block, like a chat message, is a defect of form even when every word is
   right. A messenger message may be one block.
@@ -334,7 +334,7 @@ is shown to anyone, and open the sections below when a line does not settle.
 - **Pre-empt the legitimate "it depends"**: name it, offer two cheap options,
   take away the fear of choosing wrong — in the same sentence.
 - **Offering to take something over, name three things**: what I do · what I need
-  from them and by when · what I take if they cannot make it.
+  from them, with a date only by § 6 · what I take if they cannot make it.
 - **Draft test**: would the reader do the right task from the title, one line of
   context and the "what is needed" part alone, without reading the rest?
 
@@ -396,10 +396,25 @@ is shown to anyone, and open the sections below when a line does not settle.
   signs — the thread you answer — never shortened from the name in the profile's
   title: a short form the person did not use themselves reads as familiarity they
   did not offer. A form agreed in the project's notes goes into the profile: in
-  notes, the draft never sees it. A reply also opens the way the person opened
-  the letter it answers: a bare name is answered with a bare name, not with
-  "Hi …" — field case (2026-10-18): the owner rewrote "Hi" out of a reply
-  before sending it from the mail client.
+  notes, the draft never sees it.
+- **The greeting goes by when the two last spoke, not by the message being
+  new.** Look it up before the first word — the thread, the chat through the
+  access layer, today's meetings and calls — and take the first line that fits:
+  1. **Both have already spoken today**, on any channel: no "hi", no "how are
+     you". The first sentence is the matter; a new subject is named in a few
+     words ("On tomorrow's meeting: …"). An email keeps the name alone on its
+     line.
+  2. **You answer their message**: open the way they opened it — a bare name is
+     answered with a bare name, not with "Hi …".
+  3. **The same thread, a day or two ago**: no greeting, the name at most.
+  4. **Anything else** — a first touch, a long gap, another thread: the greeting
+     the sender themselves uses with this person, taken from what they sent.
+
+  A contact you did not find is not a long gap, private chats are not all visible
+  from here: to someone the sender knows, the name alone, and a line above the
+  separator says the last contact was not seen. A "hi" to a person written to
+  that same morning gives the text away as a robot's (the owner, 2026-11-24);
+  warmth (§ 6) is not a reason to add one.
 - **From is the profile's when it has a pair.** A `mail_from` pair — this person's
   address, our sender for it — is the owner's word on the sender. Pass its
   `from` when the draft is made (echelon's `mail_draft` takes it as `from`). With
@@ -465,19 +480,32 @@ skill can tell a volunteer from a contractor. Four profiles:
 
 | `comms.register` | The reader | How the request is made |
 |---|---|---|
-| `volunteer` | helps because they want to; refusing costs them nothing | concrete and bounded: what, by when, what counts as done — and what we take off them if the date is tight. Asked, not assigned: "your experience would help here", never "this is your task" or "this is your field". A refusal means the ask was cut wrong |
-| `executor` | does the work in their own zone (a contractor, the team that owns the system) | direct, active verbs, no hedging about our own actions ("maybe", "if we manage"). State the need and the outcome; where and how is up to them — do not prescribe inside their zone, do not pre-fill their fields |
+| `volunteer` | helps because they want to; refusing costs them nothing | concrete and bounded: what, and what counts as done; a date only by the rule below, with what we take off them if it is tight. Asked, not assigned: "your experience would help here", never "this is your task" or "this is your field". A refusal means the ask was cut wrong |
+| `executor` | does the work in their own zone (a contractor, the team that owns the system) | direct, active verbs, no hedging about our own actions ("maybe", "if we manage"). State the need and the outcome; where and how is up to them — do not prescribe inside their zone, do not pre-fill their fields. Direct about the work, never an order to the person |
 | `peer` | an equal: another team, a partner | a request, not an order: no imperatives ("how can we get this?" rather than "send"), no assigned order of steps, no deadline for their answer, and no "up to you" formula. Urgency created by a third party is not backed with our deadline. A favour outside their queue gets a "please" and a closing "thanks" |
 | `arbiter` | decides between the sides, by a rule or a mandate — we report, they choose | positions without owners: "the first version", "originally", never "mine" and "theirs" — two authors' versions read as a quarrel, and the arbiter is called to pick a winner. Our neutrality in our own words, not handed back as "your decision": an explicit "you decide" raises the stakes and returns what they delegated. "No answer yet" only next to our own move — before writing that someone is silent, look for the next contact with them, on any subject |
 
-Two cases look like a conflict and are not: the date of **the work our event
-depends on** can be named to a volunteer; a **deadline for a peer's reply** is
-never set.
-
 For every register:
 
-- **No reproach for a past non-answer**: a repeat is neutral, a new request; the
-  count of repeats lives in the track's notes.
+- **Polite and warm with everyone, those who report to the sender included.** A
+  request carries "please", and whoever helps or has done something is thanked
+  for it. An imperative with "please" is a request; a bare one — «Напишите,
+  какое время у вас есть» — reads as an order, and the owner sent it as
+  «Напишите, пожалуйста, …» (2026-11-25). A peer's row is stricter and holds: no
+  imperative at all. The owner (2026-11-17), when the lesson was narrowed to
+  people outside their command: «если подчиняется мне тоже нужно быть nice and
+  pollite». Warmth is these words, not extra sentences: "happy to help" is still
+  cut (§ 8).
+- **A date for their answer or their work goes in only with what breaks without
+  it**, in the same sentence: "please send the list before the 14th — the vendor
+  closes applications that day"; an earlier day, with a margin, is the owner's to
+  name (§ 8). Nothing breaks — no date: the day we look
+  again is ours and lives in the waiting item (§ 12). Urgent with no such date is
+  "as soon as you can". Two readers get less: a peer, no deadline for the answer
+  even then, and someone above the sender, not a line about it (§ 5) — for both
+  the outside date stays as a fact.
+- **No reproach for a past non-answer or a date that has passed**: a repeat is
+  neutral, a new request; the count of repeats lives in the track's notes.
 - **Praise in public, the awkward in private.** Thanks and praise go where
   everyone sees them: the ticket, a letter to all, the meeting. What the
   executor did not answer, did not do or did otherwise, and delicate questions
@@ -486,10 +514,6 @@ For every register:
   repeat there, unanswered, is pressure in front of witnesses — the next step
   waits for an event (the ticket moved, the question still open), and it is
   personal.
-- **A request in the imperative carries "please".** A bare «Напишите, какое
-  время у вас есть» reads as an order; the owner sent it as «Напишите,
-  пожалуйста, …» (2026-11-25). This holds in every register; a peer's closing
-  "thanks" comes on top of it.
 - **Outside our zone — neutral redirection**: "not our area, X can help"; no "you
   are wrong", no offers of work. Silence outside our zone is an acceptable answer.
 - **Do not deny a characterisation of our motives or the other side's loss**
@@ -658,6 +682,7 @@ And around them:
     second lever and an invitation to redo it;
   - our own status ("wrote separately", "ticket created") in a "what from whom"
     list;
+  - a date for their answer that names nothing that breaks without it (§ 6);
   - **the last sentence, checked on its own**: what breaks if it goes? A closing
     line that reports the sender's status — «вопрос снимаю», «тему закрываю»,
     «вопрос закрыт», «на этом всё», «больше не беспокою» — goes. In a reply to a

@@ -37,7 +37,8 @@ Blockers — the text should not go with them:
 - **A question our own files answer.**
 - **The wrong addressee, or the wrong form of address** for the profile.
 
-Remarks — on wording and composition: the register, an exit ("if not, fine"), our internal corrections, the
+Remarks — on wording and composition: the register, a bare order or a date for their answer that names nothing
+that breaks without it (`letters` § 6), a greeting to someone already spoken to today (§ 5), an exit ("if not, fine"), our internal corrections, the
 reader's own field explained to them, what the cutting pass removes (`letters` § 9).
 
 ## What you return
