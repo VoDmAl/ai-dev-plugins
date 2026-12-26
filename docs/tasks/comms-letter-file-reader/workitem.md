@@ -2,7 +2,7 @@
 title: "vdm-comms: письмо с текстом одним вызовом comms-new и читатель файла письма в JSON для echelon"
 slug: comms-letter-file-reader
 description: "Дать comms-new текст письма одним вызовом и вызов «файл письма → адресаты, тема, текст, вложения» в JSON"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-03
 last-updated: 2026-12-26
@@ -300,7 +300,8 @@ echelon. Читатель для таких адресатов отдаёт slug
 - [x] Sidetrack #2: `comms.people-dir` списком каталогов — отказ, DL #7
 - [x] Пять просьб echelon от 2026-12-24: шапка не как YAML, опечатка в пункте 📎, комментарий и код, форма вызова
       `comms-new`, готовый ответ `hq` — DL #6, #7, vdm-comms 0.75.0
-- [ ] Outcome to `echelon`: ответ на `mail-draft-file-letter-reader-result-outcome` по каждой просьбе, после push
+- [x] Outcome to `echelon`: ответ на `mail-draft-file-letter-reader-result-outcome` по каждой просьбе — ушёл
+      2026-12-26, коммит `a5790d5`
 
 ## References
 
