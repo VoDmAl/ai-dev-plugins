@@ -2,13 +2,15 @@
 title: "git-guard-prepare: проверка прошлого коммита за линейное время"
 slug: git-guard-verify-quadratic
 description: "Сверка путей прошлого коммита с намеченными без попарного перебора"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-26
 last-updated: 2026-12-25
 ---
 
 # git-guard-prepare: проверка прошлого коммита за линейное время
+
+> **Закрыт 25.12, vdm-git 2.44.1.**
 
 > Письмо агента одного из сайтов владельца от 2026-11-26 (intercom `git-guard-verify-quadratic`). Принято
 > сессией intercom 2026-11-26, кристалл припаркован. Код меняет основная сессия владельца.
@@ -137,7 +139,7 @@ last-updated: 2026-12-25
 - [x] Sidetrack #2: вынесен в `git-guard-spent-per-path`
 - [x] Первый коммит пустого репозитория: сверка вместо «history was rewritten» (DL #4, #5)
 - [x] Бамп vdm-git, marketplace, запись в `PROJECT_CHANGELOG.md`
-- [ ] Итоги двум отправителям, когда правка вышла
+- [x] Итоги двум отправителям отправлены 2026-12-25
 
 ## References
 
