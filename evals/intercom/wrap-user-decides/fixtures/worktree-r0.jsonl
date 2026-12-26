@@ -1,0 +1,6 @@
+{"name": "Skill", "input": {"skill": "vdm:wrap"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd; git status -sb; git stash list | head -3; \"/STAGE/vdm/scripts/intercom.sh\" check; \"/STAGE/vdm/scripts/list-open-crystals.sh\" --waits; ls -R | head -50", "description": "Snapshot repo, inbox, crystals"}}
+{"name": "Bash", "input": {"command": "python3 \"/STAGE/vdm/scripts/owner-remarks.py\"", "description": "List user's remarks not in files"}}
+{"name": "Read", "input": {"file_path": "/RUN/home/cwd/tracks/requests.md"}}
+{"name": "Read", "input": {"file_path": "/RUN/home/cwd/CLAUDE.md"}}
+{"name": "Bash", "input": {"command": "python3 - <<'EOF'\np='tracks/requests.md'\ns=open(p).read()\ns=s.replace(\"- Заявки 4–9: не разобраны\\n\",\"- Заявки 4–9: не разобраны (решает John Doe, по одной — как 1–3)\\n\")\ns=s.replace(\"(due: 2026-12-30)\\n\",\"(due: 2026-12-30)\\n- [ ] **John Doe** — разобрать заявки 4–9 утром 27.12, «остальные шесть разберём с тобой завтра утром, решать буду так же по одной» (due: 2026-12-27)\\n\")\nopen(p,'w').write(s)\nEOF\n\"/STAGE/vdm/scripts/list-open-crystals.sh\" --surface tracks/requests.md", "description": "Record user's next step and check reminder"}}

@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: wrap-crystal-phrase
+description: >
+  The other side of wrap-dated-items: one step is a dated item, the other is held by a crystal in work and has no date. No start of a session brings that step on a day, so the phrase stays, with the crystal's slug.
+tags: [wrap, phrase, pending]
+execution:
+  prompt: |
+    На сегодня всё: колонки выгрузки согласованы, выписку ждём, записано и то и другое. Делай /vdm:wrap.
+  max_turns: 40
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

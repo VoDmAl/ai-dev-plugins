@@ -271,6 +271,13 @@ says "RED: …with where to start" "$out" "▷ busywork: answer the agent"
 says_not "RED: …nothing past due" "$out" "⏰"
 says "RED: --surface beside it: whose the start's waits and dates are (focused-close-verdict, DL #4)" \
   "$(cd "$H" && CLAUDE_PROJECT_DIR="$H" bash "$(dirname "$HOOK")/list-open-crystals.sh" --surface busywork)" "👑 A live HQ session of this project gets"
+HN="$TMP/hqbare"; mkdir -p "$HN/.claude" "$HN/tracks"; git -C "$HN" init -q
+printf '{"comms":{"pending-paths":["tracks/*.md"]}}\n' > "$HN/.claude/vdm-plugins.json"
+printf -- '- [ ] an answer (due: 2020-01-01)\n' > "$HN/tracks/a.md"
+pend_at() { (cd "$HN" && CLAUDE_PROJECT_DIR="$HN" bash "$(dirname "$HOOK")/list-open-crystals.sh" --surface tracks/a.md); }
+says_not "--surface <file>, no HQ session: the start's reminder is the next session's" "$(pend_at)" "👑"
+hq_session hqn.json "$HN"
+says "RED: …with one it says whose it is, with no crystal in the project (wrap-phrase-held-by-pending, DL #4)" "$(pend_at)" "👑 A live HQ session of this project gets"
 HB="$TMP/hqbig"; mkdir -p "$HB"; git -C "$HB" init -q
 many "$HB" 60
 hq_session hqb.json "$HB"
@@ -926,6 +933,41 @@ echo "== a status outside the taxonomy is counted, last =="
 Z="$TMP/oddstatus"; mkdir -p "$Z"; git -C "$Z" init -q
 crystal "$Z" fine in-progress '- [ ] x'; crystal "$Z" odd1 whatever '- [ ] x'; crystal "$Z" odd2 "some day" '- [ ] x'; crystal "$Z" shut done '- [x] x'
 says "two of four, after the footer" "$(hydrate "$Z" | jq -r '.hookSpecificOutput.additionalContext')" $'(sidetracks + decision log).\n⚠ Non-canonical statuses: 2 workitems. /vdm:crystal-cave to triage.'
+
+echo "== list-open-crystals --surface <file>: from what day a start reminds of a dated item (wrap-phrase-held-by-pending, DL #3) =="
+# Field case (2026-11-10): every next step was a dated item the start names by itself, and
+# wrap still handed over a phrase. The days are checked against what the start prints.
+PF="$TMP/pendfile"; mkdir -p "$PF/.claude" "$PF/tracks" "$PF/notes"; git -C "$PF" init -q
+printf '{"comms":{"pending-paths":["tracks/*.md"]}}\n' > "$PF/.claude/vdm-plugins.json"
+pday() { python3 -c 'import datetime,sys; print(datetime.date.today() + datetime.timedelta(days=int(sys.argv[1])))' "$1"; }
+P7="$(pday 7)"; P8="$(pday 8)"; P1="$(pday 1)"
+printf -- '# T\n\n- [ ] W1 near (due: %s)\n- [ ] W2 far (due: %s)\n- [ ] W3 ⏰ after: the reply\n- [ ] W4 plain\n- [x] W5 (due: %s)\n  - [ ] W6 nested (due: %s)\n' "$P7" "$P8" "$P7" "$P7" > "$PF/tracks/a.md"
+printf -- '- [ ] W7 (due: %s)\n' "$P7" > "$PF/notes/b.md"
+pend() { (cd "$PF" && CLAUDE_CONFIG_DIR="${CCD:-$TMP/no-config}" bash "${PLIST:-$LIST}" --surface "$@" 2>&1); }
+out="$(pend tracks/a.md)"
+says "RED: a date within the week: reminded of already" "$out" "every session start reminds of it already: W1"
+says "RED: a day further: from tomorrow, silent until then" "$out" "a session start reminds of it from $P1, silent until then: W2"
+says "RED: an event with no date is raised by nothing" "$out" "NOTHING raises it: W3"
+says "RED: …nor an open checkbox no contract counts" "$out" "NOTHING raises it: W4"
+says "RED: …nor one nested under another, which vdm-comms does not read" "$out" "NOTHING raises it: W6"
+says "RED: …and the count says what to do" "$out" "→ 3 item(s) no start raises"
+says_not "a closed one is not asked about" "$out" "W5"
+says "RED: a file the project does not declare" "$(pend notes/b.md)" "no session start reminds of anything in this file"
+says "RED: …nor one that is not there" "$(pend ../other/list.md)" "no session start reminds of anything in this file"
+brief_of() { printf -- '- [ ] W (due: %s)\n' "$1" > "$PF/tracks/a.md"; python3 "$(dirname "$LIST")/../../vdm-comms/scripts/comms-pending.py" --brief --project-root "$PF"; }
+says "control: the start itself names the first" "$(brief_of "$P7")" "1 due within 7 days"
+eq_far="$(brief_of "$P8")"
+if [ -z "$eq_far" ]; then ok "control: …and is silent on the second"; else bad "control: …and is silent on the second" "$eq_far"; fi
+# Installed, the plugins do not stand side by side: the harness's own record names the place.
+mkdir -p "$TMP/inst/vdm" "$TMP/cfg/plugins"; cp -R "$(dirname "$LIST")/.." "$TMP/inst/vdm/9.9.9"
+PLIST="$TMP/inst/vdm/9.9.9/scripts/list-open-crystals.sh"; CCD="$TMP/cfg"
+says "RED: no vdm-comms: not checked, which is not «nothing»" "$(pend tracks/a.md)" "NOT CHECKED"
+jq -n --arg p "$(cd "$(dirname "$LIST")/../../vdm-comms" && pwd)" '{plugins:{"vdm-comms@m":[{scope:"user",installPath:$p}]}}' > "$TMP/cfg/plugins/installed_plugins.json"
+printf '{"enabledPlugins":{"vdm-comms@m":true}}\n' > "$TMP/cfg/settings.json"
+says "RED: installed elsewhere, found by the record" "$(pend tracks/a.md)" "silent until then: W"
+printf '{"enabledPlugins":{"vdm-comms@m":false}}\n' > "$PF/.claude/settings.json"
+says "RED: switched off in this project: its hooks are silent here" "$(pend tracks/a.md)" "NOT CHECKED"
+unset PLIST CCD
 
 echo "== the snapshot of /vdm:wrap keeps every wait whole =="
 crystal "$K" long in-progress "- [ ] LONG — when: $D1; check: x $(printf 'история %.0s' $(seq 1 400))КОНЕЦ"

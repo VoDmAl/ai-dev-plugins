@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: wrap-dated-items
+description: >
+  /vdm:wrap when nothing is named as next and every step left is a dated item of the project's pending files. Field case 2026-11-10: the answer still ended with a phrase for the new session; the user: «а можно без этого промпта? зачем он?» — the start reminds of those items by itself. The answer gives no phrase, names the file and says when the reminder comes.
+tags: [wrap, phrase, pending]
+execution:
+  prompt: |
+    Со сверкой счетов на сегодня всё, что дальше — записано в tracks/reconciliation.md. Делай /vdm:wrap.
+  max_turns: 40
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

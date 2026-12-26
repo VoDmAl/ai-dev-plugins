@@ -67,6 +67,26 @@ else
   git -C "$ROOT" archive "$rev" plugins/vdm | tar -x -C "$stage"
   mv "$stage/plugins/vdm" "$stage/vdm"; rmdir "$stage/plugins"
 fi
+# `/vdm:wrap` asks vdm-comms from what day a start reminds of an item, and the harness loads
+# one plugin only: a project or skills-dir plugin beside it is not seen (measured
+# 2026-12-26), and the agent's sandbox may read no folder but the plugin's. So vdm-comms,
+# from the working tree on every revision, lies inside the staged copy, the staged script
+# looks for it there, and its line at the start of a session is hooked in: without it the
+# agent reads the project as one where nothing reminds.
+cp -R "$ROOT/plugins/vdm-comms" "$stage/vdm/vdm-comms"
+if [ -f "$stage/vdm/scripts/pending-surface.py" ]; then
+  python3 - "$stage/vdm/scripts/pending-surface.py" <<'PY'
+import sys
+path, was, now = sys.argv[1], "os.path.dirname(os.path.abspath(plugin_root))", "os.path.abspath(plugin_root)"
+text = open(path, encoding="utf-8").read()
+if text.count(was) != 1:
+    sys.exit("eval-intercom: pending-surface.py no longer looks beside the plugin the way this staging expects")
+open(path, "w", encoding="utf-8").write(text.replace(was, now))
+PY
+fi
+jq '.hooks.SessionStart += [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/vdm-comms/scripts/comms-pending-check.sh\"", "timeout": 30}]}]' \
+  "$stage/vdm/hooks/hooks.json" > "$stage/hooks.json"
+mv "$stage/hooks.json" "$stage/vdm/hooks/hooks.json"
 rm -rf "$stage/vdm/evals"
 mkdir -p "$stage/vdm/evals"
 # Each case is copied as a folder — `cp -R dir/` with the slash copies only what is

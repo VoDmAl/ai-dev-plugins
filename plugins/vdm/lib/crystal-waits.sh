@@ -235,6 +235,43 @@ crystal_waits_week() {
   [ -z "$unchecked" ] || printf '❔ Waits with a day in the coming week, their letters NOT checked — the intercom store did not open:\n%s' "$unchecked"
 }
 
+# pending_surface <file>… — the same question of the dated items a project keeps in files
+# of its own (`comms.pending-paths`, vdm-comms): scripts/pending-surface.py asks, a letter
+# named on the item is looked up here (wrap-phrase-held-by-pending DL #3).
+pending_surface() {
+  local root out rc state day item none=0
+  root="$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)"
+  out="$(python3 "$_VDM_WAITS_DIR/../scripts/pending-surface.py" "$root" "$_VDM_WAITS_DIR/.." "$@" 2>/dev/null)"; rc=$?
+  if [ "$rc" -ne 0 ]; then
+    [ "$rc" -eq 3 ] || out="python3 or its script failed"
+    printf '❔ NOT CHECKED whether a session start reminds of anything in: %s — %s\n' "$*" "$out"
+    return 0
+  fi
+  while IFS=$'\t' read -r state day item; do
+    case "$state" in F) printf '%s:\n' "$day"; continue ;; esac
+    if [ "$state" = none ]; then
+      wait_letter "$item"
+      if [ "$_W_STATE" = ahead ]; then
+        _waits_local "$_W_AT"; printf '  ✉ letter `%s`, %s, starts a session: %s\n' "$_W_SLUG" "$_W_LOCAL" "$item"; continue
+      fi
+      none=$((none + 1))
+    fi
+    case "$state" in
+      past)   printf '  ⏰ every session start reminds of it already: %s\n' "$item" ;;
+      from)   printf '  ⏰ a session start reminds of it from %s, silent until then: %s\n' "$day" "$item" ;;
+      none)   printf '  ⚠ no date: NOTHING raises it: %s\n' "$item" ;;
+      unread) printf '  ⚠ no session start reminds of anything in this file: not among `comms.pending-paths`, or nothing open in it\n' ;;
+    esac
+  done < <(printf '%s\n' "$out" | awk -F '\t' -v OFS='\t' '$2 == "" { $2 = "-" } { print }')
+  [ "$none" -eq 0 ] || printf '→ %d item(s) no start raises: a `(due: YYYY-MM-DD)` or a letter (`letter: <slug>`, sent with --at) first.\n' "$none"
+}
+
+# crystal_hq_line — whose the reminders of a session start are, while an HQ session lives.
+crystal_hq_line() {
+  command -v vdm_hq_live >/dev/null 2>&1 && vdm_hq_live || return 0
+  printf '👑 A live HQ session of this project gets what a start says of waits and dates; an ordinary session started beside it does not.\n'
+}
+
 # crystal_surface <slug>… — workitem paths on stdin; for each crystal named, its open
 # items and what will bring each back to somebody, asked of what is on disk now:
 #   ✉ a letter to this project for a time still ahead — in any status
@@ -291,8 +328,6 @@ crystal_surface() {
     [ "$any" = 1 ] || printf '  nothing open\n'
     none=$((none + none_here))
   done
-  if command -v vdm_hq_live >/dev/null 2>&1 && vdm_hq_live; then
-    printf '👑 A live HQ session of this project gets what a start says of waits and past dates; an ordinary session started beside it does not.\n'
-  fi
+  crystal_hq_line
   [ "$none" -eq 0 ] || printf '→ %d item(s) nothing raises. One this session leaves gets a `(due: YYYY-MM-DD)` or a letter (`letter: <slug>`, sent with --at) before anyone is told it will come up.\n' "$none"
 }

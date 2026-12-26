@@ -24,7 +24,8 @@
 # `--surface <slug>…`, for the verdict of /vdm:wrap --done, and nothing else then: each
 # open item of the crystals named and what will bring it back — a letter, a date, the
 # crystal being in work — or that nothing will (crystal_surface, same file;
-# focused-close-verdict DL #4).
+# focused-close-verdict DL #4). A file instead of a slug asks the same of the dated items
+# vdm-comms reads there, and from what day (wrap-phrase-held-by-pending DL #3).
 #
 # Empty output when no active crystals AND no non-canonical drift — Phase 0
 # then skips the section entirely.
@@ -53,10 +54,15 @@ all_items=$(find_workitems)
 
 if [ "${1:-}" = --surface ]; then
   shift
-  [ $# -gt 0 ] || { echo "usage: list-open-crystals.sh --surface <slug>…" >&2; exit 2; }
+  [ $# -gt 0 ] || { echo "usage: list-open-crystals.sh --surface <slug|file>…" >&2; exit 2; }
   command -v crystal_surface >/dev/null 2>&1 || { echo "NOT CHECKED: lib/crystal-waits.sh did not load" >&2; exit 2; }
   _load_status_aliases
-  printf '%s\n' "$all_items" | crystal_surface "$@"
+  # A slug has neither a slash nor `.md`: an argument with one is a file of dated items.
+  slugs=(); files=()
+  for a in "$@"; do case "$a" in */*|*.md) files+=("$a") ;; *) slugs+=("$a") ;; esac; done
+  [ "${#files[@]}" -eq 0 ] || pending_surface "${files[@]}"
+  if [ "${#slugs[@]}" -gt 0 ]; then printf '%s\n' "$all_items" | crystal_surface "${slugs[@]}"
+  else crystal_hq_line; fi
   exit 0
 fi
 [ -z "$all_items" ] && exit 0

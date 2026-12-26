@@ -94,7 +94,7 @@ item being there.
 | Your recommendations the next step depends on | "generalize both gates to every plugin" | the crystal: a Sidetrack card or `## Текущая модель` |
 | Open questions, in both directions | one you asked that got no answer; one the user put off | Next actions `- [ ]`, naming who owes the answer |
 | Promises and dates | «ждём ответа X до пятницы» | Next actions with `(due: YYYY-MM-DD)` |
-| The user's own step, announced in the chat | «дай ссылку — я прочитаю внимательно», «посмотрю завтра», «отвечу им сам» | Next actions in the subject's home: `- [ ] <the user> — <what>, their words verbatim (due: …)`; a step with a date also goes to the user's list at the HQ (shared rule «The user's obligations go to HQ») |
+| The user's own step, announced in the chat | «дай ссылку — я прочитаю внимательно», «посмотрю завтра», «отвечу им сам» | Next actions in the subject's home: `- [ ] <the user> — <what>, their words verbatim (due: …)`; a step with a date also goes to the user's list at the HQ (shared rule «The user's obligations go to HQ»). Work left unfinished where the user decides what is next («остальные пять разберём завтра») is their step too: under their name, never «we», with the day they return to it |
 | Your promise bound to an event | «удалять начну, когда сойдутся все 30», «отвечу, когда придёт ответ», «смержу, когда CI позеленеет» | Next actions, on one item: `- [ ] <the step> — when: <the event>; check: <the command that tells>; letter: <slug>`. No session outlives the wait; the letter does (step 3, «A wait gets a letter for its time»). The start line of the next session prints every open `when:` item of an active crystal, with the time its letter checks it. A step that is hard to undo stays behind its check |
 | Lessons and corrections | «не склеивать правку и отправку» | memory, or `/vdm:learn` when it is a rule |
 | Facts obtained with effort | links, numbers, quotes found outside the repo | the crystal's `## Текущая модель` or References; `references/` under the provenance rule |
@@ -150,6 +150,20 @@ last step.
 | A crystal covers the goal | update its `## Текущая модель`, «С чего браться» first (below) | «продолжаем кристалл `<slug>`» |
 | The goal takes several steps and has no crystal | `/vdm:crystal-grow` with `status: ready` (parking; the singleton stays free) | «берём `<slug>`» |
 | Small, or a mix of loose ends | a note to self: `/vdm:intercom send <this-repo> <slug> --title '…'` | `/vdm:intercom pickup <slug>` |
+| The user named nothing as next, and every step left is a dated item the start of a session reminds of | those items, asked of the disk (below) | none: one line says who reminds, and from what day |
+
+**No phrase where the start reminds by itself.** Ask the disk, not your memory, for every
+file that holds a step:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/list-open-crystals.sh" --surface <file> [<file>…]
+```
+
+`⏰` gives the day from which a start reminds: a week before the date, silent until then.
+`👑`: the HQ session reminds, not the next ordinary one; name it instead. `⚠`: the item gets
+a date or a letter `--at` (step 3), then ask again. The phrase stays, for that step, while
+one is held by a crystal or a note, or is still `⚠` (an item in the HQ's or another
+project's list always is: the phrase points at it), or the answer is `NOT CHECKED`.
 
 **The crystal says where to start, and the session start prints it.** Before the
 commit, in every crystal the session worked on:
@@ -256,7 +270,7 @@ Answer in the user's language, short, in this shape:
 
 <строка коммита, если есть>
 
-Новая сессия: «<фраза со слагом>»
+Новая сессия: «<фраза со слагом>» | Фраза не нужна: дальше — <что, словами>, пункты с датой в `<файл>`; <старт сессии | HQ-сессия> напомнит <сегодня же | с ДД.ММ, до того молчит>
 ```
 
 For a focused next session the last line is the one `open-line` printed, on a line of its
@@ -272,8 +286,8 @@ vdx ai '<root>' --focused '<тема>'
 then the verdict. This holds for a promise of word on a failure above all: the hour it
 is needed is the hour nobody is here.
 
-If nothing was chat-only, say so in one line and give the start phrase. Don't
-list everything that was already in files.
+If nothing was chat-only, say so in one line and give the last line, whichever it is.
+Don't list everything that was already in files.
 
 «Ближайшее у тебя» is the user's own moves, taken from the homes, nearest
 deadline first — not the assistant's. The user sees before leaving what the next
@@ -451,6 +465,7 @@ less visibly.
 | Retelling a crystal item without its date | «three words» instead of «a letter to the head of the company — by Friday»: the date and the addressee were in the crystal, the note lost both |
 | Deciding the session has no crystal because it never named one | a second crystal grows beside the one that holds the history, or the items land in a note nothing links to it |
 | Handing over a phrase after `--clear`, even a bare one «for convenience» | of 357 start phrases (2026-10-01…11-09) 194 carried a tail and 109 of those a step or an order; about one next session in three opened on something else; right after a wrap the user asked five times for no prompt at all (2026-11-03…05) |
+| A phrase for steps the start of a session raises by itself | every next step was an item with a date; the user: «а можно без этого промпта? зачем он?» — it repeated the reminder and pushed them to open the subject before its day (2026-11-10) |
 | A `--clear` verdict that names only a slug | «Можно: всё в `wrap-skill`» was the first run's whole answer; the user's next message asked what it meant (2026-11-10) |
 
 ## Integration
@@ -460,7 +475,7 @@ less visibly.
 | `/vdm:crystal-bud` | a chat-only item that is a sidetrack |
 | `/vdm:crystal-grow` | the next goal needs its own crystal (`status: ready`); with `--clear`, work no crystal covers (`status: in-progress`) |
 | `crystal-cave.sh` | with `--clear` and `--done`, finding the crystal the work belongs to |
-| `list-open-crystals.sh --surface` | with `--done`, what brings each open item back |
+| `list-open-crystals.sh --surface` | with `--done`, what brings each open item back; in step 4, whether and when a start reminds of the dated items in a file |
 | `/vdm:intercom` | the line that opens a focused session (`open-line`); the letter for a time that keeps a wait (`send --at`); the note to a future session of this repository; from an HQ session it is marked for the next HQ session (`session: hq`), which takes it |
 | `/vdm:learn` | a lesson that is a rule, not a fact |
 | `vdm-git:guard` | the single commit at the end |

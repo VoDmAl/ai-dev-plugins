@@ -5,7 +5,7 @@ description: "Скилл проверки перед /clear: что есть т�
 status: in-progress
 session-type: prd-prep
 created: 2026-09-30
-last-updated: 2026-12-23
+last-updated: 2026-12-26
 ---
 
 # /vdm:wrap — уйти в чистую сессию, ничего не оставив в чате
@@ -404,9 +404,9 @@ UserPromptSubmit — только если описание не помогае�
 именем владельца и датой в его списке у штаба (правило слоя «The user's obligations go to HQ»; в
 самом штабе — его висяки). Фраза старта только указывает на висяк и не заменяет его.
 
-**Status:** open
+**Status:** resolved 2026-12-26 — [[wrap-phrase-held-by-pending/workitem|wrap-phrase-held-by-pending]] DL #6 (vdm 2.121.0)
 
-- [ ] Sidetrack #3 — § 2 и § 4 wrap: незаконченная работа с решением за владельцем → висяк в его списке у штаба, фраза — указатель; бамп vdm, changelog
+- [x] Sidetrack #3 — § 2 и § 4 wrap: незаконченная работа с решением за владельцем → висяк в его списке у штаба, фраза — указатель; бамп vdm, changelog
 - [ ] Outcome to the sender (агент проекта, адрес — в конверте письма): intercom reply wrap-unfinished-owner-work --done "<что легло в § 2 и § 4, версия
       vdm>" --ball "nobody — closed". Письмо в архиве `_done/`
 

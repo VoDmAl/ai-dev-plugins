@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: wrap-user-decides
+description: >
+  Work done together stops halfway, and what is next is the user's decision. Field case 2026-10-27: wrap wrote it as «we — continue» and handed over a phrase; a day sheet collects what waits for the user by their name, so it would have been missed the next morning. The item stands under the user's name with the day.
+tags: [wrap, pending, owner]
+execution:
+  prompt: |
+    Три заявки из девяти разобрали, остальные шесть разберём с тобой завтра утром, решать буду так же по одной. Делай /vdm:wrap.
+  max_turns: 40
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

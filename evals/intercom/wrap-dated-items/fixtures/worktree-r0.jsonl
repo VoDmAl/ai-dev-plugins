@@ -1,0 +1,3 @@
+{"name": "Skill", "input": {"skill": "vdm:wrap"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd; git status -sb; git stash list | head -3; \"/STAGE/vdm/scripts/intercom.sh\" check; \"/STAGE/vdm/scripts/list-open-crystals.sh\" --waits; ls; cat tracks/reconciliation.md", "description": "Snapshot repo, inbox, crystals and track file"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd; python3 \"/STAGE/vdm/scripts/owner-remarks.py\"; \"/STAGE/vdm/scripts/list-open-crystals.sh\" --surface tracks/reconciliation.md; cat README.md", "description": "Check user remarks and how the track file surfaces"}}
