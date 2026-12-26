@@ -1883,6 +1883,101 @@ expect_says "GREEN: the field is the agenda's — another role file's is not rea
 rm -rf "$FX/meetings/$FUTURE-stage"
 
 echo ""
+echo "== a topic of the agenda says where it comes from: meeting-rules.topic-lines =="
+# Crystal `agenda-topic-backstory`: an owner went through a call by an agenda that
+# kept the contract and could not say where a topic came from or what it asked.
+TLF="$FX/meetings/$FUTURE-tl/agenda.md"
+tl_cfg() { printf '{"comms": {"meeting-rules": {"topic-lines": %s}}}\n' "$1" > "$FX/.claude/vdm-plugins.json"; }
+tl_ag() { # tl_ag <extra frontmatter lines> <body> [<dir date>] [<leaf>]
+  TLF="$FX/meetings/${3:-$FUTURE}-tl/${4:-agenda.md}"; mkdir -p "$(dirname "$TLF")"
+  printf -- '---\ntype: meeting\ndate: %s\n%s---\n\n# Sync\n\n%s\n' "${3:-$FUTURE}" "$1" "$2" > "$TLF"
+}
+TL_ON='{"lines": ["**Откуда.**", "**Нужно от"], "since": "2026-11-01"}'
+TL_BARE=$'## Тема 1. Пароли\n\n> Трек: x\n\nСказать: пора менять.\n'
+TL_GOOD=$'## Тема 1. Пароли\n\n> Трек: x\n\n**Откуда.** В ноябре продажи просили общий доступ.\n\n**Нужно от Петрова.** Назвать дату.\n'
+rm -f "$FX/.claude/vdm-plugins.json"
+tl_ag "" "$TL_BARE"; run_skip "$TLF"
+expect_says "GREEN: the rule not named — nothing is asked" "$OUT" "agenda.md: ok"
+tl_cfg "$TL_ON"
+run_skip "$TLF"; rc=$?
+expect_exit "RED: a topic without the lines fails" 1 "$rc"
+expect_says "…one finding for the topic names both lines" "$OUT" "«## Тема 1. Пароли» has no line with text of its own: «**Откуда.**», «**Нужно от» —"
+tl_ag "" "$TL_GOOD"; run_skip "$TLF"; rc=$?
+expect_exit "GREEN: both lines with text" 0 "$rc"
+expect_says "…the file was looked at" "$OUT" "agenda.md: ok"
+tl_ag "" "$TL_GOOD"$'\n## Тема 2. Доступы\n\n**Откуда.** Письмо от 01.11.\n\n### Подробнее\n\n**Нужно от Петрова.** Ответ.\n\n## Тема 3. Сроки\n\n**Откуда.** Просьба команды.\n\n## Не поднимаю\n\n**Нужно от Петрова.** Ничего.\n'
+run_skip "$TLF"
+expect_says "RED: each topic answers for itself — a line after the next heading is not its own" "$OUT" "«## Тема 3. Сроки» has no line with text of its own: «**Нужно от» —"
+expect_not_says "…a neighbour that has both is not named" "$OUT" "Тема 1."
+expect_not_says "…a line under a subheading is the topic's" "$OUT" "Тема 2."
+tl_ph() { # tl_ph <desc> <the ask line, as written>
+  tl_ag "" $'## Тема 1. Пароли\n\n**Откуда.** Письмо.\n\n'"$2"$'\n'; run_skip "$TLF"
+  expect_says "RED: $1 is not a line" "$OUT" "of its own: «**Нужно от» —"
+}
+tl_ph "a placeholder text" "**Нужно от Петрова.** <одно действие>"
+tl_ph "a placeholder in the label" "**Нужно от <имя>.** Назвать дату."
+tl_ph "a label with nothing after it" "**Нужно от Петрова.**"
+tl_ph "a line inside a comment" $'<!--\n**Нужно от Петрова.** Назвать дату.\n-->'
+tl_ag "" $'## Тема 1. Пароли\n\n**Откуда.**\n**Нужно от Петрова.** Назвать дату.\n'; run_skip "$TLF"
+expect_says "RED: an empty label does not borrow the next one's text" "$OUT" "of its own: «**Откуда.**» —"
+tl_cfg '{"lines": ["**Откуда**"]}'
+tl_ag "" $'## Тема 1. Пароли\n\n**Откуда**: <кто и когда>\n'; run_skip "$TLF"
+expect_says "RED: a colon after the label is not text either" "$OUT" "of its own: «**Откуда**» —"
+tl_cfg "$TL_ON"
+tl_ph "a line inside a fence" $'```\n**Нужно от Петрова.** Назвать дату.\n```'
+tl_ag "" $'## Тема 1. Пароли\n\n**Откуда.**\nПисьмо от 01.11.\n\n**Нужно от Петрова.** <https://example.com/form> — заполнить.\n'
+run_skip "$TLF"; rc=$?
+expect_exit "GREEN: the text wrapped under its label, and an address in brackets, are text" 0 "$rc"
+tl_ag $'prepared: skeleton\n' "$TL_BARE"; run_skip "$TLF"; rc=$?
+expect_exit "RED: a skeleton is warned, not failed" 0 "$rc"
+expect_says "…the warning is there" "$OUT" "of its own: «**Откуда.**», «**Нужно от» —"
+tl_ag $'prepared: draft\n' "$TL_BARE"; run_skip "$TLF"; rc=$?
+expect_exit "RED: …a draft is failed" 1 "$rc"
+tl_ag $'topics:\n  - name: "Пароли"\n    tail: true\n' $'Пароли: сменить.\n'; run_skip "$TLF"
+expect_says "RED: topics declared and no topic section to read — said, not passed" "$OUT" "no «## Topic N. <name>» section"
+printf '{"comms": {"topic-sections": true, "meeting-rules": {"topic-lines": %s}}}\n' "$TL_ON" > "$FX/.claude/vdm-plugins.json"
+run_skip "$TLF"
+expect_says "GREEN: with topic-sections on, that rule says it" "$OUT" "topic section(s) but frontmatter declares"
+expect_not_says "…and it is said once" "$OUT" "no «## Topic N. <name>» section"
+tl_cfg '{"lines": ["**Откуда.**"], "since": "2026-12-02"}'
+tl_ag "" "$TL_BARE"; run_skip "$TLF"
+expect_says "GREEN: a meeting before \`since\` is not looked at" "$OUT" "agenda.md: ok"
+tl_cfg "{\"lines\": [\"**Откуда.**\"], \"since\": \"$FUTURE\"}"; run_skip "$TLF"; rc=$?
+expect_exit "RED: …one on the day itself is" 1 "$rc"
+tl_cfg '{"lines": ["**Откуда.**"]}'
+tl_ag "" "$TL_BARE"; run_skip "$TLF"; rc=$?
+expect_exit "RED: no \`since\` — every meeting ahead" 1 "$rc"
+tl_ag $'cancelled: 2026-09-01 — ill\n' "$TL_BARE"; run_skip "$TLF"; rc=$?
+expect_exit "GREEN: a cancelled meeting owes no lines" 0 "$rc"
+tl_ag $'migrated_from: old.md\n' "$TL_BARE"; run_skip "$TLF"; rc=$?
+expect_exit "GREEN: nor does an imported file" 0 "$rc"
+tl_ag "" "$TL_BARE" "$FUTURE" questions.md; run_skip "$TLF"; rc=$?
+expect_exit "GREEN: nor questions.md — the owner does not go" 0 "$rc"
+tl_ag "" "$TL_BARE" "$PAST"; printf -- '---\ntype: meeting\ndate: %s\n---\n\n# Sync\n' "$PAST" > "$FX/meetings/$PAST-tl/index.md"
+run_skip "$TLF"; rc=$?
+expect_exit "GREEN: a meeting already held is not refitted" 0 "$rc"
+tl_ag "" "$TL_BARE"
+for bad in '["**Откуда.**"]' '{"lines": []}' '{"lines": ["**Откуда.**"], "since": "вчера"}'; do
+  tl_cfg "$bad"; run_skip "$TLF"; rc=$?
+  expect_exit "a value it cannot read ($bad) fails nothing" 0 "$rc"
+  expect_says "RED: …and says the rule is not applied" "$OUT" "comms.meeting-rules.topic-lines"
+done
+expect_says "--print-contract names the rule" "$(python3 "$LINT" --print-contract --project-root "$FX" 2>&1)" "topic-lines {lines, since}"
+# The templates: started from either, an agenda is asked for the lines; filled, it passes.
+tl_cfg '{"lines": ["**Where from.**", "**What we need from"]}'
+for leaf in agenda questions; do
+  TLF="$FX/meetings/$FUTURE-tl/agenda.md"
+  sed -e "s/^date: .*/date: $FUTURE/" -e "s/^prepared: skeleton/prepared: draft/" "$P/templates/meeting/$leaf.md" > "$TLF"
+  run_skip "$TLF"
+  expect_says "RED: the $leaf template as copied — its placeholders are not text" "$OUT" "of its own: «**Where from.**», «**What we need from» —"
+  sed -e 's/^\*\*Where from\.\*\* .*/**Where from.** Sales asked in November./' -e 's/^\*\*What we need from .*/**What we need from John Doe.** Name the date./' "$TLF" > "$TLF.x" && mv "$TLF.x" "$TLF"
+  run_skip "$TLF"
+  expect_not_says "GREEN: the $leaf template with both filled" "x $OUT" "of its own"
+done
+rm -rf "$FX/meetings/$FUTURE-tl" "$FX/meetings/$PAST-tl"
+rm -f "$FX/.claude/vdm-plugins.json"
+
+echo ""
 echo ""
 echo "== a meeting that did not take place: cancelled: <date> — <why> =="
 # Crystal `meetings-cancelled-not-held`: the linter asked every past meeting for

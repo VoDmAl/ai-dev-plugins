@@ -54,7 +54,7 @@ mixed in one sentence, and the clean pitch was assembled minutes before it began
 | File | Read by | What it holds | Test |
 |---|---|---|---|
 | `prep.md` | the owner, before | the reasoning, objections and answers, the tree of branches | — |
-| `agenda.md` | the owner, at the meeting | the order, the owners, what to do when someone is missing, warnings; internal wording is fine. No speech | would the owner mind the counterpart seeing it? It is not for them anyway |
+| `agenda.md` | the owner, at the meeting | the order, the owners, where each topic comes from and what we need from whom, what to do when someone is missing, warnings; internal wording is fine. No speech | would the owner mind the counterpart seeing it? It is not for them anyway |
 | `pitch.md` | the counterpart, on the owner's shared screen | only what is said aloud or shown on the screen; headings are the topics as the counterpart knows them — from the letter, if there was one | every line can be read to them as it stands, and the whole file — properties and links — can be on their screen |
 | `questions.md` | the owner, before a meeting they do not go to, or have not said whether they go | our questions to the organizer: no order, no timebox; `must` is how much the answer matters to us | each could go to the organizer as it stands |
 | `index.md` | the participants, later | the record | it may be forwarded to anyone who was there |
@@ -89,6 +89,19 @@ meeting — they are the organizer, so the agenda is not mine"). So:
 - `must: true` there is our importance, what we do not leave without asking. It
   is not a place in their order, and is not shown to them as one;
 - do not report it to the owner as "the agenda is ready".
+
+**A topic of the agenda opens with where it comes from and what we need** — who
+raised it, when, what they saw, why now, in plain words; then one action, from a
+person by name. These are facts to answer from, not speech: an owner went through
+a call by an agenda of ready phrases, and a question back had no answer (an HQ,
+2026-12-21). A topic added on the day of the meeting reaches the owner as the
+topic's text, not as "added". The project's `topic-lines` checks the two lines.
+
+**A topic the owner has not decided is a question to them, not an agenda line
+"yours to decide"** — asked with a recommendation while the agenda is a skeleton
+or a draft. No answer by the meeting: an optional topic goes to "Not raised" with
+that reason; a `must` one stays, saying what is undecided and what can be said
+without it, and the owner is told so. It is never dropped in silence.
 
 **An ask in an agenda topic is measured before it is asked.** A question to
 someone about the state of their system — a version, a config, a count, a
@@ -315,6 +328,7 @@ floor, because none of them was shared by all three field repositories.
 | `tail-owner` | `true` | a topic with no track names an `owner` — who holds it on their side |
 | `max-must` | a number | an agenda carries at most that many `must: true` topics |
 | `topic-track-line` | a prefix, e.g. `"> Track:"` | the first line under each `## Topic N.` heading starts with it and carries a link or the word *tail* / *хвост* |
+| `topic-lines` | `{"lines": ["**Where from.**", "**What we need from"], "since": "YYYY-MM-DD"}` | every `## Topic N.` section of the `agenda.md` of a meeting still ahead, on or after `since`, has a line opening with each of these and going on with text; a template's `<…>` is not text. An error; a warning while `prepared: skeleton` |
 | `series-slug` | `true` | every series file carries `slug:` (a slug that disagrees with the file name is an error regardless) |
 | `covered-bool` | `true` | a record's `covered:` is `true` or `false` — a warning |
 | `unique-topics` | `true` | a topic name does not repeat within a meeting — a warning |
@@ -326,7 +340,7 @@ floor, because none of them was shared by all three field repositories.
 | `unclear` | `{"heading": "Unclear", "since": "YYYY-MM-DD"}` | a question the meeting left for the owner is a checkbox in that section of a record held on or after `since`; the session-start summary lists the records with open ones — see *Parsing a meeting*. Warnings only |
 
 A file carrying `migrated_from` was imported as it was: the authoring rules
-(`topic-owner`, `max-must`, `topic-track-line`, the two marker lists, the
+(`topic-owner`, `max-must`, `topic-track-line`, `topic-lines`, the two marker lists, the
 pitch's link to the agenda and `promises`) skip it, and `people-profiles` /
 `tail-owner` only warn. Failing a record for predating a convention reports
 history as a defect.

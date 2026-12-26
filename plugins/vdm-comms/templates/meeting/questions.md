@@ -24,8 +24,11 @@ topics:
 
 > Track: <link> · who can answer: <who>
 
-What we know, and where from. **The question** — one the organizer could take as it stands. What we do not
-claim.
+**Where from.** <who raised it and when, what we know and from what source, why now>
+
+**What we need from <name>.** <the question — one the organizer could take as it stands>
+
+What we do not claim.
 
 ## Not asked
 

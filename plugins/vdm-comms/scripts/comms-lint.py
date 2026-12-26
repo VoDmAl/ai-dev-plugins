@@ -75,12 +75,16 @@ only when the project names them — `comms.meeting-rules`:
     deferrals         {column, limit}
                                the counter of a series queue opens with a number
                                (warning); the pending summary lists topics at the limit
+    topic-lines       {lines, since}
+                               every topic section of the agenda of a meeting ahead
+                               holds each of these lines, with text of its own (a
+                               warning while the agenda is a skeleton)
     unclear           {heading, since}
                                a question in the record's section is a checkbox;
                                the pending summary lists the open ones (warnings)
 
 A file carrying `migrated_from` is a record imported as it was: the authoring
-rules (topic-owner, max-must, topic-track-line) skip it, and the reference
+rules (topic-owner, max-must, topic-track-line, topic-lines) skip it, and the reference
 rules (people-profiles, tail-owner) only warn — it was written before the
 convention, and failing it for that is reporting history as a defect.
 
@@ -790,6 +794,8 @@ def _lint_meeting(rep, data, body, path, rel, kind, dir_name, leaf, cfg, project
     if upcoming:
         _lint_pitch_screen(rep, data, body, path, leaf)
         _lint_pitch_update(rep, data, body, path, leaf)
+        if not cancelled:
+            _lint_topic_lines(rep, data, body, leaf, meeting_date, cfg)
     _lint_presence(rep, data, mdir, leaf, upcoming and not cancelled)
     _lint_meeting_rules(rep, data, body, leaf, cfg, project_root, path)
     _lint_hidden_promises(rep, data, path, cfg, project_root)
@@ -1489,6 +1495,109 @@ def _lint_track_lines(rep, body, prefix):
                       % (heading, prefix))
 
 
+def topic_lines_rule(cfg):
+    """`comms.meeting-rules.topic-lines` → (lines, since, problem). Off (lines
+    None) until named; named in a form that cannot be read it is a problem to
+    say, since a rule skipped in silence is taken for one that passed."""
+    raw = rules_of(cfg).get("topic-lines")
+    if raw in (None, False):
+        return None, None, None
+    wanted = [s.strip() for s in _str_list(raw.get("lines")) if s.strip()] if isinstance(raw, dict) else []
+    if not wanted:
+        return [], None, ("comms.meeting-rules.topic-lines is not {\"lines\": [\"**Where from.**\", …], "
+                          "\"since\": \"YYYY-MM-DD\"} — the rule is not applied until it is")
+    if raw.get("since") in (None, ""):
+        return wanted, None, None
+    s = str(raw["since"]).strip()
+    try:
+        return wanted, datetime.date.fromisoformat(s if DATE_RE.match(s) else ""), None
+    except ValueError:
+        return wanted, None, ("comms.meeting-rules.topic-lines.since is %r, not a date (YYYY-MM-DD) — the "
+                              "rule is not applied until it is" % s)
+
+
+def _topic_bodies(body):
+    """(heading, [lines]) of every `## Topic N. …` section, up to the next
+    heading of its level or higher; comments and fenced code left out."""
+    out, fence = [], False
+    for _, line in _uncommented((body or "").split("\n"), 0, None):
+        if line.lstrip().startswith(("```", "~~~")):
+            fence = not fence
+            continue
+        if fence:
+            continue
+        topic = TOPIC_HEAD_RE.match(line)
+        level = HEADING_LEVEL_RE.match(line)
+        if topic:
+            out.append((topic.group(1), []))
+        elif level and len(level.group(1)) <= 2:
+            out.append((None, []))
+        elif out:
+            out[-1][1].append(line.strip())
+    return [(head, lines) for head, lines in out if head]
+
+
+def _says_something(prefix, text):
+    """Whether `text`, what follows `prefix` in its paragraph, is more than the
+    template's `<…>`. A prefix may stop inside the bold (`**What we need`): the
+    label then runs to the closing `**`, and a name left open in it is a
+    placeholder too."""
+    if prefix.count("**") % 2 and "**" in text:
+        label, text = text.split("**", 1)
+        if "<" in label:
+            return False
+    text = text.lstrip(" \t.:—–-")
+    return bool(text) and not (text.startswith("<") and not text.startswith(("<http://", "<https://")))
+
+
+def _lint_topic_lines(rep, data, body, leaf, held, cfg):
+    """`comms.meeting-rules.topic-lines`: every topic of the agenda says where it
+    comes from and what is needed, in the project's own labels (crystal
+    `agenda-topic-backstory`). Field case (an HQ, 2026-12-21): the owner went
+    through a call by an agenda that kept the contract, held ready phrases, and
+    said neither; a question back had no answer.
+
+    Only a meeting ahead: the lines serve the one who goes in, and added
+    afterwards they falsify what was brought. A skeleton is a list of topics a
+    week ahead — it is warned, since an error there would ask for an invented
+    background; a stale skeleton is the ladder's to name."""
+    if leaf != "agenda.md" or data.get("migrated_from"):
+        return
+    wanted, since, problem = topic_lines_rule(cfg)
+    if wanted is None:
+        return
+    if problem:
+        rep.warn(problem)
+        return
+    if since is not None and held < since:
+        return
+    say = rep.warn if str(data.get("prepared")).strip() == "skeleton" else rep.error
+    topics = _topic_bodies(body)
+    if not topics and _topic_names(data) and not cfg.get("topic-sections"):
+        say("topics are declared and the body has no «## Topic N. <name>» section — "
+            "comms.meeting-rules.topic-lines has nothing to read")
+    for head, lines in topics:
+        missing = []
+        for prefix in wanted:
+            found = False
+            for i, line in enumerate(lines):
+                if not line.startswith(prefix):
+                    continue
+                # The paragraph: its text may be wrapped under the label.
+                rest = [line[len(prefix):]]
+                for more in lines[i + 1:]:
+                    if not more or more.startswith(tuple(wanted)):
+                        break
+                    rest.append(more)
+                found = found or _says_something(prefix, " ".join(rest))
+            if not found:
+                missing.append("«%s»" % prefix)
+        if missing:
+            say("«## %s» has no line with text of its own: %s — the owner could not answer a question "
+                "about it (comms.meeting-rules.topic-lines; a template's `<…>` is not text)"
+                % (head, ", ".join(missing)))
+
+
 def _lint_topic_sections(rep, data, body):
     topics = [t for t in (data.get("topics") or []) if isinstance(t, dict)]
     if not topics:
@@ -1579,6 +1688,8 @@ def print_contract():
           "in a file the pending summary reads — open or closed" % PROMISE_DEFAULT_NONE)
     print("rule\tdeferrals {column, limit}\twarning: a cell of that column in a series file that opens with no number "
           "(empty and — are 0); the pending summary lists the topics at the limit (default 3)")
+    print("rule\ttopic-lines {lines, since}\terror: a topic section of agenda.md, meeting ahead and on or after "
+          "`since`, without one of these lines or with a template's `<…>` for its text; a warning at `prepared: skeleton`")
     print("rule\tunclear {heading, since}\twarning: index.md of a meeting held on or after `since` with a list "
           "line under `heading` that is not a checkbox — the pending summary lists the open ones at session start")
     print("rule\tunique-topics true\twarning: a topic name that repeats")

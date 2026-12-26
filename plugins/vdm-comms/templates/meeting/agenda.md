@@ -40,8 +40,11 @@ its own in the record.
 
 > Track: <link> · owner: <who> · must / if time allows
 
-What this topic is for at this meeting, and what we ask — the words for it are in the pitch. What we do not
-claim; which branches are not settled.
+**Where from.** <who raised it and when, what they saw, why now — in plain words>
+
+**What we need from <name>.** <one action>
+
+What we do not claim; which branches are not settled. The words to say are in the pitch.
 
 ## Not raised
 
