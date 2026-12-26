@@ -393,5 +393,31 @@ said=$( cd "$PROJ" && printf '{"session_id":"wd"}' | CLAUDE_PROJECT_DIR="$PROJ" 
 says "the child is heard" "$said" "[docs-sync] quick"
 eq "RED: nothing on stderr" "$(cat "$TMP/watchdog/err")" ""
 
+echo "== no job control while the section is composed =="
+# Under `set -m` bash and the process it forks both set its group, and macOS now and then
+# refuses the second: `child setpgid (N to N): Operation not permitted` on stderr, about
+# one launch in a thousand (2026-12-26; it cut a commit through the stderr check above).
+# Too rare to wait for, so the state it needs is held: a copy of the lib notes the shell's
+# flags at each text the dispatcher checks.
+J="$TMP/jobctl/scripts"; mkdir -p "$J"; cp -R "$LIBDIR" "$TMP/jobctl/lib"; cp "$DISPATCH" "$J/reminders.sh"
+cat >> "$TMP/jobctl/lib/reminder-emit.sh" <<'EOF'
+_vdm_reminder_text_guard() { printf '%s\n' "$-" >> "$FLAGS_LOG"; printf '%s' "$2"; }
+_vdm_json_text_ok() { printf '%s\n' "$-" >> "$FLAGS_LOG"; return 0; }
+EOF
+FLAGS_LOG="$TMP/jobctl/flags"; export FLAGS_LOG; : > "$FLAGS_LOG"
+( cd "$PROJ" && printf '{"session_id":"jc"}' | CLAUDE_PROJECT_DIR="$PROJ" VDM_REMINDERS_DIR="$TMP/k2" \
+  bash "$J/reminders.sh" >/dev/null 2>&1 )
+eq "four children, two checks of each text" "$(grep -c . "$FLAGS_LOG")" "8"
+eq "RED: none of them with job control on" "$(grep -c m "$FLAGS_LOG")" "0"
+unset FLAGS_LOG
+# The launches themselves need job control. A copy says the two lines there itself: the
+# race's own is dropped, any other is passed on.
+L="$TMP/launch/scripts"; mkdir -p "$L"; cp -R "$LIBDIR" "$TMP/launch/lib"
+awk '{ print } /^  kids="\$kids \$!:\$name"$/ { print "  echo \"x.sh: child setpgid (7 to 7): Operation not permitted\" >&2; echo \"x.sh: fork: Resource temporarily unavailable\" >&2" }' \
+  "$DISPATCH" > "$L/reminders.sh"
+( cd "$PROJ" && printf '{"session_id":"la"}' | CLAUDE_PROJECT_DIR="$PROJ" VDM_REMINDERS_DIR="$TMP/k1" \
+  bash "$L/reminders.sh" >/dev/null 2>"$TMP/launch/err" )
+eq "RED: the race's line is not on stderr, a failed fork's is" "$(cat "$TMP/launch/err")" "x.sh: fork: Resource temporarily unavailable"
+
 printf '\nreminders-dispatch: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

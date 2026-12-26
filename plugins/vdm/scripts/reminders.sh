@@ -95,17 +95,24 @@ printf '%s' "$payload" > "$work/payload"
 # bash 3.2. The price: a child outlives this script if the harness kills it
 # first — the hook's timeout sits above DEADLINE for that, and TERM, INT and HUP
 # here pass the kill on to every group.
+#
+# Under `set -m` both this shell and the process it forks put that process into its group,
+# and when the two calls meet macOS refuses the second: `child setpgid (N to N): Operation
+# not permitted`, from the fork, before the child's own redirections. The group is set all
+# the same — by the first (2026-12-26: about one launch in a thousand; it turned this
+# script's suite red now and then). So what this shell says while launching is kept aside
+# and passed on below without that one line: a fork that failed is still heard.
 set -m
 pids=""
 kids=""
 t0=$SECONDS
-for name in $TIER1_ORDER $TIER2_ORDER; do
+{ for name in $TIER1_ORDER $TIER2_ORDER; do
   child="$CHILD_DIR/$name-reminder.sh"
   [ -f "$child" ] || continue
   VDM_REMINDER_FRAGMENT="$work/out" bash "$child" <"$work/payload" >/dev/null 2>&1 &
   pids="$pids $!"
   kids="$kids $!:$name"
-done
+done; } 2>"$work/launch.err"
 _stop_groups() { local p; for p in "$@"; do kill -TERM -- "-$p" 2>/dev/null || kill "$p" 2>/dev/null; done; }
 # shellcheck disable=SC2086
 trap '_stop_groups $pids; exit 0' TERM INT HUP
@@ -141,12 +148,12 @@ _journal_timeout() {
 if [ -n "$pids" ]; then
   timed_out=0
   trap 'timed_out=1' USR1
-  (
+  { (
     s=""
     trap 'kill "$s" 2>/dev/null; exit 0' TERM
     sleep "$DEADLINE" & s=$!
     wait "$s" && kill -USR1 $$
-  ) >/dev/null 2>&1 &
+  ) >/dev/null 2>&1 & } 2>>"$work/launch.err"
   watchdog=$!
   # shellcheck disable=SC2086
   wait $pids 2>/dev/null
@@ -164,6 +171,11 @@ if [ -n "$pids" ]; then
   fi
 fi
 trap - TERM INT HUP
+
+# Job control was for the children alone: left on, every command below was launched as a
+# job too, each with the race described at the launch.
+set +m
+if [ -s "$work/launch.err" ]; then grep -v ': child setpgid (' "$work/launch.err" >&2; fi
 
 # Compose.
 n=0
