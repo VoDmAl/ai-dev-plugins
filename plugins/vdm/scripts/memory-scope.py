@@ -331,9 +331,9 @@ def typed_here(before, after, command):
     """Does the command itself carry a run of the text added? A pull, a patch, a
     file sync or another session changes a record the command names just as well,
     and its words are another's: git and its dates prove no author. Only prose counts,
-    three words or more: a long record name stands in its own `name:` and in links to
-    it, so a command that merely names a record, by path, loop or glob, would pass for
-    its author (security reviews of 2.124.0 and 2.124.1)."""
+    three words or more, and not the files the command names: a link to a record it
+    names, or a quoted `git pull && cat <record>`, is no typing."""
+    command = re.sub(r"[^\s'\"`;|&<>()=]*\.md\b", "\n", command)
     for line in after.splitlines():
         if line in before:
             continue
@@ -344,13 +344,12 @@ def typed_here(before, after, command):
     return False
 
 
-def without_names(command, names):
-    """The command less the record names long enough to fill a run: one that is itself
-    a sentence would pass for prose."""
-    for name in names:
-        if len(name) >= OWN and name.endswith(".md"):
-            command = command.replace(name[:-3], "\n")
-    return command
+def created_here(fm, command):
+    """Does the command carry the whole frontmatter, line by line? A command that
+    copies, pulls or reads a record may repeat its name, even a sentence of it, but not
+    its `type:` line: three security reviews in a row found a new way for a name to pass
+    for typed text (hq-lessons-core, DL #18). All 52 records of the measure pass."""
+    return all(line.strip() in command for line in fm.splitlines())
 
 
 def bash_hook():
@@ -358,7 +357,7 @@ def bash_hook():
     replace), and so are half of the new records. What a command wrote is not in its
     text, so the disk is asked: a record the command names, changed since it began,
     against git. One git did not hold before is new when the command carries its
-    frontmatter, and is asked what a Write is asked; outside git that is the only
+    whole frontmatter, and is asked what a Write is asked; outside git that is the only
     sign, so an old record typed anew whole is asked too, as after a Write. Text the
     command does not carry is passed over: it may be someone else's."""
     try:
@@ -382,8 +381,7 @@ def bash_hook():
             place = up if up != place and not os.path.isdir(tree) else None
     start, found, fresh = None, [], {}
     for folder in folders:
-        names = sorted(os.listdir(folder))
-        for name in names:
+        for name in sorted(os.listdir(folder)):
             path = os.path.join(folder, name)
             if name not in command or not is_record(path) or not os.path.isfile(path):
                 continue
@@ -394,21 +392,20 @@ def bash_hook():
             if os.stat(path).st_ctime < start:
                 continue
             before, after = before_command(folder, name, start), whole(path)
-            text = without_names(command, names)
             if not before:
                 fm = frontmatter(path)
-                if fm and typed_here("", fm, text):
+                if fm and created_here(fm, command):
                     msg = question(fm, "%s", shown=False)
                     if msg:
                         fresh.setdefault(msg, []).append(name)
                 continue
             grown = lesson_added(before, after)
-            if grown and typed_here(before, after, text):
+            if grown and typed_here(before, after, command):
                 found.append((name, grown))
     said = []
-    for msg, asked in fresh.items():
-        plain = [n for n in asked if PLAIN_NAME.match(n[:-3])]
-        said.append(msg.replace("%s", listed(plain, len(asked) - len(plain)), 1))
+    for msg, names in fresh.items():
+        plain = [n for n in names if PLAIN_NAME.match(n[:-3])]
+        said.append(msg.replace("%s", listed(plain, len(names) - len(plain)), 1))
     if found:
         said.append(added_msg(found, "while this command ran, text was added to"))
     if said:
