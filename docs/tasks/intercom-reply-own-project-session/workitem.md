@@ -2,7 +2,7 @@
 title: "Ответ на письмо своего проекта, написанное другой сессией, возвращается к ней"
 slug: intercom-reply-own-project-session
 description: "send пишет from-session и на письмо своему проекту; reply отвечает на него с for-session, а не отказывает"
-status: in-progress
+status: dormant
 session-type: short-bug
 created: 2026-11-06
 last-updated: 2026-12-25
@@ -292,10 +292,10 @@ HQ-сессии) проверить тем же образом — по коду
       `from-session` пересмотрено здесь
 - [x] SKILL.md intercom, § An answer goes to the session that asked: письмо своему проекту для другой сессии; версия
       vdm, `marketplace.json`, `PROJECT_CHANGELOG.md`
-- [ ] Outcome to `echelon`: intercom reply reply-own-project-for-session --slug reply-own-project-for-session-outcome-2
+- [x] (25.12 отправлен, vdm 2.114.0; живая проверка — его мяч, ⏰ 2027-01-22) Outcome to `echelon`: intercom reply reply-own-project-for-session --slug reply-own-project-for-session-outcome-2
       --done "<что сделано>" --ball "echelon — живая проверка между машинами ⏰ <дата>" — when: правка вышла в vdm;
       check: `plugin.json` vdm несёт версию с правкой
-- [ ] Outcome to проекту второго случая (focused-сессии, приславшей бриф 24.11): intercom reply
+- [x] (25.12 отправлен; живая проверка — его HQ-сессии, ⏰ 2027-01-22) Outcome to проекту второго случая (focused-сессии, приславшей бриф 24.11): intercom reply
       intercom-reply-self-topic-letter --slug intercom-reply-self-topic-letter-outcome-2 --done "<что сделано>"
       --ball "<кто — живая проверка HQ → focused ⏰ <дата>>" — when: правка вышла в vdm; check: `plugin.json` vdm несёт
       версию с правкой. Первый, промежуточный итог («принято в этот кристалл») ушёл 24.11
