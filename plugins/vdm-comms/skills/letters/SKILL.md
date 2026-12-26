@@ -368,7 +368,12 @@ For every register:
 - **The pronoun names who really acts.** In a text the owner sends as their own, the work of the owner's agent is the
   owner's work — "I checked", "I would fix it". "We" says a group did it or will; where none did, it is a false account
   and a promise for people who never made one. "We" stays for what is truly shared — a decision taken together. Check
-  before showing the draft: who actually did this, and who actually will?
+  before showing the draft: who actually did this, and who actually will? Questions the owner and their agent put together are «от меня», not «от
+  нас»: the reader takes "us" for the group they are in too. The linter names the likely ones.
+- **Between teams a side goes by its name** — the system or the team, not «у нас» / «у вас»: a reader on the other side
+  takes "us" for theirs. Above all in a task or a comment in another team's tracker, and in a text assembled from a letter
+  written in the other side's voice: its pronouns point the other way. In a letter to one person «у вас» stays where only
+  their side can be meant.
 - **The request names who does the work on their side.** The head of a team, asked for work the team will do, is
   addressed in the plural where the language has one. And the forms of one sentence agree: no plural "yourselves" beside a
   singular imperative.

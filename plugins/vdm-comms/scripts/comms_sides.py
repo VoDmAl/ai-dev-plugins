@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""comms_sides — who a draft speaks to.
+"""comms_sides — who a draft speaks to, and who it says "we" about.
 
-A reading of the text a draft sends, for a WARNING: it names what it found and
-asks the writer, because the answer is not in the text.
+Two readings of the text a draft sends, both for a WARNING: each names what it
+found and asks the writer, because the answer is not in the text.
 
 ONE GREETED, MORE IN `To` (`extra_recipients`; crystal `letters-to-cc-by-ask`).
 To is whoever the text asks; whoever only needs to know is in copy (skill
@@ -21,6 +21,17 @@ silent when
     the letter says why its To is wider: `asks: none — <why>`.
 
 Only mail: elsewhere the list of recipients is a chat or a ticket, with no copy.
+
+"WE" WITH NOBODY BEHIND IT (`unowned_we`; crystal `letters-sides-by-name`). In a
+text the owner sends, the work of the owner and their agent is "I" (§ 6). A
+check for any «мы / нас / наш» was measured and refused: 130 human letters carry
+one, and in all but a few it is a system, a team or a family. What is looked for
+is the narrow shape where the "we" turned out to be the owner and the agent:
+questions or requests «от нас», and «мы» that looked, checked or did not find.
+Russian only: the same shape in English was a troop's or a family's lawful "we"
+every time. A verb with no subject («посмотрели») is not looked for either: four
+of five such words were not verbs of ours. A `**«Мы» — это:** <who>` line above
+the separator answers the question for good.
 
 Stdlib only, like the rest of the plugin.
 """
@@ -52,6 +63,16 @@ NOT_A_NAME_RE = re.compile(
     r"во-вторых|также|thanks|thank|yes|no|ok|okay|sure|btw|also|however|if|when|first|second|finally|"
     r"congratulations|great|wonderful|sorry|today|tomorrow|monday|tuesday|wednesday|thursday|friday|"
     r"saturday|sunday|привет|здравствуй|hi|hello|dear)\.?$", re.I)
+
+LOOKED = (r"(?:(?:про|по|пере)?смотрели|проверили|проверяли|перепроверили|сверили|сверяли|нашли|искали|поискали|"
+          r"видели|увидели|заметили|замерили|измерили|посчитали|подсчитали|прочитали|прочли|изучили|выяснили)")
+WE_RES = tuple(re.compile(p, re.I) for p in (
+    r"(?<![\w-])(?:от|у)\s+нас(?![\w-])[^.!?\n]{0,30}?(?<![\w-])(?:вопрос(?:а|ов|ы)?|просьб[аы]?|предложени[ейя])(?![\w-])",
+    r"(?<![\w-])мы(?![\w-])(?:\s+[\w-]+){0,3}\s+%s(?![\w-])" % LOOKED,
+    r"(?<![\w-])%s\s+мы(?![\w-])" % LOOKED,
+    r"(?<![\w-])мы\s+бы(?![\w-])",
+))
+WE_IS_RE = re.compile(r"^\s*(?:>\s*)?\*\*[«\"“]?(?:мы|we)[»\"”]?\s*(?:[—–-]\s*это|is|are|=)?\s*(?::\*\*|\*\*:?)\s*(\S.*)$", re.I)
 
 QUOTED_RE = re.compile(r"«[^«»\n]*»|“[^“”\n]*”|\"[^\"\n]*\"|`[^`\n]*`")
 
@@ -98,3 +119,13 @@ def extra_recipients(text, to):
     if any(w not in known and _is_name(w) for w in SPOKEN_TO_RE.findall(text)):
         return None
     return name, count
+
+
+def unowned_we(text, head):
+    """The words where "we" may be the owner and their agent, in the order they
+    stand; [] when the header says who "we" is."""
+    if any(WE_IS_RE.match(ln) for ln in head):
+        return []
+    text = own_words(text)
+    hits = sorted((m.start(), " ".join(m.group(0).split())) for rx in WE_RES for m in rx.finditer(text))
+    return list(dict.fromkeys(h for _, h in hits))

@@ -2778,9 +2778,38 @@ expect_says "--print-contract names the check" "$OUT" "email that greets one per
 OUT=$(python3 "$P/scripts/comms_checklist.py" --project-root "$SD" 2>&1)
 expect_says "RED: the checklist says who is in To" "$OUT" "To is whoever the text asks"
 
+echo "== a \"we\" that may be the owner and their agent =="
+# Field case (2026-12-02): «от нас два вопроса» — the owner and the agent had
+# put them together; to the reader "we" was the group they are in themselves.
+# Any «мы» is not a finding: 130 letters measured, nearly all lawful (crystal
+# `letters-sides-by-name`).
+W_WE="who is this «мы»"
+sd telegram "to: petr-ivanov" "" "Пётр, к пятнице от нас два вопроса."
+expect_says "RED: questions «от нас»" "$OUT" "«от нас два вопроса» — $W_WE"
+expect_exit "…as a warning, not a refusal" 0 "$rc"
+sd email "to: anna@example.com" "" "Срок хранения мы в описании не нашли."
+expect_says "RED: «мы … не нашли», a mail, two words between" "$OUT" "«мы в описании не нашли»"
+sd email "to: anna@example.com" "" "Мы бы закрыли задачу."
+expect_says "RED: «мы бы», a promise for nobody" "$OUT" "«Мы бы»"
+quiet_we() { local name="$1"; shift; sd "$@"; expect_not_says "GREEN: $name" "$OUT" "$W_WE"; }
+quiet_we "a system's, a team's or a family's «мы»" telegram "to: x" "" "У нас на dev метод уже есть, мы выкатим его в среду. Наша часть готова."
+quiet_we "«от нас» with no question"               telegram "to: x" "" "От нас нужен перевыпуск ключа."
+quiet_we "a > quote"                               telegram "to: x" "" "Отвечаю на это:" "> от нас два вопроса"
+quiet_we "words in quotation marks"                email "to: x" "" "Вы писали «мы не нашли» — уже нашлось."
+quiet_we "our own notes above the separator"       telegram "to: x" "> мы не нашли у себя, от нас два вопроса" "Подскажи срок."
+quiet_we "the header says who «мы» is"             telegram "to: x" "**«Мы» — это:** команда входа, Пётр в неё не входит" "От нас два вопроса."
+quiet_we "a letter to an agent"                    intercom "to: x" "" "От нас два вопроса."
+sd telegram "to: x" "**«Мы» — это:**" "От нас два вопроса."
+expect_says "RED: an empty line about «мы» answers nothing" "$OUT" "$W_WE"
+OUT=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$SDF" | CLAUDE_PROJECT_DIR="$SD" bash "$P/scripts/comms-lint.sh" --hook 2>/dev/null)
+expect_says "HOOK: the warning reaches the session as context" "$OUT" "additionalContext"
+expect_says "…with the word it found" "$OUT" "От нас два вопроса"
+OUT=$(python3 "$P/scripts/comms_checklist.py" --project-root "$SD" 2>&1)
+expect_says "RED: the checklist: a side goes by its name" "$OUT" "between teams a side goes by its name"
+
 OUT=$(python3 -c 'import sys, time; sys.path.insert(0, sys.argv[1]); import comms_sides as m
 for name, unit, n in (("names", "Anna ", 40000), ("comments", "<!--", 40000), ("quotes", "\"«", 40000)):
-    t = time.process_time(); m.extra_recipients("Anna, hi. " + unit * n, ["a", "b"]); t = time.process_time() - t
+    t = time.process_time(); m.extra_recipients("Anna, hi. " + unit * n, ["a", "b"]); m.unowned_we(unit * n, []); t = time.process_time() - t
     print("%s: %s" % (name, "fast" if t < 8 else "slow, %.1f s" % t))' "$P/scripts" 2>&1)
 for what in names comments quotes; do expect_says "a long line of $what is read within the hook's time" "$OUT" "$what: fast"; done
 rm -rf "$SD"

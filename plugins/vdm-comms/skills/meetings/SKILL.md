@@ -859,11 +859,16 @@ the lines and what to write instead. `## Message 1` in a messenger's draft is th
 mark of a message's end and stays. In a draft with no `---` line the header it opens
 with (`# →`, the `>` block, the subject and recipients lines) is not judged.
 
-### Who is in To
+### Who it speaks to, and who "we" is
 
-A warning on a mail draft that opens with one name, speaks to nobody else by name and holds more people in `to:` — To is
-whoever the text asks, the rest are in copy (`letters` § 5). `asks:` in the frontmatter silences it: `asks: none — <why>`
-when To is wider on purpose.
+Two warnings on a draft that declares its channel (`intercom` aside), both about the text below the separator:
+
+- **a mail that opens with one name, speaks to nobody else by name and holds more people in `to:`** — To is whoever the
+  text asks, the rest are in copy (`letters` § 5). `asks:` in the frontmatter silences it: `asks: none — <why>` when To is
+  wider on purpose;
+- **«от нас … вопрос / просьба», «мы … проверили / не нашли», «мы бы»** — who is "we" (`letters` § 6)? Write «я», «от меня»,
+  or name the group above the separator: `**«Мы» — это:** <who, as the reader will take it>`. Any other «мы» is not
+  judged: a system's, a team's or a family's is lawful.
 
 ### Outgoing text outside comms/
 

@@ -558,9 +558,9 @@ def _lint_markup(rep, text, body, keys, cfg):
 
 
 def _lint_sides(rep, text, body, keys, fm_text):
-    """Who the draft speaks to (`comms_sides.py`). A warning: whether the second
-    person in To is asked is the writer's to say. Returns whether the check
-    applied."""
+    """Who the draft speaks to and who its "we" is (`comms_sides.py`). Warnings:
+    whether the second person in To is asked, and who stands behind the "we", are
+    the writer's to say. Returns whether the check applied."""
     channel = channel_of(keys.get("channel"))
     if channel in (None, "intercom"):
         return False
@@ -578,6 +578,12 @@ def _lint_sides(rep, text, body, keys, fm_text):
             rep.warn("the text speaks to one person («%s»), and To holds %d — To is whoever the text asks, "
                      "the rest are in copy (skill `letters` § 5): move them to `cc:`, or write what is asked "
                      "of each. A wider To on purpose says why: `asks: none — <why>` in the frontmatter" % found)
+    we = sidesmod.unowned_we(sent, body_lines if sep is None else body_lines[:sep])
+    if we:
+        rep.warn("%s — who is this «мы»? What the owner and their agent did or ask is «я», «от меня»; the "
+                 "reader may count themselves in (skill `letters` § 6). A real group: name it in the text, or "
+                 "above the separator — `**«Мы» — это:** <who, as the reader will take it>`"
+                 % ", ".join("«%s»" % w for w in we[:4]))
     return True
 
 
@@ -1754,6 +1760,8 @@ def print_contract():
           "any markup; zulip: `__…__`; another channel is not judged\terror")
     print("draft\temail that greets one person, speaks to nobody else by name and holds more in `to:` — silent with "
           "`asks:` in the frontmatter (`asks: none — <why>`)\twarning")
+    print("draft\t«от нас … вопрос / просьба», «мы … проверили / не нашли», «мы бы» after the separator, any channel but "
+          "intercom — silent with a `**«Мы» — это:** <who>` line above it\twarning")
     print("# people profiles — <people-dir>/**.md that carry `away:`")
     print("profile\taway: a block list — `from` + `to`, or `on`, dates YYYY-MM-DD; `kind` one of %s; `what`, "
           "`source` for the HQ alone; another form, key or kind, an end before the start\terror"
