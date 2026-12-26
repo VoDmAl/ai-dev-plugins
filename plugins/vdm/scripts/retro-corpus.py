@@ -10,10 +10,16 @@ reads them out (crystal `rules-retro`):
   * who typed a turn — `turnOrigin: human`, or `origin.kind: human` on records
     older than that field, so a tool result, a hook, a peer session or an SDK
     caller never passes for the owner. A record with neither cannot be
-    attributed and is left out. Two records the marks get wrong: a
+    attributed and is left out. Three records the marks get wrong: a
     compaction's summary carries `turnOrigin: human` and is the model's
     retelling, so it is dropped; a slash command is markup, but its arguments
-    are the owner's (`/vdm:learn <the correction>`), so they are kept;
+    are the owner's (`/vdm:learn <the correction>`), so they are kept; the
+    prompt a session was started with is marked as typed whoever started it, so
+    the first turn of a session an agent started, and the `/vdm:intercom` vdx
+    starts an intercom session with, are passed over — the turns after them are
+    the owner's. That rule is `_intercom_typed_turns` of intercom-common.sh, which
+    picks whom to wake by it; tests/retro-corpus.test.sh holds the two together
+    (crystal `intercom-session-start-counts-as-user-turn`, DL #4);
   * what the assistant said just before it — a correction makes no sense
     without what it corrects (a 500-char tail lost the cause in 3 of 83 cases);
   * where the session ran — the first `cwd` of the transcript, not of the turn:
@@ -33,7 +39,8 @@ only those (`--only`) with the answer before each.
 
 Each turn has an id, `<session>.<n>` — the first eight characters of the
 session id and the turn's place in it — so a pick made on one run finds the
-same turns on the next, while live sessions keep adding theirs.
+same turns on the next, while live sessions keep adding theirs. A launch that is
+passed over keeps its number, so the ids of the turns after it are what they were.
 
 The chunks hold people's names and other projects' text. They are written
 outside any repository — by default into a fresh directory under the system
@@ -71,6 +78,12 @@ ID_RE = re.compile(r"\b[0-9A-Za-z-]{1,8}\.\d+\b")
 MARKUP_RE = re.compile(r"^\s*<(bash-|command-|local-command)")
 COMMAND_NAME_RE = re.compile(r"<command-name>\s*(.*?)\s*</command-name>", re.S)
 COMMAND_ARGS_RE = re.compile(r"<command-args>(.*?)</command-args>", re.S)
+# The intercom start line of a session, as its hook printed it: who started the
+# session, and whether it is an intercom session (both its wordings).
+START_RE = re.compile(r"(?:🪪 You are|INCOMPLETE for) `[^`]*` on `")
+STARTED_BY_RE = re.compile(r", started by an agent \(`@vdx_by` [a-z]+\)")
+MAIL_RE = re.compile(r"📮 (?:Intercom|Mail) session")
+INTERCOM_COMMAND = "<command-name>/vdm:intercom</command-name>"
 
 
 def text_of(content):
@@ -98,6 +111,19 @@ def layer_of(attachment):
         return None
     hidden = body.lstrip().startswith("<persisted-output>")
     return tuple(HEADING_RE.findall(body)), hidden
+
+
+def start_line_of(attachment):
+    """The text of an intercom session-start line, or None. Only a hook's own
+    record counts: the same line quoted in a conversation is a message."""
+    if not isinstance(attachment, dict) or attachment.get("type") != "hook_success" \
+            or attachment.get("hookEvent") != "SessionStart":
+        return None
+    for key in ("stdout", "content"):
+        body = attachment.get(key)
+        if isinstance(body, str) and START_RE.search(body):
+            return body
+    return None
 
 
 def private_dir(path):
@@ -150,12 +176,15 @@ def typed_by_person(record):
 
 
 def read_session(path, since, assistant_cap, turn_cap):
-    """→ [turn dict] for one transcript, in order."""
+    """→ ([turn dict], launches passed over: 0 or 1) for one transcript, in order."""
     turns, layer, last_assistant, project, n = [], None, "", None, 0
+    # The first turn marked human: its command and its entry, judged at the end by
+    # the first start line (who started the session) and the last (what kind it is).
+    launch, launch_turn, starts = None, None, []
     try:
         fh = open(path, encoding="utf-8", errors="replace")
     except OSError:
-        return turns
+        return turns, 0
     with fh:
         for line in fh:
             try:
@@ -172,6 +201,9 @@ def read_session(path, since, assistant_cap, turn_cap):
                 got = layer_of(rec.get("attachment"))
                 if got is not None:
                     layer = got
+                start = start_line_of(rec.get("attachment"))
+                if start is not None:
+                    starts.append(start)
                 continue
             if kind == "assistant":
                 said = text_of((rec.get("message") or {}).get("content")).strip()
@@ -184,7 +216,11 @@ def read_session(path, since, assistant_cap, turn_cap):
             # but the model wrote it, retelling the session's corrections.
             if rec.get("isCompactSummary"):
                 continue
-            said = owner_words(text_of((rec.get("message") or {}).get("content")).strip())
+            raw = text_of((rec.get("message") or {}).get("content")).strip()
+            is_first = launch is None
+            if is_first:
+                launch = raw
+            said = owner_words(raw)
             if not said:
                 continue
             n += 1
@@ -208,7 +244,14 @@ def read_session(path, since, assistant_cap, turn_cap):
                 "assistant": before,
                 "owner": said,
             })
-    return turns
+            if is_first:
+                launch_turn = turns[-1]
+    if launch_turn is not None and starts and (
+            STARTED_BY_RE.search(starts[0])
+            or (MAIL_RE.search(starts[-1]) and INTERCOM_COMMAND in launch)):
+        turns.remove(launch_turn)
+        return turns, 1
+    return turns, 0
 
 
 def main(argv):
@@ -239,9 +282,11 @@ def main(argv):
         print("retro-corpus: no transcripts under %s" % args.projects_dir, file=sys.stderr)
         return 2
 
-    turns = []
+    turns, launches = [], 0
     for path in files:
-        turns.extend(read_session(path, args.since, args.assistant_cap, args.turn_cap))
+        got, launched = read_session(path, args.since, args.assistant_cap, args.turn_cap)
+        turns.extend(got)
+        launches += launched
     # The denominator is counted before --only narrows the turns: a pick is
     # read against every session that could have produced it.
     sessions = collections.defaultdict(set)
@@ -309,6 +354,8 @@ def main(argv):
     print("retro-corpus: %d turn(s) by a person, %d session(s), %d project(s), %s → %s"
           % (len(total), len({t["session"] for t in total}), len({t["project"] for t in total}),
              min(t["date"] for t in total) or "?", max(t["date"] for t in total) or "?"))
+    if launches:
+        print("passed over: %d launch prompt(s) nobody typed" % launches)
     if only is not None:
         print("kept: %d of %d id(s) named in %s" % (len(turns), len(only), args.only))
     print("written: %s — layers.md and %d chunk(s)" % (out, len(chunks)))

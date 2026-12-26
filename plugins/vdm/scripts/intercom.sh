@@ -3902,7 +3902,7 @@ cmd_step() {
 # asked, checked against this session's transcript before anything is written: a
 # word retold is the failure this exists to catch, and here it costs one retry.
 cmd_answer() {
-  local ref="" word="" slug_out="" force=0
+  local ref="" word="" words=0 slug_out="" force=0
   local usage="Usage: intercom answer <question letter> --word '<their words, verbatim>' [--slug S] [--force]"
   ref="${1:-}"; [ $# -gt 0 ] && shift
   case "$ref" in ''|-*) _ic_die "answer: the first argument is the question letter. $usage" ;; esac
@@ -3911,7 +3911,7 @@ cmd_answer() {
       --word|--slug) _intercom_need_value "$1" $# || exit 2 ;;
     esac
     case "$1" in
-      --word)  word="$2"; shift 2 ;;
+      --word)  word="$2"; words=$((words + 1)); shift 2 ;;
       --slug)  slug_out="$2"; shift 2 ;;
       --force) force=1; shift ;;
       *)       _ic_die "answer: unknown argument '$1' — nothing sent. $usage" ;;
@@ -3936,6 +3936,16 @@ cmd_answer() {
   sender="$(intercom_fm_field "$msg" from)"
   intercom_resolve_target "$sender" >/dev/null 2>&1 \
     || _ic_die "answer: '$slug' names \`$sender\` as its sender, and no agent answers to that name — nothing sent." 2
+  # The letter holds one word (`owner-word:`), and a second --word used to replace the
+  # first without a trace (intercom-ask-route-and-withdraw, Sidetrack #4). The rest goes
+  # ahead as a letter: the answer releases what waits, and its reader must find both.
+  [ "$words" -le 1 ] || _ic_die "answer: --word is given $words times, and an answer carries one — nothing sent, the question stays open.
+  They stand in one message of the user's: give that message whole, as one --word.
+  They stand in different messages: first a letter with the others, quoted exactly as typed —
+    intercom send $sender $slug-more --reply-to $id/$slug --title 'More of the user'\\''s words on $slug' --body <file>
+  — then the answer, with the one that decides:
+    intercom answer $slug --word '<that one>'
+  \`check\` on the other side verifies the answer's word alone; say so in the letter."
   intercom_word_said "$sid" "$word" "$(intercom_fm_field "$msg" created)"
   case "$?" in
     0) ;;

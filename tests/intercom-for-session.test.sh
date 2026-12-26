@@ -250,5 +250,35 @@ out="$(as fa s-me send fb t-7 --reply-to fb/t-3 --body "$TMP/body.md")"
 wrote "RED: its session gone, the field is still written" t-7 s-live
 says "…and the letter is ordinary" "$out" "is gone — an ordinary letter"
 
+echo "== the owner's last turn is in the session that runs the command =="
+# It is in no list of live sessions — nobody wakes itself — and was called closed
+# (intercom-session-start-counts-as-user-turn, Sidetrack #1). No intercom session can be
+# started here, or `sent` prints its start instead of a choice: vdx is not on this PATH.
+mkdir -p "$TMP/novdx"
+for t in jq git python3; do ln -sf "$(type -P "$t")" "$TMP/novdx/$t"; done
+ln -sf "$TMP/bin/scutil" "$TMP/novdx/scutil"
+own() { ( PATH="$TMP/novdx:/usr/bin:/bin:/usr/sbin:/sbin"; hash -r; as "$@" ); }
+if ( PATH="$TMP/novdx:/usr/bin:/bin:/usr/sbin:/sbin"; hash -r; command -v vdx >/dev/null 2>&1 ); then bad "control: no vdx on that PATH"; else ok "control: no vdx on that PATH"; fi
+SELF="was in this very session, the one running this command — it needs no wake, and no other is woken in its place"
+live s-live fb-live "$TMP/fb"; live s-self fb-self "$TMP/fb"
+mkdir -p "$PROJ/bs"
+printf '{"type":"attachment","sessionId":"s-self","cwd":"%s","attachment":{"type":"hook_success","hookEvent":"SessionStart","stdout":"[intercom] 🪪 You are `fb` on `mac-one`"}}\n' "$TMP/fb" \
+  | sed 's/"type":"hook_success","hookEvent":"SessionStart"/"type":"hook_success","hookName":"SessionStart:startup","hookEvent":"SessionStart"/' > "$PROJ/bs/s-self.jsonl"
+printf '{"type":"user","timestamp":"%s","sessionId":"s-self","cwd":"%s","turnOrigin":"human","message":{"content":"x"}}\n' "$(utc $((NOW - 120)))" "$TMP/fb" >> "$PROJ/bs/s-self.jsonl"
+out="$(own fb s-self send fb own-1 --waits "the fixture waits" --body "$TMP/body.md")"
+says "RED: send to its own project names the session that sends" "$out" "$SELF"
+says_not "RED: …not a closed one" "$out" "no longer live"
+says_not "…and wakes no other, as before" "$out" "→ wake one"
+own fa s-self send fb own-2 --waits "the fixture waits" --body "$TMP/body.md" >/dev/null
+says "RED: sent, from another checkout, the same" "$(own fa s-self sent | grep -A1 'fb/own-2 ' | tail -1)" "$SELF"
+own fb s-self send fa own-3 --waits "the fixture waits" --body "$TMP/body.md" >/dev/null
+out="$(own fa s-self pickup own-3)"
+says "RED: the receipt after pickup the same" "$out" "→ no receipt here: your last turn in \`fb\`"
+says "…word for word" "$out" "$SELF"
+rm -f "$SESS/s-self.json"
+out="$(own fb s-other send fb own-4 --waits "the fixture waits" --body "$TMP/body.md")"
+says "RED-guard: run by another session, one that closed is called closed" "$out" "was in a session of this machine that is no longer live"
+says_not "…not this one" "$out" "this very session"
+
 printf '\nintercom-for-session: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

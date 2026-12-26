@@ -5,7 +5,7 @@ description: "Окно в 15 минут не держит письмо focused-�
 status: in-progress
 session-type: short-bug
 created: 2026-11-04
-last-updated: 2026-12-23
+last-updated: 2026-12-26
 relates-to:
   - "[[intercom-focused-topic/workitem|intercom-focused-topic]]"
   - "[[intercom-wake-timing/workitem|intercom-wake-timing]]"
@@ -216,7 +216,8 @@ rev-parse --show-toplevel`; в двух других местах при пус�
 ящика машин, рабочих проектов — ни одного.
 **Размер:** меньше шага: `$PWD` вместо пустого пути, красный тест, пустые пути убрать из записи при следующем `register`.
 
-**Status:** open
+**Status:** resolved — vdm 2.107.11 (`393f9bd`, кристалл [[intercom-registry-write-guards/workitem|intercom-registry-write-guards]]). Сверено 26.12:
+`tests/intercom-registry.test.sh` держит и запись `$PWD` вне git, и уход пустого пути при `register`, `check` и старте сессии.
 
 ## Next actions
 
@@ -243,7 +244,7 @@ rev-parse --show-toplevel`; в двух других местах при пус�
       минут не держит; красный тест на подставном tmux; итог echelon — `send echelon <slug> --reply-to
       ai-dev-plugins/answer-many-words-and-topic-detached` (п. 2) — правка и тест в 2.95.0 (`3ffc555`), итог ушёл
       17.12: `reply answer-many-words-and-topic-detached --slug answer-many-words-and-topic-detached-p2-fixed`
-- [ ] Sidetrack #7: `register` вне git — путь `$PWD`, а не пустой; красный тест, выпуск
+- [x] Sidetrack #7: `register` вне git — путь `$PWD`, а не пустой; красный тест, выпуск — vdm 2.107.11, сверено 26.12
 - [ ] Sidetrack #5: эвал исключений окна — когда агент под эвалом сможет видеть живую сессию снаружи песочницы
       (варианты — в побеге); поднять при правке `_intercom_hold` или жалобе из поля
 - [x] Sidetrack #6: письмо на тему занятой сессии агента — сначала `send` не обещает «next message there» (красный

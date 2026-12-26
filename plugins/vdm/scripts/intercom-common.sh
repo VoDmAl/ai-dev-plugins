@@ -2213,6 +2213,31 @@ _intercom_epoch_utc() {
   date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null || date -u -d "$1" +%s 2>/dev/null
 }
 
+# _intercom_typed_turns <transcript> — its records marked human, one per line, less the
+# launch: the prompt a session was started with, which the harness marks human and
+# `typed` though nobody typed it there. Two launches are known, and each passes over the
+# first such record alone — the ones after it are the owner's, once they joined:
+#  - a session an agent started (`vdx ai --focused … --prompt`, a step of a queue an HQ
+#    runs): its start line says who started it (intercom-session-start-counts-as-user-turn,
+#    DL #3);
+#  - an intercom session, which vdx starts with /vdm:intercom. Measured 2026-11-08 on 59
+#    transcripts of three days: it was the first such turn in every one, 57 held no other,
+#    and the 2 with more were sessions the owner joined (intercom-session-stays, Sidetrack #1).
+# retro-corpus.py reads the same rule over every transcript of the machine, in its own
+# language, for a process per file is too slow there; tests/retro-corpus.test.sh runs both
+# on the same transcripts (DL #4).
+_intercom_typed_turns() {
+  local humans
+  humans="$(grep -F '"turnOrigin":"human"' "$1" 2>/dev/null)"
+  [ -n "$humans" ] || return 0
+  if [ -n "$(_intercom_transcript_by "$1")" ] \
+     || { printf '%s\n' "$humans" | sed -n 1p | grep -F '<command-name>/vdm:intercom</command-name>' >/dev/null \
+          && [ "$(_intercom_transcript_machine "$1" | cut -d $'\037' -f2)" = mail ]; }; then
+    humans="$(printf '%s\n' "$humans" | sed 1d)"
+  fi
+  [ -z "$humans" ] || printf '%s\n' "$humans"
+}
+
 # intercom_owner_turns <identity> — "<timestamp><TAB><sessionId>" for every
 # transcript of that agent whose last owner-typed turn is inside the window,
 # newest first. A transcript belongs to the agent `_intercom_owner_of` names
@@ -2239,28 +2264,7 @@ intercom_owner_turns() {
         cwd="$(grep -m1 -o '"cwd":"[^"]*"' "$f" 2>/dev/null | head -1 | sed 's/^"cwd":"//; s/"$//')"
         [ -n "$cwd" ] || continue
         [ "$(_intercom_owner_of "$(_intercom_realpath "$cwd")" "$owners")" = "$id" ] || continue
-        humans="$(grep -F '"turnOrigin":"human"' "$f" 2>/dev/null)"
-        # An intercom session's first turn is its launch: vdx passes /vdm:intercom
-        # as the prompt, and the harness marks it human though nobody typed it.
-        # Measured 2026-11-08 on 59 intercom transcripts of three days: it was the
-        # first such turn in every one, and 57 held no other; the 2 with more were
-        # sessions the owner joined, and those turns are theirs (intercom-session-stays,
-        # Sidetrack #1). So only a lone launch is passed over, and only in a
-        # transcript whose start line is an intercom session's.
-        if [ "$(printf '%s\n' "$humans" | grep -c .)" -eq 1 ] \
-           && printf '%s' "$humans" | grep -qF '<command-name>/vdm:intercom</command-name>' \
-           && [ "$(_intercom_transcript_machine "$f" | cut -d $'\037' -f2)" = mail ]; then
-          continue
-        fi
-        # Any session an agent started has the same first turn: the prompt of its
-        # start (`vdx ai --focused … --prompt`, a step of a queue an HQ runs), marked
-        # human and `typed` by the harness (intercom-session-start-counts-as-user-turn,
-        # DL #3). Its start line says who started it; that first turn is passed over,
-        # the ones after it — the owner's, once they joined — are not.
-        if [ -n "$humans" ] && [ -n "$(_intercom_transcript_by "$f")" ]; then
-          humans="$(printf '%s\n' "$humans" | sed 1d)"
-          [ -n "$humans" ] || continue
-        fi
+        humans="$(_intercom_typed_turns "$f")"
         ts="$(printf '%s\n' "$humans" | tail -1 \
               | grep -o '"timestamp":"[^"]*"' | tail -1 | sed 's/^"timestamp":"//; s/"$//')"
         [ -n "$ts" ] || continue
@@ -2599,6 +2603,13 @@ intercom_wake_choice() {
         return 0
       fi
     done <<<"$live"
+    # The session that runs this very command is in no list of live ones, for nobody wakes
+    # itself; it is no closed one (intercom-session-start-counts-as-user-turn, Sidetrack #1).
+    if [ "$top_sid" = "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+      printf 'wait\037\037\037your last turn in `%s` (%s) was in this very session, the one running this command — it needs no wake, and no other is woken in its place\n' \
+        "$id" "$top_ts"
+      return 0
+    fi
     # Not live here: on another machine, closed here, or started where nothing
     # recorded the machine. The default said "not on this machine" of all three,
     # a closed session of this one included (intercom-session-stays, Sidetrack #1).

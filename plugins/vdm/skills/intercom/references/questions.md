@@ -35,7 +35,9 @@ the letter came from a session they may have just been in.
 - **The answer:** `answer <question letter> --word '<their words, verbatim>'`.
   It compares the words with what the user typed in this session after the question
   came, and sends nothing unless they stand in one message as whole words: spaces
-  are collapsed, nothing else is forgiven. A compaction's summary is the model's
+  are collapsed, nothing else is forgiven. It carries one word: an answer the user gave
+  in several messages goes as the refusal of a second `--word` prints it — a letter
+  with the other words first, then the answer. A compaction's summary is the model's
   text and does not count, though the transcript marks it as the human's. The letter carries `owner-word:`, `owner-session:` (the id the
   access layer takes as `owner_session`) and `owner-machine:`. A session where the
   user answered is not an intercom session, so this link ends a chain between

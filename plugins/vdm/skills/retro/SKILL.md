@@ -41,7 +41,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/retro-corpus.py" --assistant-cap 0
 ```
 
 It prints where it wrote and a table: for each rule heading, how many sessions
-received it and how many of the owner's turns those sessions hold. Keep that
+received it and how many of the owner's turns those sessions hold. `passed over`
+counts the launches left out: the prompt an agent or vdx started a session with is
+marked as typed, and nobody typed it. Keep that
 table. It is the denominator every count below is read against. The output
 directory holds `layers.md` (each distinct set of delivered rules, `L1`, `L2`, …;
 `L0` is "no layer") and `chunk-NNN.md` files. Each entry in a chunk is headed

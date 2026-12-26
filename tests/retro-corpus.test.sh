@@ -218,6 +218,83 @@ run --out "$TMP/o9"
 expect_exit "RED: a symlink planted where a chunk goes is not followed" 2 "$rc"
 expect_says "…and its target is untouched" "$(cat "$TMP/victim")" "keep"
 
+echo "== a launch is not the owner's word =="
+# The prompt a session was started with is marked `turnOrigin: human` whoever started it
+# (intercom-session-start-counts-as-user-turn, DL #4). On 2026-12-26 589 of the corpus's
+# 2357 turns were launches: 368 of them `/vdm:intercom check`.
+L="$TMP/launches"
+python3 - "$L" <<'PY'
+import json, os, sys
+root = os.path.join(sys.argv[1], "p"); os.makedirs(root)
+BY = ", started by an agent (`@vdx_by` agent)"
+def start(by="", kind=" 🔇 Focused session"):
+    out = "[intercom] 🪪 You are `gamma` on `m-one`%s — aka: gamma.%s" % (by, kind)
+    return {"type": "attachment", "attachment": {"type": "hook_success", "hookName": "SessionStart:startup",
+            "hookEvent": "SessionStart", "content": "", "stdout": out}}
+def h(text, day):
+    return {"type": "user", "timestamp": "2026-12-%02dT10:00:00Z" % day, "turnOrigin": "human", "message": {"content": text}}
+def a(text):
+    return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
+CHECK = ("<command-message>vdm:intercom</command-message>\n<command-name>/vdm:intercom</command-name>\n"
+         "<command-args>check</command-args>")
+S = {
+ "agentone": [start(BY), h("LAUNCH ONE", 10), a("Done.")],
+ "agentown": [start(BY), h("LAUNCH TWO", 10), a("Done."), h("why so?", 12), h("LAUNCH TWO", 13)],
+ "agentres": [start(BY), h("LAUNCH THREE", 10), start(), h("resumed by the owner", 12)],
+ "mailonly": [start(kind=" 📮 Intercom session"), h(CHECK, 10)],
+ "mailjoin": [start(kind=" 📮 Intercom session"), h(CHECK, 10), h("I joined it", 12)],
+ "plainone": [start(), h("the owner's first", 10), h("the owner's second", 12)],
+ "plainchk": [start(), h(CHECK, 10)],
+ "quotedby": [start(), a("[intercom] 🪪 You are `gamma` on `m-one`" + BY),
+              h("it printed: 🪪 You are `gamma` on `m-one`" + BY, 10), h("and stopped", 12)],
+ "quotejsn": [h(json.dumps(start(BY), ensure_ascii=False), 10), h("what is this line?", 12)],
+ "agentlrn": [start(BY), h("LAUNCH FOUR", 10), h("<command-name>/vdm:learn</command-name>\n"
+              "<command-args>do not hand me that line</command-args>", 12)],
+}
+for sid, recs in S.items():
+    with open(os.path.join(root, sid + ".jsonl"), "w", encoding="utf-8") as fh:
+        for r in recs:
+            r = dict(r, sessionId=sid, cwd="/home/u/gamma")
+            fh.write(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n")
+PY
+run --projects-dir "$L" --out "$TMP/l1"
+CL=$(all "$TMP/l1")
+expect_not_says "RED: a session an agent started, with one turn, is not in the corpus" "$CL" "### agentone"
+expect_not_says "RED: …nor any launch" "$CL" "OWNER: LAUNCH ONE"
+expect_says "RED: …the owner's turn after it is" "$CL" "OWNER: why so?"
+expect_says "…under the number it had" "$CL" "### agentown.2 "
+expect_not_says "RED: …the launch itself is not" "$CL" "### agentown.1 "
+expect_says "…the same words typed later are the owner's" "$CL" "### agentown.3 "
+expect_says "RED: a later start by the owner does not give the launch to them" "$CL" "### agentres.2 "
+expect_not_says "…the launch is passed over there too" "$CL" "LAUNCH THREE"
+expect_not_says "RED: an intercom session's launch is not the owner's" "$CL" "### mailonly"
+expect_not_says "RED: …joined by the owner or not" "$CL" "### mailjoin.1 "
+expect_says "…what they typed there is" "$CL" "OWNER: I joined it"
+expect_says "an ordinary session: its first turn is the owner's" "$CL" "### plainone.1 "
+expect_says "…and the second" "$CL" "### plainone.2 "
+expect_says "…a check the owner typed as well" "$CL" "### plainchk.1 "
+expect_says "RED: the start line quoted in a conversation passes nothing over" "$CL" "### quotedby.1 "
+expect_says "RED: …its raw record pasted neither" "$CL" "### quotejsn.1 "
+expect_says "a /vdm:learn of the owner's after a launch stays" "$CL" "OWNER: /vdm:learn do not hand me that line"
+expect_says "RED: the summary names how many were passed over" "$OUT" "passed over: 6 launch prompt(s) nobody typed"
+expect_says "…and counts the rest" "$OUT" "12 turn(s) by a person, 8 session(s)"
+run --projects-dir "$L" --out "$TMP/l2" --since 2026-12-11
+CL2=$(all "$TMP/l2")
+expect_says "--since after the start: the owner's turn, by the same number" "$CL2" "### agentown.2 "
+expect_not_says "RED: …and no turn is taken for the launch in its place" "$OUT" "passed over"
+expect_says "…each of them" "$OUT" "8 turn(s) by a person, 7 session(s)"
+printf 'agentown.2 agentown.1\n' > "$TMP/lids"
+run --projects-dir "$L" --out "$TMP/l3" --only "$TMP/lids"
+expect_says "a pick made before launches were passed over finds the same turn" "$(all "$TMP/l3")" "OWNER: why so?"
+# The wake asks the same of the same transcripts, in shell: one rule in two languages.
+COMMON="${INTERCOM_COMMON:-$REPO_ROOT/plugins/vdm/scripts/intercom-common.sh}"
+for f in "$L"/p/*.jsonl; do
+  s=$(basename "$f" .jsonl)
+  w=$(bash -c '. "$1" 2>/dev/null; _intercom_typed_turns "$2"' _ "$COMMON" "$f" | grep -c .)
+  c=$(printf '%s\n' "$CL" | grep -c "^### $s[.]")
+  expect_exit "RED: whom to wake counts the owner's turns of $s as the corpus does" "$c" "$w"
+done
+
 printf 'nothing here\n' > "$TMP/noids"
 run --out "$TMP/o8" --only "$TMP/noids"
 expect_exit "an --only file with no ids ⇒ exit 2" 2 "$rc"

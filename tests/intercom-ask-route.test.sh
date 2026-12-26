@@ -213,5 +213,37 @@ ctx="$(arrive a2)"
 says "…by the arrival line as well" "$ctx" "put it to them as written"
 says_not "…with no word of an empty seat" "$ctx" "Nobody sits at this session"
 
+echo "== a second word is refused, not dropped =="
+# `answer --word A --word B` sent B, and A was gone without a trace (Sidetrack #4). The
+# refusal names a way out; the commands are taken from its text and run.
+put q-two owner
+sed 's/^created: .*/created: 2026-10-04T09:00:00Z/' "$SI/q-two.md" > "$TMP/q" && cat "$TMP/q" > "$SI/q-two.md"
+typed sid-step 10 "первое: берём вариант а"; typed sid-step 11 "второе: срок пятница"
+out="$(author bash "$IC" answer q-two --word "берём вариант а" --word "срок пятница")"; rc=$?
+eq "RED: two words: refused" "$rc" 1
+says "RED: …saying what happened" "$out" "--word is given 2 times, and an answer carries one — nothing sent, the question stays open"
+[ -f "$SI/q-two.md" ] && ok "RED: …the question is still there" || bad "RED: …the question is still there" "archived"
+[ -e "$IN/q-two-answer.md" ] && bad "RED: …and no answer went" "it went" || ok "RED: …and no answer went"
+author bash "$IC" answer q-two --word "берём вариант а" --word "" >/dev/null; eq "an empty second word is refused too" "$?" 1
+[ -e "$IN/q-two-answer.md" ] && bad "…nothing went" "it went" || ok "…nothing went"
+printf 'Дословно, второе сообщение: «срок пятница». check этого не сверяет.\n' > "$TMP/more.md"
+way1="$(printf '%s\n' "$out" | sed -n 's/^ *intercom \(send .*\)$/\1/p')"; way2="$(printf '%s\n' "$out" | sed -n 's/^ *intercom \(answer .*\)$/\1/p')"
+way1="${way1/<file>/$TMP/more.md}"; way2="${way2/<that one>/берём вариант а}"
+wayrun() { author bash -c 'eval "bash \"\$0\" $1"' "$IC" "$1"; }
+wayrun "$way1" >/dev/null; eq "RED: the letter it names goes" "$?" 0
+says "…with the other word" "$(cat "$IN/q-two-more.md" 2>/dev/null)" "срок пятница"
+eq "…continuing the question" "$(grep '^reply-to:' "$IN/q-two-more.md" 2>/dev/null)" "reply-to: hop-s/q-two"
+[ -f "$SI/q-two.md" ] && ok "…which stays open for the answer" || bad "…which stays open for the answer" "archived"
+wayrun "$way2" >/dev/null; eq "RED: then the answer goes" "$?" 0
+eq "…with its word" "$(grep '^owner-word:' "$IN/q-two-answer.md" 2>/dev/null)" 'owner-word: "берём вариант а"'
+got="$(mail check --all)"
+says "RED: the asker finds both" "$got" "q-two-more"
+says "…the answer's word verified" "$got" "🗣 the user's word «берём вариант а»"
+put q-one owner; sed 's/^created: .*/created: 2026-10-04T09:00:00Z/' "$SI/q-one.md" > "$TMP/q" && cat "$TMP/q" > "$SI/q-one.md"
+out="$(author bash "$IC" answer q-one --word "срок пятница")"; eq "one word goes as before" "$?" 0
+typed sid-step 12 "а: да. б: нет"
+put q-whole owner; sed 's/^created: .*/created: 2026-10-04T09:00:00Z/' "$SI/q-whole.md" > "$TMP/q" && cat "$TMP/q" > "$SI/q-whole.md"
+author bash "$IC" answer q-whole --word "а: да. б: нет" >/dev/null; eq "…and a whole message with both answers in it" "$?" 0
+
 printf '\nintercom-ask-route: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
