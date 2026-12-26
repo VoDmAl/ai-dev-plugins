@@ -2264,12 +2264,18 @@ _intercom_epoch_utc() {
 #  - an intercom session, which vdx starts with /vdm:intercom. Measured 2026-11-08 on 59
 #    transcripts of three days: it was the first such turn in every one, 57 held no other,
 #    and the 2 with more were sessions the owner joined (intercom-session-stays, Sidetrack #1).
-# retro-corpus.py reads the same rule over every transcript of the machine, in its own
-# language, for a process per file is too slow there; tests/retro-corpus.test.sh runs both
-# on the same transcripts (DL #4).
+# A message typed in the middle of a turn is an attachment and has no other record; the
+# summary a compaction writes is marked human and is the model's. Until 2.117.1 the first
+# was not seen, and the second made 86 of 890 transcripts read as an agent's session the
+# owner had joined (owner-side-remarks-trace, Sidetrack #1).
+# lib/owner_turns.py holds the same rule for the readers in Python, for a process per file
+# is too slow there; tests/retro-corpus.test.sh runs both on the same transcripts (DL #4).
 _intercom_typed_turns() {
   local humans
-  humans="$(grep -F '"turnOrigin":"human"' "$1" 2>/dev/null)"
+  humans="$(grep -F -e '"turnOrigin":"human"' -e '"type":"queued_command"' "$1" 2>/dev/null | LC_ALL=C awk '
+    index($0, "\"isCompactSummary\":true") || index($0, "\"isMeta\":true") || index($0, "\"isSidechain\":true") { next }
+    index($0, "\"turnOrigin\":\"human\"") { print; next }
+    index($0, "\"origin\":{\"kind\":\"human\"}") && index($0, "\"commandMode\":\"prompt\"")')"
   [ -n "$humans" ] || return 0
   if [ -n "$(_intercom_transcript_by "$1")" ] \
      || { printf '%s\n' "$humans" | sed -n 1p | grep -F '<command-name>/vdm:intercom</command-name>' >/dev/null \

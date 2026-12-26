@@ -235,6 +235,10 @@ def h(text, day):
     return {"type": "user", "timestamp": "2026-12-%02dT10:00:00Z" % day, "turnOrigin": "human", "message": {"content": text}}
 def a(text):
     return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
+def q(text, day, kind="human", **kw):
+    ts = "2026-12-%02dT10:00:00Z" % day
+    return {"type": "attachment", "timestamp": ts, "attachment": dict({"type": "queued_command", "prompt": text,
+            "commandMode": "prompt", "origin": {"kind": kind}, "timestamp": ts}, **kw)}
 CHECK = ("<command-message>vdm:intercom</command-message>\n<command-name>/vdm:intercom</command-name>\n"
          "<command-args>check</command-args>")
 S = {
@@ -248,6 +252,12 @@ S = {
  "quotedby": [start(), a("[intercom] 🪪 You are `gamma` on `m-one`" + BY),
               h("it printed: 🪪 You are `gamma` on `m-one`" + BY, 10), h("and stopped", 12)],
  "quotejsn": [h(json.dumps(start(BY), ensure_ascii=False), 10), h("what is this line?", 12)],
+ "agentmid": [start(BY), h("LAUNCH FIVE", 10), q("typed mid-turn", 12)],
+ "agentpee": [start(BY), h("LAUNCH SIX", 10), q("a peer's words", 12, "peer"), q("a task's words", 12, commandMode="task-notification"),
+              q("a meta line", 12, isMeta=True)],
+ "agentcmp": [start(BY), h("LAUNCH SEVEN", 10), dict(h("a summary retells the brief", 12), isCompactSummary=True),
+              dict(h("a meta line", 12), isMeta=True), dict(h("a subagent's prompt", 12), isSidechain=True)],
+ "agentquo": [start(BY), h("LAUNCH EIGHT", 10), h("it logs " + json.dumps({"isCompactSummary": True}, separators=(",", ":")), 12)],
  "agentlrn": [start(BY), h("LAUNCH FOUR", 10), h("<command-name>/vdm:learn</command-name>\n"
               "<command-args>do not hand me that line</command-args>", 12)],
 }
@@ -276,13 +286,13 @@ expect_says "…a check the owner typed as well" "$CL" "### plainchk.1 "
 expect_says "RED: the start line quoted in a conversation passes nothing over" "$CL" "### quotedby.1 "
 expect_says "RED: …its raw record pasted neither" "$CL" "### quotejsn.1 "
 expect_says "a /vdm:learn of the owner's after a launch stays" "$CL" "OWNER: /vdm:learn do not hand me that line"
-expect_says "RED: the summary names how many were passed over" "$OUT" "passed over: 6 launch prompt(s) nobody typed"
-expect_says "…and counts the rest" "$OUT" "12 turn(s) by a person, 8 session(s)"
+expect_says "RED: the summary names how many were passed over" "$OUT" "passed over: 10 launch prompt(s) nobody typed"
+expect_says "…and counts the rest" "$OUT" "14 turn(s) by a person, 10 session(s)"
 run --projects-dir "$L" --out "$TMP/l2" --since 2026-12-11
 CL2=$(all "$TMP/l2")
 expect_says "--since after the start: the owner's turn, by the same number" "$CL2" "### agentown.2 "
 expect_not_says "RED: …and no turn is taken for the launch in its place" "$OUT" "passed over"
-expect_says "…each of them" "$OUT" "8 turn(s) by a person, 7 session(s)"
+expect_says "…each of them" "$OUT" "10 turn(s) by a person, 9 session(s)"
 printf 'agentown.2 agentown.1\n' > "$TMP/lids"
 run --projects-dir "$L" --out "$TMP/l3" --only "$TMP/lids"
 expect_says "a pick made before launches were passed over finds the same turn" "$(all "$TMP/l3")" "OWNER: why so?"
