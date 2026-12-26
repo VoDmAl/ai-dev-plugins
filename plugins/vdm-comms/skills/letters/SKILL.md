@@ -46,8 +46,8 @@ is shown to anyone, and open the sections below when a line does not settle.
 ## 1. Before the text: goal and one subject
 
 - **Name the goal before writing a word**: what changes, or what you learn, once
-  the letter is answered — one or two points. It goes into `goal:` in the
-  frontmatter. If it does not fit in one sentence, the letter is not ready.
+  the letter is answered — one or two points, taken from the owner's words, not
+  one of yours put in their place. It goes into `goal:` in the frontmatter. If it does not fit in one sentence, the letter is not ready.
 - **If the most likely answer is "yes, sure" or "we'll see", do not send it.**
   Ask about the mechanism, not for permission to do the obvious.
 - **What you can assume is not asked.** Before each question in the text: can I
@@ -121,6 +121,26 @@ is shown to anyone, and open the sections below when a line does not settle.
 - **Do not reopen a decision already taken**: ask "what fits", not "does this fit".
 - **Come to a meeting or a letter with a goal and a cut by zones**: ask "what are
   you ready to do next to what exists", not "how do we get around it".
+- **An ally or a counterparty — settled before a letter that defends a
+  boundary.** The profile says it; if it does not, one line to the owner, and the
+  answer goes into the profile, at the HQ that keeps it. `register` and `trust`
+  answer other questions. The key decides one thing: whether the moves that
+  defend a boundary — the next point, the opponent test (§ 6) — apply at all. The
+  tone is warm to both (§ 6). To an ally the first question is whether the letter
+  is needed; objections in place of an answer on substance push away someone who
+  is on our side.
+- **Before a letter to a counterparty that fixes an agreement — their next
+  moves**, above the separator; no other letter owes this. The opponent test
+  checks a phrase at the moment of agreement and does not see how they will turn
+  what they have already signed up to. Write down each move they may make,
+  resting on their recorded words, and what closes it; then what we get at a yes,
+  at a no, at silence. An action may close a move better than a letter — our part
+  of the work started first — and "do not send" is a legitimate result. This is
+  for foreseeing an answer and being exact, so that no loose word of ours is
+  turned against us; never for misleading them. What they have to be told — an
+  incident, their clients' data exposed — is told in full and on time, as § 5
+  says of a regulated company, whatever it does to our position; it comes first
+  or in a letter of its own, and does not wait for this one.
 
 ## 2. The channel — from the owner's word
 
@@ -537,9 +557,10 @@ For every register:
   a branch to its reader in the singular, and the owner sent it in the plural;
   that the reader heads the team that will finish it is our reading of the edit,
   not the owner's word.
-- **The opponent test**: if agreeing with a phrase costs the other side nothing,
-  the argument is theirs — rewrite or drop it. The same test catches singling
-  one person out in a group.
+- **The opponent test**, for a counterparty (§ 1, the key and their next moves):
+  if agreeing with a phrase costs the other side nothing, the argument is theirs —
+  rewrite or drop it. With anyone: an argument that hits us too is no argument,
+  and nobody is singled out in a group.
 - **Outward, a frame of cooperation** with the other groups named as partners,
   no "us against them"; inside our notes, say it straight.
 - **Group chat is on the record**: on a broad question with someone else's
@@ -748,6 +769,11 @@ And around them:
   or a new version of the file gets it attached (`/vdm-comms:meetings` → *Attach
   before sending*). The access layer's answer to a reply draft names the files
   already in the thread; read it before attaching.
+- **An earlier letter of the thread is named as the one above, not by its date**:
+  «как в письме выше», «как писал выше» — the owner's form, not to be corrected to
+  "below" because the quote stands under the text. A date stays when the letter is
+  from another thread, when the reader did not see it, and in the notes above the
+  separator.
 - **Before telling the owner "drafted as a reply in the thread", look at the draft
   as the recipient will**: the subject, the history under the text, the
   attachments. Field case (2026-10-09): a reply went into the thread without the

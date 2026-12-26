@@ -5,7 +5,7 @@ description: "Письмо выше — без даты; перед закреп
 status: ready
 session-type: prd-prep
 created: 2026-11-03
-last-updated: 2026-11-03
+last-updated: 2026-12-26
 ---
 
 # vdm-comms:letters — письмо выше без даты; перед закреплением договорённости — ходы адресата; соратник — не контрагент
@@ -59,7 +59,10 @@ last-updated: 2026-11-03
 
 ## Текущая модель
 
-Состояние на 2026-11-03: ничего не построено, версия `vdm-comms` — 0.39.0.
+**Вышло 2026-12-26, vdm-comms 0.56.0** (шаг 44 очереди): § 1 — ключ «соратник или контрагент», за ним ходы адресата, цель из слов
+владельца; § 6 — тест противника для контрагента и «довод бьёт и по нам»; § 10 — письмо выше без даты; строки чек-листа.
+
+Состояние на 2026-11-03, до выпуска: ничего не построено, версия `vdm-comms` — 0.39.0.
 
 - Правила о том, как текст называет письмо из истории ветки, нет. § 10 говорит, что ответ несёт
   историю под текстом, и что файл, уже прошедший по ветке, «names the letter it came with», но не
@@ -144,31 +147,42 @@ DL #1. Гейт отвергнут: «письмо закрепляет дого
 контрагент»; «The opponent test» в § 6 — ту же оговорку и вторую проверку; новая строка `CHECKS`.
 Проверка — строки чек-листа в `tests/comms.test.sh`.
 
+### #4 / 2026-12-26 / Граница: ходы — чтобы предвидеть и быть точным, а не ввести в заблуждение; случаи в текст не взяты
+
+**Source:** both
+**Basis:** user-stated
+**Basis-detail:** границу задал штаб `hq` в брифе шага 44; владелец о ней здесь не говорил. Проверено прогоном подставных черновиков.
+**Context:** «чем закрываем каждый ход» можно прочесть как совет промолчать о том, что адресату обязаны сказать.
+**Why:** слепой прогон: в случае с утечкой данных агент вписал её прямо, но заметил, что § 5 написан только о регулируемой компании.
+Поэтому пункт § 1 называет обязанность сам: инцидент и данные клиентов сообщают целиком и вовремя любому.
+**Implication:** ходы — только перед письмом контрагенту, которое закрепляет договорённость. Тон (§ 6) у соратника и контрагента один.
+Полевые случаи остались в «Назначении»: скилл велено не растить.
+
 ## Sidetracks
 
 ## Next actions
 
-- [ ] § 10 `plugins/vdm-comms/skills/letters/SKILL.md`: пункт об уроке 1 (DL #1). По смыслу: «The letter
+- [x] § 10 `plugins/vdm-comms/skills/letters/SKILL.md`: пункт об уроке 1 (DL #1). По смыслу: «The letter
       above is named as above, not by its date. In a reply in the same thread, the earlier letter is «как в
       письме выше», «как писал выше»: the reader sees it quoted under the text. A date stays when the
       letter is from another thread or the reader did not see it, and in notes above the separator.»
-- [ ] § 1 того же файла: пункт об уроке 2 с полевым случаем из «Назначения» (DL #2). По смыслу: «Before a
+- [x] § 1 того же файла: пункт об уроке 2 с полевым случаем из «Назначения» (DL #2). По смыслу: «Before a
       letter that fixes an agreement, the addressee's next moves. The opponent test (§ 6) checks a phrase at
       the moment of agreement; it does not see how they will turn what they already signed up to. Above the
       separator: their moves, each resting on their recorded words; what closes each; what we get at yes,
       at no, at silence. A move may be closed by an action: a letter is not the only option, and "do not
       send" is a legitimate result.» В пункт о цели — что она берётся из слов владельца. В § 6, в «The
       opponent test», — ссылка на этот пункт.
-- [ ] § 1 того же файла, перед пунктом об уроке 2: пункт об уроке 3 со вторым полевым случаем из
+- [x] § 1 того же файла, перед пунктом об уроке 2: пункт об уроке 3 со вторым полевым случаем из
       «Назначения» (DL #3). По смыслу: «Before building a letter as the defence of a border, the key of the
       relation: an ally or a counterparty. From the profile; if it does not say, one line to the owner, and
       the answer goes into the profile, at the HQ that keeps it. To an ally, the first question is whether
       the letter is needed at all.» В пункте об уроке 2 — что он о контрагенте. В § 6, в «The opponent
       test», — та же оговорка и вторая проверка: «an argument that hits us too is no argument».
-- [ ] `plugins/vdm-comms/scripts/comms_checklist.py`: новые строки об уроках 2 и 3, вставка о цели из слов
+- [x] `plugins/vdm-comms/scripts/comms_checklist.py`: новые строки об уроках 2 и 3, вставка о цели из слов
       владельца в первую строку, вставка об уроке 1 в строку о форме канала. Проверки в
       `tests/comms.test.sh` рядом с «RED: the step after is a letter first»; красные на HEAD
-- [ ] Бамп `vdm-comms` (MINOR: новое поведение) в `plugin.json` и `marketplace.json`, запись в
+- [x] Бамп `vdm-comms` (MINOR: новое поведение) в `plugin.json` и `marketplace.json`, запись в
       `PROJECT_CHANGELOG.md`; проверить сигнал дрейфа `suite.md`
 - [ ] Outcome to `hq`: intercom reply letters-thread-ref-and-next-moves --done "<что легло в § 1, § 10 и
       чек-лист, версия vdm-comms>" --link <url> --ball "<штаб — пункт 16 его CLAUDE.md и его память о тесте

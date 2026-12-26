@@ -363,6 +363,13 @@ expect_says "RED: …a date only with what breaks without it" "$OUT" "only with 
 expect_says "RED: …the greeting goes by when the two last spoke" "$OUT" "by when the two last spoke"
 OUT_V=$(payload Write "$FX/gaps/alpha/comms/2026-09-21-y-out.md" $'---\ndraft: true\nregister: volunteer\n---\n\nHi.\n' | bash "$GUARD" 2>/dev/null)
 expect_says "RED: …and the volunteer line asks for no bare date" "$OUT_V" "a date only with what breaks without it, and then"
+# Same step (crystal letters-thread-ref-and-next-moves): one way of defending a
+# boundary went to an ally and to a counterparty on the same day.
+expect_says "RED: …the goal comes from the owner's words" "$OUT" "from the owner's words"
+expect_says "RED: …an ally or a counterparty comes first" "$OUT" "first, an ally or a counterparty"
+expect_says "RED: …\"do not send\" is a result" "$OUT" "is a result too"
+expect_says "RED: …and that is no advice to mislead" "$OUT" "never to mislead or keep back what they must be told"
+expect_says "RED: …an earlier letter of the thread is the one above" "$OUT" "not its date"
 # Step 3 of the queue, 2026-12-21 (crystal meetings-parse-section): the check
 # before showing leaves a trace — what the claim rests on, a second reader.
 expect_says "RED: …what the claim the reader acts on rests on" "$OUT" "what we would see were it false"
