@@ -2,7 +2,7 @@
 title: "vdm-comms:letters — шаг после письма: письмо — основной канал, встреча — с тем, кто ответил"
 slug: letters-mail-over-meetings
 description: "Письмо — основной канал; встреча — с тем, кто ответил; круг шире — только по слову владельца; на срочном треке — время, ради которого двигают встречи владельца"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-10-28
 last-updated: 2026-12-26
@@ -67,7 +67,7 @@ last-updated: 2026-12-26
   занятое время; остальное — по слову владельца. Строку держат пять проверок в `tests/comms.test.sh`.
 - Соседний кристалл [[letters-premature-ask/workitem|letters-premature-ask]] вышел тем же бампом
   0.39.0 и закрыт 2026-10-29.
-- Побеги #1 и #2 закрыты DL #6; остаётся ответ echelon.
+- Побеги #1 и #2 закрыты DL #6; echelon отвечено 2026-12-26 письмом `letters-owner-blocks-not-movable-outcome`.
 
 ## Decision Log
 
@@ -278,7 +278,7 @@ Sidetrack #1 в инструменте уже есть. Открыт тольк�
 
 - [x] (0.65.0) см. Sidetrack #1 — § 4: условие «with other attendees» и строка о блоках владельца без
       участников; бамп `vdm-comms`, `marketplace.json`, запись в `PROJECT_CHANGELOG.md`
-- [ ] Outcome to `echelon`: intercom reply letters-owner-blocks-not-movable --done "<что легло в
+- [x] (отправлен 26.12, `letters-owner-blocks-not-movable-outcome`) Outcome to `echelon`: intercom reply letters-owner-blocks-not-movable --done "<что легло в
       § 4, версия vdm-comms>" --ball "echelon — инструмент окон meeting-windows, срока нет"
       (письмо в `_done/`, `reply` найдёт его там)
 
