@@ -2,7 +2,7 @@
 title: "vdm-comms: кто составил текст, ушедший от имени владельца — drafted-by в черновике и правило «твоё сообщение»"
 slug: owner-text-drafted-by
 description: "Черновик несёт drafted-by: <проект>/<сессия>; текст в канале владельца не называют его словом, пока не проверено, кто его составил"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-06
 last-updated: 2026-12-26
@@ -40,9 +40,7 @@ relates-to:
 
 ## Текущая модель
 
-**С чего браться (2026-12-26):**
-
-1. Итоги echelon и автору брифа, затем закрыть кристалл.
+**Закрыт 2026-12-26:** оба итога отправлены, открытых пунктов нет.
 
 - **Поле.** `comms-new.py` пишет `drafted-by: <проект>/<id сессии>` в шапку исходящего черновика (vdm-comms 0.52.0,
   `plugins/vdm-comms/scripts/comms_author.py`). Проект назван так же, как в intercom; id целиком (DL #2, #3).
@@ -143,7 +141,7 @@ relates-to:
 - [x] Правило в `letters` § 7, ссылка из § 13
 - [x] Сверка с [[letters-claim-boundary/workitem|letters-claim-boundary]] (DL #5)
 - [x] vdm-comms 0.52.0, marketplace, журнал
-- [ ] Итог echelon ответом на `owner-channel-text-drafted-by` и копия автору брифа
+- [x] Итог echelon ответом на `owner-channel-text-drafted-by` и копия автору брифа
 
 ## References
 

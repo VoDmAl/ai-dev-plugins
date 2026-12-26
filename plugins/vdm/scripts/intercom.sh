@@ -4013,7 +4013,7 @@ for _a in "$@"; do
 done
 case "$sub" in
   identity|store|""|-h|--help|help) ;;   # what needs no store
-  *) _ic_need_store "$sub" ;;
+  *) _intercom_remember_place; _ic_need_store "$sub" ;;
 esac
 case "$sub" in
   identity)                   cmd_identity "$@" ;;

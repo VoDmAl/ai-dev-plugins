@@ -257,5 +257,56 @@ spoil gadget '["", "."]'
 out="$( cd "$TMP/widget" && bash "$IC" role access-layer --path 2>&1 )"
 says "RED: with none left, role --path says so" "$out" "none of its checkouts is on this machine"
 
+# Whose call this is is asked of git once per command, not at each of a dozen uses
+# (crystal intercom-suite-split, #1). Counted, not timed: the count is the same at any load.
+echo "== the project's name is worked out once per call =="
+mkdir -p "$TMP/count"
+REAL_GIT="$(type -P git)"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/git.log"\nexec "%s" "$@"\n' "$TMP/count" "$REAL_GIT" > "$TMP/count/git"; chmod +x "$TMP/count/git"
+printf 'Body.\n' > "$TMP/count/body.md"
+: > "$TMP/count/git.log"
+( cd "$TMP/widget" && PATH="$TMP/count:$PATH" bash "$IC" send gadget counted --body "$TMP/count/body.md" ) >/dev/null 2>&1
+if [ -f "$VDM_INTERCOM_ROOT/gadget/counted.md" ]; then ok "the canary: the counted letter was sent"; else bad "the canary: the counted letter was sent"; fi
+eq "RED: one send asks git for the remote once" "$(grep -c 'remote get-url' "$TMP/count/git.log")" "1"
+
+# in_common <dir> <code> — the code run with the library, the place remembered in <dir>
+in_common() { ( cd "$1" && bash -c '. "$1"; _intercom_remember_place; eval "$2"' _ "$COMMON" "$2" 2>&1 ); }
+eq "the remembered name is the project's" "$(in_common "$TMP/widget" intercom_identity)" "widget"
+eq "RED: a step into another checkout asks for that one" "$(in_common "$TMP/widget" "cd '$TMP/gadget'; intercom_identity; printf ' '; intercom_remote_url")" "gadget https://example.com/acme/gadget.git"
+eq "RED: …and so does git pointed elsewhere" "$(in_common "$TMP/widget" "GIT_DIR='$TMP/gadget/.git' intercom_remote_url")" "https://example.com/acme/gadget.git"
+eq "…back in its own it is itself" "$(in_common "$TMP/widget" "cd '$TMP/gadget'; cd '$TMP/widget'; intercom_identity")" "widget"
+mkdir -p "$TMP/No Remote"; git -C "$TMP/No Remote" init -q .
+eq "a repository with no remote: its directory, as ever" "$(in_common "$TMP/No Remote" 'printf "[%s][%s]" "$(intercom_identity)" "$(intercom_remote_url)"')" "[no remote][]"
+
+# A name folded already is not sent through jq; whatever is not, still is.
+for pair in 'widget=widget' 'a.b-2=a.b-2' 'a--b=a--b' '-x-=x' 'x-=x' 'The Widget=the-widget' 'a_b=a-b' 'WIDGET=widget' 'ACME/Widget=acme/widget' 'Ёж=Ёж'; do
+  eq "RED: fold «${pair%%=*}»" "$(in_common "$TMP/widget" "_intercom_fold '${pair%%=*}'")" "${pair#*=}"
+done
+
+# A field of a letter's envelope is read by the shell, with no process of its own, and
+# from the file as it is at that call: a letter taken meanwhile is seen taken.
+echo "== a field of the envelope =="
+L="$TMP/count/letter.md"
+field() { ( . "$COMMON"; intercom_fm_field "$L" "$1" ) 2>&1; }
+printf -- '---\nfrom: "hop a"\n  slug :\t x: y \nempty:\nq: """\nback: a\\nb $x `d`\nask: one\nask: two\n---\n\nbody: not a field\n' > "$L"
+eq "quotes around the value go, its blanks stay" "$(field from)" "hop a"
+eq "a value with a colon is whole, the blanks around it gone" "$(field slug)" "x: y"
+eq "…one pair of quotes, no more" "$(field q)" '"'
+eq "…and nothing in it is expanded" "$(field back)" 'a\nb $x `d`'
+eq "the first of two" "$(field ask)" "one"
+eq "a field with no value, and one that is not there" "[$(field empty)][$(field nope)]" "[][]"
+eq "the text below the envelope is not one" "$(field body)" ""
+printf '\357\273\277---\nfrom: b' > "$L"
+eq "a byte order mark, and a last line with no end" "$(field from)" "b"
+printf 'from: x\n---\nfrom: y\n' > "$L"
+eq "a file with no envelope has no fields" "$(field from)" ""
+printf -- '---\nslug: s\n---\n' > "$L"
+eq "RED: a mark set between two reads is seen" "$(. "$COMMON"; _intercom_remember_place; a="$(intercom_fm_field "$L" taken)"; printf -- '---\nslug: s\ntaken: m/s\n---\n' > "$L.new"; mv -f "$L.new" "$L"; printf '[%s][%s]' "$a" "$(intercom_fm_field "$L" taken)")" "[][m/s]"
+AWK_LOG="$TMP/count/awk.log"; : > "$AWK_LOG"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s"\nexec "%s" "$@"\n' "$AWK_LOG" "$(type -P awk)" > "$TMP/count/awk"; chmod +x "$TMP/count/awk"
+out="$( cd "$TMP/gadget" && PATH="$TMP/count:$PATH" bash "$IC" check 2>&1 )"
+says "the canary: the letter is listed" "$out" "counted"
+eq "RED: check starts no process per field" "$(grep -c 'want=' "$AWK_LOG")" "0"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

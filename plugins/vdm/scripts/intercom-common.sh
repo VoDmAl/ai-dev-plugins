@@ -131,7 +131,40 @@ intercom_store_down() {
 # Canonical granularity = repo-slug (last path segment, lowercased) — DL #7.
 # ---------------------------------------------------------------------------
 
-intercom_remote_url() { git remote get-url origin 2>/dev/null || true; }
+# Whose call this is — the project's name and its remote — is asked a dozen times in one
+# `send`, each time of git again (crystal intercom-suite-split, #1). The CLI asks once, in
+# its own shell (`_intercom_remember_place`), since callers ask from inside `$(...)`, where
+# a value computed is thrown away. Kept by the directory and git's location variables: a
+# subshell that moved to another checkout asks for itself. Nothing else is remembered:
+# letters, their marks and the registry change under a running call and are read each time.
+_intercom_place() { _IC_PLACE_NOW="$PWD|${GIT_DIR-}|${GIT_WORK_TREE-}|${GIT_COMMON_DIR-}"; }
+
+_intercom_remember_place() {
+  _intercom_place
+  _IC_PLACE=""; _IC_PLACE_ID=""   # what follows is asked of git, not of an earlier answer
+  # An answer is kept with its line ends: `x` holds what `$(...)` would cut.
+  _IC_PLACE_URL="$(intercom_remote_url; printf x)"
+  _IC_PLACE="$_IC_PLACE_NOW"      # the name below is made of the remote just read
+  _IC_PLACE_ID="$(intercom_identity; printf x)"
+}
+
+_intercom_place_known() {
+  [ -n "${_IC_PLACE:-}" ] || return 1
+  _intercom_place
+  [ "$_IC_PLACE" = "$_IC_PLACE_NOW" ]
+}
+
+intercom_remote_url() {
+  if _intercom_place_known; then printf '%s' "${_IC_PLACE_URL%x}"; return 0; fi
+  git remote get-url origin 2>/dev/null || true
+}
+
+# _intercom_is_plain <text> — small latin letters, digits, `.` and `-` only: lowercasing
+# leaves it as it is, and no process is started to find that out. The letters are written
+# out: a range follows the locale's order, and in some of them `a-z` takes capitals in.
+_intercom_is_plain() {
+  case "$1" in ""|*[!abcdefghijklmnopqrstuvwxyz0123456789.-]*) return 1 ;; esac
+}
 
 # Normalize a git remote URL to a lowercase repo slug (last path segment, no .git).
 # Handles both scp-style (git@host:owner/repo.git) and url-style (https://…/repo.git).
@@ -143,6 +176,7 @@ _intercom_slug_from_url() {
   slug="${slug##*/}"   # take the segment after the last slash
   slug="${slug##*:}"   # scp-style with no slash after host: git@host:name
   [ -n "$slug" ] || return 1
+  if _intercom_is_plain "$slug"; then printf '%s' "$slug"; return 0; fi
   printf '%s' "$slug" | tr '[:upper:]' '[:lower:]'
 }
 
@@ -215,6 +249,7 @@ intercom_identity_source() {
 }
 
 intercom_identity() {
+  if [ -n "${_IC_PLACE_ID:-}" ] && _intercom_place_known; then printf '%s' "${_IC_PLACE_ID%x}"; return 0; fi
   local ov=""
   if command -v vdm_config_read >/dev/null 2>&1; then
     ov="$(vdm_config_read intercom identity "" 2>/dev/null)"
@@ -298,22 +333,26 @@ intercom_pending_count() {
 # ---------------------------------------------------------------------------
 
 intercom_fm_field() {
-  local file="$1" field="$2"
+  # Read by the shell itself: `check` asks 13 fields of a letter, and each was a process
+  # (crystal intercom-suite-split, #1). The file is opened at every call — a letter taken
+  # or closed since the last one is seen as it is now.
+  local file="$1" field="$2" l k v b=$' \t'
   [ -f "$file" ] || return 0
-  awk -v want="$field" '
-    NR==1 && $0=="---" { infm=1; next }
-    infm && $0=="---" { exit }
-    infm {
-      idx=index($0, ":")
-      if (idx>0) {
-        k=substr($0,1,idx-1); gsub(/^[ \t]+|[ \t]+$/,"",k)
-        if (k==want) {
-          v=substr($0,idx+1); gsub(/^[ \t]+|[ \t]+$/,"",v); gsub(/^"|"$/,"",v)
-          print v; exit
-        }
-      }
-    }
-  ' "$file"
+  {
+    IFS= read -r l || [ -n "$l" ] || return 0
+    [ "${l#$'\357\273\277'}" = "---" ] || return 0   # a byte order mark is no part of the line
+    while IFS= read -r l || [ -n "$l" ]; do
+      [ "$l" != "---" ] || return 0
+      case "$l" in *:*) ;; *) continue ;; esac
+      k="${l%%:*}"; k="${k#"${k%%[!$b]*}"}"; k="${k%"${k##*[!$b]}"}"
+      [ "$k" = "$field" ] || continue
+      v="${l#*:}"; v="${v#"${v%%[!$b]*}"}"; v="${v%"${v##*[!$b]}"}"
+      v="${v#\"}"; v="${v%\"}"
+      printf '%s\n' "$v"
+      return 0
+    done
+  } < "$file"
+  return 0
 }
 
 # ---------------------------------------------------------------------------
@@ -425,6 +464,8 @@ _INTERCOM_JQ_UNIQ='def uniq_ord: reduce .[] as $x ([]; if any(.[]; . == $x) then
 _INTERCOM_JQ_PATHS='def abs_paths: ((.paths // []) | map(select(type == "string" and startswith("/"))));'
 
 _intercom_fold() {
+  # Folded already, a dash at neither end: the answer is the text itself.
+  case "$1" in -*|*-) ;; *) if _intercom_is_plain "$1" && command -v jq >/dev/null 2>&1; then printf '%s\n' "$1"; return 0; fi ;; esac
   if command -v jq >/dev/null 2>&1; then
     jq -rn --arg s "$1" "$_INTERCOM_JQ_FOLD"' $s | fold' 2>/dev/null
   else
@@ -685,7 +726,7 @@ intercom_register() {
   if [ -n "$url" ]; then
     mismatch="$(intercom_remote_mismatch "$id" 2>/dev/null || true)"
     if [ -z "$mismatch" ] || [ "$same_project" -eq 1 ]; then
-      add_remote="$(printf '%s' "$url" | jq -R . | jq -s . 2>/dev/null || echo '[]')"
+      add_remote="$(printf '%s' "$url" | jq -Rn '[inputs]' 2>/dev/null || echo '[]')"
     else
       printf 'intercom: ⚠️  identity "%s" is registered under a different remote:\n' "$id" >&2
       printf '            registered: %s\n            this clone: %s\n' "$mismatch" "$url" >&2
@@ -753,15 +794,15 @@ intercom_register() {
   fi
   aliasjson='[]'
   if [ "${#aliases[@]}" -gt 0 ]; then
-    aliasjson="$(printf '%s\n' "${aliases[@]}" | jq -R . | jq -s . 2>/dev/null || echo '[]')"
+    aliasjson="$(printf '%s\n' "${aliases[@]}" | jq -Rn '[inputs]' 2>/dev/null || echo '[]')"
   fi
   namesjson='[]'
   if [ "${#names[@]}" -gt 0 ]; then
-    namesjson="$(printf '%s\n' "${names[@]}" | jq -R . | jq -s . 2>/dev/null || echo '[]')"
+    namesjson="$(printf '%s\n' "${names[@]}" | jq -Rn '[inputs]' 2>/dev/null || echo '[]')"
   fi
   local rolesjson='[]'
   if [ "${#roles[@]}" -gt 0 ]; then
-    rolesjson="$(printf '%s\n' "${roles[@]}" | jq -R . | jq -s . 2>/dev/null || echo '[]')"
+    rolesjson="$(printf '%s\n' "${roles[@]}" | jq -Rn '[inputs]' 2>/dev/null || echo '[]')"
   fi
 
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
@@ -847,7 +888,7 @@ intercom_names_edit() {
   fi
 
   local namesjson new now
-  namesjson="$(printf '%s\n' "${names[@]}" | jq -R . | jq -s . 2>/dev/null || echo '[]')"
+  namesjson="$(printf '%s\n' "${names[@]}" | jq -Rn '[inputs]' 2>/dev/null || echo '[]')"
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
   local prog
   case "$op" in
@@ -1086,7 +1127,7 @@ intercom_roles_edit() {
     fi
   done
   local rolesjson new now prog
-  rolesjson="$(printf '%s\n' "${roles[@]}" | jq -R . | jq -s . 2>/dev/null || echo '[]')"
+  rolesjson="$(printf '%s\n' "${roles[@]}" | jq -Rn '[inputs]' 2>/dev/null || echo '[]')"
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
   case "$op" in
     add) prog="$_INTERCOM_JQ_UNIQ"'.roles = (((.roles // []) + $r) | uniq_ord)' ;;
