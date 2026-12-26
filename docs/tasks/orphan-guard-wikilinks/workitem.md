@@ -2,7 +2,7 @@
 title: "Orphan gate: Obsidian wikilink without .md counts as a discovery hook"
 slug: orphan-guard-wikilinks
 description: "find_hooks accepts [[path]], [[path|…]], [[path#…]] — not only the path with .md"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-23
 last-updated: 2026-12-25
@@ -131,7 +131,7 @@ not checked). Leave until a field case.
       as not needed — decided when the main fix lands
 - [x] Sidetrack #2: vault root below the git toplevel — handle, or close the card as not needed —
       decided when the main fix lands
-- [ ] Outcome to the program agent: `intercom reply orphan-guard-wikilinks --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"` — when: the fix is committed in a vdm release
+- [x] Outcome to the program agent: `intercom reply orphan-guard-wikilinks --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"` — when: the fix is committed in a vdm release (sent 2026-12-25)
 
 ## References
 
