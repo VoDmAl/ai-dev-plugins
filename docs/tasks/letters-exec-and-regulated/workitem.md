@@ -2,7 +2,7 @@
 title: "vdm-comms:letters — письмо руководителю и письмо в регулируемую компанию"
 slug: letters-exec-and-regulated
 description: "Руководителю не пишут, нужен ли его ответ; письмо в регулируемую компанию — запись, и это не совет скрывать"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-12-26
 last-updated: 2026-12-26
@@ -64,7 +64,7 @@ relates-to:
 
 - [x] Правила в `letters` § 5, строка чек-листа, тест
 - [x] Слепой прогон на подставных черновиках
-- [ ] Итоги обоим письмам ответом, без `--waits`
+- [x] Итоги обоим письмам ответом, без `--waits`
 
 ## References
 
