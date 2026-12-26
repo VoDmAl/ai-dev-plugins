@@ -2,7 +2,7 @@
 title: "vdm-comms pending: у заведённой задачи трекера — открытая строка висяка до приёмки"
 slug: filed-ticket-open-line
 description: "Линтер висяков ловит при записи заведённую задачу без открытой строки и закрытие последней строки без отметки о приёмке"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-06
 last-updated: 2026-12-26
@@ -94,8 +94,7 @@ relates-to:
 - [x] Исключение: поле во frontmatter файла задачи с причиной (имя выбрать в стиле полей vdm-comms)
 - [x] Красные тесты на обе проверки и исключение; описать в `pending` SKILL.md
 - [x] Версия vdm-comms (MINOR), marketplace, changelog
-- [ ] Outcome to отправителю брифа: `intercom reply filed-task-needs-open-line --done "<что легло>"
-      --ball "<кто — что ⏰ дата>"` — версия vdm-comms, признак заведённой задачи, имена полей
+- [x] Итог отправителю брифа — письмо `filed-ticket-open-line-outcome`
 
 ## References
 

@@ -2,7 +2,7 @@
 title: "pending: закрывая пункт ожидания, отдать ответ каждому, кому он нужен"
 slug: pending-hand-over-on-close
 description: "При закрытии пункта ожидания с `→ отдать:` напоминать отдать ответ каждому названному"
-status: in-progress
+status: done
 session-type: other
 created: 2026-11-01
 last-updated: 2026-12-26
@@ -60,7 +60,7 @@ last-updated: 2026-12-26
 
 - [x] Прочитать `comms-pending.py` и контракт пунктов ожидания: где уже ловится изменение строки пункта
 - [x] Решить, что значит «отдано» и как это видно на диске (без нового состояния), — DL #1
-- [ ] Итог штабу (`hq`) по брифу `held-ball-after-pickup`, п. 3 — письмо `pending-hand-over-on-close-outcome`
+- [x] Итог штабу (`hq`) по брифу `held-ball-after-pickup`, п. 3 — письмо `pending-hand-over-on-close-outcome`
 
 ## References
 
