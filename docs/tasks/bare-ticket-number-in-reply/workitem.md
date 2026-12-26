@@ -2,7 +2,7 @@
 title: "Голый номер задачи в ответе ассистента: проверка в конце хода"
 slug: bare-ticket-number-in-reply
 description: "Stop-проверка ловит номер задачи без ключа, когда ключ этого номера уже назван в ответе или в сессии"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-22
 last-updated: 2026-12-26
@@ -138,7 +138,7 @@ GitLab — тот же класс «ссылка, понятная лишь то
 - [x] Один хук с проверкой [[owner-ask-items-named/workitem|owner-ask-items-named]] или отдельный; реакция — блок
       или `additionalContext` (Sidetrack #1 — `!NNN` — решить тут же)
 - [x] Версия vdm, marketplace, `PROJECT_CHANGELOG.md`, дрейф `docs/model/suite.md`
-- [ ] Outcome to the HQ: intercom reply bare-ticket-number-in-reply --slug bare-ticket-number-in-reply-shipped --done "<хук, версия vdm>" --link <коммит> --ball "<штаб> — проверить на живом ответе"
+- [x] Outcome to the HQ: intercom reply bare-ticket-number-in-reply --slug bare-ticket-number-in-reply-shipped --done "<хук, версия vdm>" --link <коммит> --ball "<штаб> — проверить на живом ответе"
 
 ## References
 
