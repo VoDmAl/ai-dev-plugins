@@ -2,7 +2,7 @@
 title: "Вердикт закрытия сессии: можно ли закрывать и где всплывёт остаток"
 slug: focused-close-verdict
 description: "Конец работы по теме: сказать, можно ли закрывать, и у каждого остатка — чей он и где всплывёт"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-04
 last-updated: 2026-12-26
@@ -62,7 +62,7 @@ relates-to:
 - **«Всплывёт» читается с диска:** `list-open-crystals.sh --surface <slug>` (`crystal_surface` в `lib/crystal-waits.sh`). Письмо к сроку поднимает
   пункт при любом статусе кристалла, дата — у всех незакрытых, `when:` без них — только в кристалле в работе.
 - **При живой HQ-сессии** строки старта получает она, и вердикт называет её.
-- Снова смотреть, если владелец продолжает спрашивать «можно закрывать?»: замер DL #2 повторить.
+- Кристалл закрыт. Повторный замер DL #2 поднимет письмо этому проекту `focused-close-verdict-remeasure`, 2027-01-27 10:00 EST.
 
 ## Decision Log
 
@@ -126,7 +126,7 @@ wrap-skill и crystal-wake выведена из их SKILL и workitem, а не
 - [x] Признак «тема сделана» у vdx — не понадобился: `session.wrap_skills` отмечает разговор, где шёл `wrap` (DL #3)
 - [x] П. 2: `when:` кристаллов вне работы — DL #4; red-тест брифа в `tests/crystal-hydrate.test.sh`, раздел `--surface`
 - [x] Выпуск: vdm 2.120.0
-- [ ] Outcome to `echelon` — `focused-close-verdict-outcome-2`
+- [x] Outcome to `echelon` — `focused-close-verdict-outcome-2`
 
 ## References
 

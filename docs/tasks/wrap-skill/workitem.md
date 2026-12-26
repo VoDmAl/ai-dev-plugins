@@ -428,7 +428,7 @@ git-guard о висящей строке. Довод DL #3 и Sidetrack #2 «п�
 ложные), момент называет строка старта focused-сессии (vdm 2.120.0)
 
 - [x] Sidetrack #4 — Stop-хук «предложил другую сессию без `/vdm:wrap`»: сделать или отказать с причиной в DL; бамп vdm, changelog
-- [ ] Outcome to echelon: intercom reply wrap-before-session-switch --done "<хук и версия vdm, или отказ и номер DL>" --ball
+- [x] Outcome to echelon: intercom reply wrap-before-session-switch --done "<хук и версия vdm, или отказ и номер DL>" --ball
       "nobody — closed". Письмо в архиве `_done/`
 
 ### #5. Письма, взятые уходящей сессией, остаются с её отметкой
