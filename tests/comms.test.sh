@@ -2600,6 +2600,9 @@ OUT=$(payload Write "$MKF" "x" | (cd "$MK" && bash "$LINTSH" --hook) 2>&1); rc=$
 expect_exit "HOOK: it comes back at write time (exit 2)" 2 "$rc"
 OUT=$(python3 "$P/scripts/comms_checklist.py" --project-root "$MK" 2>&1)
 expect_says "the checklist at a draft's birth says what mail shows" "$OUT" "a heading is a bold line, not \`#\`"
+# «@Иван Петров» in a group chat went out as plain text and notified nobody (crystal `letters-chat-mention`).
+expect_says "…and how a group chat mentions the addressee: Telegram" "$OUT" "\`@username\` or the tool's mention field in Telegram"
+expect_says "…and Zulip" "$OUT" "\`@**Full Name**\` in Zulip"
 OUT=$(python3 "$LINT" --print-contract --project-root "$MK" 2>&1)
 expect_says "--print-contract names the check" "$OUT" "markup the channel does not show"
 # A pasted log or a data URL: thousands of unpaired signs on one line. With no

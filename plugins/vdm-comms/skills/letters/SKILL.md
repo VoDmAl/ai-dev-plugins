@@ -117,6 +117,12 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
   `[~login]` in Jira Server and Data Center, `@login` in GitLab. Everyone whose answer the comment needs is mentioned too.
   The login is in the person's profile (`people/`) or among the ticket's participants. Where a tool on the write path
   suggests the mention, the rule still holds: for the channels that bypass that tool, and for the text before the call.
+- **In a group chat, the addressee is mentioned too**, in the form that chat turns into a mention: «@Иван Петров» typed
+  as text notifies nobody. Telegram — `@username`, or the sending tool's mention field for a person who has none;
+  Zulip — `@**Full Name**` (`@_**Full Name**` is silent). The username is in the profile (`people/`) or in the project's
+  snapshot of the chat, never guessed: a wrong one calls a stranger. The access layer's `tg_send` and `tg_draft` take
+  `mention` and put the mention at the start of the text themselves, so the draft says above the separator whom to
+  mention, and the text does not open with the name — it would be said twice. A direct chat needs no mention.
 - **A text parameter that publishes is a ticket comment.** The comment of a link between two tickets, the comment of a
   transition, a card's description — whatever a person will read in the ticket goes by this whole skill, the mention and
   the full key (§ 7) first. Linking a ticket to `PROJ-45`: `[~login] this task is blocked by PROJ-45 — …`, never
