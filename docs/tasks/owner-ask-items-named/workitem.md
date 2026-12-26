@@ -2,7 +2,7 @@
 title: "Просьба о слове владельца — пунктами с тем, что они делают, и ссылкой: правило слоя и проверка в конце хода"
 slug: owner-ask-items-named
 description: "Каждый пункт «ждёт твоего слова» несёт, что он делает, и ключ/URL/путь; Stop-проверка ловит голый ярлык"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-19
 last-updated: 2026-12-26
@@ -122,7 +122,7 @@ typed there after the question». Письмо вопроса лежит в `_do
       напоминание через `additionalContext`; признак вопроса — сверить с `crystal-grow-nudge.sh` и `promise-watcher`.
       Red-тест: голый ярлык → напоминание; ключ+URL или путь → тихо; без вопроса → тихо. Цена — без процесса на пункт
 - [x] Версия vdm, marketplace, `PROJECT_CHANGELOG.md`, дрейф `docs/model/suite.md`
-- [ ] Outcome to the HQ: intercom reply labels-in-owner-asks --done "<текст правила в слое, хук — версия vdm>" --link <коммит> --ball "<штаб> — указатель в своей памяти"
+- [x] Outcome to the HQ — 26.12, `labels-in-owner-asks-shipped`: intercom reply labels-in-owner-asks --done "<текст правила в слое, хук — версия vdm>" --link <коммит> --ball "<штаб> — указатель в своей памяти"
 
 ## References
 
