@@ -1278,6 +1278,23 @@ rm -rf "$TPL"
 rm -f "$FX/.claude/vdm-plugins.json"
 
 echo ""
+echo "== the letters skill: section numbers and moved files stand =="
+# Scripts, other skills and other projects point at `letters § N`; what moved to
+# references/ keeps its heading and names its file (crystal letters-skill-weight).
+LSK="$P/skills/letters"
+missing=""
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  grep -q "^## $n\\. " "$LSK/SKILL.md" || missing="$missing $n"
+done
+[ -z "$missing" ] && ok "§ 1–15 are all there" || bad "§ 1–15 are all there" "missing:$missing"
+for f in "$LSK"/references/*.md; do
+  grep -qF "skills/letters/references/${f##*/}" "$LSK/SKILL.md" \
+    && ok "SKILL.md says when to read ${f##*/}" || bad "SKILL.md says when to read ${f##*/}" "not named"
+done
+for r in $(grep -oE 'skills/letters/references/[a-z-]+\.md' "$LSK/SKILL.md" | sort -u); do
+  [ -f "$P/$r" ] && ok "$r exists" || bad "$r exists" "no such file"
+done
+
 echo "== outgoing letters: what to attach is a checklist the sender can click =="
 
 # Field report 2026-09-23: a draft said "attached", listed the file in

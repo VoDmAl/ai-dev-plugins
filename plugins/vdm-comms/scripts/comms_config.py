@@ -27,7 +27,8 @@ Config lives in `.claude/vdm-plugins.json` (or `.qwen/…`) under `comms`:
     pending-draft-days unsent-draft age threshold, 0 = off   (default 3)
     pending-transcript-days  window for "held, no transcript", 0 = off (default 0)
     register          how requests are made to the usual reader: volunteer |
-                      executor | peer; a letter's own `register:` wins (default: none)
+                      executor | peer | arbiter; a letter's own `register:` wins
+                      (default: none)
     language          the language of outgoing letters, e.g. en, ru  (default: none)
     letter-form       per channel: what an outgoing DRAFT must carry — `channel`,
                       `subject`, `separator`, `goal`, `known`, `recipients`, `rests-on`,
