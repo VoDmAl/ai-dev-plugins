@@ -2,7 +2,7 @@
 title: "Письма: в «Кому» — у кого в тексте просьба, остальные — копия"
 slug: letters-to-cc-by-ask
 description: "Правило адресатов в /vdm-comms:letters и предупреждение линтера: «Кому» без просьбы"
-status: in-progress
+status: done
 session-type: other
 created: 2026-11-06
 last-updated: 2026-12-26
@@ -184,8 +184,8 @@ intercom; пересказ, адреса из примера не перенос
 - [x] Sidetrack #4: случай 11.11 — в § 5, в чек-листе и в линтере (DL #3)
 - [x] Правило в § 5 и строка чек-листа — vdm-comms 0.72.0
 - [x] Предупреждение в `comms-lint.py`, красный тест — vdm-comms 0.72.0
-- [ ] Итог штабу рабочего направления — вместе с итогом `letters-sides-by-name`
-- [ ] Итог штабу программы
+- [x] Итог штабу рабочего направления — ушёл 2026-12-26, `letters-to-cc-and-pronouns-outcome`
+- [x] Итог штабу программы — ушёл 2026-12-26, `to-cc-etiquette-outcome-2`
 
 ## References
 

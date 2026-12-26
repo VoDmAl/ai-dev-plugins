@@ -2,7 +2,7 @@
 title: "vdm-comms:letters — в тексте для другой команды стороны названы по имени, не «у нас / у вас»"
 slug: letters-sides-by-name
 description: "Правило в letters: сторона — система или команда, не местоимение, где автор и читатель с разных сторон"
-status: in-progress
+status: done
 session-type: other
 created: 2026-11-11
 last-updated: 2026-12-26
@@ -115,8 +115,8 @@ Critical Rule 7). Прочитаны `docs/tasks/letters-to-cc-by-ask/workitem.m
 - [x] Строка в `comms_checklist.py`
 - [x] Sidetrack #1: проверка «мы» — узкая форма, предупреждение (DL #3, #4)
 - [x] Версия vdm-comms 0.73.0, marketplace, `PROJECT_CHANGELOG.md`
-- [ ] Итог штабу о сторонах и «Кому» — одним письмом
-- [ ] Итог штабу о «мы»
+- [x] Итог штабу о сторонах и «Кому» — ушёл 2026-12-26, `letters-to-cc-and-pronouns-outcome`
+- [x] Итог штабу о «мы» — ушёл 2026-12-26, `collective-we-in-outgoing-outcome-2`
 
 ## References
 
