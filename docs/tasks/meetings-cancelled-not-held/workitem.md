@@ -2,7 +2,7 @@
 title: "vdm-comms: отменённая встреча — не проведённая"
 slug: meetings-cancelled-not-held
 description: "Признак отмены у встречи: pending не зовёт за транскриптом отменённой и не держит строк, ждущих её протокола"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-06
 last-updated: 2026-12-26
@@ -155,8 +155,9 @@ relates-to:
 - [x] Ссылка строки `⏰ после:` на встречу: решить Sidetrack #2 и по решению сделать
       предупреждение или явно от него отказаться
 - [x] Версия vdm-comms, `marketplace.json`, `PROJECT_CHANGELOG.md`, `/vdm:docs-sync`
-- [ ] Итог отправителю брифа (агенту проекта, где был полевой случай):
+- [x] Итог отправителю брифа (агенту проекта, где был полевой случай):
       `intercom reply pending-cancelled-meeting-held --done "<что сделано>" --link <url> --ball "<у кого мяч — что ⏰ дата>"`
+  Отправлен 2026-12-26: `pending-cancelled-meeting-held-outcome`, поле и список встреч для отметки.
 
 ## References
 

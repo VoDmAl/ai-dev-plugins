@@ -2,7 +2,7 @@
 title: "vdm-comms: счётчик откладываний темы в очереди серии и сигнал «отложена трижды»"
 slug: series-queue-deferral-count
 description: "Правило проекта: тема очереди серии, отложенная N раз, на следующую встречу не идёт — сигнал владельцу"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-12-02
 last-updated: 2026-12-26
@@ -95,7 +95,8 @@ vdm-comms (DL #1).
 - [x] Сигнал: где — строка старта сессии, полный вид `comms-pending`, `--json` (новый ключ — заранее echelon,
       `pending/SKILL.md` § `--json` is a contract); тема у порога не идёт в скелет повестки
 - [x] Скил `meetings` / `pending`, red-тесты, версия vdm-comms, marketplace, `PROJECT_CHANGELOG.md`
-- [ ] Итог command-center: правило в контракте, ключ для их конфига
+- [x] Итог command-center: правило в контракте, ключ для их конфига
+  Отправлен 2026-12-26: `series-topic-put-off-rule`, ключ для конфига и счёт на его очередях.
 
 ## References
 
