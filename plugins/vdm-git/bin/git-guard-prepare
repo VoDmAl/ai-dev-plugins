@@ -386,6 +386,7 @@
 #   1 missing message / a flag in the message's place / not a git repo / write failed / nothing staged /
 #     index-vs-worktree divergence on the listed paths /
 #     a listed path with nothing to commit /
+#     git knows no author or committer here /
 #     a line of this scope still waiting (without --supersede) /
 #     --withdraw with no reason, or with no line of this scope to withdraw
 #
@@ -2424,6 +2425,31 @@ if [ ${#paths[@]} -eq 0 ]; then
   echo "                   or pass an explicit list: git-guard-prepare '<msg>' -- <path>..." >&2
   exit 1
 fi
+
+# ------------------------------------------------- can git sign this commit
+#
+# A new repository on a machine with `user.useconfigonly` has no author yet, and the
+# line prepared there died in the user's hands: "Author identity unknown" (the access
+# layer's case, 2026-11-05). Git is asked, not its config: `git var` answers by the
+# mechanism `git commit` uses — environment, includeIf, auto-detection — and a reading
+# of the keys would part with it at the first case it did not foresee
+# (docs/tasks/git-guard-author-ident-check, DL #1). After the waiting line and before
+# anything is written: a line handed off earlier outlives this refusal, --supersede
+# included. No name or address is suggested: whose repository it is, the helper cannot
+# know, and a guess in the command would be signed into the history.
+for ident in author committer; do
+  case "$ident" in author) ident_var=GIT_AUTHOR_IDENT ;; *) ident_var=GIT_COMMITTER_IDENT ;; esac
+  if ! ident_said=$(LC_ALL=C git var "$ident_var" 2>&1 >/dev/null); then
+    {
+      echo "git-guard-prepare: ✗ git does not know the $ident of a commit in this repository, so \`git commit\` would refuse. Nothing prepared."
+      printf '%s\n' "$ident_said" | sed -n 's/^fatal: /                     git: /p'
+      echo "                   Ask the user which name and address sign this repository, then:"
+      echo "                     git -C $(shell_quote "$repo_root") config user.name '<name>' && git -C $(shell_quote "$repo_root") config user.email '<address>'"
+      [ "$supersede" -eq 0 ] || echo "                   A line that was waiting still waits: nothing was replaced."
+    } >&2
+    exit 1
+  fi
+done
 
 # Where the assistant commits, a snapshot of the index is no list — see "Where
 # the assistant commits" in the header. Before the other checks: they would ask

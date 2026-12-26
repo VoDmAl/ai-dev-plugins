@@ -2,10 +2,10 @@
 title: "git-guard-prepare: проверить автора коммита до строки"
 slug: git-guard-author-ident-check
 description: "Отказывать в строке коммита, когда git не знает автора репозитория"
-status: ready
+status: in-progress
 session-type: short-bug
 created: 2026-11-04
-last-updated: 2026-11-04
+last-updated: 2026-12-26
 ---
 
 # git-guard-prepare: проверить автора коммита до строки
@@ -30,8 +30,8 @@ echelon с версией vdm-git.
 
 ## Текущая модель
 
-- Проверки автора в `plugins/vdm-git/bin/git-guard-prepare` нет: grep по `IDENT`,
-  `user.email`, `user.name` пуст (vdm-git 2.26.0, 04.11).
+- Проверка стоит в `plugins/vdm-git/bin/git-guard-prepare` с vdm-git 2.46.0: после вопроса о
+  ждущей строке и до любой записи, поэтому отказ не трогает строку, отданную раньше (DL #2).
 - `git var GIT_AUTHOR_IDENT` и `git var GIT_COMMITTER_IDENT` различают два случая:
   без автора при `user.useconfigonly true` — код 128 и тот же текст, что у
   `git commit`; с `user.name`/`user.email` в репозитории — код 0 и
@@ -65,6 +65,30 @@ git и разошёлся бы с ней на первом же случае, к
 в том числе в `--check` и `--supersede`. Тест — фикстура без автора (только `git add`,
 без коммита) и контроль с автором.
 
+### #2 / 2026-12-26 / Отказ стоит после ждущей строки и до записи; окружение считается целиком
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** Прогнано на фикстурах с `user.useconfigonly true` (25 проверок, на коде 2.45.2 красных 20).
+`GIT_AUTHOR_*` без `GIT_COMMITTER_*` при этом ключе: `git var GIT_COMMITTER_IDENT` — отказ, и `git commit`
+отказал бы так же. С привилегией `git-guard.assistant` прежний код доходил до коммита и говорил «a check or
+a hook refused» — причина не та.
+**Context:** Где в порядке проверок стоит отказ и что считать автором из окружения.
+**Why:** До вопроса о ждущей строке отказ заслонил бы её: сессия решила бы, что готовить нечего и ждать нечего.
+После записи он оставил бы файл сообщения. Коммитер проверяется отдельно, потому что git требует обоих.
+**Implication:** Отказ один на все пути — обычный, `--check`, `--supersede`, коммит ассистента. Имя и адрес он
+не предлагает: догадка в готовой команде ушла бы подписью в историю.
+
+### #3 / 2026-12-26 / Sidetrack #1 закрыт более поздним выпуском
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** Прочитан шаблон короткого вызова в `plugins/vdm-git/bin/git-guard-prepare` (`git_guard_ran`): скрипт
+заменяется отметкой «already committed as …», только когда коммит сделан; при ином исходе остаётся и пишет код 1.
+**Context:** Удалять ли короткий вызов после неудачи.
+**Why:** Решено в кристалле `git-guard-short-call-tombstone`, DL #3: вызов живёт, пока коммита нет.
+**Implication:** Кода здесь больше не нужно.
+
 ## Sidetracks
 
 ### #1. Короткий вызов строки удаляет себя и после неудачи
@@ -78,12 +102,12 @@ git и разошёлся бы с ней на первом же случае, к
 печатать полную строку в тексте отказа. После DL #1 случай с автором уйдёт, но
 другие отказы (pre-commit) останутся.
 
-**Status:** open
+**Status:** resolved — `git-guard-short-call-tombstone`, DL #3 (см. DL #3 здесь)
 
 ## Next actions
 
-- [ ] Проверка автора в `git-guard-prepare` по DL #1: отказ с причиной и командами `git config user.name … && git config user.email …`, файл сообщения не пишется; тест в `tests/git-guard-prepare.test.sh` (RED без проверки, контроль с автором); bump vdm-git, marketplace, changelog
-- [ ] Решить Sidetrack #1 — удалять короткий вызов только при успешном коммите или нет
+- [x] Проверка автора в `git-guard-prepare` по DL #1: отказ с причиной и командами `git config user.name … && git config user.email …`, файл сообщения не пишется; тест в `tests/git-guard-prepare.test.sh` (RED без проверки, контроль с автором); bump vdm-git, marketplace, changelog
+- [x] Решить Sidetrack #1 — уже решён выпуском короткого вызова с отметкой (DL #3)
 - [ ] Outcome to `echelon`: intercom reply git-guard-author-ident-check --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
 
 ## References

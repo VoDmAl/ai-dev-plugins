@@ -2584,6 +2584,81 @@ git add .claude; line=$("$PREP" "Initial commit" 2>/dev/null)
 expect_eq "a grant not yet committed commits nothing" "" "$(git rev-parse -q --verify HEAD)"
 expect_says "…the line is handed off" "$line" "git commit -F"
 
+printf '\n=== git that knows no author refuses here, not in the user'"'"'s hands ===\n'
+# The access layer's case (2026-11-05): `git init` on a machine whose ~/.gitconfig
+# holds `user.useconfigonly` and no address; the prep handed off a line, and the line
+# died with "Author identity unknown". Set here in each fixture: this suite's global
+# config is /dev/null, where git guesses an address from the host name and commits.
+no_author() {  # no_author <name> — a repository that commits, then forgets its author
+  d=$(new_repo "$1"); cd "$d" || exit 1
+  export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+  printf 'a\n' > a.txt; git add a.txt
+  git config --unset user.name; git config --unset user.email
+  git config user.useconfigonly true
+}
+files_left() { find "$TMPDIR" -name '*-commit*' | grep -c .; }
+
+no_author ident
+base=$(git rev-parse HEAD)
+git commit -qm probe -- a.txt >/dev/null 2>&1; rc=$?
+expect_exit "the fixture: git itself refuses to commit here" 128 "$rc"
+out=$("$PREP" "[*] a" -- a.txt 2>"$TMP/err"); rc=$?; err=$(cat "$TMP/err")
+expect_exit "RED: no author → refused" 1 "$rc"
+expect_silent "RED: …no line on stdout" "$out"
+expect_eq "RED: …and no message file" "0" "$(files_left)"
+expect_says "RED: …saying who git does not know" "$err" "git does not know the author"
+expect_says "…with git's own reason" "$err" "git: no "
+expect_says "RED: …and the commands, for this repository" "$err" "config user.name '<name>' && git -C "
+expect_says "…both of them" "$err" "config user.email '<address>'"
+expect_not_says "…with no address guessed" "$err" "@"
+out=$("$PREP" --check -- a.txt 2>&1); rc=$?
+expect_exit "RED: --check refuses the same" 1 "$rc"
+expect_says "RED: …for the same reason" "$out" "git does not know the author"
+
+# The command it prints, followed, is enough.
+cmd=$(sed -n 's/^ *\(git -C .*config user.name.*\)$/\1/p' <<<"$err" | sed "s/<name>/John Doe/; s/<address>/john@example.com/")
+eval "$cmd"
+line=$("$PREP" "[*] a" -- a.txt 2>/dev/null); rc=$?
+expect_exit "the printed commands run → the prep passes (control)" 0 "$rc"
+run_emitted "$line" >/dev/null 2>&1
+expect_eq "…and the line commits, signed so" "John Doe <john@example.com>" "$(git log -1 --format='%an <%ae>')"
+
+# The author is lost while a line waits: the refusal of --supersede leaves it whole.
+no_author ident_waiting
+git config user.name t; git config user.email t@t
+first=$("$PREP" "[*] the block" -- a.txt 2>/dev/null)
+git config --unset user.name; git config --unset user.email
+out=$("$PREP" --supersede "[*] another" -- a.txt 2>&1); rc=$?
+expect_exit "RED: --supersede with no author → refused" 1 "$rc"
+expect_says "RED: …saying the waiting line stands" "$out" "nothing was replaced"
+git config user.name t; git config user.email t@t
+run_emitted "$first" >/dev/null 2>&1; rc=$?
+expect_exit "RED: …and it does: once git knows the author it commits" 0 "$rc"
+expect_eq "…under its own message" "[*] the block" "$(git log -1 --format=%s)"
+
+# Whoever names the author in the environment is an author git knows.
+no_author ident_env
+out=$(GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t "$PREP" "[*] a" -- a.txt 2>/dev/null); rc=$?
+expect_exit "author and committer from the environment alone → passes" 0 "$rc"
+expect_says "…with a line" "$out" "git commit -F"
+no_author ident_committer
+out=$(GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t "$PREP" "[*] a" -- a.txt 2>&1); rc=$?
+expect_exit "RED: the author alone → refused, as git would" 1 "$rc"
+expect_says "RED: …naming the committer" "$out" "git does not know the committer"
+
+# Where the assistant commits, the same refusal: nothing committed, nothing left.
+no_author ident_granted
+git config user.name t; git config user.email t@t
+mkdir .claude; printf '{"git-guard":{"assistant":["commit"]}}\n' > .claude/vdm-plugins.json
+git add .claude; git commit -qm grant -- .claude
+git config --unset user.name; git config --unset user.email
+base=$(git rev-parse HEAD)
+out=$("$PREP" "[*] a" -- a.txt 2>&1); rc=$?
+expect_exit "RED: with the grant → refused" 1 "$rc"
+expect_says "RED: …before the commit is tried" "$out" "git does not know the author"
+expect_not_says "RED: …not as a check or a hook that refused" "$out" "a check or a hook refused"
+expect_eq "…and HEAD has not moved" "$base" "$(git rev-parse HEAD)"
+
 # ---------------------------------------------------------------------------
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
