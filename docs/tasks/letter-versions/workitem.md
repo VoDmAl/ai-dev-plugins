@@ -2,7 +2,7 @@
 title: "Версии исходящих писем переживают отправку и чистку транскриптов"
 slug: letter-versions
 description: "Черновик, который видел владелец, и его правки сохраняются при записи, а не только в транскрипте, который живёт месяц"
-status: in-progress
+status: done
 session-type: prd-work
 created: 2026-10-27
 last-updated: 2026-12-26
@@ -378,7 +378,7 @@ vdm-comms 0.37.2.
       вычерки): черновик без файла теперь читается там; правку владельца брать по `edited`, не построчным diff.
       Мяч из `mail-draft-body-versions-outcome-2`, уточнения — `mail-draft-body-versions-edited` и
       `mail-draft-body-versions-followup` (Sidetrack #4)
-- [ ] Outcome to echelon after the link: intercom reply mail-draft-body-versions-followup --done "<где ссылка, с какой версии vdm-comms>" --link <commit> --ball "nobody — closed"
+- [x] (26.12, ушёл) Outcome to echelon after the link: intercom reply mail-draft-body-versions-followup --done "<где ссылка, с какой версии vdm-comms>" --link <commit> --ball "nobody — closed"
 - [x] (26.12: не просить, DL #10) Решить, просить ли echelon перенести прошлое: тела черновиков 27.09–27.10 из `_drafts/trace.jsonl` к нему и связать
       их id с «Отправленными» (по нашему слову, срока нет). Это и есть Sidetrack #1, только руками echelon
 - [x] Последний прогон сборщика — сделан 2026-11-19: `old_sessions.py` дал `alive before: 0` на обеих машинах (код 0).
@@ -400,7 +400,7 @@ vdm-comms 0.37.2.
       45. Пункт в его списке закрыт, писать о снимке ради этого не нужно (ответ `owner-cleanup-period-decision-outcome`)
 - [x] Итог штабу на три письма — промежуточный, 27.10 (`comms-letter-versions-urgent-outcome`): удаление отодвинуто,
       улики собраны; мяч штаба — журнал вычерков, когда придут версии и дифф
-- [ ] см. Sidetrack #5 — шаг «правка владельца в почтовой копии → файл письма» в `meetings` (механика) и `letters`
+- [x] (vdm-comms 0.74.0, DL #9; итог автору — `owner-edit-carryback-in-skills`, 26.12) см. Sidetrack #5 — шаг «правка владельца в почтовой копии → файл письма» в `meetings` (механика) и `letters`
       (отчёт), выделение по HTML; итог — `send <from: письма> <slug> --reply-to
       ai-dev-plugins/vdm-comms-owner-edit-carryback-2026-12-17`
 
