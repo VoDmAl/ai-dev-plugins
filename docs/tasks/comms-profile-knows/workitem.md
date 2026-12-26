@@ -2,7 +2,7 @@
 title: "Профиль говорит, что человек знает лучше нас: поле knows"
 slug: comms-profile-knows
 description: "knows: в профиле печатается при рождении черновика и в comms-people.py show; § 5 letters и второй читатель его используют"
-status: in-progress
+status: done
 session-type: other
 created: 2026-12-26
 last-updated: 2026-12-26
@@ -25,9 +25,10 @@ last-updated: 2026-12-26
 
 **С чего браться (2026-12-26):**
 
-1. Ответ отправителю: поле вышло в vdm-comms 0.69.0.
+1. Ничего: поле вышло в vdm-comms 0.69.0, отправителю отвечено.
 
 - Оба вывода идут через `describe`: `show` печатает её строки, заготовка берёт их через `recipient_line`.
+- На настоящих профилях отправителя (только чтение, 2026-12-26) поле печатается у всех пяти, где оно есть.
 
 ## Decision Log
 
@@ -60,7 +61,7 @@ last-updated: 2026-12-26
 - [x] Красные тесты, чтение и вывод `knows`
 - [x] § 5 `letters`, `people-profiles.md`, промпт второго читателя, README
 - [x] Версия vdm-comms, marketplace, `PROJECT_CHANGELOG.md`, `docs/queue.md`, `docs/model/suite.md`
-- [ ] Ответ отправителю с версией
+- [x] Ответ отправителю с версией
 
 ## References
 
