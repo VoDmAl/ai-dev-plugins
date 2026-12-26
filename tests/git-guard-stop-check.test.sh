@@ -179,6 +179,13 @@ for form in "$dcall" "$dline"; do
 done
 out=$(stop "$A" s1 "delta-shop: \`$dcall\`")
 says "RED: …the same with a line of its own waiting" "$out" "already committed as $sha"
+# The first commit of a repository, made by the full line: the short call's record
+# is not there, only the history tells (docs/tasks/git-guard-verify-quadratic).
+F="$TMP/first"; mkdir -p "$F"; repo "$F"
+fcall=$(prep "$F" w4 "Initial commit" f.txt | sed -n 's/^# short call: //p')
+git -C "$F" update-ref HEAD "$(printf 'Initial commit\n' | git -C "$F" -c user.name=t -c user.email=t@example.com commit-tree "$(git -C "$F" write-tree)")"
+says "RED: the first commit of a repository ran → named back as committed" \
+  "$(stop "$H" h1 "first: \`$fcall\`")" "already committed as $(git -C "$F" rev-parse --short=7 HEAD)"
 E="$TMP/epsilon"; mkdir -p "$E"; repo "$E"
 both "$(prep "$E" w4 "[*] epsilon" e.txt)"; ecall=$HANDED_CALL eline=$HANDED_LINE
 ( cd "$E" && CLAUDE_CODE_SESSION_ID=w4 bash "$PREP" --withdraw 'wrong branch' >/dev/null 2>&1 )

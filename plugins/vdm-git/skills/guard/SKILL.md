@@ -489,6 +489,9 @@ The prep's commit is found by its **message**, among the commits made on top of
 the HEAD it was prepared against — not by "HEAD moved by one". So a neighbouring
 session's commit landing in between neither hides yours from the audit nor gets
 audited against your intent, and it does not make your unrun line look consumed.
+A line prepared before the repository's first commit has no HEAD on record: its
+commit is looked for among those made since the prep, and compared with the empty
+tree when it is the first. If somebody else made the first commit, the line waits.
 
 The check fails open — an amend, a rebase onto something else, a reset, an
 unreadable sidecar all produce silence. A detector that fires on ordinary git

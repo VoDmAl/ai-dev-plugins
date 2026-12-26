@@ -619,21 +619,32 @@ norm_msg() { sed -e 's/[[:space:]]*$//' | cat -s | sed -e '/./,$!d'; }
 # recognised as ours (never audited). So the prep's own commit is found by its
 # message, among the commits made on top of the prep's HEAD — before `spent` is
 # asked, which our own commit makes true as well.
+#
+# A prep made before the first commit has no HEAD on record: every commit is on
+# top of it, an old history brought in by a pull as well, where "Initial commit"
+# is no rare subject. So only commits made since the prep are asked, by the time
+# in its name. None of them ours — somebody else made the first commit, and the
+# line waits or is spent as any other (docs/tasks/git-guard-verify-quadratic, DL #4).
 prep_state() {
-  local stem="$1" head="$2" recorded want ran="" in_head=1
+  local stem="$1" head="$2" recorded want since ran="" in_head=1
   if [ ! -f "$stem.meta" ] || [ ! -f "$stem.txt" ] || [ ! -f "$stem.paths" ]; then
     echo unknown; return 0
   fi
   recorded=$(cat "$stem.meta" 2>/dev/null || echo "")
   want=""
   if [ "$recorded" != "$head" ]; then
-    [ -n "$recorded" ] || { echo unknown; return 0; }
-    git merge-base --is-ancestor "$recorded" HEAD 2>/dev/null || in_head=0
     want=$(norm_msg < "$stem.txt")
-    if [ "$in_head" -eq 1 ]; then
+    FOUND=""
+    if [ -z "$recorded" ]; then
+      since=${stem##*-commit-}; since=${since%%-*}
+      case "$since" in ''|*[!0-9]*) since=0 ;; esac
+      by_message "$want" --max-age="$since" HEAD
+    elif git merge-base --is-ancestor "$recorded" HEAD 2>/dev/null; then
       by_message "$want" --ancestry-path "$recorded..HEAD"
-      [ -z "$FOUND" ] || { echo "consumed $FOUND"; return 0; }
+    else
+      in_head=0
     fi
+    [ -z "$FOUND" ] || { echo "consumed $FOUND"; return 0; }
   fi
   ref_copies
   if [ ${#COPIES[@]} -gt 0 ] && [ -n "$recorded" ]; then
@@ -1329,7 +1340,7 @@ verify_last() {
       consumed\ *)
         sha=${state#consumed }
         verify_sha=$sha
-        if _verify_one "$stem.paths" "$sha^" "$sha" "$stem.dels" "$stem"; then
+        if _verify_one "$stem" "$sha"; then
           verify_clean=$((verify_clean + 1))
         else
           verify_dirty=$((verify_dirty + 1))
@@ -1396,63 +1407,113 @@ top_name() {
 # given when it is gone.
 real_dir() { (cd "$1" 2>/dev/null && pwd -P) || printf '%s' "$1"; }
 
-# _covers <named> <committed> — a path the prepared command named covers that
-# file of the commit: the same path, or a directory the file lies under. A
-# pathspec naming a directory commits every staged file below it. Field case
-# (echelon, 2026-10-07): a line ending in `-- docs/tasks/<slug>/` committed the
-# four files under it correctly, and the next prep called them SWEPT IN and the
-# directory NOT COMMITTED.
-_covers() {
-  local n="${1%/}"
-  n="${n#./}"
-  case "$n" in ''|.) return 0 ;; esac
-  [ "$2" = "$n" ] && return 0
-  case "$2" in "$n"/*) return 0 ;; esac
-  return 1
+# one_line <path> — sets ONE_LINE to the path with its newlines escaped, so that a
+# record is a line: awk here does not read NUL.
+ONE_LINE=""
+one_line() {
+  ONE_LINE="$1"
+  case "$1" in *[%$'\n']*) ;; *) return 0 ;; esac
+  ONE_LINE=${ONE_LINE//%/%25}
+  ONE_LINE=${ONE_LINE//$'\n'/%0A}
 }
 
-_verify_one() {
-  local pathsf="$1" parent="$2" head="$3" delsf="${4:-}" stem="${5:-}"
-  local intended=() named=() actual=() extra=() missing=() kept=() changed=() p st top base=""
+# match_paths — the comparison of _verify_one in one pass. On stdin a record a line:
+#   N<path>              a path the prepared command named, from the top
+#   A<status> <id> <path>  a path of the commit, with the blob it has there
+#   D<path>              a path prepared to leave git
+#   B<id> <path>         a path with the blob staged at prep
+# On stdout a letter and the record's number among its kind, in their order: E — in
+# the commit, never named; M — named, not in the commit; K — did not leave git;
+# C — another blob; T — not in the commit, so its blob is to be asked of the tree.
+# A dot at the end: without it the pass did not finish.
+#
+# A named path covers the same path and every file under it: a pathspec naming a
+# directory commits every staged file below it. Field case (echelon, 2026-10-07): a
+# line ending in `-- docs/tasks/<slug>/` committed the four files under it correctly,
+# and the next prep called them SWEPT IN and the directory NOT COMMITTED. So each
+# committed path is looked up with the directories above it, and never against the
+# list: pairs cost minutes after a commit of 3 100 files (docs/tasks/git-guard-verify-quadratic).
+match_paths() {
+  LC_ALL=C awk '
+    { kind = substr($0, 1, 1); rec = substr($0, 2) }
+    kind == "N" {
+      sub(/\/$/, "", rec); sub(/^\.\//, "", rec)
+      name[++n] = rec
+      if (rec == "" || rec == ".") all = 1; else named[rec] = 1
+    }
+    kind == "A" {
+      a++
+      st = substr(rec, 1, 1); rec = substr(rec, 3)
+      i = index(rec, " "); id = substr(rec, 1, i - 1); rec = substr(rec, i + 1)
+      status[rec] = st; blob[rec] = id
+      hit = all || (rec in named); under[rec] = 1
+      for (at = 0; (i = index(substr(rec, at + 1), "/")) > 0; ) {
+        at += i; dir = substr(rec, 1, at - 1)
+        if (dir in named) hit = 1
+        under[dir] = 1
+      }
+      if (!hit) print "E" a
+    }
+    kind == "D" { d++; if (!(rec in status) || status[rec] != "D") print "K" d }
+    kind == "B" {
+      b++
+      i = index(rec, " "); id = substr(rec, 1, i - 1); rec = substr(rec, i + 1)
+      if (id == "") next
+      if (!(rec in blob)) print "T" b; else if ((blob[rec] "") != (id "")) print "C" b
+    }
+    END {
+      for (i = 1; i <= n; i++) {
+        if (name[i] == "" || name[i] == ".") { if (!a) print "M" i }
+        else if (!(name[i] in under)) print "M" i
+      }
+      print "."
+    }'
+}
 
-  # `intended` is what the caller wrote and what the report prints; `named` is
+# _verify_one <stem> <commit> — compare the commit with what the prep recorded:
+# 0 when it matches (or lacks only paths equal to HEAD, said here), 1 with a report.
+_verify_one() {
+  local stem="$1" head="$2" parent="" from recorded=""
+  local intended=() actual=() extra=() missing=() kept=() changed=() dels=() staged=() ids=() odd=() recs=()
+  local p st top base="" out hit a m i got marks
+
+  # `intended` is what the caller wrote and what the report prints; the record is
   # the same path from the top, the way the commit and both other records
-  # (.dels, .blobs) name theirs.
-  top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-  if [ -n "$stem" ] && [ -f "$stem.base" ]; then
+  # (.dels, .blobs) name theirs. The commit's parents come in the same answer: a
+  # line of hex each, none for the first commit of a repository.
+  out=$(git rev-parse "$head^@" --show-toplevel 2>/dev/null || true)
+  while :; do
+    p=${out%%$'\n'*}
+    case "$p" in ''|*[!0-9a-f]*) break ;; esac
+    [ -n "$parent" ] || parent=$p
+    case "$out" in *$'\n'*) out=${out#*$'\n'} ;; *) out="" ;; esac
+  done
+  top=${out:-$(pwd)}
+  # The first commit is compared with the empty tree, whose id depends on the
+  # repository's hash.
+  from=${parent:-$(git hash-object -t tree /dev/null 2>/dev/null || true)}
+  if [ -f "$stem.base" ]; then
     IFS= read -r base < "$stem.base" || true
     [ -z "$base" ] || base=$(real_dir "$base")
   fi
   while IFS= read -r -d '' p; do
-    top_name "$top" "$base" "$p"
-    intended+=("$p"); named+=("$TOP_NAME")
-  done < "$pathsf"
+    top_name "$top" "$base" "$p"; one_line "$TOP_NAME"
+    intended+=("$p"); recs+=("N$ONE_LINE")
+  done < "$stem.paths"
   [ ${#intended[@]} -eq 0 ] && return 0
 
-  while IFS= read -r -d '' p; do actual+=("$p"); done \
-    < <(git diff-tree --no-commit-id -r -z --name-only --no-renames "$parent" "$head" 2>/dev/null)
-
-  local i a hit n
-  for a in ${actual[@]+"${actual[@]}"}; do
-    hit=0
-    for i in "${named[@]}"; do _covers "$i" "$a" && { hit=1; break; }; done
-    [ "$hit" -eq 0 ] && extra+=("$a")
-  done
-  for n in "${!named[@]}"; do
-    hit=0
-    for a in ${actual[@]+"${actual[@]}"}; do _covers "${named[$n]}" "$a" && { hit=1; break; }; done
-    [ "$hit" -eq 0 ] && missing+=("${intended[$n]}")
-  done
+  while IFS= read -r -d '' st && IFS= read -r -d '' p; do
+    one_line "$p"; a=${st##* }; st=${st% *}          # ":<mode> <mode> <id> <id> <status>"
+    actual+=("$p"); recs+=("A${a:0:1} ${st##* } $ONE_LINE")
+  done < <(git diff-tree --no-commit-id -r -z --raw --no-renames "$from" "$head" 2>/dev/null)
 
   # An untracking the prep meant to commit must show as a deletion. A path
-  # staged back in between commits as a change, and the name list above
-  # cannot tell the two apart.
-  if [ -n "$delsf" ] && [ -f "$delsf" ]; then
+  # staged back in between commits as a change, and the names alone cannot
+  # tell the two apart.
+  if [ -f "$stem.dels" ]; then
     while IFS= read -r -d '' p; do
-      st=""
-      IFS= read -r -d '' st < <(git -C "$top" diff-tree --no-commit-id -r -z --name-status --no-renames "$parent" "$head" -- "$p" 2>/dev/null) || true
-      [ "$st" = "D" ] || kept+=("$p")
-    done < "$delsf"
+      one_line "$p"; dels+=("$p"); recs+=("D$ONE_LINE")
+    done < "$stem.dels"
   fi
 
   # The content, not only the names. A pathspec line takes its paths from disk
@@ -1460,22 +1521,49 @@ _verify_one() {
   # rewrote the same files — it commits that work under this prep's message,
   # and the names still match (this repository, 2026-10-05: seven files, one
   # evening's line run the next night). So the staged blob of each path at prep
-  # is compared with the commit's — but only when HEAD moved in between. With
-  # HEAD unchanged a different blob is what a formatting pre-commit hook
-  # produces, and a warning on every commit of such a project is a warning
-  # nobody reads.
-  local recorded=""
-  [ -n "$stem" ] && [ -f "$stem.meta" ] && recorded=$(cat "$stem.meta" 2>/dev/null || echo "")
-  if [ -n "$stem" ] && [ -f "$stem.blobs" ] && [ -n "$recorded" ] \
-     && [ "$(git rev-parse --verify -q "$parent" 2>/dev/null)" != "$recorded" ]; then
-    local rec want got
-    while IFS= read -r -d '' rec; do
-      p="${rec%%$'\t'*}"; want="${rec#*$'\t'}"
-      got=""
-      IFS= read -r -d '' got < <(git -C "$top" ls-tree -z "$head" -- "$p" 2>/dev/null) || true
-      got="${got%%$'\t'*}"; got="${got##* }"         # "<mode> blob <id>\t<path>" → <id>
-      [ -n "$want" ] && [ "$got" != "$want" ] && changed+=("$p")
+  # is compared with the commit's — but only when HEAD moved in between, the
+  # first commit made by somebody else included. With HEAD unchanged a different
+  # blob is what a formatting pre-commit hook produces, and a warning on every
+  # commit of such a project is a warning nobody reads.
+  [ ! -f "$stem.meta" ] || IFS= read -r recorded < "$stem.meta" || true
+  if [ -f "$stem.blobs" ] && [ "$parent" != "$recorded" ]; then
+    while IFS= read -r -d '' p; do
+      a=${p#*$'\t'}; p=${p%%$'\t'*}
+      one_line "$p"; staged+=("$p"); ids+=("$a"); recs+=("B$a $ONE_LINE")
     done < "$stem.blobs"
+  fi
+
+  marks=$(printf '%s\n' "${recs[@]}" | match_paths)
+  if [ "${marks##*$'\n'}" != . ]; then
+    echo "git-guard-prepare: ⚠ commit $(git rev-parse --short "$head") could not be compared with what was prepared (awk failed): look at git show --stat" >&2
+    return 1
+  fi
+  while IFS= read -r m; do
+    i=$(( ${m#?} + 0 ))
+    case "$m" in
+      E*) extra+=("${actual[$((i - 1))]}") ;;
+      M*) missing+=("${intended[$((i - 1))]}") ;;
+      K*) kept+=("${dels[$((i - 1))]}") ;;
+      C*|T*) odd+=("$m") ;;
+    esac
+  done <<< "$marks"
+
+  # A path the commit does not touch has the blob its tree holds, asked of one
+  # process for all of them; a name with a newline does not fit its input.
+  if [ ${#odd[@]} -gt 0 ]; then
+    while IFS= read -r m <&5; do
+      i=$(( ${m#?} - 1 )); p=${staged[$i]}
+      case "$m$p" in
+        C*)       got="" ;;
+        *$'\n'*)  got=$(git rev-parse --verify -q "$head:$p" 2>/dev/null || true) ;;
+        *)        IFS= read -r got <&6 || got="" ;;
+      esac
+      [ "$got" = "${ids[$i]}" ] || changed+=("$p")
+    done 5< <(printf '%s\n' "${odd[@]}") 6< <(
+      for m in "${odd[@]}"; do
+        p=${staged[$(( ${m#?} - 1 ))]}
+        case "$m$p" in (C*|*$'\n'*) ;; (*) printf '%s:%s\n' "$head" "$p" ;; esac
+      done | git cat-file --batch-check='%(objectname)' 2>/dev/null)
   fi
 
   # Everything else in order, and each missing path equal to HEAD: said, not stopped on.
@@ -1519,7 +1607,8 @@ _verify_one() {
       echo
       echo "  CHANGED SINCE PREP — committed with other content than was staged when the line was prepared:"
       for p in "${changed[@]}"; do echo "      $p"; done
-      echo "  The line was prepared on $(git rev-parse --short "$recorded" 2>/dev/null) and ran on $(git rev-parse --short "$parent" 2>/dev/null):"
+      if [ -n "$recorded" ]; then a="on $(git rev-parse --short "$recorded" 2>/dev/null)"; else a="before the first commit"; fi
+      echo "  The line was prepared $a and ran on $(git rev-parse --short "$parent" 2>/dev/null):"
       echo "  a pathspec line takes its paths from disk when it runs, so what rewrote them in between went in"
       echo "  under this message. Your own edits made after the prep ride along by design; another session's"
       echo "  work does not."

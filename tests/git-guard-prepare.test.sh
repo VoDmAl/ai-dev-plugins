@@ -2376,6 +2376,214 @@ git rm -q --cached b.txt; "$PREP" "[*] untrack" -- a.txt b.txt >/dev/null 2>&1
 git add b.txt; git commit -qm "[*] untrack"
 expect_says "an untracking undone stays a mismatch" "$("$PREP" --verify-last 2>&1)" "NOT UNTRACKED"
 
+printf '\n=== the audit of a commit costs one pass over its paths ===\n'
+# Every path of the commit was tried against every named one, and an untracking or
+# a blob cost a git process per path: after a commit of 3 100 files the next prep
+# ran for minutes. Counted, not timed: bash's own commands from its trace, git by a
+# shim, on two sizes. Four times the paths is about four times the commands; a pass
+# over pairs is sixteen (docs/tasks/git-guard-verify-quadratic).
+mkdir -p "$TMP/gitshim"
+printf '#!/bin/sh\necho x >> "$GIT_CALLS"\nexec %s "$@"\n' "$(type -P git)" > "$TMP/gitshim/git"
+chmod +x "$TMP/gitshim/git"
+export GIT_CALLS="$TMP/git-calls"
+# audit — --verify-last: sets AUDIT to what it said, STEPS to the commands bash ran,
+# GITS to the git processes it started.
+audit() {
+  : > "$GIT_CALLS"
+  AUDIT=$(PS4='+trace ' PATH="$TMP/gitshim:$PATH" bash -x "$PREP" --verify-last 2>"$TMP/trace")
+  STEPS=$(grep -ac '^+*trace ' "$TMP/trace"); GITS=$(grep -c . "$GIT_CALLS")
+  AUDIT="$AUDIT$(grep -av '^+*trace ' "$TMP/trace")"
+}
+some() { local i=1; mkdir -p "$1"; while [ "$i" -le "$2" ]; do printf '%s\n' "$i" > "$1/f$i"; i=$((i+1)); done; }
+sized() { # sized <shape> <n> — a repo whose last commit has n paths, prepared that way
+  local line
+  d=$(new_repo "size_$1_$2"); cd "$d" || exit 1
+  export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+  printf 'tmp/\n' > .git/info/exclude
+  case "$1" in
+    same)  some x "$2"; git add x; line=$("$PREP" "[*] n" 2>/dev/null); run_emitted "$line" >/dev/null 2>&1 ;;
+    dir)   some x "$2"; git add x; line=$("$PREP" "[*] n" -- x 2>/dev/null); run_emitted "$line" >/dev/null 2>&1 ;;
+    other) some x "$2"; git add x; "$PREP" "[*] n" >/dev/null 2>&1
+           git rm -rq --cached x; some y "$2"; git add y; git commit -qm "[*] n" ;;
+    dels)  some x "$2"; git add x; git commit -qm files; git rm -rq --cached x
+           "$PREP" "[*] n" >/dev/null 2>&1; git commit -qm "[*] n" ;;
+    blobs) some x "$2"; git add x; "$PREP" "[*] n" >/dev/null 2>&1
+           git commit -q --allow-empty --only -m neighbour; git commit -qm "[*] n" ;;
+    taken) some x "$2"; git add x; "$PREP" "[*] n" >/dev/null 2>&1
+           git commit -qm neighbour; printf 'z\n' > z; git add z; git commit -qm "[*] n" ;;
+  esac
+}
+for shape in same dir other dels blobs taken; do
+  sized "$shape" 10;  audit; s1=$STEPS g1=$GITS
+  sized "$shape" 40; audit
+  case "$shape" in
+    other) expect_says "$shape: canary — both directions are reported" "$AUDIT" "NOT COMMITTED" ;;
+    taken) expect_says "$shape: canary — the one path nobody named is reported" "$AUDIT" "SWEPT IN" ;;
+    *)     expect_says "$shape: canary — the commit was audited" "$AUDIT" "matches what was prepared" ;;
+  esac
+  if [ "$s1" -gt 0 ] && [ "$STEPS" -lt $((s1 * 5)) ]; then ok "$shape: commands grow with the paths ($s1 → $STEPS)"
+  else bad "$shape: commands grow with the paths" "10 paths: $s1, 40 paths: $STEPS"; fi
+  expect_eq "$shape: git processes do not grow" "$g1" "$GITS"
+done
+
+# Names a line-based tool would split, quote or read as a pattern.
+d=$(new_repo odd_names); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'tmp/\n' > .git/info/exclude
+odd=("with space.txt" "it's \"q\".txt" $'two\nlines.txt' $'two%0Alines.txt' "имя.txt" "a[1].txt" "back\\slash.txt" ":colon.txt" " lead.txt" "x*.txt")
+for f in "${odd[@]}"; do printf '%s\n' "$f" > "./$f"; done
+git add -A; "$PREP" "[*] odd" >/dev/null 2>&1
+git commit -q --allow-empty --only -m neighbour      # HEAD moved: the blobs are compared too
+git commit -qm "[*] odd"
+out=$("$PREP" --verify-last 2>&1)
+expect_says "odd names, HEAD moved → matches" "$out" "matches what was prepared"
+for f in "${odd[@]}"; do printf 'more\n' >> "./$f"; done
+git add -A; "$PREP" "[*] odd2" >/dev/null 2>&1
+git commit -qm neighbour                             # took them all
+printf 'z\n' > z.txt; git add z.txt; git commit -qm "[*] odd2"
+out=$("$PREP" --verify-last 2>&1)
+expect_not_says "odd names a neighbour committed unchanged → their content is not called changed" "$out" "CHANGED SINCE PREP"
+expect_says "…while the file nobody named is SWEPT IN" "$out" "SWEPT IN"
+# A newline in a name is not the escape that stands for it.
+printf 'n\n' >> $'two\nlines.txt'; git add -A; "$PREP" "[*] nl" >/dev/null 2>&1
+git reset -q; printf 'n\n' >> 'two%0Alines.txt'; git add 'two%0Alines.txt'; git commit -qm "[*] nl"
+expect_says "a name with a newline is not taken for its escaped twin" "$("$PREP" --verify-last 2>&1)" "SWEPT IN"
+# …nor told by its first line alone.
+printf 'n\n' > $'one\nmine'; git add $'one\nmine'; "$PREP" "[*] nl2" >/dev/null 2>&1
+git reset -q; printf 'n\n' > $'one\ntheirs'; git add $'one\ntheirs'; git commit -qm "[*] nl2"
+expect_says "two names alike up to a newline are two names" "$("$PREP" --verify-last 2>&1)" "SWEPT IN"
+
+# `x*.txt` untracked, `x!.txt` changed: asked as a pathspec, the first answered for both.
+d=$(new_repo glob_untracked); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'tmp/\n' > .git/info/exclude
+printf '1\n' > 'x!.txt'; printf '1\n' > 'x*.txt'; git add -A; git commit -qm files
+printf '2\n' > 'x!.txt'; git add 'x!.txt'; git rm -q --cached ':(literal)x*.txt'
+"$PREP" "[*] glob" >/dev/null 2>&1; git commit -qm "[*] glob"
+expect_says "RED: an untracked name with a star is asked by its name" "$("$PREP" --verify-last 2>&1)" "matches what was prepared"
+
+# What a named path covers, in the one place that decides it now.
+covers() { # covers <desc> <expected words> <named> <committed>...
+  local want="$2" desc="$1" named="$3" f; shift 3
+  d=$(new_repo covers); cd "$d" || exit 1
+  export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+  for f; do mkdir -p "$(dirname "$f")"; printf 'c\n' > "$f"; git add -- "$f"; done
+  "$PREP" "[*] c" -- "$named" >/dev/null 2>&1
+  # The record as the caller spelled it, and no directory to read it from.
+  printf '%s\0' "$named" > "$(ls "$TMPDIR"/*.paths)"; rm -f "$TMPDIR"/*.base
+  git commit -qm "[*] c"
+  expect_says "$desc" "$("$PREP" --verify-last 2>&1)" "$want"
+}
+covers "a/b covers a/b/c.txt"        "matches"  a/b    a/b/c.txt
+covers "./a/ covers a/b.txt"         "matches"  ./a/   a/b.txt
+covers ". covers everything"         "matches"  .      a/b.txt c.txt
+covers "a/b does not cover a/bc"     "SWEPT IN" a/b    a/b a/bc
+covers "a/b/c.txt does not cover a/b/d.txt" "SWEPT IN" a/b/c.txt a/b/c.txt a/b/d.txt
+
+# `.` covers every file there is, and an empty commit has none.
+d=$(new_repo dot_empty); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'tmp/\n' > .git/info/exclude
+printf 'a\n' > a.txt; git add a.txt; "$PREP" "[*] dot" -- . >/dev/null 2>&1
+git rm -q --cached a.txt; git commit -q --allow-empty -m "[*] dot"
+expect_says "the directory itself named, nothing committed → EMPTY COMMIT" "$("$PREP" --verify-last 2>&1)" "EMPTY COMMIT"
+
+# A comparison that did not run is not a match.
+d=$(new_repo no_awk); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'a\n' > a.txt; git add a.txt; "$PREP" "[*] a" >/dev/null 2>&1; git commit -qm "[*] a"
+mkdir -p "$TMP/badawk"; printf '#!/bin/sh\ncat >/dev/null; exit 2\n' > "$TMP/badawk/awk"; chmod +x "$TMP/badawk/awk"
+out=$(PATH="$TMP/badawk:$PATH" "$PREP" --verify-last 2>&1)
+expect_says "awk that fails → the commit could not be compared" "$out" "could not be compared"
+expect_not_says "…and is not said to match" "$out" "matches what was prepared"
+
+printf '\n=== the first commit of a repository ===\n'
+# Its prep has no HEAD on record, and that read as "history was rewritten": the
+# commit went unaudited and the line was retired with a false reason (a project's
+# agent, 2026-12-18).
+empty_repo() { # empty_repo <name> [<git init flag>]
+  d="$TMP/$1"; rm -rf "$d"; mkdir -p "$d/tmp"; cd "$d" || exit 1
+  git init -q ${2:+"$2"} . ; git config user.email t@example.com; git config user.name t
+  printf 'tmp/\n' > .git/info/exclude
+  export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+}
+next_commit() { printf '%s\n' "$1" > "$1"; git add -- "$1"; git commit -qm "[*] $1"; }
+
+for fmt in sha1 sha256; do
+  empty_repo "first_$fmt" "--object-format=$fmt"
+  mkdir dir; printf 'a\n' > a.txt; printf 'b\n' > dir/b.txt; git add a.txt dir
+  line=$("$PREP" "Initial commit" 2>/dev/null); run_emitted "$line" >/dev/null 2>&1
+  first=$(git rev-parse --short HEAD)
+  [ "$fmt" = sha1 ] && next_commit later.txt
+  expect_says "RED: the first commit ($fmt) is audited" "$("$PREP" --verify-last 2>&1)" "✓ $first matches what was prepared"
+done
+
+empty_repo first_swept
+printf 'a\n' > a.txt; printf 'b\n' > b.txt; git add a.txt b.txt
+"$PREP" "Initial commit" >/dev/null 2>&1
+git rm -q --cached b.txt; printf 't\n' > theirs.txt; git add theirs.txt; git commit -qm "Initial commit"
+out=$("$PREP" --verify-last 2>&1)
+expect_says "RED: a first commit with a file nobody named → SWEPT IN" "$out" "SWEPT IN"
+expect_says "RED: …and a named one left out → NOT COMMITTED" "$out" "NOT COMMITTED"
+expect_not_says "…it is not called empty" "$out" "EMPTY COMMIT"
+
+# Somebody else made the first commit; ours landed on it.
+empty_repo first_second
+printf 'a\n' > a.txt; git add a.txt
+line=$("$PREP" "Initial commit" -- a.txt 2>/dev/null)
+printf 't\n' > theirs.txt; git add theirs.txt; git commit -qm theirs -- theirs.txt
+run_emitted "$line" >/dev/null 2>&1
+expect_eq "control: ours has a parent" "2" "$(git rev-list --count HEAD)"
+expect_says "RED: ours on somebody's first commit is audited" "$("$PREP" --verify-last 2>&1)" "matches what was prepared"
+
+empty_repo first_rewritten
+printf 'a\n' > a.txt; git add a.txt
+line=$("$PREP" "Initial commit" -- a.txt 2>/dev/null)
+printf 't\n' > theirs.txt; git add theirs.txt; git commit -qm theirs -- theirs.txt
+printf 'other\n' > a.txt; git add a.txt; git commit -qm "Initial commit" -- a.txt
+out=$("$PREP" --verify-last 2>&1)
+expect_says "RED: …and its content is compared, HEAD having moved" "$out" "CHANGED SINCE PREP"
+expect_says "RED: …prepared before the first commit, in words" "$out" "prepared before the first commit and ran on"
+
+# Somebody else's first commit, our line not run.
+empty_repo first_theirs
+printf 'a\n' > a.txt; git add a.txt
+line=$("$PREP" "Initial commit" -- a.txt 2>/dev/null)
+printf 't\n' > theirs.txt; git add theirs.txt; git commit -qm theirs -- theirs.txt
+"$PREP" --pending >"$TMP/pending" 2>&1; rc=$?
+expect_says "RED: our line still waits on somebody's first commit" "$(cat "$TMP/pending")" "Initial commit"
+expect_says "RED: …--verify-last says it has not been committed" "$("$PREP" --verify-last 2>&1)" "has not been committed yet"
+run_emitted "$line" >/dev/null 2>&1
+expect_says "…and it still commits" "$("$PREP" --verify-last 2>&1)" "matches what was prepared"
+
+empty_repo first_taken
+printf 'a\n' > a.txt; git add a.txt; "$PREP" "Initial commit" >/dev/null 2>&1
+git commit -qm theirs
+expect_says "RED: somebody's first commit took our paths → nothing left to commit" "$("$PREP" --verify-last 2>&1)" "nothing left to commit"
+
+# An old history under the same subject: `git init`, a prep, then a pull; or a
+# branch made with --orphan. Its commit is older than the prep, so it is not ours.
+empty_repo first_pulled
+printf 'a\n' > a.txt; git add a.txt; "$PREP" "Initial commit" -- a.txt >/dev/null 2>&1
+old=$(printf 'Initial commit\n' | GIT_AUTHOR_DATE='1700000000 +0000' GIT_COMMITTER_DATE='1700000000 +0000' \
+      git commit-tree "$(git hash-object -t tree -w /dev/null)")
+git update-ref HEAD "$old"
+expect_says "an older commit under the same subject is not ours" "$("$PREP" --verify-last 2>&1)" "has not been committed yet"
+
+# Control: a history that WAS rewritten is still told as before.
+d=$(new_repo rewritten); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'a\n' > a.txt; git add a.txt; "$PREP" "[*] a" >/dev/null 2>&1
+git commit -q --amend -m other
+expect_says "the prep's HEAD amended away → history was rewritten" "$("$PREP" --verify-last 2>&1)" "history was rewritten since the prep"
+
+# The grant is read from HEAD: with none, the first commit is always the user's.
+empty_repo first_granted
+mkdir .claude; printf '{"git-guard":{"assistant":["commit"]}}\n' > .claude/vdm-plugins.json
+git add .claude; line=$("$PREP" "Initial commit" 2>/dev/null)
+expect_eq "a grant not yet committed commits nothing" "" "$(git rev-parse -q --verify HEAD)"
+expect_says "…the line is handed off" "$line" "git commit -F"
+
 # ---------------------------------------------------------------------------
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
