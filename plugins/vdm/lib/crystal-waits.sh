@@ -1,7 +1,8 @@
 #!/bin/bash
 # crystal-waits.sh — the letter that watches a `when:` item. Sourced after
 # crystal-path.sh, by crystal-hydrate.sh (the start of a session) and
-# list-open-crystals.sh --waits (the snapshot of /vdm:wrap).
+# list-open-crystals.sh --waits (the snapshot of /vdm:wrap) and --surface (what
+# brings each open item back, for the verdict of /vdm:wrap --done).
 #
 # An open item with `when:` waits for an event, and no session outlives the wait.
 # A letter to the project itself for a time (`intercom send <this project> <slug>
@@ -232,4 +233,66 @@ crystal_waits_week() {
     }' | sort)
   [ -z "$out" ] || printf '⏳ Waits with a day in the coming week and no letter ahead — nobody checks them on that day:\n%s' "$out"
   [ -z "$unchecked" ] || printf '❔ Waits with a day in the coming week, their letters NOT checked — the intercom store did not open:\n%s' "$unchecked"
+}
+
+# crystal_surface <slug>… — workitem paths on stdin; for each crystal named, its open
+# items and what will bring each back to somebody, asked of what is on disk now:
+#   ✉ a letter to this project for a time still ahead — in any status
+#   ⏰ a due date — the start of a session counts it once past, in a closed crystal never
+#   ▶ the crystal is in work — the start names it, and its `when:` items
+#   ⏰ `deferred-until:` — the start names the crystal from that day
+#   ⚠ nothing of these
+# A session about to say «may be closed, the rest will come up» has only these to rest
+# on. Field case, 2026-11-04: a wait for an event lay in a dormant crystal, where no
+# start prints it, and the owner had to ask where it would come up
+# (docs/tasks/focused-close-verdict/workitem.md, DL #2, #4). The state stands before the
+# item's own text, as above. Call _load_status_aliases in the calling shell first.
+crystal_surface() {
+  local all want f w slug status tier due until why roots root_count found any=0 none=0 none_here today
+  local date_re='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+  all="$(cat)"; today="$(_vdm_today)"
+  roots="$(resolve_crystal_roots)"; root_count="$(printf '%s\n' "$roots" | grep -c '.')"
+  for want in "$@"; do
+    found=""
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      _slug_into "$f" "$roots" "$root_count"
+      [ "$_VDM_SLUG" != "$want" ] || { found="$f"; break; }
+    done <<<"$all"
+    if [ -z "$found" ]; then printf '⚠ no crystal `%s` in this project\n' "$want"; continue; fi
+    f="$found"; slug="$want"; none_here=0
+    status="$(_apply_status_alias "$(extract_frontmatter_field "$f" status)")"; tier="$(derive_status_tier "$status")"
+    until=""
+    case "$tier" in pre-work|paused)
+      until="$(extract_frontmatter_field "$f" deferred-until)"
+      [[ "$until" =~ ^$date_re$ ]] || until="" ;;
+    esac
+    printf '%s (%s):\n' "$slug" "${status:-no status}"
+    any=0
+    while IFS=$'\t' read -r _ w; do
+      [ -n "$w" ] || continue
+      any=1; w=${w#*"- [ ] "}
+      wait_letter "$w"
+      if [ "$_W_STATE" = ahead ]; then
+        _waits_local "$_W_AT"; printf '  ✉ letter `%s`, %s, starts a session: %s\n' "$_W_SLUG" "$_W_LOCAL" "$w"; continue
+      fi
+      _waits_why; why="$_W_WHY"
+      [ "$_W_STATE" != unchecked ] || why="[its letter was NOT checked: the intercom store did not open] "
+      due=""
+      case "$tier" in active|pre-work|paused)
+        if [[ "$w" =~ $_VDM_DUE_RE ]] && [[ "${BASH_REMATCH[0]}" =~ $date_re ]]; then due="${BASH_REMATCH[0]}"; fi ;;
+      esac
+      if [ -n "$due" ] && [[ "$due" < "$today" ]]; then printf '  ⏰ %spast due since %s: every session start counts it: %s\n' "$why" "$due" "$w"
+      elif [ -n "$due" ]; then printf '  ⏰ %sonce %s is past, a session start counts it past due: %s\n' "$why" "$due" "$w"
+      elif [ "$tier" = active ]; then printf '  ▶ %sin work: every session start names the crystal: %s\n' "$why" "$w"
+      elif [ -n "$until" ]; then printf '  ⏰ %sdeferred-until: from %s a session start names the crystal: %s\n' "$why" "$until" "$w"
+      else none_here=$((none_here + 1)); printf '  ⚠ %sNOTHING raises it: %s\n' "$why" "$w"; fi
+    done < <(printf '%s\n' "$f" | _unchecked_lines_batch)
+    [ "$any" = 1 ] || printf '  nothing open\n'
+    none=$((none + none_here))
+  done
+  if command -v vdm_hq_live >/dev/null 2>&1 && vdm_hq_live; then
+    printf '👑 A live HQ session of this project gets what a start says of waits and past dates; an ordinary session started beside it does not.\n'
+  fi
+  [ "$none" -eq 0 ] || printf '→ %d item(s) nothing raises. One this session leaves gets a `(due: YYYY-MM-DD)` or a letter (`letter: <slug>`, sent with --at) before anyone is told it will come up.\n' "$none"
 }

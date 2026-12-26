@@ -424,9 +424,10 @@ git-guard о висящей строке. Довод DL #3 и Sidetrack #2 «п�
 причиной в DL; признак (строки `vdx ai … --focused`/`--restart`, `/clear`, фразы), вызов Skill wrap в ходе по транскрипту
 (транскрипт на Stop может отставать — см. заголовок `crystal-grow-nudge.sh`), раз в сессию или на каждый ответ.
 
-**Status:** open
+**Status:** resolved 2026-12-26 — [[focused-close-verdict/workitem|focused-close-verdict]] DL #3: хуку отказано по замеру (около 9 из 10 срабатываний
+ложные), момент называет строка старта focused-сессии (vdm 2.120.0)
 
-- [ ] Sidetrack #4 — Stop-хук «предложил другую сессию без `/vdm:wrap`»: сделать или отказать с причиной в DL; бамп vdm, changelog
+- [x] Sidetrack #4 — Stop-хук «предложил другую сессию без `/vdm:wrap`»: сделать или отказать с причиной в DL; бамп vdm, changelog
 - [ ] Outcome to echelon: intercom reply wrap-before-session-switch --done "<хук и версия vdm, или отказ и номер DL>" --ball
       "nobody — closed". Письмо в архиве `_done/`
 

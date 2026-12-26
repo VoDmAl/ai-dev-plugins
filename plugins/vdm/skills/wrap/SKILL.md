@@ -1,6 +1,6 @@
 ---
 name: wrap
-description: "Before leaving a session for a clean one — /clear, closing the terminal, or choosing between a clean session and /compact: find what exists only in the chat, write each item where the next session will see it, prepare one commit, and name the phrase that starts the next session. Takes an optional next goal, or `--clear`: everything goes into a crystal or a note and no start phrase is handed over. Use when the user asks whether it is safe to move on, with or without saying what comes next — and on your own, before YOU propose leaving into a new conversation: a restart after a plugin update (`vdx ai --restart`), `/clear` after a commit, a switch to another session. Triggers include: «можно в чистую сессию?», «можно переходить в чистую сессию», «тут что-то не переживёт?», «ничего не потеряется?», «в чате ничего не осталось?», «завершаю сессию», «новую сессию запускаю», «дай handoff», «через handoff», «идём в чистую сессию с …», «чистая сессия или compact?», clean session, wrap up, end the session, hand off, is anything lost?"
+description: "Before leaving a session for a clean one — /clear, closing the terminal, or choosing between a clean session and /compact: find what exists only in the chat, write each item where the next session will see it, prepare one commit, and name the phrase that starts the next session. Takes an optional next goal, or `--clear`: everything goes into a crystal or a note and no start phrase is handed over; or `--done`: the work of a focused session is over — may it be closed, whose each thing left is and what brings it back. Use when the user asks whether it is safe to move on or whether the work is finished — and on your own: `--done` in the turn a focused session's work ends, the check before YOU propose leaving into a new conversation: a restart after a plugin update (`vdx ai --restart`), `/clear` after a commit, a switch to another session. Triggers include: «можно в чистую сессию?», «можно переходить в чистую сессию», «тут что-то не переживёт?», «ничего не потеряется?», «в чате ничего не осталось?», «завершаю сессию», «можно закрывать?», «всё сделали или что-то осталось?», «новую сессию запускаю», «дай handoff», «через handoff», «идём в чистую сессию с …», «чистая сессия или compact?», clean session, wrap up, end the session, hand off, is anything lost?"
 license: MIT
 ---
 
@@ -27,6 +27,7 @@ It is short by design. The user wants a verdict and a first phrase, not a report
 /vdm:wrap                                # check only
 /vdm:wrap механизм незаявленных групп    # check + the next goal
 /vdm:wrap --clear                        # everything into files, no start phrase
+/vdm:wrap --done                         # the work is over: may the session be closed
 ```
 
 It also runs on the user's own phrasing (see the triggers in the description).
@@ -42,8 +43,8 @@ proposal, not after the user agrees. A restart that resumes the same
 conversation (`--resume`) keeps the chat and needs no check.
 
 **The last step went to a dated letter — the session is over.** After a turn that
-leaves all the remaining work in letters `--at`, offer `/vdm:wrap` and say that this
-session can be closed. Never «меня разбудит письмо…»: the letter starts the project's
+leaves all the remaining work in letters `--at`, a focused session runs `--done`; any
+other offers `/vdm:wrap` and says that this session can be closed. Never «меня разбудит письмо…»: the letter starts the project's
 intercom session, not this one, and a session kept open for it waits for nothing.
 
 ## Protocol
@@ -354,6 +355,69 @@ its address: «Можно: всё в кристалле `wrap-skill` — ист�
 записке себе `<slug>` — <о чём>». The user reads the verdict with nothing open, so a
 bare slug tells them neither that it is a crystal nor what it holds.
 
+## `--done`: the work is over — may this session be closed
+
+The user opened a focused session for one piece of work, and has to know when to close
+it: is it finished, and will what is left come back by itself, to whom, with or without
+them. That answer ends the turn in which the work ends. Nobody has to ask for it.
+
+**When.** The work is done, or everything left waits for somebody or something outside
+this session. Not while a question or a step of the user's is awaited *here*: ask it and
+stop, the verdict comes after. Once per ending; if the user goes on with something small,
+repeat the verdict only when it changed, in one line.
+
+**Not here:** a session an agent started and the user has not joined, and an intercom
+session. Their result goes to that agent by letter.
+
+Steps 1, 2, 3, 5 and 6 run as above, with the homes of `--clear` in place of step 4 and
+no start phrase. Then ask the disk, not your memory, what brings each thing back, for
+every crystal that holds something this session leaves:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/list-open-crystals.sh" --surface <slug> [<slug>…]
+```
+
+| It prints | You may say |
+|---|---|
+| `✉` a letter ahead | it starts a session at that time |
+| `⏰` a date | the start of a session names it once the date is past |
+| `▶` the crystal is in work | the start of every session names the crystal |
+| `👑` a live HQ session | waits and past dates go to that session, not to the next ordinary one: name it |
+| `⚠` nothing | **not «it will come up»**. Give the item a `(due: …)` or a letter (step 3), run it again, then answer. An event with no date gets the day to look whether it happened |
+
+A thing kept elsewhere needs a mechanism you can name just as well: the file and what
+reads it. A letter to another agent brings back *their* work, not their answer: if this
+project needs the answer, that is an item of its own.
+
+**The answer** is the last thing in the reply, under what was done, in the user's language:
+
+```
+<Можно закрывать: <почему> | Можно закрывать после коммита | Пока нельзя: <причина>>.
+- <что осталось, словами> — <чьё>; записано: <файл, пункт>; поднимет: <что и когда>; <решится без тебя | понадобишься ты: зачем>
+
+<строка коммита, если есть>
+```
+
+One line per thing left, nothing else in the list: not what was done, not other sessions'
+work. The check itself is not told, neither above the verdict nor in it: a letter you set
+stands on its item's line, and a tool that failed is named only when it changes the
+verdict. Say the verdict once. «Чьё» is one of three:
+
+- **the user's**: the command ready to paste, or the question;
+- **another agent's**: who, and the letter by its slug;
+- **waits** for a time or an event: which.
+
+Nothing left is one line: «Можно закрывать: всё сделано, ничего не осталось».
+
+«Пока нельзя» stands when a thing has no home, or nothing raises it and you could not
+change that: say «само не всплывёт» on its line. A verdict without the mechanism is worse
+than none — a focused session said «закрывать можно, всё в разделе 3», and the user had to
+ask who would start that work, when and why (field case, 2026-12-24).
+
+When the user sends `--clear` after this verdict, run its check and answer with its one
+line. When they ask in the same breath whether the rest will come up («всплывёт само?»),
+the lines of this section stand under that answer.
+
 ## Clean session or compact?
 
 - **Choose a clean session** when the next step stands on files (a crystal, a
@@ -395,7 +459,8 @@ less visibly.
 |---|---|
 | `/vdm:crystal-bud` | a chat-only item that is a sidetrack |
 | `/vdm:crystal-grow` | the next goal needs its own crystal (`status: ready`); with `--clear`, work no crystal covers (`status: in-progress`) |
-| `crystal-cave.sh` | with `--clear`, finding the crystal the work belongs to |
+| `crystal-cave.sh` | with `--clear` and `--done`, finding the crystal the work belongs to |
+| `list-open-crystals.sh --surface` | with `--done`, what brings each open item back |
 | `/vdm:intercom` | the line that opens a focused session (`open-line`); the letter for a time that keeps a wait (`send --at`); the note to a future session of this repository; from an HQ session it is marked for the next HQ session (`session: hq`), which takes it |
 | `/vdm:learn` | a lesson that is a rule, not a fact |
 | `vdm-git:guard` | the single commit at the end |

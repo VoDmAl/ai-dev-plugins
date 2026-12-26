@@ -21,6 +21,11 @@
 # crystal not closed, that name a day of the coming week while no letter to this
 # project is ahead to check them (lib/crystal-waits.sh; wrap-skill DL #18).
 #
+# `--surface <slug>…`, for the verdict of /vdm:wrap --done, and nothing else then: each
+# open item of the crystals named and what will bring it back — a letter, a date, the
+# crystal being in work — or that nothing will (crystal_surface, same file;
+# focused-close-verdict DL #4).
+#
 # Empty output when no active crystals AND no non-canonical drift — Phase 0
 # then skips the section entirely.
 
@@ -32,6 +37,8 @@ set -u
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/crystal-path.sh" 2>/dev/null || exit 0
 # shellcheck disable=SC1091
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/crystal-waits.sh" 2>/dev/null || true
+# shellcheck disable=SC1091
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/hq-session.sh" 2>/dev/null || true
 
 # Warm the root cache in THIS shell before anything fans out into subshells.
 # The memo inside resolve_crystal_roots is process-scoped, and every use of it
@@ -43,6 +50,15 @@ if command -v vdm_prime_crystal_roots >/dev/null 2>&1; then
 fi
 
 all_items=$(find_workitems)
+
+if [ "${1:-}" = --surface ]; then
+  shift
+  [ $# -gt 0 ] || { echo "usage: list-open-crystals.sh --surface <slug>…" >&2; exit 2; }
+  command -v crystal_surface >/dev/null 2>&1 || { echo "NOT CHECKED: lib/crystal-waits.sh did not load" >&2; exit 2; }
+  _load_status_aliases
+  printf '%s\n' "$all_items" | crystal_surface "$@"
+  exit 0
+fi
 [ -z "$all_items" ] && exit 0
 
 active=$(printf '%s\n' "$all_items" | filter_status "in-progress")

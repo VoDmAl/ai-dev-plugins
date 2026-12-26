@@ -201,6 +201,23 @@ says_not "…and nothing else of the inbox" "$out" "pending message"
 out="$( cd "$TMP/hop-t" && printf '{}' | PATH="$TP" VDX_FOCUSED=1 TMUX="$TX/sock,4242,0" TMUX_PANE=%8 bash "$HOOK" )"
 says "…one with no topic is deaf, as before" "$out" "Focused session: mail is not shown here"
 
+# focused-close-verdict, DL #3: the end of the work starts nothing, so the start line
+# says what to end with — where somebody sits to read it.
+END="run /vdm:wrap --done and end the reply with its verdict"
+says "RED: a focused session is told how to end: the verdict, unasked" "$out" "$END"
+fstart() { ( cd "$TMP/hop-t" && printf '{"source":"%s"}' "${2:-startup}" | env PATH="$TP" TMUX="$TX/sock,4242,0" TMUX_PANE=%8 $1 bash "$HOOK" ); }
+says "RED: …after a resume too" "$(fstart VDX_FOCUSED=1 resume)" "$END"
+printf 'agent' > "$TX/panes/8.by"
+out="$(fstart VDX_FOCUSED=1)"
+says "a step an agent started is a focused session" "$out" "Focused session"
+says_not "RED: …and is not told: its result goes to that agent" "$out" "wrap --done"
+says_not "RED: …nor after a resume" "$(fstart VDX_FOCUSED=1 resume)" "wrap --done"
+printf '1' > "$TX/panes/8.stays"
+says "RED: …until the user joins it" "$(fstart VDX_FOCUSED=1)" "$END"
+rm -f "$TX/panes/8.by" "$TX/panes/8.stays"
+says_not "an ordinary session is not told" "$(fstart VDX_X=1)" "wrap --done"
+says_not "nor an intercom session" "$(fstart VDX_INTERCOM=1)" "wrap --done"
+
 settopic 7 "другое"
 out="$(tpl check)"
 says "RED: once the session's topic changes, its letter is ordinary again — no mark to remove" "$(tl "$out" tp-none)" "no live focused session here is on it: an ordinary letter"

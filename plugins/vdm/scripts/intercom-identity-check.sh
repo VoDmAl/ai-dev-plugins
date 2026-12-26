@@ -149,6 +149,15 @@ if intercom_focused || [ -n "$hq_quiet" ]; then
   fi
   [ "$questions" -eq 0 ] || msg="${msg} ❓ ${questions} question(s) for the user on this session's letters → /vdm:intercom check, and put them to the user first: another agent waits on them."
   [ "$steps" -eq 0 ] || msg="${msg} 👣 ${steps} step(s) for the user on this session's letters → /vdm:intercom check, and tell them first, each line ready to paste: another agent's letter waits on them."
+  # The end of the work starts nothing by itself, and the skill's own text did not
+  # either: of 78 wraps in focused sessions the assistant began 3, and the owner asked
+  # in every fourth session whether it was over (focused-close-verdict, DL #2, #3). Said
+  # at every start, a resumed one too. Not where nobody sits: the result of a step an
+  # agent started goes to that agent.
+  if intercom_focused && ! intercom_nobody_here; then
+    msg="${msg}
+🏁 When the work is done, or what is left waits for somebody or something outside this session, do not stop at a report: in that same turn, unasked, run /vdm:wrap --done and end the reply with its verdict — may this session be closed, and of each thing left, whose it is and what will bring it up. The same before you hand over a line for another session because this one is finished."
+  fi
   jq -c -n --arg c "$msg" '{hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:$c}}'
   exit 0
 fi

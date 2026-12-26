@@ -83,6 +83,7 @@ says "…and wakes it" "$out" "→ wake one: hop-b-work"
 start_of() { ( cd "$TMP/hop-b" && printf '{"session_id":"%s"}' "$1" | CLAUDE_CODE_SESSION_ID="$1" bash "$HOOK" 2>&1 ); }
 out="$(start_of sid-work)"
 says "RED: the ordinary session's start line says why it is quiet" "$out" "🔕 A live HQ session of this project"
+says_not "RED-guard: …and is not told how a focused one ends (focused-close-verdict, DL #3)" "$out" "wrap --done"
 says "…who it is, with the machine a sender on the other one reads" "$out" "You are \`hop-b\` on \`$machine\`"
 says_not "RED: …no count of letters" "$out" "pending message"
 says_not "…nothing it wrote that lies unread" "$out" "📤"

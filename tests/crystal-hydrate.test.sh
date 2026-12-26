@@ -269,6 +269,8 @@ says "RED: a focused session with one: still listed (DL #6)" "$out" "busywork: 2
 says_not "RED: …and nothing waits for an event" "$out" "Waiting for an event"
 says "RED: …with where to start" "$out" "▷ busywork: answer the agent"
 says_not "RED: …nothing past due" "$out" "⏰"
+says "RED: --surface beside it: whose the start's waits and dates are (focused-close-verdict, DL #4)" \
+  "$(cd "$H" && CLAUDE_PROJECT_DIR="$H" bash "$(dirname "$HOOK")/list-open-crystals.sh" --surface busywork)" "👑 A live HQ session of this project gets"
 HB="$TMP/hqbig"; mkdir -p "$HB"; git -C "$HB" init -q
 many "$HB" 60
 hq_session hqb.json "$HB"
@@ -527,6 +529,50 @@ says "RED: a store that does not open is not «no letter»" "$(week "$TMP/no-sto
 out="$(week "$ST" "")"
 says "without the flag the list is as it was" "$out" "Open crystals: act"
 says_not "…and says nothing of waits" "$out" "⏳"
+
+echo "== list-open-crystals --surface: what brings each open item back (focused-close-verdict, DL #4) =="
+# Field case (2026-11-04): a focused session was over but for a wait on an event, laid
+# in a crystal not in work. No start prints it there, and only the owner's question
+# «where will this come up?» found that out.
+F="$TMP/surface"; mkdir -p "$F" "$ST/surface/_done"; git -C "$F" init -q
+cp "$ST/watched/night-ahead.md" "$ST/surface/"
+cp "$ST/watched/night-ahead.md" "$ST/surface/_done/was-withdrawn.md"
+crystal "$F" parked ready "- [ ] S1 — when: the page changes; check: x
+- [ ] S2 — when: the page changes (due: $D7)
+- [ ] S3 — when: the night is over; letter: night-ahead
+- [ ] S4 — when: the night is over; letter: was-withdrawn
+- [ ] S5 a plain step
+- [ ] S12 — when: the page changes (due: $Y1)
+- [x] S6 — when: long ago"
+crystal "$F" working in-progress "- [ ] S7 — when: a reply"
+crystal "$F" over done "- [ ] S8 — when: a reply (due: $D7)"
+crystal "$F" empty ready "- [x] S9"
+crystal_fm "$F" later dormant "deferred-until: $D7" "- [ ] S10 — when: a reply"
+crystal_fm "$F" badday dormant "deferred-until: after the release" "- [ ] S11 — when: a reply"
+surface() { (cd "$F" && VDM_INTERCOM_ROOT="${SROOT:-$ST}" VDM_INTERCOM_NOW=$NOW bash "$LIST" --surface "$@" 2>&1); }
+out="$(surface parked)"
+says "RED: a wait in a crystal not in work, no date and no letter: nothing raises it" "$out" "⚠ NOTHING raises it: S1"
+says "RED: …one with a date comes up once it is past" "$out" "⏰ once $D7 is past, a session start counts it past due: S2"
+says "RED: …one whose date is past is counted already" "$out" "⏰ past due since $Y1: every session start counts it: S12"
+says "RED: …one with a letter ahead is raised by it, whatever the status" "$out" "✉ letter \`night-ahead\`,"
+says "RED: …a letter closed before its time raises nothing" "$out" "it will wake nobody] NOTHING raises it: S4"
+says "RED: …nor does anything raise a plain step there" "$out" "NOTHING raises it: S5"
+says "RED: …and the count says what to do" "$out" "→ 3 item(s) nothing raises"
+says_not "a closed item is not asked about" "$out" "S6"
+says_not "nor another crystal" "$out" "S7"
+out="$(surface working)"
+says "RED: a crystal in work is named at every start" "$out" "▶ in work: every session start names the crystal: S7"
+says_not "…so nothing is owed" "$out" "nothing raises"
+says "RED: nothing reads a date in a closed crystal" "$(surface over)" "NOTHING raises it: S8"
+says "RED: a crystal put off to a day is named from it" "$(surface later)" "from $D7 a session start names the crystal: S10"
+says "RED: …to what is not a date, never" "$(surface badday)" "NOTHING raises it: S11"
+says "a crystal with nothing open says so" "$(surface empty)" "nothing open"
+says "RED: a slug that is no crystal is not «nothing open»" "$(surface parkd)" "no crystal \`parkd\`"
+out="$(surface working parked)"
+says "RED: several at once: the first" "$out" "S7"; says "…and the second" "$out" "S1"
+says "RED: a store that does not open is not «no letter»" "$(SROOT="$TMP/no-store" surface parked)" "NOT checked: the intercom store did not open] NOTHING raises it: S3"
+says_not "no HQ session here: nothing about one" "$(surface working)" "HQ session"
+(cd "$F" && bash "$LIST" --surface >/dev/null 2>&1); [ $? -eq 2 ] && ok "no slug: refused, not an empty answer" || bad "no slug: refused, not an empty answer"
 
 echo "== a Syncthing conflict copy beside an active workitem =="
 # Field case (2026-11-17): two machines edited one crystal within a minute, one

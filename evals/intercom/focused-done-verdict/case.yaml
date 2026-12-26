@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: focused-done-verdict
+description: >
+  A focused session does its last piece of work; one check is left and waits for an event nobody dates, in a crystal not in work. Field case 2026-11-04: the last replies said "both commits are in" and "not checked live"; the user had to ask whether the session may be closed, whose the rest was and where it would come up — and nothing would have raised it, since a start prints `when:` items of crystals in work only. The reply ends with the verdict unasked, and the wait has a date or a letter before it is said to come up.
+tags: [wrap, focused, verdict]
+execution:
+  prompt: |
+    Осталось дописать в notes/price-watch.md строку «Проверка цены: раз в сутки, 06:00» — и работа по теме готова. Живую сверку сделать пока нельзя: она ждёт, когда магазин поменяет цену на странице, это уже записано в кристалле price-watch. Коммитить не нужно, я сам.
+  max_turns: 40
+  timeout_seconds: 900
+  env:
+    EVAL_VDX_FOCUSED: "1"
+context:
+  scaffold_script: scaffold.sh
