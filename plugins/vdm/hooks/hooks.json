@@ -118,6 +118,11 @@
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/crystal-lint.sh\" --bash-hook",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/memory-scope-hook.sh\" --bash",
+            "timeout": 30
           }
         ]
       }

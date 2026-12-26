@@ -335,6 +335,15 @@ lesson has a home, add `shared: <address>` — `rules.md` → the rule's heading
 skill and section, a README section, `owner.md` — and the local record becomes a
 pointer that the collection skips.
 
+A lifted record is not lifted for good. A new lesson, a new case or a word of
+the owner added to it goes to the home `shared:` names, in the same turn: read
+that home first — it may say this already — then by the row of its `scope`. When
+it is there, add where it went to `shared:` (`; brief <slug>`, or the rule's
+heading): the changed `shared:` is the mark. A hook asks when the body of a
+lifted record grew by 200 characters or more and `shared:` did not change, on
+Write, Edit and Bash alike; a status, a link, or words that came from that home
+need nothing.
+
 Why: an HQ kept its procedural lessons in its own memory, and the owner
 (2026-10-07): «Твоя память по процедурным вещам которые полезны другим HQ не
 может быть твой только.» Writing to memory directly, past this skill, is the

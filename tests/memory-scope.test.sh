@@ -116,6 +116,119 @@ says "RED: …read under metadata: too" "$(hook "$HMEM/owner-nested.md")" "share
 rec "$PROJ/.claude/memory/owner-up.md" $'name: owner-up\ntype: user\nscope: owner\nshared: owner.md'
 silent "RED: an owner fact with its home named ⇒ silent" "$(hook "$PROJ/.claude/memory/owner-up.md")"
 
+echo "== a lesson added to a record lifted earlier is asked about (hq-lessons-core, DL #10) =="
+# A filled `shared:` used to silence the reminder for good, whatever the edit did.
+LONG="$(python3 -c 'print("**A second case, zebra.** " + "The step was skipped again and the owner had to ask. " * 5)')"
+# lifted <file> <scope> <body> [shared] ; edited <file> <before-file> [no-original]
+lifted() { mkdir -p "$(dirname "$1")"; printf -- '---\nname: x\ntype: feedback\nscope: %s\nshared: "%s"\n---\n\n%s\n' "$2" "${4:-some-skill §2 (brief quagga)}" "$3" > "$1"; }
+edited() {
+  python3 - "$1" "$2" "${3:-}" <<'PY' | CLAUDE_PROJECT_DIR="$PROJ" bash "$HOOK"
+import json, sys
+now, was = open(sys.argv[1]).read(), open(sys.argv[2]).read()
+print(json.dumps({"tool_name": "Edit", "tool_input": {"file_path": sys.argv[1], "old_string": was, "new_string": now},
+                  "tool_response": {"filePath": sys.argv[1], "originalFile": None if sys.argv[3] else was}}))
+PY
+}
+R="$PROJ/.claude/memory/lifted-one.md"; WAS="$TMP/was.md"
+lifted "$WAS" conduct "The first case."; lifted "$R" conduct "The first case.
+
+$LONG"
+out="$(edited "$R" "$WAS")"
+says "RED: a case added to a lifted conduct lesson ⇒ a reminder" "$out" "a lesson lifted earlier"
+says "…naming the record" "$out" "lifted-one.md"
+says "…sent to the home first" "$out" "read that home first"
+says "…and folded through /vdm:learn" "$out" "/vdm:learn → Cross-project rules"
+says "…with the mark that ends it" "$out" "Then add to \`shared:\` where it went"
+says_not "…the added text is not printed" "$out" "zebra"
+says_not "…nor the value of shared:" "$out" "quagga"
+says_not "…nor the other classes' homes" "$out" "owner.md"
+says "RED: …with no original from the harness, the edit is undone" "$(edited "$R" "$WAS" no-original)" "a lesson lifted earlier"
+lifted "$WAS" hq "The first case."; lifted "$R" hq "The first case.
+
+$LONG"
+says "RED: an hq one ⇒ a brief to the agent that ships its home" "$(edited "$R" "$WAS")" "a brief to the agent that ships that skill"
+lifted "$WAS" owner "The fact."; lifted "$R" owner "The fact.
+
+$LONG"
+says "RED: an owner one ⇒ a line of the owner's file" "$(edited "$R" "$WAS")" "a line of ~/.claude/vdm/owner.md"
+lifted "$WAS" project "The first case."; lifted "$R" project "The first case.
+
+$LONG"
+silent "a project record ⇒ silent" "$(edited "$R" "$WAS")"
+lifted "$WAS" hq "The first case."; lifted "$R" hq "The first case.
+
+$LONG" "some-skill §2 (brief quagga); brief okapi"
+silent "shared: changed in the same edit ⇒ lifted, silent" "$(edited "$R" "$WAS")"
+lifted "$R" hq "The first case." "some-skill §3"
+silent "an edit of the frontmatter alone ⇒ silent" "$(edited "$R" "$WAS")"
+lifted "$WAS" hq "The first case. $LONG"; lifted "$R" hq "A pointer now."
+silent "a record cut down to a pointer ⇒ silent" "$(edited "$R" "$WAS")"
+lifted "$R" hq "The frist case. $LONG"
+silent "a typo ⇒ silent" "$(edited "$R" "$WAS")"
+lifted "$R" hq "The first case. $LONG Shipped in 1.2.3, see [[other]]."
+silent "a short status ⇒ silent" "$(edited "$R" "$WAS")"
+rec "$WAS" $'name: x\nscope: hq'; lifted "$R" hq "$LONG"
+silent "shared: set for the first time ⇒ silent" "$(edited "$R" "$WAS")"
+
+echo "== …and one added through Bash, where most of them are written (DL #11) =="
+BP="$TMP/work/bash-proj"; BM="$BP/.claude/memory"; mkdir -p "$BM"
+git -C "$BP" init -q .; git -C "$BP" config user.name "Me Here"; git -C "$BP" config user.email "me@example.com"
+lifted "$BM/one.md" conduct "The first case."
+lifted "$BM/two.md" hq "The first case."
+lifted "$BM/odd name.md" hq "The first case."
+lifted "$BM/local.md" project "The first case."
+git -C "$BP" add .
+GIT_AUTHOR_DATE="2026-01-01T00:00:00Z" GIT_COMMITTER_DATE="2026-01-01T00:00:00Z" git -C "$BP" commit -q -m base
+# ran <command> [start: seconds from now, or "none" for no transcript] — the hook after that command
+ran() {
+  python3 - "$1" "${2:--5}" "${3:-$BP}" "$TMP/transcript.jsonl" <<'PY' | CLAUDE_PROJECT_DIR="$BP" bash "$HOOK" --bash
+import json, sys, time
+from datetime import datetime, timezone
+cmd, off, cwd, log = sys.argv[1:]
+p = {"tool_name": "Bash", "cwd": cwd, "tool_input": {"command": cmd}, "tool_response": {"stdout": "memory/one.md"}, "tool_use_id": "t1"}
+if off == "none":
+    p["duration_ms"] = 1000
+else:
+    at = datetime.fromtimestamp(time.time() + float(off), timezone.utc).isoformat().replace("+00:00", "Z")
+    with open(log, "w") as fh:
+        fh.write(json.dumps({"type": "assistant", "timestamp": at, "message": {"content": [
+            {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": cmd}}]}}) + "\n")
+    p["transcript_path"] = log
+print(json.dumps(p))
+PY
+}
+APP="cat >> .claude/memory/one.md <<'E'"
+silent "a read of a lifted record ⇒ silent" "$(ran 'cat .claude/memory/one.md')"
+printf '\n%s\n' "$LONG" >> "$BM/one.md"
+out="$(ran "$APP")"
+says "RED: a case added by a shell command ⇒ a reminder" "$out" "while this command ran, text was added to a lesson lifted earlier"
+says "…naming the record" "$out" "one.md"
+says_not "…not one the command did not touch" "$out" "two.md"
+says_not "…nor the added text" "$out" "zebra"
+if printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["hookSpecificOutput"]["hookEventName"]=="PostToolUse"' 2>/dev/null; then
+  ok "…as PostToolUse additionalContext"; else bad "…as PostToolUse additionalContext" "$out"; fi
+says "RED: …after a cd into the memory directory, by the bare name" "$(ran 'cd .claude/memory && cat >> one.md')" "a lesson lifted earlier"
+says "RED: …and with the shell already there" "$(ran 'cat >> one.md' -5 "$BM")" "a lesson lifted earlier"
+says "RED: …with no transcript, counted back by the call's duration" "$(ran "$APP" none)" "a lesson lifted earlier"
+silent "written before this command began ⇒ silent" "$(ran 'cat .claude/memory/one.md' 60)"
+silent "a changed record the command does not name ⇒ silent" "$(ran 'cat .claude/memory/two.md')"
+git -C "$BP" add .; git -C "$BP" commit -q -m "the same command commits it"
+says "RED: committed by the very command that wrote it ⇒ still a reminder" "$(ran "$APP && git add . && git commit")" "a lesson lifted earlier"
+printf '\n%s\n' "$LONG" >> "$BM/two.md"; printf '\n%s\n' "$LONG" >> "$BM/odd name.md"
+out="$(ran 'python3 fix.py .claude/memory/two.md ".claude/memory/odd name.md"')"
+says "two at once ⇒ one reminder, the plain name shown" "$out" "two.md"
+says_not "RED: …a name that reads as text is not" "$out" "odd name"
+says "…but counted" "$out" "1 with a name not shown"
+printf '\n%s\n' "$LONG" >> "$BM/local.md"
+silent "a project record ⇒ silent here too" "$(ran 'cat >> .claude/memory/local.md')"
+lifted "$BM/fresh.md" hq "$LONG"
+silent "a record git does not hold ⇒ nothing to compare with, silent" "$(ran 'cat > .claude/memory/fresh.md')"
+rc=0; ran "$APP" >/dev/null || rc=$?; eq "it never blocks — exit 0" "$rc" "0"
+mkdir -p "$TMP/shim"; printf '#!/bin/sh\necho ran >> "%s/python-ran"\n' "$TMP" > "$TMP/shim/python3"; chmod +x "$TMP/shim/python3"
+quiet() { printf '{"tool_name":"Bash","cwd":"%s","tool_input":{"command":"%s"},"tool_response":{"stdout":"memory/one.md"}}' "$BP" "$1" | PATH="$TMP/shim:$PATH" bash "$HOOK" --bash; }
+quiet 'ls docs'; [ ! -e "$TMP/python-ran" ] && ok "a command that names no record starts no python, whatever it printed" || bad "a command that names no record starts no python, whatever it printed"
+quiet 'cat .claude/memory/one.md'; [ -e "$TMP/python-ran" ] && ok "…and one that does starts it (control)" || bad "…and one that does starts it (control)"
+
 echo "== what is not a record is left alone =="
 printf '# index\n- [x](x.md)\n' > "$PROJ/.claude/memory/MEMORY.md"
 silent "the MEMORY.md index ⇒ silent" "$(hook "$PROJ/.claude/memory/MEMORY.md")"
@@ -306,6 +419,7 @@ eq "RED: …exit 0" "$rc" "0"
 echo "== wiring =="
 hj="$REPO_ROOT/plugins/vdm/hooks/hooks.json"
 says "the reminder is a PostToolUse hook" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(" ".join(h["command"] for g in d["hooks"]["PostToolUse"] for h in g["hooks"]))' "$hj")" "memory-scope-hook.sh"
+says "RED: …and of Bash too" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(" ".join(h["command"] for g in d["hooks"]["PostToolUse"] if g.get("matcher")=="Bash" for h in g["hooks"]))' "$hj")" 'memory-scope-hook.sh" --bash'
 says "the line is a SessionStart hook" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(" ".join(h["command"] for g in d["hooks"]["SessionStart"] for h in g["hooks"]))' "$hj")" "memory-scope-check.sh"
 for f in memory-scope-hook.sh memory-scope-check.sh memory-scope.py; do
   [ -x "$REPO_ROOT/plugins/vdm/scripts/$f" ] && ok "$f is executable" || bad "$f is not executable"

@@ -38,6 +38,16 @@ and are not folded into the layer: each is a line of `~/.claude/vdm/owner.md`,
 which `owner-facts.sh` loads into every session, put there in the turn the
 record is written.
 
+A lifted record is not lifted for good. Until 2026-12-26 a filled `shared:`
+silenced the write-time reminder whatever the edit did, and a new lesson written
+into such a record stayed in one project: the owner corrected it twice in two
+days. Of 58 changes to lifted records in ten days 13 were new lessons, 10 of them
+written through Bash, which this reminder did not see at all; three went to their
+home in the same turn. So the edit is compared with what stood there before it: a
+body grown by GREW characters or more beside an unchanged `shared:` is asked
+about, on Write, Edit and Bash alike. A changed `shared:` is how a session shows
+the addition went somewhere (crystal hq-lessons-core, DL #10-#12).
+
 "Next to `type`" means wherever `type` is: at the top of the frontmatter, or
 under `metadata:` as the harness writes it. Measured 2026-10-07 on this
 machine: 463 records with `type` on top, 782 under `metadata:`. Both are read.
@@ -46,8 +56,12 @@ Modes:
     memory-scope.py hook             PostToolUse payload on stdin → one reminder
                                      (JSON additionalContext) for a record
                                      written without a valid `scope`, or an
-                                     `hq` or `conduct` record with no home yet;
+                                     `hq` or `conduct` record with no home yet,
+                                     or a lifted one whose text grew;
                                      else nothing
+    memory-scope.py bash-hook        the same payload of a Bash call → the last of
+                                     those reminders, for a lifted record the
+                                     command names and that changed while it ran
     memory-scope.py check <project>  one session-start line naming `hq`,
                                      `conduct` and `owner` records not lifted yet,
                                      and one for pointers to a rule the layer no
@@ -64,16 +78,24 @@ A reminder fails open: any error is silence, never a blocked write.
 @see plugins/vdm/skills/learn/SKILL.md — "Memory records name their scope"
 @see docs/tasks/hq-lessons-up/workitem.md
 """
+import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
+import time
 
 SCOPES = ("project", "hq", "conduct", "owner")
 LIFTED = ("hq", "conduct", "owner")   # a lesson that leaves the project
 OWNER_FACTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "owner-facts.sh")
 FRONTMATTER = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
 READ_LIMIT = 16384
+RECORD_LIMIT = 1 << 20
+# Net growth of the body, in characters, from which an addition is asked about.
+# On the 58 changes of 2026-12-17..26 the new lessons added 112 to 845 and the
+# one under 250 had gone to its home already; statuses and links mostly stay below.
+GREW = 200
 
 
 def field(fm, name):
@@ -126,6 +148,61 @@ def is_record(path):
             and os.path.dirname(os.path.dirname(parent)) == home)
 
 
+def whole(path):
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        return fh.read(RECORD_LIMIT)
+
+
+def lesson_added(before, after):
+    """The class of a lifted record whose body grew by GREW or more while its
+    `shared:` stayed as it was, else None. Net growth: a record cut down to a
+    pointer, a reworded line and an edit of the frontmatter alone all pass."""
+    old, new = FRONTMATTER.match(before or ""), FRONTMATTER.match(after or "")
+    if not old or not new:
+        return None
+    scope, home = field(new.group(1), "scope"), field(new.group(1), "shared")
+    if scope not in LIFTED or not home or field(old.group(1), "shared") != home:
+        return None
+    if len(after[new.end():].strip()) - len(before[old.end():].strip()) < GREW:
+        return None
+    return scope
+
+
+def before_edit(payload, after):
+    """The record as it stood before this Write or Edit, or None. The harness
+    hands the original back; where it does not, one Edit is undone."""
+    response = payload.get("tool_response")
+    if isinstance(response, dict) and isinstance(response.get("originalFile"), str):
+        return response["originalFile"]
+    asked = payload.get("tool_input") or {}
+    old, new = asked.get("old_string"), asked.get("new_string")
+    if isinstance(old, str) and isinstance(new, str) and new and after.count(new) == 1:
+        return after.replace(new, old)
+    return None
+
+
+def added_msg(found, lead):
+    """`found` — [(file name, class)…]. The text added is never shown, nor the
+    value of `shared:`: both are the record's own words, not this hook's."""
+    plain = [n for n, _ in found if PLAIN_NAME.match(n[:-3])]
+    classes = {scope for _, scope in found}
+    msg = ("[memory-scope] %s: %s a lesson lifted earlier, and its `shared:` is unchanged, so the addition may "
+           "live in this project only. A new lesson, a new case or a word of the owner goes to the home "
+           "`shared:` names, in this turn; read that home first, it may say this already. "
+           % (listed(plain, len(found) - len(plain)), lead))
+    if "conduct" in classes:
+        msg += ("conduct → folded into ~/.claude/vdm/rules.md by /vdm:learn → Cross-project rules; a home that is "
+                "a skill → a brief to the agent that ships it. ")
+    if "hq" in classes:
+        msg += ("hq → a brief to the agent that ships that skill or tool (`/vdm:intercom send <agent> <slug>`: the "
+                "case, the missed step, the line you propose). ")
+    if "owner" in classes:
+        msg += ("owner → a line of ~/.claude/vdm/owner.md by /vdm:learn → Facts about the owner, from the owner's own "
+                "words only; what is private stays here. ")
+    return msg + ("Then add to `shared:` where it went (`; brief <slug>`): that is the mark that it is lifted. A "
+                  "status, a link, or words that came from that home need nothing.")
+
+
 def hook():
     try:
         payload = json.loads(sys.stdin.read() or "{}")
@@ -169,6 +246,12 @@ def hook():
              "stays here, as `project`: that file reaches every session."
              % (name, OWNER_FACTS))
         return 0
+    if scope in LIFTED:
+        after = whole(path)
+        grown = lesson_added(before_edit(payload, after), after)
+        if grown:
+            emit(added_msg([(name, grown)], "this edit added text to"))
+        return 0
     if scope in SCOPES:
         return 0
     if scope:
@@ -186,6 +269,85 @@ def hook():
         "name. Once it has a home, add `shared: <address>` (a rule in ~/.claude/vdm/rules.md, a skill "
         "section, owner.md) and keep this record as a pointer." % (name, what))
     emit(msg)
+    return 0
+
+
+def command_start(payload):
+    """When this Bash call began, or None. From the transcript, by the parser the
+    workitem linter uses: it also steps over a Write or an Edit of the same
+    message, which hook() has answered for. Else counted back by duration_ms."""
+    spec = importlib.util.spec_from_file_location(
+        "bash_wrote", os.path.join(os.path.dirname(os.path.abspath(__file__)), "crystal-lint-bash-wrote.py"))
+    wrote = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True
+    spec.loader.exec_module(wrote)
+    try:
+        path = wrote.transcript_of(payload)
+        if path:
+            with open(path, "rb") as fh:
+                fh.seek(max(0, os.path.getsize(path) - wrote.TAILS[0]))
+                found, _ = wrote.intervals(wrote.calls_in(fh.read()), payload.get("tool_use_id"))
+            if found:
+                return found[0][0]
+    except OSError:
+        pass
+    took = payload.get("duration_ms")
+    if isinstance(took, (int, float)) and not isinstance(took, bool):
+        return time.time() - took / 1000.0 - wrote.SLACK
+    return None
+
+
+def before_command(folder, name, start):
+    """The record in the last commit made before the command began, or None: not
+    HEAD, since the command that writes a lesson often commits it too."""
+    def git(*args):
+        done = subprocess.run(["git", "--literal-pathspecs", "-C", folder] + list(args),
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10)
+        return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else ""
+    until = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(start) - 1))
+    commit = git("rev-list", "-1", "--before=" + until, "HEAD", "--", name).strip()
+    return git("cat-file", "blob", "%s:./%s" % (commit, name)) if commit else None
+
+
+def bash_hook():
+    """Most lessons added to a lifted record come through Bash (`cat >>`, a python
+    replace). What a command wrote is not in its text, so the disk is asked: a
+    record the command names, changed since it began, against git. A record git
+    does not hold has nothing to be compared with and is passed over."""
+    try:
+        payload = json.loads(sys.stdin.read() or "{}")
+    except ValueError:
+        return 0
+    if payload.get("tool_name") != "Bash":
+        return 0
+    command = str((payload.get("tool_input") or {}).get("command") or "")
+    if ".md" not in command or "memory" not in command + str(payload.get("cwd") or ""):
+        return 0
+    folders = []
+    for place in (os.environ.get("CLAUDE_PROJECT_DIR"), payload.get("cwd")):
+        while place and not os.path.isdir(os.path.join(place, ".claude", "memory")):
+            up = os.path.dirname(place)
+            place = up if up != place else None
+        folder = place and os.path.realpath(os.path.join(place, ".claude", "memory"))
+        if folder and folder not in folders:
+            folders.append(folder)
+    start, found = None, []
+    for folder in folders:
+        for name in sorted(os.listdir(folder)):
+            path = os.path.join(folder, name)
+            if name not in command or not is_record(path) or not os.path.isfile(path):
+                continue
+            if start is None:
+                start = command_start(payload)
+                if start is None:
+                    return 0
+            if os.stat(path).st_ctime < start:
+                continue
+            grown = lesson_added(before_command(folder, name, start), whole(path))
+            if grown:
+                found.append((name, grown))
+    if found:
+        emit(added_msg(found, "while this command ran, text was added to"))
     return 0
 
 
@@ -383,6 +545,8 @@ def main(argv):
     try:
         if argv[:1] == ["hook"]:
             return hook()
+        if argv[:1] == ["bash-hook"]:
+            return bash_hook()
         if argv[:1] == ["check"] and len(argv) > 1:
             return check(argv[1])
         if argv[:1] == ["unscoped"] and len(argv) > 1:
