@@ -393,11 +393,76 @@ def key(fm_text, name):
             if on:
                 break
             on = m.group("key") == name
+        elif on and _LOOSE_KEY_RE.match(line):
+            break  # the next key all the same, in a spelling `misread` names
         if on:
             block.append(line)
     if not block:
         return False, None
     return True, parse("\n".join(block)).get(name)
+
+
+# A top-level key YAML reads and `_KEY_RE` does not: in quotes, or with a space
+# before its colon.
+_LOOSE_KEY_RE = re.compile(r"""^(?P<q>["']?)(?P<key>[A-Za-z_][A-Za-z0-9_.-]*)(?P=q)[ \t]*:(?P<rest>\s.*|)$""")
+
+
+def _entries(fm_text):
+    """The top-level keys as YAML sees them → [(name, plain, own, below)]:
+    `plain` — spelled so that the readers here find it; `own` — the value on the
+    key's line; `below` — the lines under it, comments and blanks left out."""
+    out = []
+    for line in fm_text.split("\n"):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if _indent_of(line) == 0:
+            plain = _KEY_RE.match(line)
+            m = plain or _LOOSE_KEY_RE.match(line)
+            if m:
+                out.append((m.group("key"), bool(plain), _scalar(m.group("rest")), []))
+                continue
+            if not line.startswith("-"):
+                continue
+        if out:
+            out[-1][3].append(line.strip())
+    return out
+
+
+def misread(fm_text, names, scalars=()):
+    """Where the readers of this module and YAML part ways on the keys `names`
+    → [(name, "quoted" | "repeated" | "below")].
+
+      quoted     the key stands in quotes or with a space before its colon: here
+                 it is absent
+      repeated   `scalar_keys` takes the last of them, as YAML does, `key` the first
+      below      a key of `scalars` with lines under it: `scalar_keys` reads the
+                 key's own line and nowhere else
+
+    Named, not read another way: `scalar_keys` stays on one line for a reason of
+    its own (its docstring), and a letter already sent that reads as unsent is
+    drafted again (the access layer, 2026-12-24). A caller for whom a wrong
+    reading costs something asks; `parse` and `key` refuse nothing new, so the
+    files of other kinds they read keep their verdicts."""
+    out, entries = [], _entries(fm_text)
+    for name in names:
+        mine = [e for e in entries if e[0] == name]
+        if any(not plain for _, plain, _, _ in mine):
+            out.append((name, "quoted"))
+        if len(mine) > 1:
+            out.append((name, "repeated"))
+        if name in scalars and any(below for _, _, _, below in mine):
+            out.append((name, "below"))
+    return out
+
+
+def claims_sent(fm_text):
+    """Whether any `sent:` of the frontmatter, however written, holds a value —
+    for the guard, which must not be passed by a form the other readers miss."""
+    for name, _plain, own, below in _entries(fm_text):
+        values = [own] + [_scalar(re.sub(r"^-\s*", "", line)) for line in below]
+        if name == "sent" and any(v not in (None, "", False) for v in values):
+            return True
+    return False
 
 
 def marks_unsent(keys):

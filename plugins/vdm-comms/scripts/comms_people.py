@@ -350,19 +350,21 @@ def hq_of(project_root):
 _LOCATED = {}
 
 
-def locate(project_root, cfg):
+def locate(project_root, cfg, known=None):
     """`_locate`, asked once per process: the scaffold needs it for the level
     and for the lessons, and each asking costs the access layer's start."""
     if project_root not in _LOCATED:
-        _LOCATED[project_root] = _locate(project_root, cfg)
+        _LOCATED[project_root] = _locate(project_root, cfg, known)
     return _LOCATED[project_root]
 
 
-def _locate(project_root, cfg):
+def _locate(project_root, cfg, known=None):
     """→ {"dir", "hq", "hq_root"}; `hq` is None for a project that is its own
-    HQ. Raises Unresolved, saying what is missing."""
+    HQ. Raises Unresolved, saying what is missing. `known` — the answer of
+    `hq_of` the caller already holds, "" for a project that is its own HQ; None
+    asks the access layer."""
     try:
-        hq, asked = hq_of(project_root), True
+        hq, asked = (hq_of(project_root) if known is None else known.strip() or None), True
     except NoAccessLayer:
         hq, asked = None, False
     if hq:

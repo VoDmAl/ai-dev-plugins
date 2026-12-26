@@ -665,6 +665,8 @@ def _lint_letter(rep, path, cfg, outside=False, project_root=None):
                   "and `pending` look only in comms/, so this letter is not tracked. "
                   "Move it to `<track>/comms/<date>-<slug>-out.md`; keep the working "
                   "notes here with a link to it" % channel_of(keys.get("channel")))
+    for msg in lettermod.form_problems(fm_text, body):
+        rep.error(msg)
     att = lettermod.attachments(fm_text, body, os.path.dirname(os.path.abspath(path)),
                                 project_root or project_root_of(path))
     for msg in att["errors"]:
@@ -1734,6 +1736,10 @@ def print_contract():
     print("letter\ta 📎 section with no `- [ ]` items, or an item that is not a link\terror")
     print("letter\tthe first link of a 📎 item leading to a file that does not exist — a markdown link from the letter's folder; a wikilink from the letter's folder, then the project root, as written and with `.md`\terror")
     print("letter\tthe first link of a 📎 item leading to a folder\terror")
+    print("letter\ta line of the 📎 section meant as an item and not one: `- [х]` with a Cyrillic letter, `- []`, `- [[file]]`\terror")
+    print("letter\tthe first separator inside a `<!-- -->` comment\terror")
+    print("letter\ta key a letter is read by (%s) in quotes, repeated, or — %s — with its value on the lines below\terror"
+          % (", ".join(lettermod.READ_KEYS), ", ".join(lettermod.SCALAR_KEYS)))
     print("letter\tthe first link of a 📎 item leading to a file outside the project, links followed\terror")
     print("letter\tthe first link of a 📎 item with a scheme other than http or https\terror")
     print("letter\ta 📎 heading below the separator — the section is read above it\terror")

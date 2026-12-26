@@ -467,6 +467,21 @@ rm -f "$L"
 OUT=$(payload Write "$L" $'---\nsent: 2026-10-13\nsent-proof: https://tracker.example.com/browse/PROJ-123?focusedCommentId=1\n---\n\nтекст\n' | bash "$GUARD" 2>&1); rc=$?
 expect_exit "GREEN: a new letter created sent, with its proof, passes" 0 "$rc"
 rm -f "$L"
+# A `sent:` YAML reads and the line reader does not is a claim all the same: the
+# file would say "sent", and no proof was asked for it (echelon, 2026-12-24).
+for form in $'sent:\n  2026-10-13' $'sent:\n  - 2026-10-13' '"sent": 2026-10-13' 'sent : 2026-10-13' $'sent: 2026-10-13\nsent:'; do
+  printf '%s' "$DRAFT" > "$L"
+  OUT=$(edit_payload Edit "$L" "draft: true" "$form" | bash "$GUARD" 2>&1); rc=$?
+  expect_exit "RED: sent: written as $(printf '%s' "$form" | tr '\n' '/') without proof ⇒ exit 2" 2 "$rc"
+  OUT=$(edit_payload Edit "$L" "draft: true" "$form"$'\nsent-proof: owner' | bash "$GUARD" 2>&1); rc=$?
+  expect_exit "GREEN: …with its proof ⇒ exit 0" 0 "$rc"
+done
+for form in $'draft: true\nsent:' $'draft: true\nsent:\n  # not yet' $'draft: true\n"sent": false' $'draft: true\nsent:\n  null' $'draft: true\nrecord:\n  sent: 2026-10-13'; do
+  printf '%s' "$DRAFT" > "$L"
+  OUT=$(edit_payload Edit "$L" "draft: true" "$form" | bash "$GUARD" 2>&1); rc=$?
+  expect_exit "GREEN: $(printf '%s' "$form" | tr '\n' '/') claims no send ⇒ exit 0" 0 "$rc"
+done
+rm -f "$L"
 # A guard on Edit is only as good as the matcher that sends it the Edit.
 m=$(python3 -c '
 import json, sys
@@ -514,6 +529,10 @@ expect_exit "GREEN: a command that names no letter and writes no sent: is not fo
 expect_silent "…and nothing is said" "$OUT"
 OUT=$(bash_payload "python3 -c \"p.write_text(s.replace('draft: true', 'sent: 2026-10-13'))\"" "$SX" | bash "$SENTCHECK" 2>&1); rc=$?
 expect_exit "RED: a script that writes sent: without naming the file is followed up" 2 "$rc"
+printf -- '---\nsent:\n  2026-10-13\n---\n\nтекст\n' > "$SX/$SL"
+OUT=$(bash_payload "$FLIP" "$SX" | bash "$SENTCHECK" 2>&1); rc=$?
+expect_exit "RED: a sent: with its value a line below is a claim here too ⇒ exit 2" 2 "$rc"
+printf '%s' "$SENT" > "$SX/$SL"
 ( cd "$SX" && git add -A )
 OUT=$(bash_payload "git add $SL" "$SX" | bash "$SENTCHECK" 2>&1); rc=$?
 expect_exit "RED: staged is not committed: still named" 2 "$rc"
@@ -4301,6 +4320,107 @@ expect_says "…the same letter" "$(lt_json 'd["subject"]')" "RE: Access for the
 lt_read "$TMP/lt-err"; rc=$?
 expect_exit "a file outside the project ⇒ exit 2" 2 "$rc"
 expect_says "RED: …said so" "$ERR" "outside the project"
+
+# Five requests of the access layer, 2026-12-24 (crystal comms-letter-file-reader,
+# DL #6): what the reader passed over without a word.
+lt_mail() { # lt_mail <frontmatter lines> <lines above the separator> [<text>]
+  printf -- '---\n%s\n---\n\n# → Anna\n\n**Subject**: x\n\n%s\n\n---\n\n%s\n' "$1" "$2" "${3:-Attached.}" > "$RP"
+}
+HEAD_OK=$'draft: true\nchannel: email\nto: anna'
+ITEM_OK='- [ ] [[print/2026-11-07/sheet-one.pdf]] — ours'
+ONE="['print/2026-11-07/sheet-one.pdf']"
+hd_red() { # hd_red <label> <frontmatter> <what the problem says>
+  lt_mail "$2" ""; lt_read "$RP"; rc=$?
+  expect_exit "RED: $1 ⇒ exit 1" 1 "$rc"
+  expect_says "RED: …named" "$(lt_json '" / ".join(d["problems"])')" "$3"
+}
+hd_red "\`sent:\` with its value a line below" $'channel: email\nto: anna\nsent:\n  2026-12-01' '`sent:` in the frontmatter has its value on the lines below'
+hd_red "\`sent:\` with a list below" $'channel: email\nto: anna\nsent:\n  - 2026-12-01' '`sent:` in the frontmatter has its value on the lines below'
+hd_red "\`sent:\` with a list at the key's own indent" $'channel: email\nto: anna\nsent:\n- 2026-12-01' '`sent:` in the frontmatter has its value on the lines below'
+hd_red "\`channel:\` with its value a line below" $'draft: true\nto: anna\nchannel:\n  sms' '`channel:` in the frontmatter has its value on the lines below'
+hd_red "a key in quotes, after a key nobody reads" $'draft: true\nchannel: email\nto: anna\ngoal: g\n"cc": gleb' '`cc:` in the frontmatter is written in quotes'
+hd_red "a key with a space before its colon" $'draft: true\nchannel: email\nto: anna\ngoal: g\nbcc : gleb' '`bcc:` in the frontmatter is written in quotes or with a space'
+hd_red "a repeated key" $'draft: true\nchannel: email\nto: anna\nto: gleb' '`to:` stands in the frontmatter more than once'
+hd_red "a key repeated in another spelling" $'draft: true\nchannel: email\nto: anna\ncc: gleb\ngoal: g\n\'cc\': vera' '`cc:` stands in the frontmatter more than once'
+lt_lint "$RP"; rc=$?
+expect_exit "RED: …and the linter fails the same letter ⇒ exit 1" 1 "$rc"
+expect_says "RED: …in the same words" "$OUT" '`cc:` stands in the frontmatter more than once'
+hd_green() { lt_mail "$2" ""; lt_read "$RP"; rc=$?; expect_exit "GREEN: $1 ⇒ exit 0" 0 "$rc"; expect_says "…and nothing is named" "$(lt_json '(d["problems"], d["notes"])')" "([], [])"; }
+hd_green "an ordinary header: lists, a block goal, an empty \`sent:\` with a comment under it" $'draft: true\nchannel: email\nto:\n  - anna\ncc: [gleb]\nsent:\n  # when it leaves\ngoal: |\n  "to": two halves\n  to: each on its line\nattachments: []'
+hd_green "a record under \`draft:\`, as one HQ keeps it" $'channel: email\nto: anna\ndraft:\n  id: 42\n  to: anna'
+hd_green "a key nobody reads, repeated or in quotes, is the project's own" $'draft: true\nchannel: email\nto: anna\n"note": a\nnote: b\ntags:\n  - to: x'
+lt_mail $'channel: email\nto: anna\nsent: 2026-12-01\nsent-proof: owner' ""; lt_read "$RP"; rc=$?
+expect_says "GREEN: an ordinary \`sent:\` reads as before" "$(lt_json '(d["sent"], d["problems"])')" "('2026-12-01', [])"
+
+odd_red() { # odd_red <label> <line>
+  lt_mail "$HEAD_OK" "$(printf '## 📎 Attach\n\n%s\n%s' "$ITEM_OK" "$2")"; lt_read "$RP"; rc=$?
+  expect_exit "RED: 📎 $1 beside a good item ⇒ exit 1" 1 "$rc"
+  expect_says "RED: …named once, and the good one is still attached" "$(lt_json '(len([p for p in d["problems"] if "is not an item" in p]), len(d["problems"]), [a["path"] for a in d["attachments"]])')" "(1, 1, $ONE)"
+}
+odd_red "a Cyrillic letter in the box" '- [х] [[print/2026-11-07/sheet-two.pdf]] — two'
+odd_red "an empty box" '- [] [two](../../../print/2026-11-07/sheet-two.pdf) — two'
+odd_red "no box, a wikilink" '- [[print/2026-11-07/sheet-two.pdf]]'
+odd_red "no box, a markdown link" '- [two](../../../print/2026-11-07/sheet-two.pdf)'
+odd_red "two blanks in the box" '- [  ] [[print/2026-11-07/sheet-two.pdf]]'
+odd_red "no blank after the box" '- [ ][[print/2026-11-07/sheet-two.pdf]]'
+odd_red "no bullet" '[ ] [[print/2026-11-07/sheet-two.pdf]]'
+odd_red "a numbered box" '1. [ ] [[print/2026-11-07/sheet-two.pdf]]'
+odd_red "another mark before a link" '- [-] [[print/2026-11-07/sheet-two.pdf]]'
+lt_lint "$RP"; rc=$?
+expect_exit "RED: …and the linter fails the same letter ⇒ exit 1" 1 "$rc"
+lt_mail "$HEAD_OK" $'## 📎 Attach\n\n- [х] [[print/2026-11-07/sheet-two.pdf]]'; lt_read "$RP"; rc=$?
+expect_says "RED: a section of odd items only names the item, not «no items»" "$(lt_json '(len(d["problems"]), "is not an item" in d["problems"][0])')" "(1, True)"
+lt_mail "$HEAD_OK" "$(printf '## 📎 Attach\n\nBoth are final, see [[print/adult-sheets|the note]].\n\n%s\n  - [[print/adult-sheets|the note]] it was made from\n- made from [[print/adult-sheets|the note]]\n- [the site](https://example.com) has the rest\n- the second goes on Monday\n[1] printed on A4\n\n[1]: https://example.com' "$ITEM_OK")"; lt_read "$RP"; rc=$?
+expect_exit "GREEN: explanations in the section are no items ⇒ exit 0" 0 "$rc"
+expect_says "…only the item is attached" "$(lt_json '([a["path"] for a in d["attachments"]], d["attachment_links"])')" "($ONE, [])"
+
+hid() { # hid <label> <section> — only sheet-one is attached, nothing named
+  lt_mail "$HEAD_OK" "$2"; lt_read "$RP"; rc=$?
+  expect_exit "RED: $1 ⇒ exit 0" 0 "$rc"
+  expect_says "RED: …only what a view shows is attached" "$(lt_json '[a["path"] for a in d["attachments"]]')" "$ONE"
+}
+TWO='- [ ] [[print/2026-11-07/sheet-two.pdf]] — two'
+hid "a 📎 item in a comment of several lines" "$(printf '## 📎 Attach\n\n%s\n<!--\n%s\n-->' "$ITEM_OK" "$TWO")"
+hid "…in a comment of one line" "$(printf '## 📎 Attach\n\n<!-- %s -->\n%s' "$TWO" "$ITEM_OK")"
+hid "…a link commented out before the item's own" "$(printf '## 📎 Attach\n\n- [ ] <!-- [[print/2026-11-07/sheet-two.pdf]] --> [[print/2026-11-07/sheet-one.pdf]]')"
+hid "…in a code block" "$(printf '## 📎 Attach\n\n```\n%s\n```\n%s' "$TWO" "$ITEM_OK")"
+hid "…in a longer fence that holds a shorter one" "$(printf '## 📎 Attach\n\n%s\n~~~~md\n~~~\n%s\n~~~~' "$ITEM_OK" "$TWO")"
+hid "a whole 📎 section in a comment opens none" "$(printf '<!--\n## 📎 Old\n\n%s\n-->\n\n## 📎 Attach\n\n%s' "$TWO" "$ITEM_OK")"
+hid "a heading in a code block closes none" "$(printf '## 📎 Attach\n\n```\n# a comment of a shell\n```\n\n%s' "$ITEM_OK")"
+hid "GREEN: a comment mark in a code span, and one never closed, hide nothing" "$(printf '## 📎 Attach\n\nThe mark `<!--` and an arrow <!-- are text.\n\n%s' "$ITEM_OK")"
+hid "GREEN: …nor does one in a code span with its closing pair further down" "$(printf '## 📎 Attach\n\nThe mark `<!--` opens a comment.\n\n%s\n\nThe mark `-->` closes it.' "$ITEM_OK")"
+lt_mail "$HEAD_OK" "$(printf '<!--\n## 📎 Old\n\n%s\n-->' "$TWO")"; lt_read "$RP"; rc=$?
+expect_exit "RED: a letter whose only 📎 is commented out attaches nothing ⇒ exit 0" 0 "$rc"
+expect_says "…" "$(lt_json '(d["attachments"], d["problems"])')" "([], [])"
+lt_mail "$HEAD_OK" "$ITEM_OK" $'Your form:\n\n```\n## 📎 Attach\n```'; lt_read "$RP"; rc=$?
+expect_exit "GREEN: a 📎 heading quoted in a code block of the text is the text's ⇒ exit 0" 0 "$rc"
+lt_mail "$HEAD_OK" $'<!-- old\n\n---\n\nmore -->'; lt_read "$RP"; rc=$?
+expect_exit "RED: the first separator inside a comment ⇒ exit 1: the comment's tail would be the text" 1 "$rc"
+expect_says "RED: …named" "$(lt_json 'd["problems"]')" "the first separator stands inside a"
+lt_mail "$HEAD_OK" $'```\n___\n```'; lt_read "$RP"; rc=$?
+expect_exit "GREEN: …inside a code block it is a note ⇒ exit 0" 0 "$rc"
+expect_says "…said in the notes" "$(lt_json 'd["notes"]')" "stands inside a code block"
+
+# `--hq`: the caller holds the access layer's answer, and asking again is most of
+# the call. The stub answers one HQ and keeps a trace of being asked.
+printf '#!/bin/sh\necho asked >> "%s"\nexit 1\n' "$TMP/lt-asked" > "$TMP/lt-layer"; chmod +x "$TMP/lt-layer"
+lt_known() { OUT=$(cd "$LT" && ECHELON_BIN="$TMP/lt-layer" VDM_INTERCOM_ROOT="$TMP/lt-store" python3 "$LETTERBIN" --json --project-root "$LT" "$RP" "$@" 2>&1); return $?; }
+lt_mail "$HEAD_OK" ""; rm -f "$TMP/lt-asked"
+lt_known; [ -s "$TMP/lt-asked" ] && ok "control: without --hq the access layer is asked" || bad "control: without --hq the access layer is asked"
+rm -f "$TMP/lt-asked"
+lt_known --hq ""; rc=$?
+expect_exit "RED: --hq with an empty value, a project that is its own HQ ⇒ exit 0" 0 "$rc"
+expect_says "RED: …the address comes from its own people/" "$(lt_json '(d["to"][0]["address"], d["notes"])')" "('anna@their.example', [])"
+[ ! -e "$TMP/lt-asked" ] && ok "RED: …and nobody was asked" || bad "RED: …and nobody was asked"
+mkdir -p "$TMP/lt-store/_registry" "$TMP/lt-hq/people"
+printf -- '---\nemail: anna.hq@their.example\n---\n' > "$TMP/lt-hq/people/anna.md"
+printf '{"identity": "some-hq", "paths": ["%s"]}\n' "$TMP/lt-hq" > "$TMP/lt-store/_registry/some-hq.json"
+lt_known --hq some-hq; rc=$?
+expect_says "RED: --hq <identity> reads that HQ's people/" "$(lt_json 'd["to"][0]["address"]')" "anna.hq@their.example"
+lt_known --hq no-such-hq; rc=$?
+expect_says "RED: an HQ nobody knows is said, and no address is guessed" "$(lt_json '(d["to"][0]["address"], "no-such-hq" in d["notes"][0])')" "(None, True)"
+[ ! -e "$TMP/lt-asked" ] && ok "…nobody was asked in either" || bad "…nobody was asked in either"
+rm -rf "$TMP/lt-hq" "$TMP/lt-layer" "$TMP/lt-asked"
 rm -rf "$LT" "$TMP/lt-err" "$TMP/lt-outside"
 
 echo ""

@@ -209,15 +209,30 @@ BY_REPLY = "на него ответили"
 ADDRESS = re.compile(r"[\w.+-]+@[\w.-]+\.\w+")
 
 
-def _keys(text):
-    """Top-level scalar keys of a letter's frontmatter. A frontmatter opened and
-    never closed is still read — line by line from the top — because a letter
-    that claims `sent:` in a broken header claims it all the same."""
+def _fm_text(text):
+    """A letter's frontmatter. One opened and never closed is still read — line
+    by line from the top — because a letter that claims `sent:` in a broken
+    header claims it all the same."""
     try:
-        fm_text, _ = fmmod.split_frontmatter(text)
+        return fmmod.split_frontmatter(text)[0]
     except fmmod.FrontmatterError:
-        fm_text = "\n".join(text.split("\n")[1:40])
-    return fmmod.scalar_keys(fm_text)
+        return "\n".join(text.split("\n")[1:40])
+
+
+def _keys(text):
+    """Top-level scalar keys of a letter's frontmatter."""
+    return fmmod.scalar_keys(_fm_text(text))
+
+
+def _claimed(text):
+    """`_keys` of the letter being judged: a `sent:` in a form `scalar_keys`
+    does not read — the value a line below, the key in quotes — is a claim all
+    the same. The letter it is compared with, before the write or in HEAD, is
+    read by `_keys`: such a form there was never proved."""
+    keys = _keys(text)
+    if not is_sent(keys) and fmmod.claims_sent(_fm_text(text)):
+        keys["sent"] = True
+    return keys
 
 
 def is_sent(keys):
@@ -452,7 +467,7 @@ def verdict(payload):
         return 0
     if before is not None and is_sent(_keys(before)):
         return 0
-    keys = _keys(after)
+    keys = _claimed(after)
     if not is_sent(keys):
         return 0
     if not has_proof(keys):
@@ -525,7 +540,7 @@ def unproven_since_head(cwd, hand=None, changed=None):
         try:
             with open(os.path.join(top, rel), encoding="utf-8", errors="replace") as fh:
                 text = fh.read(READ_LIMIT)
-            keys = _keys(text)
+            keys = _claimed(text)
         except OSError:
             continue
         if not is_sent(keys):

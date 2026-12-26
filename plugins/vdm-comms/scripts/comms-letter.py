@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """comms-letter — a letter's file, read once, as JSON.
 
-    comms-letter.py --json <letter.md> [--project-root <dir>]
+    comms-letter.py --json <letter.md> [--project-root <dir>] [--hq <identity>]
 
 For whoever turns the file into what goes out — the access layer building a
 mail draft — so that the forms a project's letters take (`comms.letter-form`,
@@ -43,6 +43,11 @@ skip the keys you do not know. The key sets are held by the plugin's tests.
                       non-empty ⇒ exit 1
     notes             what the caller may want to know and what stops nothing
 
+`--hq` is the answer of the access layer's `hq <project root>` when the caller
+already holds it, an empty value for a project that is its own HQ. Without it
+the reader asks for itself, once, and only for a letter with a slug among its
+recipients; that question is most of the call.
+
 Exit: 0 read, no problems · 1 read, `problems` is not empty (the JSON is still
 printed) · 2 not a letter's file, or bad arguments — nothing on stdout, the
 reason on stderr.
@@ -65,6 +70,7 @@ def main(argv):
     ap.add_argument("--json", action="store_true",
                     help="the output form; the only one there is, named so a caller's line says what it reads")
     ap.add_argument("--project-root", default=None)
+    ap.add_argument("--hq", default=None, help="the project's HQ, already known; empty: its own")
     args = ap.parse_args(argv)
 
     root = os.path.abspath(args.project_root or cfgmod.project_root_of(args.file))
@@ -76,7 +82,7 @@ def main(argv):
         # A path from the project root is taken too: the caller's directory is its own.
         path = (args.file if os.path.isabs(args.file) or os.path.exists(args.file)
                 else os.path.join(root, args.file))
-        letter = lettermod.read(path, root, cfg)
+        letter = lettermod.read(path, root, cfg, args.hq)
     except lettermod.NotALetter as exc:
         print("✖ %s" % exc, file=sys.stderr)
         return 2

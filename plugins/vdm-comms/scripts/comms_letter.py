@@ -53,7 +53,16 @@ HOW A LINK OF A 📎 ITEM IS RESOLVED:
     machine into a letter. In the field none does (395 of 395, 2026-12-24);
   * a link outward is `http` or `https`; any other scheme is an error;
   * the section is read above the first separator — in the field it stands
-    there in 210 letters of 210. Below it lies the text that goes out.
+    there in 210 letters of 210. Below it lies the text that goes out;
+  * what a Markdown view does not show as an item is not one: a heading or an
+    item inside `<!-- -->` or a code block neither opens the section nor
+    attaches. The separator is another matter: the cut is shared
+    (`comms_unwrap.outgoing`, `intercom send --body`, the access layer) and
+    knows no comments, so a rule inside one cuts the text there — which is
+    named (`separator_inside`), not cut differently;
+  * a line meant as an item and not written as one — `- [х]` with a Cyrillic
+    letter, `- []`, `- [[file]]` with no box — is named: skipped, it would
+    leave the letter one file short without a word.
 
 Stdlib only, like the rest of the plugin.
 """
@@ -73,6 +82,13 @@ import comms_unwrap as unwrapmod  # noqa: E402
 HEADING_ANY_RE = re.compile(r"^#{1,6}\s")
 ATTACH_HEAD_RE = re.compile(r"^#{1,6}\s*📎")
 CHECK_ITEM_RE = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s+(.*)$")
+# A box that is not `- [ ]` / `- [x]`: another mark, none, no blank after it,
+# another bullet or none. `[name](path)` and `[ref]: url` are no boxes.
+BOX_RE = re.compile(r"^(\s*)(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s*)?\[\s*([^\[\]\s]?)\s*\](?![(:])\s*(\S.*)$")
+BOX_MARKS = ("", "x", "X", "х", "Х", "v", "V", "✓", "✔", "✅", "+")  # the second pair is Cyrillic
+BARE_ITEM_RE = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s*!?(\[.*)$")
+FENCE_RE = re.compile(r"^\s*(`{3,}(?=[^`]*$)|~{3,})(.*)$")
+COMMENT_OPEN_RE = re.compile(r"`[^`]*`|(<!--)")
 # A wikilink or a markdown link, whichever comes first in the line.
 LINK_RE = re.compile(r"\[\[([^\]]+)\]\]|\[([^\]]*)\]\(\s*<?([^)>]+?)>?\s*\)")
 SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*:", re.I)
@@ -102,18 +118,73 @@ class NotALetter(Exception):
 
 # --- the 📎 section ----------------------------------------------------------
 
+def visible(lines):
+    """`lines` as a Markdown view shows them: a comment cut out of its line, a
+    line of a code block None. Same length, so an index means the same line. A
+    comment never closed hides the rest when it opens its line, as CommonMark
+    has it, and is plain text otherwise."""
+    out, fence, inside = [], None, False
+    for i, line in enumerate(lines):
+        if fence:
+            m = FENCE_RE.match(line)
+            if m and m.group(1).startswith(fence) and not m.group(2).strip():
+                fence = None
+            out.append(None)
+            continue
+        if not inside:
+            m = FENCE_RE.match(line)
+            if m:
+                fence = m.group(1)
+                out.append(None)
+                continue
+        shown, rest = "", line
+        while rest:
+            if inside:
+                _, closed, rest = rest.partition("-->")
+                inside = not closed
+                continue
+            m = next((m for m in COMMENT_OPEN_RE.finditer(rest) if m.group(1)), None)
+            if m is None or not ("-->" in rest[m.end():] or not (shown + rest[:m.start()]).strip()
+                                 or any("-->" in later for later in lines[i + 1:])):
+                shown += rest
+                break
+            shown, rest, inside = shown + rest[:m.start()], rest[m.end():], True
+        out.append(shown)
+    return out
+
+
+def _odd_item(line, item_indent):
+    """Whether a line of the 📎 section was meant as an item and is not one.
+    `item_indent` — the indent of the item above, None when there is none: a
+    link nested under an item is its context. A line of prose, a bullet with
+    words before its link included, is an explanation; so is a web address with
+    no box — it attaches nothing either way."""
+    m = BOX_RE.match(line)
+    if m and (m.group(2) in BOX_MARKS or LINK_RE.match(m.group(3))):
+        return True
+    m = BARE_ITEM_RE.match(line)
+    link = LINK_RE.match(m.group(2)) if m else None
+    if not link or (item_indent is not None and len(m.group(1)) > item_indent):
+        return False
+    return link.group(1) is not None or not SCHEME_RE.match(link.group(3))
+
+
 def attachment_section(body):
-    """(has_section, items): the checkbox lines under a heading that carries 📎,
-    each `(checked, text)`. Another heading closes the section.
+    """(has_section, items, odd): the checkbox lines under a heading that
+    carries 📎, each `(checked, text)`, and the lines meant as one (`_odd_item`)
+    as written. Another heading closes the section.
 
     Read ABOVE the first separator: below it lies the text that goes out, and
     a text may quote anything — a 📎 heading and a checkbox from a letter that
     came must not name the files this one attaches. With no separator the whole
     body is read, as it always was."""
-    has_section, in_section, items = False, False, []
-    for line in body.split("\n"):
-        if SEPARATOR_RE.match(line):
+    has_section, in_section, items, odd, indent = False, False, [], [], None
+    lines = body.split("\n")
+    for raw, line in zip(lines, visible(lines)):
+        if SEPARATOR_RE.match(raw):
             break
+        if line is None:
+            continue
         if HEADING_ANY_RE.match(line):
             in_section = bool(ATTACH_HEAD_RE.match(line))
             has_section = has_section or in_section
@@ -122,16 +193,22 @@ def attachment_section(body):
             m = CHECK_ITEM_RE.match(line)
             if m:
                 items.append((m.group(1) != " ", m.group(2)))
-    return has_section, items
+            elif _odd_item(line, indent):
+                odd.append(line.strip())
+            else:
+                continue
+            indent = len(line) - len(line.lstrip())
+    return has_section, items, odd
 
 
 def attachment_heading_in_text(body):
     """Whether a 📎 heading lies below the first separator — in the text."""
     below = False
-    for line in body.split("\n"):
+    lines = body.split("\n")
+    for raw, line in zip(lines, visible(lines)):
         if not below:
-            below = bool(SEPARATOR_RE.match(line))
-        elif ATTACH_HEAD_RE.match(line):
+            below = bool(SEPARATOR_RE.match(raw))
+        elif line and ATTACH_HEAD_RE.match(line):
             return True
     return False
 
@@ -241,7 +318,7 @@ def attachments(fm_text, body, letter_dir, project_root):
     `errors` what makes the two lists unfit to send, worded for whoever wrote
     the letter. A letter with no section and no `attachments:` has none of it."""
     declared, fault = _declared(fm_text)
-    has_section, raw = attachment_section(body)
+    has_section, raw, odd = attachment_section(body)
     out = {"section": has_section, "declared": len(declared), "files": [], "links": [], "errors": []}
     if fault:
         out["errors"].append("`attachments:` in the frontmatter cannot be read (%s) — and the files a "
@@ -260,7 +337,11 @@ def attachments(fm_text, body, letter_dir, project_root):
         return out
     if not has_section:
         return out
-    if not raw:
+    for line in odd:
+        out["errors"].append("a line of the 📎 section is not an item, and the file it names would not be "
+                             "attached: %r — an item is `- [ ] [name](path)`, the box with a blank or a Latin "
+                             "x; an explanation puts its words before the link" % line[:80])
+    if not raw and not odd:
         out["errors"].append("the 📎 section has no `- [ ]` items — one checkbox per file to attach")
         return out
     item_paths = []
@@ -312,6 +393,42 @@ def attachments(fm_text, body, letter_dir, project_root):
 
 
 # --- the whole letter --------------------------------------------------------
+
+# Read from the key's own line. `draft:` is too, and is not here: one HQ keeps
+# under it a record of the mail draft, a mapping, and YAML makes no "true" of it.
+SCALAR_KEYS = ("sent", "channel")
+READ_KEYS = SCALAR_KEYS + ("draft", "to", "person", "cc", "bcc", "subject", "attachments")
+MISREAD = {
+    "quoted": "`%s:` in the frontmatter is written in quotes or with a space before its colon, and is not "
+              "read — write the key bare, `%s:`",
+    "repeated": "`%s:` stands in the frontmatter more than once, and its readers take different ones — "
+                "leave one `%s:`",
+    "below": "`%s:` in the frontmatter has its value on the lines below, and is read from its own line "
+             "only — write it on one line, `%s: <value>`",
+}
+
+
+def form_problems(fm_text, body):
+    """What the file says to YAML or to a Markdown view and not to the readers
+    of a letter — for the linter and the reader alike."""
+    out = [MISREAD[kind] % (name, name) for name, kind in fm.misread(fm_text, READ_KEYS, SCALAR_KEYS)]
+    if separator_inside(body) == "comment":
+        out.append("the first separator stands inside a `<!-- -->` comment, and the text to send starts "
+                   "right after it, the comment's tail included — take the rule out of the comment")
+    return out
+
+
+def separator_inside(body):
+    """Where the first separator stands when a view shows none there: "comment",
+    "code", or None. In a code block it is a note only: a ticket draft holds the
+    ticket's text in one, with rules of its own markup (two letters, 2026-12-26)."""
+    lines = body.split("\n")
+    sep = next((i for i, ln in enumerate(lines) if SEPARATOR_RE.match(ln)), None)
+    if sep is None:
+        return None
+    shown = visible(lines)[sep]
+    return "code" if shown is None else "comment" if shown != lines[sep] else None
+
 
 def _values(value):
     """A frontmatter value as a list of its texts."""
@@ -394,8 +511,9 @@ def _trim(lines):
     return "\n".join(lines)
 
 
-def read(path, project_root, cfg):
-    """The letter at `path` → the dict `comms-letter.py --json` prints. Raises
+def read(path, project_root, cfg, hq=None):
+    """The letter at `path` → the dict `comms-letter.py --json` prints. `hq` —
+    the project's HQ when the caller knows it (`comms_people.locate`). Raises
     NotALetter when the file is no letter's file. What the letter says in two
     places differently, or leaves unfit to send, comes back in `problems`."""
     root = os.path.realpath(project_root)
@@ -413,7 +531,9 @@ def read(path, project_root, cfg):
     if not fm_text.strip():
         raise NotALetter("%s: no frontmatter — a letter's file opens with one (`draft:`, `channel:`)" % path)
     keys = fm.scalar_keys(fm_text)
-    problems, notes = [], []
+    problems, notes = form_problems(fm_text, body), []
+    if separator_inside(body) == "code":
+        notes.append("the first separator stands inside a code block — the text is read from there on")
 
     head = {}
     for name in ("to", "person", "cc", "bcc", "subject"):
@@ -450,7 +570,7 @@ def read(path, project_root, cfg):
     if any("@" not in w for ws in written.values() for w in ws):
         import comms_people  # noqa: E402
         try:
-            where = comms_people.locate(root, cfg)
+            where = comms_people.locate(root, cfg, hq)
         except comms_people.Unresolved as exc:
             notes.append("people: unresolved — %s; no address is looked up for a slug" % exc)
     people = {role: [_recipient(w, where) for w in ws] for role, ws in written.items()}
