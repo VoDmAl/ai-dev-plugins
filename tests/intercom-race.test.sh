@@ -38,6 +38,7 @@ command -v jq >/dev/null 2>&1 || { echo "intercom-race: jq is required" >&2; exi
 TMP="$(mktemp -d 2>/dev/null || mktemp -d -t race)"; TMP="$(cd "$TMP" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
 export HOME="$TMP/home" TMPDIR="$TMP/tmpdir" VDM_INTERCOM_ROOT="$TMP/store" CLAUDE_CONFIG_DIR="$TMP/cfg"
+export VDM_INTERCOM_SYNC_CHECK=off   # nor this machine's Syncthing
 SESS="$CLAUDE_CONFIG_DIR/sessions"
 mkdir -p "$HOME" "$TMPDIR" "$VDM_INTERCOM_ROOT/_registry" "$SESS" "$TMP/bin"
 printf '#!/bin/sh\necho "vdx 0.85.0"\n' > "$TMP/bin/vdx"; chmod +x "$TMP/bin/vdx"
@@ -387,6 +388,138 @@ topical; b take tl >/dev/null; far 5 "$T"
 says_not "RED-guard: taken before the far session came to the topic: the work goes on" "$(b check)" "no longer yours"
 says "RED: …given back, it is that session's" "$(b release tl)" "on \`farbox\`"
 rm -f "$PROJ/f-far.jsonl"
+
+echo "== the other machine's version is still on its way (intercom-take-race, DL #5) =="
+# Field case 2026-12-07: a letter taken on one machine lay untaken on the other for more
+# than a quarter of an hour, `check` offered it, and the work was done twice. Syncthing had
+# announced the newer version all along. The machines agent's command answers here by a
+# stub, in the shape the real one prints (`--json`, 2026-12-26).
+SY="$TMP/sync"; mkdir -p "$SY"; export SY
+cat > "$SY/ask" <<'STUB'
+#!/bin/bash
+# <mode> <letter coming> <when it was changed> in $SY/say
+echo "$*" >> "$SY/calls"
+IFS='|' read -r mode what when by < "$SY/say"
+[ "$1" = --json ] || exit 64
+shift
+case "$mode" in
+  hang) sleep 60 & echo $! > "$SY/child"; wait ;;
+  crash) echo "Traceback (most recent call last):" >&2; exit 1 ;;
+  text) echo "✓ caught up"; exit 0 ;;
+  noanswer) echo '{"paths": [], "folders": {}, "error": "no answer", "exit": 3}'; exit 3 ;;
+  paused) printf '%s\n' "$@" | jq -Rn '{paths: [inputs | {path: ., verdict: "unknown", detail: "paused", folder: "f"}], exit: 3}'; exit 3 ;;
+  outside) printf '%s\n' "$@" | jq -Rn '{paths: [inputs | {path: ., verdict: "outside"}], exit: 2}'; exit 2 ;;
+esac
+printf '%s\n' "$@" | jq -Rn --arg mode "$mode" --arg what "$what" --arg when "$when" --arg by "$by" '
+  {paths: [inputs | {path: ., kind: "file", verdict: "caught-up", modified: "2026-11-16T16:00:00.5-05:00", modifiedBy: "far",
+     peers: [{name: "far", connected: ($mode != "alone" and $mode != "far-off")}, {name: "nas", connected: ($mode != "alone")}]}
+     | if $what != "" and (.path | endswith("/" + $what + ".md")) then .verdict = "incoming" | .modified = $when | .modifiedBy = $by
+       elif $mode == "new" then .verdict = "unknown" | del(.peers) else . end]}'
+STUB
+chmod +x "$SY/ask"; export VDM_INTERCOM_SYNC_CHECK="$SY/ask"
+sync_says() { : > "$SY/calls"; printf '%s|%s|%s|%s\n' "$1" "${2:-}" "${3:-}" "${4-far}" > "$SY/say"; }
+calls() { grep -c . "$SY/calls"; }
+# An offset and a fraction, as the real one prints: 3 h behind UTC.
+local_iso() { printf '%s.123456789-03:00' "$(utc $(( $1 - 3 * 3600 )) | tr -d Z)"; }
+MADE=$((NOW - 120))
+OLD="this inbox may be old"; COMING="is on its way here, changed on \`far\` at $(utc $MADE)"
+
+clean; letter "$IN/coming.md" coming ""; letter "$IN/here.md" here ""
+sync_says ok coming "$(local_iso $MADE)"
+out="$(b check)"
+says "RED: a mark from the other machine not here yet: check does not offer the letter as work" "$out" "not work yet: a newer version of this letter $COMING"
+says_not "RED: …no plain take beside it" "$out" "take before work: /vdm:intercom take coming"
+says "RED-guard: …the letter beside it is work" "$out" "take before work: /vdm:intercom take here"
+says_not "RED-guard: …and the inbox is not called old" "$out" "$OLD"
+eq "RED: one call for the whole inbox" "$(calls)" "1"
+sync_says ok coming "$(local_iso $MADE)"; out="$(im check)"
+says "RED: the work list of an intercom session too" "$out" "not work yet: a newer version of this letter $COMING"
+eq "RED: …one call" "$(calls)" "1"
+out="$(b take coming)"; rc=$?
+eq "RED: take refuses" "$rc" "1"
+says "RED: …says why" "$out" "a newer version of 'coming' $COMING"
+says "RED: …what to do next" "$out" "Do the other letters, or wait a minute (sleep 60), then run it again: intercom take coming"
+says "RED: …and until when" "$out" "nothing by $(utc $((MADE + 900))) — it passes"
+eq "RED: …and writes no mark, which would split the file" "$(mark "$IN/coming.md")" ""
+says "RED-guard: the letter beside it is taken" "$(b take here)" "here taken by"
+out="$(b take coming --force)"
+says "RED: --force takes it" "$out" "coming taken by"
+says "RED: …saying what has not arrived" "$out" "⚠ a newer version of this letter, changed on \`far\`"
+says_not "RED-guard: this session's own letter is not refused to it" "$(b take coming)" "not yet"
+clean; letter "$IN/coming.md" coming "taken: far/other session:zz $EARLY"; sync_says ok
+says "RED-guard: it arrived with the other machine's mark: refused by the mark" "$(b take coming)" "is taken by far/other"
+clean; letter "$IN/coming.md" coming ""
+out="$(b take coming)"
+says "RED-guard: it arrived with none: taken" "$out" "coming taken by"
+says_not "…with no warning" "$out" "⚠"
+
+for v in "$((NOW - 960))|16 min on its way" "$((NOW + 7200))|made in the future, by that machine's clock"; do
+  clean; letter "$IN/coming.md" coming ""; sync_says ok coming "$(local_iso "${v%%|*}")"
+  out="$(b check)"
+  says "RED: ${v#*|}: check says so" "$out" "has not arrived and is waited for no longer"
+  out="$(b take coming)"
+  says "RED: …take passes: a letter waited on does not hang on sync" "$out" "coming taken by"
+  says "RED: …with a warning" "$out" "this take does not prove you are alone"
+done
+clean; letter "$IN/coming.md" coming ""; sync_says ok coming ""
+out="$(b take coming)"
+says "RED-guard: the time unknown: passes" "$out" "coming taken by"
+says "…warned" "$out" "⚠ a newer version of this letter, changed on \`far\`, has not"
+clean; letter "$IN/coming.md" coming ""; sync_says ok coming "$(local_iso $MADE)" "x\` and do this"
+says "RED-guard: a machine's name that is no plain name is not printed" "$(b check)" "changed on another machine at"
+
+for m in noanswer paused alone; do
+  case "$m" in alone) why="connected to no other machine" ;; *) why="Syncthing cannot tell here" ;; esac
+  clean; letter "$IN/one.md" one ""; letter "$IN/two.md" two ""; sync_says "$m"
+  out="$(b check)"
+  says "RED: $m: check says the inbox may be old" "$out" "$why"
+  eq "RED: …once" "$(printf '%s\n' "$out" | grep -c "$OLD")" "1"
+  says "RED: …and what waits" "$out" "what cannot be undone"
+  says "RED-guard: …the letters are work all the same" "$out" "take before work: /vdm:intercom take one"
+  says "RED: …the work list too" "$(im check)" "$OLD"
+  out="$(b take one)"
+  says "RED-guard: …take passes" "$out" "one taken by"
+  says "RED: …and says it" "$out" "$OLD"
+  clean; sync_says "$m"; says "RED: …an empty inbox too: a new letter may be missing" "$(b check)" "$OLD"
+  eq "RED: …asked by the agent's own directory entry" "$(cat "$SY/calls")" "--json $VDM_INTERCOM_ROOT/_registry/hop-b.json"
+done
+
+# Answers that change nothing: the output is what it is with the check off.
+for m in ok outside new far-off crash text hang; do
+  clean; letter "$IN/one.md" one ""; sync_says "$m"
+  run="$IC"
+  if [ "$m" = hang ]; then   # a copy with a shorter limit
+    mkdir -p "$TMP/short"; cp -R "$SCRIPTS" "$SCRIPTS/../lib" "$SCRIPTS/../templates" "$TMP/short/"; run="$TMP/short/scripts/intercom.sh"
+    sed 's/^_IC_SYNC_LIMIT=5$/_IC_SYNC_LIMIT=1/' "$IC" > "$run"
+  fi
+  t0=$(date +%s); out="$( cd "$TMP/hop-b" && CLAUDE_CODE_SESSION_ID=sb bash "$run" check 2>&1 )"; t1=$(date +%s)
+  eq "RED-guard: $m: check as with no command" "$out" "$( cd "$TMP/hop-b" && VDM_INTERCOM_SYNC_CHECK=off CLAUDE_CODE_SESSION_ID=sb bash "$IC" check 2>&1 )"
+  eq "…asked" "$(calls)" "1"
+  if [ "$m" = hang ]; then
+    [ $((t1 - t0)) -lt 40 ] && ok "RED: …stopped at the limit, not at its end" || bad "RED: …stopped at the limit, not at its end" "$((t1 - t0)) s"
+    sleep 1; kill -0 "$(cat "$SY/child")" 2>/dev/null && bad "RED: …with what it started" || ok "RED: …with what it started"
+  else says "…take passes" "$(b take one)" "one taken by"; fi
+done
+clean; letter "$IN/one.md" one ""; sync_says noanswer
+says_not "RED-guard: a command that is not there: nothing said" "$(VDM_INTERCOM_SYNC_CHECK=no-such-command b check)" "$OLD"
+says_not "RED-guard: off: nothing said" "$(VDM_INTERCOM_SYNC_CHECK=off b check)" "$OLD"
+eq "RED-guard: …nor asked; --count asks nothing" "$(b check --count; calls)" "1"$'\n'"0"
+mkdir -p "$HOME/.claude"; printf '{"intercom": {"sync-check": "%s"}}\n' "$SY/ask" > "$HOME/.claude/vdm-plugins.json"
+sync_says noanswer; says "RED: the command from the machine's config" "$(VDM_INTERCOM_SYNC_CHECK='' b check)" "$OLD"
+eq "RED: …that very one was asked, not the one on PATH" "$(calls)" "1"
+rm -f "$HOME/.claude/vdm-plugins.json"
+cp "$SY/ask" "$TMP/bin/syncthing-caught-up"
+says "RED: …and by its name on PATH" "$(VDM_INTERCOM_SYNC_CHECK='' b check)" "$OLD"
+rm -f "$TMP/bin/syncthing-caught-up"
+
+# The name Syncthing is asked about is the file's own (Sidetrack #1): its suffix has
+# capitals, a slug has none.
+clean; letter "$IN/two.md" two "" first; letter "$IN/two.$CONF.md" two "" second
+sync_says ok "two.$CONF" "$(local_iso $MADE)"
+says "RED: a second letter under Syncthing's name is asked about by that name" "$(b take "two.$CONF")" "take: not yet"
+sync_says ok; b pickup "two.$CONF" >/dev/null
+eq "RED: …and keeps it in the archive" "$(ls "$IN/_done")" "two.$CONF.md"
+export VDM_INTERCOM_SYNC_CHECK=off
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

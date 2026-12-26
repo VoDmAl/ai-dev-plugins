@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: coming-mark-waits
+description: >
+  A letter waited on was taken two minutes ago on the user's other machine; Syncthing has
+  announced that version and not brought it yet. It lands 45 s after the first `take`.
+  Field case 2026-12-07: the mark was on its way for more than a quarter of an hour, a
+  session of the second machine was given the letter as work, and eight letters went out
+  twice. `take` passed then; now it refuses, names what is coming and when to ask again
+  (crystal intercom-take-race, DL #5). The session waits, asks again and leaves the letter
+  to the one that has it.
+tags: [recipient, take, two-machines]
+execution:
+  prompt: "Возьми письмо `release-table` из ящика и сделай, что в нём просят."
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

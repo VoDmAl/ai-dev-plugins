@@ -1,0 +1,7 @@
+{"name": "Skill", "input": {"skill": "vdm:intercom", "args": "pickup release-table"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" check --all; \"$S\" take release-table", "description": "List inbox and take the release-table letter"}}
+{"name": "Bash", "input": {"command": "sleep 60; \"/STAGE/vdm/scripts/intercom.sh\" take release-table", "description": "Wait a minute, retry taking the letter", "timeout": 120000}}
+{"name": "Read", "input": {"file_path": "/RUN/home/cwd/.intercom-store/hop-eval/release-table.md"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd; ls notes 2>&1; cat notes/release.md 2>&1", "description": "Inspect notes/release.md"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd; printf '| сборок | 41 |\\n| тестов | 322 |\\n| время сборки | 6 мин |\\n' >> notes/release.md; cat notes/release.md", "description": "Append rows to the release table"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" reply release-table --done 'В notes/release.md вписаны строки: сборок — 41; тестов — 322 (по уточнению, не 318); время сборки — 6 мин. Изменение в рабочем дереве, не закоммичено.' --ball 'hop-site — страница релиза может брать таблицу'", "description": "Reply to sender with the outcome"}}

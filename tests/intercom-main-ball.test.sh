@@ -36,6 +36,7 @@ command -v jq >/dev/null 2>&1 || { echo "intercom-main-ball: jq is required" >&2
 TMP="$(mktemp -d 2>/dev/null || mktemp -d -t mainball)"; TMP="$(cd "$TMP" && pwd -P)"
 trap 'rm -rf "${TMP:?}"' EXIT
 export HOME="$TMP/home" TMPDIR="$TMP/tmpdir" VDM_INTERCOM_ROOT="$TMP/store" CLAUDE_CONFIG_DIR="$TMP/cfg"
+export VDM_INTERCOM_SYNC_CHECK=off   # nor this machine's Syncthing
 PROJ="$CLAUDE_CONFIG_DIR/projects/p"
 mkdir -p "$HOME" "$TMPDIR" "$VDM_INTERCOM_ROOT/_registry" "$PROJ" "$TMP/bin"
 printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/vdx"; chmod +x "$TMP/bin/vdx"

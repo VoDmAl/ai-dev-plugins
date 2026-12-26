@@ -48,6 +48,7 @@ TMP=$(mktemp -d 2>/dev/null || mktemp -d -t intercomregistry)
 trap 'rm -rf "${TMP:?}"' EXIT
 TMP="$(cd "$TMP" && pwd -P)"
 export VDM_INTERCOM_ROOT="$TMP/store" HOME="$TMP/home" TMPDIR="$TMP/tmp"
+export VDM_INTERCOM_SYNC_CHECK=off   # nor this machine's Syncthing
 REG="$VDM_INTERCOM_ROOT/_registry"
 mkdir -p "$HOME" "$TMPDIR" "$TMP/bin"
 printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/vdx"; chmod +x "$TMP/bin/vdx"

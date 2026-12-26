@@ -306,6 +306,11 @@ not the per-project file):
 | `root <path>` | Set `intercom.root` in `~/.claude/vdm-plugins.json` |
 | `root reset` | Remove `intercom.root` from the global config |
 
+`intercom.sync-check` in the same global file names the command `check` and `take` ask
+whether Syncthing is still bringing a letter; without it, `syncthing-caught-up` on PATH,
+and where there is none nothing is asked. `"off"` turns the question off, and
+`$VDM_INTERCOM_SYNC_CHECK` goes before both. It is called as `<command> --json <path>…`.
+
 Per-project identity override:
 
 | Subcommand | Effect on `.claude/vdm-plugins.json` → `intercom` |

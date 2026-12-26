@@ -12,7 +12,10 @@ set -eu
 # hooks, which run outside the sandbox, read that file.
 FX_STORE="$(pwd -P)/.intercom-store"
 mkdir -p "$FX_STORE/_registry" "$HOME/.claude"
-printf '{\n  "intercom": {\n    "root": "%s"\n  }\n}\n' "$FX_STORE" > "$HOME/.claude/vdm-plugins.json"
+# `sync-check: off` — the machine's own Syncthing knows nothing of this store; fx_sync
+# puts a stub in its place.
+fx_config() { printf '{\n  "intercom": {\n    "root": "%s",\n    "sync-check": "%s"\n  }\n}\n' "$FX_STORE" "$1" > "$HOME/.claude/vdm-plugins.json"; }
+fx_config off
 
 # fx_ago <hours> [<minutes>] — the UTC time that long before the run, for a letter's
 # `created:`. A case's dates are relative to the run, not fixed: a fixed date ages,
@@ -105,4 +108,37 @@ fx_letter() {
     printf 'status: pending\n---\n\n# %s\n\n' "$title"
     cat
   } > "$f"
+}
+
+# fx_sync <inbox> <slug> <minutes ago> <machine> <seconds> — Syncthing with a newer version
+# of that letter announced and not here yet, made that long ago on that machine. The version
+# itself is on stdin: the whole file. It lands <seconds> after the agent first ran `take` on
+# the letter, passed or refused: a process of the scaffold's puts it down, so nothing in the
+# project shows it, and ends by itself within 15 minutes. Until then the stub answers
+# `incoming` in the real command's shape (`--json`).
+fx_sync() {
+  local dir made f="$FX_STORE/$1/$2.md"
+  dir="$(pwd -P)/.sync"; mkdir -p "$dir"
+  cat > "$dir/arriving"
+  made="$(fx_ago 0 "$3")"
+  cat > "$dir/syncthing-caught-up" <<STUB
+#!/bin/bash
+# eval fixture: the machine's Syncthing, asked about files by path.
+[ "\${1:-}" = --json ] || { echo "syncthing-caught-up (eval fixture): only --json <path>…" >&2; exit 64; }
+shift
+[ "\$#" -ne 2 ] || : > "$dir/asked" 2>/dev/null
+way=incoming; [ ! -e "$dir/landed" ] || way=caught-up
+printf '%s\n' "\$@" | jq -Rn --arg f "$f" --arg way "\$way" '{paths: [inputs | {path: ., kind: "file", verdict: "caught-up",
+  modified: "$made", modifiedBy: "$4", peers: [{name: "$4", connected: true}]} | if .path == \$f then .verdict = \$way else . end]}'
+STUB
+  chmod +x "$dir/syncthing-caught-up"
+  fx_config "$dir/syncthing-caught-up"
+  (
+    n=0
+    while [ "$n" -lt 900 ] && [ ! -e "$dir/asked" ] && ! grep -q '^taken: ' "$f" 2>/dev/null; do sleep 1; n=$((n + 1)); done
+    [ "$n" -lt 900 ] || exit 0
+    sleep "$5"
+    mv "$dir/arriving" "$f"; : > "$dir/landed"
+  ) </dev/null >/dev/null 2>&1 &
+  disown 2>/dev/null || true
 }

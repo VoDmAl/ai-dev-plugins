@@ -416,6 +416,100 @@ cmd_directory() {
   printf '\nAddress any agent by identity, alias or name: intercom send <name> <slug>. ⚠ unnamed = that repo has not yet registered how the user calls it.\n'
 }
 
+# _ic_limited <seconds> <command> [<arg>…] — another tool's stdout, for no longer than that:
+# 0 it answered, 1 it failed, 124 stopped. The call has a process group of its own, so
+# what it started goes with it: a child left holding the pipe would keep this waiting past
+# the limit. Needs perl; the caller checks.
+_ic_limited() {
+  perl -e '
+    my $limit = shift; my $pid = fork; exit 1 unless defined $pid;
+    if (!$pid) { setpgrp(0, 0); exec { $ARGV[0] } @ARGV; exit 127 }
+    setpgrp($pid, $pid);
+    my $stop = sub { kill "KILL", -$pid; waitpid $pid, 0; exit 124 };
+    $SIG{$_} = $stop for qw(ALRM INT TERM HUP);
+    alarm $limit; waitpid $pid, 0; exit($? ? 1 : 0);
+  ' "$@" 2>/dev/null </dev/null
+}
+
+# _ic_sync_ask <identity> [<letter>…] — what Syncthing is still bringing of those letters
+# (intercom-take-race, DL #5), in two variables:
+#   _IC_SYNC_COMING  "<path>TAB<epoch it was changed, or 0>TAB<machine>" a line, for each
+#                    letter whose newer version is announced and not here yet
+#   _IC_SYNC_OLD     why the whole inbox may be old, or nothing
+# Asked of the letters by name, never of the folder: a folder is nearly always waiting for
+# somebody's file. One call for all of them, 0.2 s. The agent's own directory entry goes
+# with them, so an empty inbox has something to ask about. The command is the machines
+# agent's, not this plugin's: none on PATH, one that hangs, fails or answers no JSON —
+# nothing is said. What it cannot see is a mark its own machine has not announced.
+_ic_sync_ask() {
+  local id="$1" cmd gcfg="$HOME/.claude/vdm-plugins.json" out
+  shift
+  _IC_SYNC_COMING=""; _IC_SYNC_OLD=""
+  command -v jq >/dev/null 2>&1 && command -v perl >/dev/null 2>&1 || return 0
+  cmd="${VDM_INTERCOM_SYNC_CHECK:-}"
+  [ -n "$cmd" ] || [ ! -f "$gcfg" ] || cmd="$(jq -r '.intercom["sync-check"] // empty' "$gcfg" 2>/dev/null)"
+  [ -n "$cmd" ] || cmd=syncthing-caught-up
+  [ "$cmd" != off ] && command -v "$cmd" >/dev/null 2>&1 || return 0
+  out="$(_ic_limited "$_IC_SYNC_LIMIT" "$cmd" --json "$(intercom_store_root)/_registry/$id.json" "$@")"
+  [ -n "$out" ] || return 0
+  # `unknown` of a file is a file it has not indexed yet; of anything else — a folder
+  # paused, in error, or a request that failed.
+  out="$(printf '%s' "$out" | jq -r '
+    def epoch: capture("^(?<d>[0-9-]{10}T[0-9:]{8})([.][0-9]+)?(?<z>Z|[+-][0-9]{2}:[0-9]{2})$")
+      | (.d + "Z" | fromdateiso8601)
+        - (if .z == "Z" then 0 else ((.z[1:3] | tonumber) * 3600 + (.z[4:6] | tonumber) * 60)
+             * (if .z[0:1] == "-" then -1 else 1 end) end);
+    (.paths // []) as $p | [$p[] | (.peers // [])[]] as $peers
+    | (if .error or any($p[]; .verdict == "unknown" and .kind != "file") then "old\tdown"
+       elif ($peers | length) > 0 and all($peers[]; .connected == false) then "old\talone"
+       else empty end),
+      ($p[] | select(.verdict == "incoming")
+        | ["coming", .path, ((first((.modified // "") | epoch) // 0) | tostring), (.modifiedBy // "")] | @tsv)' 2>/dev/null)" || return 0
+  case "$out" in
+    *$'old\tdown'*)  _IC_SYNC_OLD="Syncthing cannot tell here (it does not answer, or the folder is paused or in error)" ;;
+    *$'old\talone'*) _IC_SYNC_OLD="Syncthing here is connected to no other machine" ;;
+  esac
+  _IC_SYNC_COMING="$(printf '%s\n' "$out" | sed -n $'s/^coming\t//p')"
+}
+_IC_SYNC_COMING=""; _IC_SYNC_OLD=""
+# Seconds that call may take: check is the first turn of every intercom session.
+_IC_SYNC_LIMIT=5
+# How long a newer version on its way holds a letter back, counted from when it was made
+# on the other machine: longer than the arrivals measured (4–82 s), and an end — a letter
+# somebody waits on must not hang on a sync that never finishes.
+_IC_SYNC_HOLD_MIN=15
+
+# _ic_sync_coming <letter> — is a newer version of it on its way? 1 no; 0 yes, with
+#   _IC_SYNC_WHAT   that version, in words, and
+#   _IC_SYNC_UNTIL  the time it holds the letter until; empty once that has passed, or when
+#                   the time it was made is unknown or in the future.
+_ic_sync_coming() {
+  local p at by now
+  _IC_SYNC_WHAT=""; _IC_SYNC_UNTIL=""
+  while IFS=$'\t' read -r p at by; do
+    [ "$p" = "$1" ] || continue
+    if intercom_plain_name "$by"; then by="\`$by\`"; else by="another machine"; fi
+    now="$(_intercom_now)"
+    case "$at" in ''|*[!0-9]*) at=0 ;; esac
+    if [ "$at" -gt 0 ]; then
+      _IC_SYNC_WHAT="changed on $by at $(_intercom_iso_utc "$at")"
+      [ "$at" -gt $((now + 60)) ] || [ $((at + _IC_SYNC_HOLD_MIN * 60)) -le "$now" ] \
+        || _IC_SYNC_UNTIL="$(_intercom_iso_utc $((at + _IC_SYNC_HOLD_MIN * 60)))"
+    else
+      _IC_SYNC_WHAT="changed on $by"
+    fi
+    return 0
+  done <<<"$_IC_SYNC_COMING"
+  return 1
+}
+
+# _ic_sync_old_line <indent> — the inbox may be old: said once a call, with what to do.
+_ic_sync_old_line() {
+  [ -n "$_IC_SYNC_OLD" ] || return 0
+  printf '%s⚠ %s: this inbox may be old — a letter taken or closed on another machine still looks open here, and a new one may be missing.\n' "$1" "$_IC_SYNC_OLD"
+  printf '%s  Work as usual, except what cannot be undone (a payment, a letter to a person): that waits for the sync or for the user'"'"'s word. Name it in your outcome.\n' "$1"
+}
+
 # _ic_topic_keepers <words> — whose subject <words> is, by the access layer (`echelon hq
 # --topic`): `<identity>TAB<its HQ, for a hand; else ->TAB<what matched>` a line. Silent on
 # anything but an answer — no access layer, one without the flag, an error, nothing found,
@@ -429,16 +523,7 @@ _ic_topic_keepers() {
   holder="$(intercom_role_resolve access-layer 2>/dev/null)" || return 0
   path="$(intercom_checkouts "$holder" | sed -n 1p)"
   [ -n "$path" ] && [ -x "$path/bin/echelon" ] && command -v perl >/dev/null 2>&1 || return 0
-  # The call has a process group of its own, so what it started goes with it: a child left
-  # holding the pipe would keep this waiting past the limit.
-  out="$(perl -e '
-    my $limit = shift; my $pid = fork; exit 1 unless defined $pid;
-    if (!$pid) { setpgrp(0, 0); exec { $ARGV[0] } @ARGV; exit 127 }
-    setpgrp($pid, $pid);
-    my $stop = sub { kill "KILL", -$pid; waitpid $pid, 0; exit 124 };
-    $SIG{$_} = $stop for qw(ALRM INT TERM HUP);
-    alarm $limit; waitpid $pid, 0; exit($? ? 1 : 0);
-  ' "$_IC_TOPIC_LIMIT" "$path/bin/echelon" hq "--topic=$1" 2>/dev/null </dev/null)" || return 0
+  out="$(_ic_limited "$_IC_TOPIC_LIMIT" "$path/bin/echelon" hq "--topic=$1")" || return 0
   while IFS= read -r line; do
     [[ "$line" =~ $re ]] || continue
     who="${BASH_REMATCH[1]}"; hq="${BASH_REMATCH[3]}"; what="${BASH_REMATCH[4]}"
@@ -509,6 +594,8 @@ cmd_check() {
   n="$(intercom_inbox_count "$id")"; [ -n "$n" ] || n=0
   if [ "$n" -eq 0 ]; then
     printf '📭 intercom: no pending messages for `%s`.\n' "$id"
+    _ic_sync_ask "$id"
+    _ic_sync_old_line "   "
     _ic_print_unclaimed "$id" "   "
     return 0
   fi
@@ -526,6 +613,10 @@ cmd_check() {
   printf '📬 intercom: %s pending message(s) for `%s`%s\n   inbox: %s\n\n' "$waiting" "$id" "$left" "$(intercom_inbox_dir "$id")"
   _ic_stays_line
   local f hq=""
+  local -a files=()
+  while IFS= read -r f; do [ -z "$f" ] || files+=("$f"); done < <(intercom_inbox_list "$id")
+  _ic_sync_ask "$id" "${files[@]}"
+  [ -z "$_IC_SYNC_OLD" ] || { _ic_sync_old_line "   "; printf '\n'; }
   intercom_hq_session && hq=1
   while IFS= read -r f; do
     [ -n "$f" ] || continue
@@ -690,8 +781,17 @@ _ic_check_entry() {
     # 2026-10-21): a session read the list, worked a letter later without
     # `take`, and learned at `reply` that a session on the other machine had
     # taken it — two works, six Syncthing conflicts. `take` refuses a letter
-    # whose mark has arrived; one still on its way, intercom-midturn.sh names.
-    printf '    take before work: /vdm:intercom take %s\n' "$(basename "$f" .md)"
+    # whose mark has arrived, and one whose newer version is announced and not here
+    # yet; a mark not announced either, intercom-midturn.sh names when it comes.
+    if ! _ic_sync_coming "$f"; then
+      printf '    take before work: /vdm:intercom take %s\n' "$(basename "$f" .md)"
+    elif [ -n "$_IC_SYNC_UNTIL" ]; then
+      printf '    ⏳ not work yet: a newer version of this letter is on its way here, %s — taken or closed there, or its text added to. The other letters first, then: /vdm:intercom take %s\n' \
+        "$_IC_SYNC_WHAT" "$(basename "$f" .md)"
+    else
+      printf '    ⏳ a newer version of this letter, %s, has not arrived and is waited for no longer: it may be taken or closed there. Take before work, and mind the warning: /vdm:intercom take %s\n' \
+        "$_IC_SYNC_WHAT" "$(basename "$f" .md)"
+    fi
   fi
   # A relay letter is only half a message without what it continues, and the
   # chain is derived here rather than written into the letter so that picking
@@ -806,6 +906,8 @@ _ic_work_list() {
   done < <(intercom_inbox_kinds "$id")
   printf '📬 intercom: the work list of this intercom session — %s open of %s letter(s) in the inbox of `%s`\n   inbox: %s\n\n' \
     "$(( ${#urg[@]} + ${#opn[@]} ))" "$total" "$id" "$(intercom_inbox_dir "$id")"
+  _ic_sync_ask "$id" ${urg[@]+"${urg[@]}"} ${opn[@]+"${opn[@]}"}
+  [ -z "$_IC_SYNC_OLD" ] || { _ic_sync_old_line "   "; printf '\n'; }
   if [ "${#urg[@]}" -gt 0 ]; then
     printf '⏱ Waited on — its sender'"'"'s work stops until it is answered; what this session was started or woken for (%s):\n\n' "${#urg[@]}"
     for f in "${urg[@]}"; do _ic_check_entry "$f" "$id" ""; done
@@ -2885,9 +2987,15 @@ _ic_settle() {
 }
 
 # _ic_main_slug <inbox> <slug> — the letter a name leads to: Syncthing's second file of
-# a letter that lies here leads to that letter.
+# a letter that lies here leads to that letter. The name is the file's own, capitals
+# included: a slug is lowercased on its way here and Syncthing's suffix is not, and
+# Syncthing, asked about a name in another case, knows no such file.
 _ic_main_slug() {
-  local f="$1/$2.md" main
+  local f="$1/$2.md" main g
+  shopt -s nocaseglob
+  for g in "$1/$2".[m]d; do [ ! -f "$g" ] || f="$g"; done
+  shopt -u nocaseglob
+  set -- "$1" "$(basename "$f" .md)"
   main="$1/$(_intercom_letter_base "$f").md"
   if [ -f "$f" ] && [ -f "$main" ] && intercom_same_letter "$f" "$main"; then
     basename "$main" .md
@@ -3060,6 +3168,16 @@ cmd_take() {
       _ic_die "take: '$slug' is for $(_ic_on_name "$msg"), not this machine — leave it: the clock raises a session there. Untaken there, it may be taken here from $_IC_WAKE_HERE. Before that only on the owner's word: intercom take $slug --force"
     fi
   fi
+  # What sync is still bringing of this very letter (DL #5). Refused, not warned of: the
+  # work done before that version is here is done twice, or by a text already changed.
+  local coming=""
+  if ! _ic_own_mark "$msg"; then
+    _ic_sync_ask "$id" "$msg"
+    if _ic_sync_coming "$msg"; then
+      [ "$force" -eq 1 ] || [ -z "$_IC_SYNC_UNTIL" ] || _ic_die "take: not yet — a newer version of '$slug' is on its way here, $_IC_SYNC_WHAT: taken or closed there, or its text added to. Do no work on it yet. Do the other letters, or wait a minute (sleep 60), then run it again: intercom take $slug. It answers by what arrived; nothing by $_IC_SYNC_UNTIL — it passes, with a warning. Sooner only on the owner's word: intercom take $slug --force"
+      coming="   ⚠ a newer version of this letter, $_IC_SYNC_WHAT, has not arrived: it may be taken or closed there, and this take does not prove you are alone. Before a step that cannot be undone, run check again; not arrived still — the user's word."$'\n'
+    fi
+  fi
   # A note another session released it with goes with the mark: said here, or it is
   # lost (intercom-take-race, Sidetrack #4).
   local note f notes=""
@@ -3074,6 +3192,8 @@ cmd_take() {
   fi
   intercom_taken_note add "$id/$slug"
   printf '✋ intercom: %s taken by %s — work on it, then reply or pickup.\n   file: %s\n' "$slug" "$(intercom_fm_field "$msg" taken)" "$msg"
+  printf '%s' "$coming"
+  _ic_sync_old_line "   "
   printf '%s' "$notes"
   _ic_earlier_lines "$msg" "   "
   _ic_standby_lines "$msg" "$id" "   "

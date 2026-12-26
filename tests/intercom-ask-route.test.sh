@@ -37,6 +37,7 @@ TMP="$(mktemp -d 2>/dev/null || mktemp -d -t askroute)"; TMP="$(cd "$TMP" && pwd
 PIDS=()
 trap 'kill ${PIDS[@]+"${PIDS[@]}"} 2>/dev/null; rm -rf "${TMP:?}"' EXIT
 export HOME="$TMP/home" TMPDIR="$TMP/tmpdir" VDM_INTERCOM_ROOT="$TMP/store" CLAUDE_CONFIG_DIR="$TMP/cfg"
+export VDM_INTERCOM_SYNC_CHECK=off   # nor this machine's Syncthing
 PROJ="$CLAUDE_CONFIG_DIR/projects/p"; SESS="$CLAUDE_CONFIG_DIR/sessions"
 mkdir -p "$HOME" "$TMPDIR" "$VDM_INTERCOM_ROOT/_registry" "$PROJ" "$SESS" "$TMP/bin" "$TMP/panes"
 printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/vdx"

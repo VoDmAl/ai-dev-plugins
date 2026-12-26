@@ -44,6 +44,7 @@ TMP=$(mktemp -d 2>/dev/null || mktemp -d -t intercomquoting)
 trap 'rm -rf "$TMP"' EXIT
 TMP="$(cd "$TMP" && pwd -P)"
 export VDM_INTERCOM_ROOT="$TMP/store" HOME="$TMP/home" TMPDIR="$TMP/tmp"
+export VDM_INTERCOM_SYNC_CHECK=off   # nor this machine's Syncthing
 mkdir -p "$HOME" "$TMPDIR" "$TMP/bin"
 # No vdx of this machine, and `intercom` / `/vdm:intercom` as a printed line names them.
 printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/vdx"

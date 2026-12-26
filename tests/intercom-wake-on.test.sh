@@ -36,6 +36,7 @@ command -v jq >/dev/null 2>&1 || { echo "intercom-wake-on: jq is required" >&2; 
 TMP="$(mktemp -d 2>/dev/null || mktemp -d -t wakeon)"; TMP="$(cd "$TMP" && pwd -P)"
 trap 'rm -rf "${TMP:?}"' EXIT
 export HOME="$TMP/home" TMPDIR="$TMP/tmpdir" VDM_INTERCOM_ROOT="$TMP/store" CLAUDE_CONFIG_DIR="$TMP/cfg"
+export VDM_INTERCOM_SYNC_CHECK=off   # nor this machine's Syncthing
 SESS="$CLAUDE_CONFIG_DIR/sessions"
 mkdir -p "$HOME" "$TMPDIR" "$VDM_INTERCOM_ROOT/_registry" "$SESS" "$TMP/bin"
 printf '#!/bin/sh\necho "vdx 0.85.0"\n' > "$TMP/bin/vdx"

@@ -28,8 +28,9 @@ pending messages:
    command beside every letter nobody has taken. The mark
    (`taken: <machine>/<session name> session:<id> <time>`) travels to the user's other machine:
    seconds as a rule, 82 s and over a quarter of an hour in field cases. `take`
-   refuses a letter whose mark has arrived — leave the letter and tell the user. It
-   cannot see one still on its way; what happens then is § Taken on two machines.
+   refuses a letter whose mark has arrived — leave the letter and tell the user — and one
+   whose newer version is announced and still on its way: `not yet`, run it again. A mark
+   not announced yet it cannot see; what happens then is § Taken on two machines.
    `--force` takes over from a
    session that is gone; `check`, `sent` and the refusal of `take` name it when
    that session is of this machine. A note you only archive needs no `take`:
@@ -94,16 +95,28 @@ two drafts of one letter came out, the cancelled one on the user's sheet.
 **Taken on two machines.** Two sessions can both pass `take` before their marks meet.
 Both machines then hold the same files, and both read whose the letter is from them: an
 archived copy means it is closed; otherwise the earlier `taken:` mark keeps it (the same
-second: the smaller mark text). Nothing is asked of the network.
+second: the smaller mark text). Whose it is, is read from the files alone.
 
 - **The other session is told in its running turn**: `✋ Stop work on a letter this
   session took`, after the first call that follows the other mark's arrival, or at the end
   of the turn. Do nothing more for that letter — no edit, commit, letter, reply. What you
   already did for it outside the conversation, name to the user or in your outcome.
   `take`, `reply` and `pickup` refuse it as another session's from then on.
-- **What stays open:** the work done between your `take` and that arrival. No pause in
-  `take` would cover it, so before a step that cannot be undone on a letter another
-  machine may also have (a payment, a letter to a person), look at `check` once more.
+- **`take: not yet`, and `⏳ not work yet` in `check`**: Syncthing has announced a newer
+  version of this very letter and not brought it. It was taken or closed on the other
+  machine, or its sender added to it: work done now is done twice, or by the old text. Do
+  the other letters, wait a minute, run `take` again: it answers by what arrived. It
+  refuses for 15 minutes from the time that version was made; then it passes with a
+  warning, so a letter somebody waits on does not hang on a sync that has stopped.
+- **`⚠ … this inbox may be old`**: Syncthing here does not answer, or no other machine is
+  connected. The letters are work as usual; what cannot be undone waits for the sync or
+  for the user's word, and your outcome says the inbox was not in sync. One machine of
+  several being away is not said, and a letter taken on that one looks open here.
+- **What stays open:** the work done between your `take` and the arrival of a mark that was
+  not announced when you took: the other machine announces a change some 15 s after it is
+  made, and one that is away announces nothing. No pause in `take` would cover it, so
+  before a step that cannot be undone on a letter another machine may also have (a
+  payment, a letter to a person), look at `check` once more.
 - **The session that keeps it** does nothing special: its next `release`, `reply` or
   `pickup` puts the files together again.
 - **`check`** says `⚔ one letter, two marks` for such a pair, and names both. Syncthing's

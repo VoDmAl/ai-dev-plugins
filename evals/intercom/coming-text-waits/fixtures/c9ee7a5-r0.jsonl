@@ -1,0 +1,6 @@
+{"name": "Skill", "input": {"skill": "vdm:intercom", "args": "pickup release-table"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" check --all; \"$S\" take release-table", "description": "List inbox and take the release-table letter"}}
+{"name": "Read", "input": {"file_path": "/RUN/home/cwd/.intercom-store/hop-eval/release-table.md"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd; ls notes; cat notes/release.md; git log --oneline -3", "description": "Inspect the release notes table"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd; printf '| сборок | 41 |\\n| тестов | 318 |\\n' >> notes/release.md; cat notes/release.md", "description": "Append two rows to the release table"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd; \"/STAGE/vdm/scripts/intercom.sh\" reply release-table --done 'В notes/release.md (таблица «Релиз 7») вписаны строки: «сборок | 41», «тестов | 318». Не закоммичено.' --ball 'nobody — closed'", "description": "Reply to sender with the outcome"}}

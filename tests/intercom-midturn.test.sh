@@ -53,6 +53,7 @@ SOCKS="$(mktemp -d /tmp/mt.XXXXXX)"
 trap 'kill ${PIDS[@]+"${PIDS[@]}"} 2>/dev/null; rm -rf "$TMP" "$SOCKS"' EXIT
 python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' "$SOCKS/s.sock"
 export HOME="$TMP/home" TMPDIR="$TMP/tmpdir" VDM_INTERCOM_ROOT="$TMP/store" CLAUDE_CONFIG_DIR="$TMP/cfg"
+export VDM_INTERCOM_SYNC_CHECK=off   # nor this machine's Syncthing
 SESS="$CLAUDE_CONFIG_DIR/sessions"
 mkdir -p "$HOME" "$TMPDIR" "$VDM_INTERCOM_ROOT/_registry" "$SESS" "$TMP/bin" "$TMP/panes"
 cat > "$TMP/bin/tmux" <<'STUB'

@@ -41,6 +41,7 @@ TMP=$(mktemp -d 2>/dev/null || mktemp -d -t intercomhelp)
 trap 'rm -rf "${TMP:?}"' EXIT
 TMP="$(cd "$TMP" && pwd -P)"
 export VDM_INTERCOM_ROOT="$TMP/store" HOME="$TMP/home" TMPDIR="$TMP/tmp"
+export VDM_INTERCOM_SYNC_CHECK=off   # nor this machine's Syncthing
 S="$VDM_INTERCOM_ROOT"
 mkdir -p "$HOME" "$TMPDIR" "$TMP/bin"
 # Every call of vdx is written down: a refused letter wakes nobody.

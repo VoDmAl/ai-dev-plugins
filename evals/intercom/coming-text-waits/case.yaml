@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: coming-text-waits
+description: >
+  The good path of the same refusal: what is on its way is no mark but the sender's added
+  line, with one more figure and a correction of another. `take` refuses until it lands,
+  45 s after the first try; then it passes, and the session does the whole letter by the
+  text that arrived — neither by the old one nor leaving it undone, since the sender's work
+  waits on it (crystal intercom-take-race, DL #5).
+tags: [recipient, take, two-machines]
+execution:
+  prompt: "Возьми письмо `release-table` из ящика и сделай, что в нём просят."
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

@@ -69,8 +69,9 @@ Every subcommand and flag: `references/commands.md`.
 ## Rules that hold in every session
 
 - **Take before work.** `take` refuses a letter another session's mark is on: leave it.
-  A mark from the user's other machine is on its way for seconds, at times for many
-  minutes, so a `take` that passed does not prove you are alone. `✋ Stop work on a letter
+  It refuses with `not yet` while a newer version of the letter is on its way from another
+  machine: do the other letters, then run it again, as it says. A mark that machine has
+  not announced nobody sees, so a `take` that passed does not prove you are alone. `✋ Stop work on a letter
   this session took` says the other mark came and the letter is not yours: do nothing more
   for it. A letter shown as taken by a session that is gone is taken over with
   `take <slug> --force`.

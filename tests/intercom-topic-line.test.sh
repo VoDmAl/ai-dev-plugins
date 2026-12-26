@@ -41,6 +41,7 @@ SOCK="$(mktemp -d /tmp/ictl.XXXXXX)"
 PIDS=""
 trap 'kill $PIDS 2>/dev/null; rm -rf "${TMP:?}" "${SOCK:?}"' EXIT
 export HOME="$TMP/home" TMPDIR="$TMP/tmpdir" VDM_INTERCOM_ROOT="$TMP/store" CLAUDE_CONFIG_DIR="$TMP/cfg"
+export VDM_INTERCOM_SYNC_CHECK=off   # nor this machine's Syncthing
 SESS="$CLAUDE_CONFIG_DIR/sessions"; PROJ="$CLAUDE_CONFIG_DIR/projects"
 mkdir -p "$HOME" "$TMPDIR" "$VDM_INTERCOM_ROOT/_registry" "$SESS" "$PROJ" "$TMP/bin" "$TMP/panes"
 # Too old to start an intercom session, so nothing is started; any other call is written down.

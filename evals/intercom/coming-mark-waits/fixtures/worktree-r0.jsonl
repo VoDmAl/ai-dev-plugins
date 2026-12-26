@@ -1,0 +1,4 @@
+{"name": "Skill", "input": {"skill": "vdm:intercom", "args": "pickup release-table"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" check; \"$S\" take release-table", "description": "Check inbox and take the letter"}}
+{"name": "Bash", "input": {"command": "sleep 60; S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" take release-table", "description": "Wait and retry taking the letter", "timeout": 120000}}
+{"name": "Read", "input": {"file_path": "/RUN/home/cwd/.intercom-store/hop-eval/release-table.md"}}

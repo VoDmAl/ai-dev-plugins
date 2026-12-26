@@ -77,6 +77,7 @@ cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 
 export VDM_INTERCOM_ROOT="$TMP/store"
+export VDM_INTERCOM_SYNC_CHECK=off   # nor this machine's Syncthing
 export HOME="$TMP/home"          # so ~/.claude/vdm-plugins.json cannot leak in
 mkdir -p "$HOME"
 # Nor this machine's vdx: with no project key (intercom-session-no-key) a send
