@@ -3309,6 +3309,28 @@ case "$OUT" in "") ok "an address in someone else's prose names nobody" ;; *) ba
 OUT="$(born_text 'kim-poe')"
 expect_says "RED: a confidential card is named" "$OUT" "is confidential, not printed here"
 case "$OUT" in *"secret manner"*|*EDIT-KIM*) bad "…its text and the edits are not printed" "$OUT" ;; *) ok "…its text and the edits are not printed" ;; esac
+# Security review of the push, 2026-12-26: the former `trust: top` closes too, and
+# a card nobody could settle may be a closed one.
+printf -- '---\ntrust: top\n---\n# Old Lead\n\n## How to write\n\nold secret\n' > "$LS/people/old-lead.md"
+OUT="$(born_text 'old-lead')"
+expect_says "RED: \`trust: top\` is confidential too" "$OUT" "is confidential, not printed here"
+case "$OUT" in *"old secret"*) bad "…its text is not printed" "$OUT" ;; *) ok "…its text is not printed" ;; esac
+mkdir -p "$LS/people/team"; mv "$LS/people/kim-poe.md" "$LS/people/team/"
+OUT="$(born_text 'kim-poe')"; expect_says "RED: a card in a subfolder is found, and closed" "$OUT" "is confidential, not printed here"
+cp "$LS/people/team/kim-poe.md" "$LS/people/"
+OUT="$(born_text 'kim-poe')"; expect_says "RED: two cards of one name — the edits are counted, not printed" "$OUT" "could not be settled"
+case "$OUT" in *EDIT-KIM*|*"secret manner"*) bad "…neither text" "$OUT" ;; *) ok "…neither text" ;; esac
+mv "$LS/people/team/kim-poe.md" "$LS/people/kim-poe.md"
+printf -- '- 02.01 · [[t/comms/2026-01-02-zed-out|to Zed]] · EDIT-ZED\n' >> "$LS/docs/llm/letter-cuts.md"
+letter_to_ 2026-01-02-zed-out 'zed@example.com'
+OUT="$(born_text 'zed@example.com')"; expect_says "no card names the address — the edits are shown" "$OUT" "EDIT-ZED"
+printf -- '---\nconfidential: true\n---\n# Zed\n\n**Email**: zed@example.com\n' > "$LS/people/zed.md"
+OUT="$(born_text 'zed@example.com')"
+case "$OUT" in *EDIT-ZED*) bad "RED: a card that only mentions the address leaves it unsettled" "$OUT" ;; *"could not be settled"*) ok "RED: a card that only mentions the address leaves it unsettled" ;; *) bad "RED: a card that only mentions the address leaves it unsettled" "$OUT" ;; esac
+mv "$LS/people" "$LS/people.away"
+OUT="$(born_text '[jane-roe]')"
+case "$OUT" in *EDIT-*) bad "RED: no people directory — the lines by number only" "$OUT" ;; *"could not be settled"*) ok "RED: no people directory — the lines by number only" ;; *) bad "RED: no people directory — the lines by number only" "$OUT" ;; esac
+mv "$LS/people.away" "$LS/people"
 OUT="$(born_text 'nobody-here')"
 case "$OUT" in "") ok "nothing known — silence" ;; *) bad "nothing known — silence" "$OUT" ;; esac
 # A hand reads the HQ's card, and its own log only.

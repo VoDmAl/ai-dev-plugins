@@ -29,8 +29,11 @@ tail is not the latest: lines are ordered by date. A date there has no year; it
 is the letter's, or the next one when the day is earlier in the year than the
 letter's own.
 
-A card with `confidential: true`: neither its text nor the lines are printed,
-only that they are there. Nothing found, no file, a reading that broke: silence
+A card with `confidential: true` (or the former `trust: top`): neither its text
+nor the lines are printed, only that they are there. A card that could not be
+settled — the people directory unresolved, two cards, an address some card
+mentions without listing it — may be such a one: the lines are named by number
+and not printed. Nothing found, no file, a reading that broke: silence
 — a draft is never held up by this.
 
 Stdlib only, like the rest of the plugin.
@@ -79,8 +82,9 @@ def _cut(text, limit):
 # --- who ---------------------------------------------------------------------
 
 class Person:
-    def __init__(self, written, slug=None, address=None, path=None):
+    def __init__(self, written, slug=None, address=None, path=None, settled=True):
         self.written, self.path = written, path
+        self.settled = settled   # the card was found, or a whole search says there is none
         self.slugs = {slug.lower()} if slug else set()
         self.addresses = {address} if address else set()
         if path:
@@ -92,29 +96,36 @@ class Person:
                     or (one["address"] and one["address"] in self.addresses))
 
 
-def _profile_by_address(pdir, address):
-    """The one profile that lists `address` as this person's own. Not
-    `comms_people.find`: that one takes a mention in somebody else's prose."""
-    hits = []
+def _find_card(pdir, slug, address):
+    """(the person's one card or None, whether that is settled). By file name in
+    the whole tree, or by an address the card lists as its own — not
+    `comms_people.find`, which takes a mention in somebody else's prose."""
+    hits, mentioned = [], False
     for path in comms_people._profiles(pdir):
-        try:
-            if address in _read(path).lower() and address in comms_people.addresses(path):
+        if slug:
+            if os.path.splitext(os.path.basename(path))[0].lower() == slug.lower():
                 hits.append(path)
-        except OSError:
             continue
-    return hits[0] if len(hits) == 1 else None
+        try:
+            if address not in _read(path).lower():
+                continue
+        except OSError:
+            mentioned = True   # may be theirs: not known
+            continue
+        mentioned = True
+        if address in comms_people.addresses(path):
+            hits.append(path)
+    if len(hits) == 1:
+        return hits[0], True
+    return None, not hits and not mentioned
 
 
 def person(written, where):
-    one = comms_letter._recipient(written, where)
+    one = comms_letter._recipient(written, None)
     if not one["slug"] and not one["address"]:
         return None
-    path = None
-    if where and one["profile"]:
-        path = os.path.join(where["hq_root"], one["profile"])
-    elif where and one["address"]:
-        path = _profile_by_address(where["dir"], one["address"])
-    return Person(written, one["slug"], one["address"], path)
+    path, settled = _find_card(where["dir"], one["slug"], one["address"]) if where else (None, False)
+    return Person(written, one["slug"], one["address"], path, settled)
 
 
 # --- the card ----------------------------------------------------------------
@@ -149,8 +160,7 @@ def card(path):
         fm_text, body = fmmod.split_frontmatter(text)
     except fmmod.FrontmatterError:
         return section(text), True
-    value = fmmod.scalar_keys(fm_text).get("confidential")
-    return section(body), str(value).strip().lower() in ("true", "yes")
+    return section(body), comms_people.is_confidential(fmmod.scalar_keys(fm_text))
 
 
 # --- the log -----------------------------------------------------------------
@@ -266,6 +276,10 @@ def _one(p, found, where, log_name):
             ["%d edit(s) of the owner's in %s" % (len(found), log_name)] if found else [])
         return ["Lessons for `%s`: the card (%s) is confidential, not printed here. There is %s — "
                 "ask the owner before leaning on it." % (name, shown, " and ".join(have))]
+    if not p.settled:
+        return ["Lessons for `%s`: %d edit(s) of the owner's in %s, line(s) %s — not printed: their card could not be "
+                "settled, and it may be confidential." % (name, len(found), log_name, ", ".join(
+                    str(n) for n, _ in found[:MAX_LINES]))]
     lines = ["Lessons for `%s` — what the owner already corrected in letters to them:" % name]
     if text:
         lines.append("  the card, %s:" % shown)

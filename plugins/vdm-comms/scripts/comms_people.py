@@ -118,6 +118,14 @@ DEFAULT_LEVEL = "careful"
 # A former name → the level it means now.
 RENAMED = {"top": "exec"}
 
+
+def is_confidential(keys):
+    """Whether a profile's scalar keys close the person's threads: the field, or
+    the former `trust: top`, which answered both questions."""
+    return (str(keys.get("confidential")).strip().lower() in ("true", "yes")
+            or str(keys.get("trust")).strip().lower() == "top")
+
+
 MEANING = {
     "team": "a hand writes itself",
     "peer": "a hand writes itself; the tone is the skill's",

@@ -38,7 +38,8 @@ another form at the write.
 A section of the profile's body, `## How to write` or `## Как писать`: what the owner corrected in letters to this person
 and will want again. It is printed with every new draft to them, up to 1 200 characters, so it holds rules, not stories.
 Beside it come the owner's latest three edits from the project's own log of struck clauses (§ 9), found by the link to the
-letter: one letter, one recipient. A card with `confidential: true` is only named, neither is printed. A hand reads its
+letter: one letter, one recipient. A card with `confidential: true` is only named, neither is printed; where the
+card could not be settled, the edits are named by line number. A hand reads its
 HQ's card, and a lesson for it goes to the HQ by brief.
 
 ## `trust` is neither `register` nor `confidential`
