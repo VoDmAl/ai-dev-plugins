@@ -150,6 +150,12 @@ is shown to anyone, and open the sections below when a line does not settle.
   as a Markdown link. Telegram and SMS show none of it — plain text, and an
   address as it is. The draft is checked for it at the write
   (`/vdm-comms:meetings` → *Markup the channel does not show*).
+- **An address that is not for opening does not go as a bare link.** The value of
+  an `Origin`, a host, an API path: many channels make a link of it by
+  themselves, and beside "works" the reader opens it. The words say what it is —
+  "the Origin value, not a page to open" — and `https://` is dropped where the
+  meaning survives without it. Code markup only where the channel shows it: in
+  the others the reader gets the backquotes.
 - **A signature only where the owner signs.** To people the owner knows well — a
   correspondence already running, a short form of the name, a profile in the
   HQ's `people/` — mail is like a message, and the owner does not sign it; a
@@ -550,6 +556,9 @@ will hold is outgoing too.
   warning, where old builds are over-represented.
 - **No evaluative asides** in a description of behaviour. A parenthesis that
   narrows the scope is a requirement — it stays.
+- **A term the reader may take for its neighbour carries half a phrase that tells
+  them apart**: a PIN is not the code from an SMS, signing in is not prolonging a
+  session. For a reader who works with the term daily it is not needed (§ 5).
 - **Dates from the moment of reading**: "tonight", "on Monday" — not from the
   moment of writing.
 - **The owner's word about access** (personal, with a token, public) is not
@@ -588,7 +597,7 @@ One promise in a draft is checked three times:
    above the text, never inside it. "We would do it" is such a commitment when no
    group has taken it on (§ 6, the pronoun).
 2. **Is it a fact with a date?** "I will prepare it by X", not "happy to provide
-   if needed".
+   if needed". "Y has not been checked yet" is not a promise: it stays (§ 9).
 3. **What carries it now?** Every "I'm discussing with X", "I'll come back with an
    answer" names the channel it runs through. A line in a topic queue is
    insurance, not a mechanism.
@@ -638,6 +647,24 @@ And around them:
     group letter it reads as a nudge in front of witnesses;
   - a question whose answer is inside the answer to another one — it hands a
     hypothesis back for evaluation, which is a returned exit.
+- **What the pass leaves in place — the limit of what was checked.** "X works; Y
+  has not been tried yet" is one claim: a date or a promise goes from its second
+  half, the half itself stays, reworded as a state ("not opened in a browser
+  yet"). Without it "works" reads wider than what was measured. It is neither an
+  obvious caveat nor our status; the only other way is to narrow the claim
+  itself. A limit of the agent's tool is another matter (§ 3).
+- **What the pass leaves in place — a point the owner dictated for the text.** The
+  wording is yours to cut; the point is not. Two things of it stay: the substance
+  — the reason, the addressee, the name they gave — and the link, why it is there
+  and what it answers for the reader. A point that meets a risk or another rule
+  here is neither carried out in silence nor dropped in silence: one line above
+  the text says what was changed or what the risk is, and why, so the owner can
+  turn it back. Their later word on the point, a strike included, outweighs the
+  earlier one; what they told you as background, not for the text, is not a point.
+  Before showing the draft, go down their points and find both things of each in
+  the text. Field case (an HQ, 2026-11-19): the reason the owner had named became
+  "security requirements", and a point about a PIN lost what it was there for;
+  the owner had to ask for both back.
 - **Check against a list, not by taste**: the owner's strikes are the list. A
   project keeps its log of struck clauses (`docs/llm/`); read it before sending,
   add a line after each new strike. The strikes are read off the letter's

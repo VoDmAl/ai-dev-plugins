@@ -345,6 +345,12 @@ expect_says "RED: …a follow-up is named so, its deadline kept" "$OUT" "this is
 expect_says "RED: …a brief carries the owner's position, an example is a placeholder" "$OUT" "an example is a placeholder"
 expect_says "RED: …a letter that replaces earlier ones says what stands" "$OUT" "says what of theirs stands"
 expect_says "RED: …\"sent\" closes the wording" "$OUT" "closes the wording"
+# Step 43 of the queue, 2026-12-26 (crystal letters-claim-boundary): the cutting
+# pass took the limit of a measurement for a promise, and the owner's own points
+# for padding.
+expect_says "RED: …the limit of what was checked is not cut" "$OUT" "Not cut: the limit of what was checked"
+expect_says "RED: …nor a point the owner dictated" "$OUT" "every point the owner dictated for the text"
+expect_says "RED: …an address not meant to be opened is no bare link" "$OUT" "An address not meant to be opened"
 # Step 3 of the queue, 2026-12-21 (crystal meetings-parse-section): the check
 # before showing leaves a trace — what the claim rests on, a second reader.
 expect_says "RED: …what the claim the reader acts on rests on" "$OUT" "what we would see were it false"
