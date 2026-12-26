@@ -39,3 +39,4 @@ What we do not claim.
 - [ ] The record — `index.md` beside this file, with the same `topics[].name`, and that the owner was not there if so
 - [ ] A question with no answer goes back to its track, or to the series queue
 - [ ] New commitments go where they are re-read when they fall due
+- [ ] The crystal that prepared this meeting, if there is one, is closed: promises to their tracks, the rest with a reason

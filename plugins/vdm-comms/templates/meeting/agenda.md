@@ -56,3 +56,4 @@ What we do not claim; which branches are not settled. The words to say are in th
 - [ ] What did not happen goes back to the series queue
 - [ ] What was decided goes to each track's notes, not as a copy of the record
 - [ ] New commitments go where they are re-read when they fall due
+- [ ] The crystal that prepared this meeting, if there is one, is closed: promises to their tracks, the rest with a reason

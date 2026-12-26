@@ -1978,6 +1978,18 @@ rm -rf "$FX/meetings/$FUTURE-tl" "$FX/meetings/$PAST-tl"
 rm -f "$FX/.claude/vdm-plugins.json"
 
 echo ""
+echo "== the crystal that prepared a meeting is closed after it =="
+# Crystal `meeting-prep-crystal-after-held`: one stood open six weeks after its
+# meeting with twenty overdue items, and the protocol said nothing about it.
+MSK="$(tr '\n' ' ' < "$P/skills/meetings/SKILL.md" | tr -s ' ')"
+expect_says "RED: the parse ends by closing it" "$MSK" "8. **The crystal that prepared the meeting is closed**"
+expect_says "RED: a cancelled meeting's is closed the same way" "$MSK" "is closed as after a held one (step 8 of *Parsing a meeting*)"
+expect_says "RED: a moved meeting's goes on" "$MSK" "goes on, its dates counted from the new day"
+for leaf in agenda questions; do
+  expect_says "RED: the $leaf template's list after the meeting names it" "$(sed -n '/^## After the meeting/,$p' "$P/templates/meeting/$leaf.md")" "- [ ] The crystal that prepared this meeting"
+done
+
+echo ""
 echo ""
 echo "== a meeting that did not take place: cancelled: <date> — <why> =="
 # Crystal `meetings-cancelled-not-held`: the linter asked every past meeting for

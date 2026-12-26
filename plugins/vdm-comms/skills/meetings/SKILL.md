@@ -249,12 +249,13 @@ promises section or the next stage of the agenda, the registry and the track poi
 "cancelled", and the pending summary names what still waits on the meeting. A value with no date
 or no reason is an error and cancels nothing: the signals stay on. Words in the body
 ("did not take place") are not read. Do not write anything into `transcript:` to silence the
-summary: that is a false record.
+summary: that is a false record. The crystal that prepared the meeting is closed as after a
+held one (step 8 of *Parsing a meeting*): what is needed without the meeting goes into its track.
 
 **A moved meeting is the same field in the old directory**, the reason naming the new one:
 `cancelled: 2026-11-05 — moved to meetings/2026-11-12-legal`. The old directory is not renamed —
 tracks and letters link to it; the new day gets a directory of its own, and the series' `next:`
-the new date.
+the new date. The crystal that prepared it goes on, its dates counted from the new day.
 
 **A series names its next meeting.** `next: YYYY-MM-DD` in the series file's frontmatter —
 written by a person after each meeting, never computed from `cadence`. The pending summary
@@ -460,6 +461,14 @@ one block at the end. The steps, in order — the parse's checklist:
    file, its `next:` and the project's `comms.series` come in that one step.
 7. **To the owner, one block**: the «Unclear» questions and the decisions that
    are not ours. Everything else is already applied.
+8. **The crystal that prepared the meeting is closed** — a workitem whose goal
+   was this meeting, where the project keeps them. Left open, its items only go
+   overdue: one stood `in-progress` six weeks after its meeting with twenty of
+   them (an HQ, 2026-12-23). Item by item, by what the files show and not by the
+   date having passed: done — `[x]`; a promise, ours or theirs — into its track as
+   in step 4, or into the next meeting's crystal, the old line linking there; the
+   rest — closed with the reason. Then `/vdm:crystal-cut`. In a crystal wider than
+   the meeting only the meeting's items are gone through, and it stays open.
 
 Not this plugin's: bringing a transcript from the access layer's snapshot into
 the meeting's directory, and the mark "this meeting is being parsed by session

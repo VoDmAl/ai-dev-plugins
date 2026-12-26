@@ -2,7 +2,7 @@
 title: "Повестка: у темы — откуда она и что нужно от собеседника"
 slug: agenda-topic-backstory
 description: "Две строки темы в шаблоне agenda.md, ключ проекта `topic-lines` в линтере встреч, нерешённая владельцем тема"
-status: in-progress
+status: done
 session-type: other
 created: 2026-12-26
 last-updated: 2026-12-26
@@ -30,7 +30,7 @@ last-updated: 2026-12-26
 
 **С чего браться (2026-12-26):**
 
-1. Ответ отправителю после push: версия, имя ключа, четыре предложения.
+1. Ничего: вышло, ответ отправлен.
 
 - Вышло в vdm-comms 0.66.0. Шаблоны `agenda.md` и `questions.md` начинают тему строками `**Where from.**` и
   `**What we need from <name>.**`; `questions.md` — потому что из него начинают повестку на чужой встрече.
@@ -78,9 +78,9 @@ last-updated: 2026-12-26
 - [x] Красные тесты, ключ `topic-lines`, `--print-contract`
 - [x] Шаблоны `agenda.md` и `questions.md`, `skills/meetings/SKILL.md`, README
 - [x] Версия vdm-comms, marketplace, `PROJECT_CHANGELOG.md`, `docs/queue.md`, `docs/model/suite.md`
-- [ ] Ответ отправителю: `reply agenda-topic-backstory`, без `--waits`
+- [x] (отправлен 26.12, `agenda-topic-backstory-outcome`) Ответ отправителю, без `--waits`
 
 ## References
 
-- Письмо `agenda-topic-backstory` (штаб направления, 21.12) — ящик intercom `ai-dev-plugins`, вне репозитория.
+- Письмо `agenda-topic-backstory` (штаб направления, 21.12) — ящик intercom `ai-dev-plugins/_done/`, вне репозитория.
   Пересказано: слова владельца взяты по сути, название проекта отправителя сюда не взято (CLAUDE.md, правило 7).
