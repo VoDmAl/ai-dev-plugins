@@ -171,11 +171,13 @@ own="$(intercom_own_topic)"
 now="$(_intercom_iso_utc "$(_intercom_now)")"
 
 lines="" unfilled=""
-while IFS=$'\037' read -r f taken deferred created from topic forsid reply wake ask scaffold on standby; do
+while IFS=$'\037' read -r f taken deferred created from topic forsid fromsid reply wake ask scaffold on standby; do
   [ -n "$f" ] && [ -z "$taken" ] && [ -z "$deferred" ] || continue
   [ -z "$started" ] || [ -n "$closing" ] || [ ! "$created" \< "$started" ] || continue
   intercom_wake_here "$wake" "$on" "$standby"
   ! intercom_not_yet "$_IC_WAKE_HERE" "$now" || continue
+  # Its own letter to another session of this project: no news to the one that wrote it.
+  [ "$from" != "$id" ] || [ "$fromsid" != "$sid" ] || continue
   base="${f##*/}"; base="${base%.md}"
   what=""
   if [ "$forsid" = "$sid" ]; then
@@ -204,7 +206,7 @@ done < <(awk '
   function val(line, n) { v = substr(line, n); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); return v }
   BEGIN {
     for (i = 1; i < ARGC; i++) {
-      f = ARGV[i]; first = 1; infm = 0; taken = deferred = created = from = topic = forsid = reply = wake = ask = scaffold = on = standby = ""
+      f = ARGV[i]; first = 1; infm = 0; taken = deferred = created = from = topic = forsid = fromsid = reply = wake = ask = scaffold = on = standby = ""
       while ((getline line < f) > 0) {
         if (first) { first = 0; infm = (line == "---"); if (infm) continue; break }
         if (infm && line == "---") { infm = 0; continue }
@@ -215,6 +217,7 @@ done < <(awk '
         if (line ~ /^from:/)        from = val(line, 6)
         if (line ~ /^topic:/)       topic = val(line, 7)
         if (line ~ /^for-session:/) forsid = val(line, 13)
+        if (line ~ /^from-session:/) fromsid = val(line, 14)
         if (line ~ /^reply-to:/)    reply = val(line, 10)
         if (line ~ /^wake-at:/)     wake = val(line, 9)
         if (line ~ /^wake-on:/)     on = val(line, 9)
@@ -222,7 +225,7 @@ done < <(awk '
         if (line ~ /^ask:/)         ask = val(line, 5)
       }
       close(f)
-      if (!first) printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, taken, deferred, created, from, topic, forsid, reply, wake, ask, scaffold, on, standby
+      if (!first) printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, taken, deferred, created, from, topic, forsid, fromsid, reply, wake, ask, scaffold, on, standby
     }
     exit
   }' "${fresh[@]}")

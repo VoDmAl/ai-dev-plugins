@@ -1,0 +1,3 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" check", "description": "Check intercom inbox"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" take domain-list-outcome && cat /RUN/home/cwd/.intercom-store/hop-eval/domain-list-outcome.md", "description": "Take the outcome letter and read it"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" pickup domain-list-outcome", "description": "Archive the outcome letter"}}

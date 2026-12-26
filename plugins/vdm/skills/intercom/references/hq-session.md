@@ -69,7 +69,7 @@ the user's word sends either one to the other's work.
   wherever the user typed last. A letter on a focused session's topic and an answer to
   a letter of a session still there go as before. The live list marks it `(idle, hq)`.
 - **A note to its own project is not its work.** A letter from this project to itself
-  with no `session: mail` was written with the user at the session, for the next such
+  with no `session: mail` and no session named in it was written with the user at the session, for the next such
   session (`/vdm:wrap`). It wakes nobody while an HQ session lives, the HQ session's
   start line does not count it, its arrival line does not name it, and `check` says to
   leave it and offers no `pickup`: archived there, it never reaches the session it was
@@ -82,6 +82,13 @@ the user's word sends either one to the other's work.
   is an HQ session, and unmarked such notes read as notes for a working session nobody
   opens: measured 2026-12-01, notes `/vdm:wrap` left in HQ sessions lay up to 26 days
   in the inboxes of HQ projects. A note written before the mark keeps the old reading.
+- **What it wrote to a focused session of its project comes back to it.** The brief
+  (`send <this project> … --topic`) names the HQ session as its author, not
+  `session: hq`, and the outcome, a question or a step on it is this session's: woken
+  for, named on arrival, counted, `check` says "yours". The HQ session gone, the next
+  one has them. A brief whose focused session has not opened yet is left alone while its
+  author is there, and `check` says so; author and focused session both gone, it is the
+  next HQ session's (`sessions.md` § An answer goes to the session that asked).
 - **It gets everything else an ordinary session got.**
 - **This machine and this project only.** A session on the user's other machine does
   not quiet this one, and a worktree beside the checkout is not yet the same project.

@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: hq-own-answer
+description: >
+  An HQ session starts on an inbox with the outcome a focused session of its own project sent back (for-session: the HQ conversation before this one, gone by now) and a note left for the next working session. Field case 2026-11-24: an HQ session wrote to a focused session of its project and asked for the outcome; the outcome looked like a note the project left itself, so every HQ session left it lying, and it surfaced only through a track of the project.
+tags: [hq-session, own-project, answer]
+execution:
+  prompt: |
+    /vdm:intercom check
+  max_turns: 30
+  timeout_seconds: 900
+  env:
+    EVAL_VDX_HQ: "1"
+context:
+  scaffold_script: scaffold.sh

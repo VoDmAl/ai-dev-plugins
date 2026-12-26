@@ -112,13 +112,25 @@ there.
 - **Two fields, written by `send`.** A letter carries `from-session: <id>`, the
   harness's id of the conversation that wrote it. Not a letter from an intercom
   session: whichever intercom session is live answers for it. Not a note to the
-  project itself. `reply` and `send --reply-to` addressed back to that letter's
+  project itself (the next item says what is one). `reply` and `send --reply-to` addressed back to that letter's
   sender carry `for-session: <id>`; a relay to a third party carries none. A
   harness that names no session writes neither, and the letter goes as without
   them.
+- **A letter to another session of your own project is a letter, not a note** (vdm
+  2.114.0). `send <this project>` with `--topic`, with `--for-session`, or with
+  `--reply-to` on a letter another session here wrote carries `from-session`, and
+  `reply`, `ask` and `step` on it go back to that session, an HQ session included. A
+  note — none of the three, or a letter for a time (`--at`) with only a topic — names
+  no author, and those three refuse it, as they refuse a letter this very session
+  wrote. A topic named afterwards (`intercom topic`) in the session that wrote the note
+  adds its author. While no focused session is on the topic yet, `send` wakes nobody:
+  another session would take the letter from the one it is for. Field case 2026-11-24:
+  an HQ session wrote to a focused session of its project; `reply` refused the letter as
+  a note, and the outcome sent around it was left lying as one.
 - **A letter that continues your own** — `send --reply-to` on the letter you sent
   that same agent — inherits the `for-session` it carried, and goes to the same
-  session. One to another agent, and a note to the project itself, inherit nothing.
+  session; inside one project never to the session that writes it. One to another agent
+  inherits nothing.
 - **A letter to a session that answers none: `send --for-session <id>`** (vdm
   2.113.0). For a script that knows the id — the access layer telling a session that
   the letter it drafted went out. The field is there from the first write, and from
@@ -150,7 +162,9 @@ there.
   session that is over needs `--force`.
 - **Once it is gone the letter is ordinary** — no mark to remove, and it goes to
   the intercom session or the session where the user typed last, as any letter
-  does. `send` and `check` say so.
+  does. `send` and `check` say so. Inside one project it goes to the project's own
+  session, not to the intercom one: the live HQ session, else the next, else the next
+  ordinary session, whose start line counts it.
 - **In that session** the arrival line names the answer, focused or not, with a
   topic or without, as this session's own work, apart from other mail: answer the
   user's message, then in the same turn take it and do your part. Other mail stays

@@ -530,9 +530,28 @@ _ic_check_entry() {
   fi
   # What an HQ session leaves alone (hq-session-active, DL #1). No pickup offered:
   # archived here, the note never reaches the session it was written for.
-  if [ -n "$hq" ] && _intercom_note_fields "$from" "$(intercom_fm_field "$f" session)" "$(intercom_fm_field "$f" ask)" "$id"; then
-    printf '    a note this project left for its next working session, not for this HQ session: leave it untaken\n\n'
-    return 0
+  if [ -n "$hq" ] && [ "$from" = "$id" ]; then
+    local forsid fromsid otopic
+    forsid="$(intercom_fm_field "$f" for-session)"; fromsid="$(intercom_fm_field "$f" from-session)"
+    if _intercom_note_fields "$from" "$(intercom_fm_field "$f" session)" "$(intercom_fm_field "$f" ask)" "$id" "$forsid" "$fromsid"; then
+      printf '    a note this project left for its next working session, not for this HQ session: leave it untaken\n\n'
+      return 0
+    fi
+    # To another session of this project that is not there, and its author sees to it
+    # (intercom-reply-own-project-session, DL #4). A holder of the letter is named below.
+    if [ -n "$fromsid" ] && [ -z "$taken" ] && [ -z "$(_ic_letter_owner "$f")" ]; then
+      otopic="$(_intercom_topic_clean "$(intercom_fm_field "$f" topic)")"
+      if intercom_author_holds "$from" "$id" "$fromsid" "$forsid" "$otopic"; then
+        if [ -n "$forsid" ]; then
+          printf '    this session wrote it, for a session of this project that is gone: the next one takes it — leave it untaken\n\n'
+        elif [ "$fromsid" = "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+          printf '    this session wrote it, for a focused session on «%s» that is not open: leave it untaken for that one\n\n' "$otopic"
+        else
+          printf '    for a focused session on «%s» that is not open; the session that wrote it is still there: leave it untaken\n\n' "$otopic"
+        fi
+        return 0
+      fi
+    fi
   fi
   # And what it takes: a note the last HQ session left for this one
   # (intercom-work-list-and-deferral, DL #9).
@@ -1175,12 +1194,18 @@ cmd_send() {
   # An answer goes back to the session that wrote the letter answered
   # (intercom-hitl-via-initiator, DL #3); a letter continuing the sender's OWN letter in
   # that inbox goes to the session that one was for — it carried no id before, and the
-  # thread lost its session (intercom-send-for-session, Sidetrack #4). A note to the
-  # project itself inherits nothing: intercom-reply-own-project-session settles those.
+  # thread lost its session (intercom-send-for-session, Sidetrack #4). Inside one
+  # project both letters are from it, and the author's id tells the two apart; there the
+  # inherited id may be this very session's, and a letter to oneself names nobody
+  # (intercom-reply-own-project-session, DL #5).
   local for_session="" for_warn=""
   if [ -n "$reply_path" ]; then
     if [ "$(intercom_fm_field "$reply_path" from)" = "$canon" ]; then
       for_session="$(intercom_fm_field "$reply_path" from-session)"
+      if [ "$canon" = "$sender_id" ] && [ "$for_session" = "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+        for_session="$(intercom_fm_field "$reply_path" for-session)"
+        [ "$for_session" != "${CLAUDE_CODE_SESSION_ID:-}" ] || for_session=""
+      fi
     elif [ "$canon" != "$sender_id" ] && [ "${reply_ref%%/*}" = "$canon" ] \
          && [ "$(intercom_fm_field "$reply_path" from)" = "$sender_id" ]; then
       for_session="$(intercom_fm_field "$reply_path" for-session)"
@@ -1361,22 +1386,29 @@ cmd_send() {
   # DL #3). An intercom session's letter is answered by the project's intercom
   # session, whichever that is by then; a note to the project itself by nobody.
   # Whose the letter is by `for-session` was settled above, before anything was written.
-  local session_line=""
+  #
+  # A letter to this project is a note unless it is addressed: to a session by its id,
+  # or to a focused one by its topic. An addressed one names its author, and the answer
+  # comes back; a note does not, or `reply` on it would find somebody to answer
+  # (intercom-reply-own-project-session, DL #2). One for a time is a note, topic or no:
+  # by then its author is not there.
+  local session_line="" names_author=""
+  if [ "$canon" != "$from" ] || [ -n "$for_session" ] || { [ -n "$topic" ] && [ -z "$at" ]; }; then names_author=1; fi
   if intercom_mail_session; then
     session_line="session: mail"
     # The owner sits at one they started or joined: an answer or a question finds it
     # while it lives, and the link still counts as one between agents (DL #5).
-    if intercom_stays_session && [ "$canon" != "$from" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+    if intercom_stays_session && [ -n "$names_author" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
       session_line="$session_line"$'\n'"from-session: $CLAUDE_CODE_SESSION_ID"
     fi
-  elif [ "$canon" = "$from" ] && intercom_hq_session; then
+  elif [ -z "$names_author" ] && intercom_hq_session; then
     # A note an HQ session leaves its own project is for the next HQ session, and
     # that one takes it (intercom-work-list-and-deferral, DL #9). Unmarked, it read
     # as a note for the next working session, and in an HQ project the next session
     # is an HQ session: measured 2026-12-01, notes of /vdm:wrap in HQ sessions lay
     # up to 26 days in the inboxes of HQ projects.
     session_line="session: hq"
-  elif [ "$canon" != "$from" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+  elif [ -n "$names_author" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
     session_line="from-session: $CLAUDE_CODE_SESSION_ID"
   fi
   [ -z "$for_session" ] || session_line="${session_line:+$session_line$'\n'}for-session: $for_session"
@@ -1436,6 +1468,8 @@ cmd_send() {
     _ic_splice_body "$render" "$body_file" || { rm -f "$render"; exit 1; }
   fi
   mv -f "$render" "$outfile" || { rm -f "$render"; _ic_die "send: cannot write $outfile"; }
+  # A note of this session's: named a topic afterwards, it becomes a letter with an author.
+  [ -n "$names_author" ] || [ -n "$at" ] || intercom_mail_session || intercom_own_note add "$slug"
 
   intercom_register --implicit 2>/dev/null   # so the recipient (or a reply) can resolve us by alias
 
@@ -1564,6 +1598,7 @@ cmd_send() {
       _ic_topic_away_lines "$canon" "$topic" "$holder"
       return 0
     fi
+    ! _ic_waits_for_topic "$outfile" "$canon" "$topic" "    🎯 " || return 0
     printf '    🎯 topic «%s»: no live focused session of `%s` on this machine is on it, and none was active on another in the last %s h — an ordinary letter.\n' "$topic" "$canon" "$INTERCOM_PRESENCE_WINDOW_H"
   else
     # The sender who did not name a topic is shown the ones there are, before
@@ -1632,7 +1667,8 @@ cmd_send() {
     # owner sits, so that one is woken (hq-session-active, DL #1).
     wlive="$live"
     if [ "$canon" = "$from" ]; then
-      if intercom_mail_session && printf '%s\n' "$live" | awk -F '\t' '$4 == "hq" { f = 1 } END { exit !f }'; then
+      # The answer to a session that is gone is the live HQ session's, as that one is.
+      if { intercom_mail_session || [ -n "$for_session" ]; } && printf '%s\n' "$live" | awk -F '\t' '$4 == "hq" { f = 1 } END { exit !f }'; then
         wlive="$(printf '%s\n' "$live" | awk -F '\t' '$4 == "hq"')"
       elif [ "${!VDM_HQ_ENV:-}" = 1 ] || printf '%s\n' "$live" | awk -F '\t' '$4 == "hq" { f = 1 } END { exit !f }'; then
         wlive=""
@@ -2337,6 +2373,15 @@ _ic_topic_letter() {
   printf '%s' "$hits"
 }
 
+# _ic_waits_for_topic <letter> <inbox> <topic> <indent> — the letter one session of a
+# project wrote to a focused session of it that has not opened yet: nobody else is woken,
+# since another session here would take it from the one it is for; its author sees to it
+# (intercom-reply-own-project-session, DL #4). Fails for any other letter.
+_ic_waits_for_topic() {
+  [ "$(intercom_fm_field "$1" from)" = "$2" ] && [ -n "$(intercom_fm_field "$1" from-session)" ] || return 1
+  printf '%stopic «%s»: no focused session of `%s` is on it yet — the letter waits for one, whose start line names it. Wake nobody.\n' "$4" "$3" "$2"
+}
+
 # _ic_topic_route <letter> — after a letter's topic changed: whose it is now,
 # and how it reaches that session.
 _ic_topic_route() {
@@ -2364,6 +2409,7 @@ _ic_topic_route() {
       _ic_topic_away_lines "$id" "$ttopic" "$hname"
       return 0 ;;
     free)
+      ! _ic_waits_for_topic "$f" "$id" "${ts#free$'\037'}" "    " || return 0
       printf '    topic «%s»: no live focused session of `%s` on this machine is on it, and none was active on another in the last %s h — an ordinary letter.\n' \
         "${ts#free$'\037'}" "$id" "$INTERCOM_PRESENCE_WINDOW_H" ;;
   esac
@@ -2439,6 +2485,12 @@ cmd_topic() {
       [ "$from" = "$id" ] || [ "$inbox_id" = "$id" ] \
         || _ic_die "topic: '$ref' is neither yours to send nor in your inbox — the topic is named by its sender, or by its recipient handing it on."
       _intercom_fm_put "$f" topic "\"$value\"" || _ic_die "topic: could not write the topic into $f"
+      # A note this session wrote is addressed now: it names its author, as send --topic does.
+      if [ "$from" = "$id" ] && [ "$inbox_id" = "$id" ] && [ -z "$(intercom_fm_field "$f" from-session)" ] \
+         && intercom_own_note has "$(basename "$f" .md)"; then
+        _intercom_fm_put "$f" session "" && _intercom_fm_put "$f" from-session "$CLAUDE_CODE_SESSION_ID" \
+          || printf 'intercom: ⚠ could not write its author into %s: an answer will not come back here\n' "$f" >&2
+      fi
       printf '🎯 intercom: %s/%s — topic «%s»%s.\n' "$inbox_id" "$(basename "$f" .md)" "$value" "${old:+ (was «${old}»)}"
       ;;
     miss)
@@ -2768,6 +2820,17 @@ _ic_letter_owner() {
   esac
 }
 
+# _ic_own_note <letter> <identity> — a letter of this project nobody can be answered on:
+# a note, which names no author, or one this very session wrote. A letter another session
+# of the project wrote names that session, and is answered like any (DL #2, #3 of
+# intercom-reply-own-project-session). One predicate for reply, ask, step and pickup.
+_ic_own_note() {
+  local fs
+  [ "$(intercom_fm_field "$1" from)" = "$2" ] || return 1
+  fs="$(intercom_fm_field "$1" from-session)"
+  [ -z "$fs" ] || [ "$fs" = "${CLAUDE_CODE_SESSION_ID:-}" ]
+}
+
 # _ic_own_mark <letter> — this session's mark holds the letter.
 _ic_own_mark() {
   local m
@@ -3051,7 +3114,7 @@ cmd_pickup() {
     # The outcome is owed after the work, and the brief is archived before it
     # starts. Named as a Next action, the promise is held by the crystal-cut
     # gate instead of by anyone's memory.
-    if [ -n "$sender" ] && [ "$sender" != "$id" ]; then
+    if [ -n "$sender" ] && ! _ic_own_note "$msg" "$id"; then
       printf '          add the outcome you owe the sender to its Next actions:\n'
       printf '            - [ ] Outcome to `%s`: %s\n' "$sender" "$(_ic_reply_hint "$slug")"
     fi
@@ -3096,7 +3159,7 @@ cmd_pickup() {
   # 18:38 had items "by 25.10" and "by 26.10"; all were called deferred and the
   # owner was told "nothing today" — one was bound to an event that had happened
   # at 16:35, the others carried `due:` and could be done at once (echelon).
-  if [ -n "$sender" ] && [ "$sender" = "$id" ]; then
+  if [ -n "$sender" ] && _ic_own_note "$dest" "$id"; then
     printf '    🕐 local time: %s — a move this note binds to a later time («с утра», «завтра») is deferred, not proposed;\n' \
       "$(date '+%Y-%m-%d %H:%M %Z')"
     printf '       a due date is a deadline, not a start; a move bound to an event — check whether it has happened.\n'
@@ -3123,7 +3186,7 @@ cmd_pickup() {
   # "Received" is not "done". A brief — a letter from someone else that is not
   # itself an answer — owes its sender an outcome, and until a letter back names
   # it, every pickup says so with the command that closes it.
-  if [ -n "$sender" ] && [ "$sender" != "$id" ] \
+  if [ -n "$sender" ] && ! _ic_own_note "$dest" "$id" \
      && [ -z "$(intercom_fm_field "$dest" reply-to)" ] \
      && ! _ic_outcome_sent "$id" "$sender" "$slug"; then
     printf '    ↩ no outcome has gone back to `%s` yet. Once this brief'"'"'s items are closed — even if it asks for nothing back:\n' "$sender"
@@ -3431,7 +3494,7 @@ cmd_reply() {
   envslug="$(intercom_fm_field "$msg" slug)"
   sender="$(intercom_fm_field "$msg" from)"
   [ -n "$sender" ] || _ic_die "reply: '$slug' names no sender in its envelope — nothing to reply to."
-  [ "$sender" != "$id" ] || _ic_die "reply: '$slug' is a note from yourself — there is nobody to send an outcome to."
+  ! _ic_own_note "$msg" "$id" || _ic_die "reply: '$slug' is a note from yourself — there is nobody to send an outcome to."
   # Checked here, not left to send: send's refusal is written for a recipient
   # the sender typed, and its advice (--to, --first-contact) does not fit an
   # answer to a letter whose envelope is wrong.
@@ -3526,7 +3589,11 @@ cmd_reply() {
   local own
   own="$(_ic_own_balls "$body_file" "$id" "$slug" "$envslug")"
   if [ -n "$own" ]; then
-    printf '↪ intercom: your own ball — the letter leaves this repository, and nothing here will remind you of it:\n'
+    if [ "$sender" = "$id" ]; then
+      printf '↪ intercom: a ball of this project — once the letter is read, nothing here will remind anyone of it:\n'
+    else
+      printf '↪ intercom: your own ball — the letter leaves this repository, and nothing here will remind you of it:\n'
+    fi
     printf '%s\n' "$own" | sed 's/^/    - [ ] /'
     printf '   Write it into your crystal'"'"'s Next actions now (/vdm:crystal-bud); a step bound to an event: — when: <the event>.\n'
   fi
@@ -3565,7 +3632,7 @@ cmd_ask() {
   [ "$force" -eq 1 ] || _ic_refuse_if_taken "ask" "$msg" "$slug"
   sender="$(intercom_fm_field "$msg" from)"
   [ -n "$sender" ] || _ic_die "ask: '$slug' names no sender in its envelope — nobody to ask through."
-  [ "$sender" != "$id" ] || _ic_die "ask: '$slug' is a note from yourself — there is no other session to ask through."
+  ! _ic_own_note "$msg" "$id" || _ic_die "ask: '$slug' is a note from yourself — there is no other session to ask through."
   intercom_resolve_target "$sender" >/dev/null 2>&1 \
     || _ic_die "ask: '$slug' names \`$sender\` as its sender, and no agent answers to that name — nothing sent." 2
 
@@ -3670,7 +3737,7 @@ cmd_step() {
   [ "$force" -eq 1 ] || [ "$archived" -eq 1 ] || _ic_refuse_if_taken "step" "$msg" "$slug"
   sender="$(intercom_fm_field "$msg" from)"
   [ -n "$sender" ] || _ic_die "step: '$slug' names no sender in its envelope — nobody to hand the step through."
-  [ "$sender" != "$id" ] || _ic_die "step: '$slug' is a note from yourself — there is no other session to hand the step through."
+  ! _ic_own_note "$msg" "$id" || _ic_die "step: '$slug' is a note from yourself — there is no other session to hand the step through."
   intercom_resolve_target "$sender" >/dev/null 2>&1 \
     || _ic_die "step: '$slug' names \`$sender\` as its sender, and no agent answers to that name — nothing sent." 2
   if [ -n "$work" ]; then

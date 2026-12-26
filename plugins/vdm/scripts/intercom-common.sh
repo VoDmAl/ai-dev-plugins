@@ -1451,7 +1451,10 @@ intercom_stays_session() {
 # intercom session wrote to its own project carries `session: mail`: nobody sat
 # there to ask, so it is the HQ session's to take. One an HQ session wrote carries
 # `session: hq`: it is for the next HQ session, which takes it
-# (intercom-work-list-and-deferral, DL #9). A question is never a note.
+# (intercom-work-list-and-deferral, DL #9). A question is never a note. Nor is a letter
+# one session of the project wrote to another: `for-session` says whom it is for,
+# `from-session` who wrote it, and a note carries neither
+# (intercom-reply-own-project-session, DL #2, #3).
 # ---------------------------------------------------------------------------
 
 # intercom_hq_session — this session is its project's HQ session. Focused and
@@ -1461,9 +1464,24 @@ intercom_hq_session() {
   [ "${!e:-}" = 1 ] && ! intercom_focused && ! intercom_mail_session
 }
 
-# _intercom_note_fields <from> <session> <ask> <identity> — these envelope fields
-# make a note. No process: the arrival line asks it on every message.
-_intercom_note_fields() { [ "$1" = "$4" ] && [ "$2" != mail ] && [ "$2" != hq ] && [ -z "$3" ]; }
+# _intercom_note_fields <from> <session> <ask> <identity> <for-session> <from-session>
+# — these envelope fields make a note. No process: the arrival line asks it on every
+# message.
+_intercom_note_fields() { [ "$1" = "$4" ] && [ "$2" != mail ] && [ "$2" != hq ] && [ -z "$3$5$6" ]; }
+
+# intercom_author_holds <from> <identity> <from-session> <for-session> <topic> [<sid>]
+# — a letter to another session of this project that is not there (the caller has asked
+# that), and an HQ session leaves all the same: it wrote the letter itself, or the
+# letter is on a topic whose session has not opened yet and its author is still there.
+# Author and addressee both gone, it is work like any other: before, nobody would have
+# seen it (intercom-reply-own-project-session, DL #4).
+intercom_author_holds() {
+  [ "$1" = "$2" ] && [ -n "$3" ] && [ -n "$4$5" ] || return 1
+  [ "$3" != "${6:-${CLAUDE_CODE_SESSION_ID:-}}" ] || return 0
+  [ -z "$4" ] || return 1
+  case "$(intercom_session_state "$3")" in live*|away*) return 0 ;; esac
+  return 1
+}
 
 # intercom_mail_takes <identity> — the project's intercom session takes its letters
 # from other agents here: one is live on this machine (mail, or one the owner
@@ -1578,17 +1596,18 @@ intercom_machine_of() {
 
 # intercom_hq_work <identity> — how many letters wait for the HQ session: no note,
 # none released to wait for something else, none another session holds by its mark,
-# its topic or the letter it answers, none the intercom session takes. One pass
+# its topic or the letter it answers, none its author here still sees to, none the
+# intercom session takes. One pass
 # over the inbox; a holder is looked up only for a letter that names one, and the
 # intercom session once, for the first letter of its kind.
 intercom_hq_work() {
-  local id="$1" f files=() from sess ask taken topic forsid wake on standby n=0 state mt= now
+  local id="$1" f files=() from sess ask taken topic forsid fromsid wake on standby n=0 state mt= now
   while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(intercom_inbox_list "$id")
   [ ${#files[@]} -gt 0 ] || { printf '0'; return 0; }
   now="$(_intercom_iso_utc "$(_intercom_now)")"
-  while IFS=$'\037' read -r f from sess ask taken topic forsid wake on standby; do
+  while IFS=$'\037' read -r f from sess ask taken topic forsid fromsid wake on standby; do
     [ -n "$f" ] || continue
-    ! _intercom_note_fields "$from" "$sess" "$ask" "$id" || continue
+    ! _intercom_note_fields "$from" "$sess" "$ask" "$id" "$forsid" "$fromsid" || continue
     ! intercom_leftover "$f" || continue
     # For a time not come yet: nobody's (intercom-work-list-and-deferral, DL #10);
     # for another machine: that one's (DL #11).
@@ -1605,6 +1624,7 @@ intercom_hq_work() {
       state="$(intercom_letter_for "$f")"
       case "${state%%$'\037'*}" in live|away) continue ;; esac
     fi
+    ! intercom_author_holds "$from" "$id" "$fromsid" "$forsid" "$topic" || continue
     if _intercom_mail_letter "$from" "$ask" "$id"; then
       [ -n "$mt" ] || { if intercom_mail_takes "$id"; then mt=1; else mt=0; fi; }
       [ "$mt" = 0 ] || continue
@@ -1614,7 +1634,7 @@ intercom_hq_work() {
     function val(line, n) { v = substr(line, n); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); return v }
     BEGIN {
       for (i = 1; i < ARGC; i++) {
-        f = ARGV[i]; first = 1; from = sess = ask = taken = deferred = topic = forsid = wake = on = standby = ""
+        f = ARGV[i]; first = 1; from = sess = ask = taken = deferred = topic = forsid = fromsid = wake = on = standby = ""
         while ((getline line < f) > 0) {
           if (first) { first = 0; if (line != "---") break; continue }
           if (line == "---") break
@@ -1625,13 +1645,14 @@ intercom_hq_work() {
           if (line ~ /^deferred:/)    deferred = val(line, 10)
           if (line ~ /^topic:/)       topic = val(line, 7)
           if (line ~ /^for-session:/) forsid = val(line, 13)
+          if (line ~ /^from-session:/) fromsid = val(line, 14)
           if (line ~ /^wake-at:/)     wake = val(line, 9)
           if (line ~ /^wake-on:/)     on = val(line, 9)
           if (line ~ /^standby-at:/)  standby = val(line, 12)
         }
         close(f)
         if (deferred != "") continue
-        printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, from, sess, ask, taken, topic, forsid, wake, on, standby
+        printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, from, sess, ask, taken, topic, forsid, fromsid, wake, on, standby
       }
       exit
     }' "${files[@]}")
@@ -2778,6 +2799,18 @@ intercom_taken_note() {
   intercom_private_dir "${f%/*}" || return 0
   rest="$(grep -vxF -- "$2" "$f" 2>/dev/null)"
   { [ -z "$rest" ] || printf '%s\n' "$rest"; [ "$1" != add ] || printf '%s\n' "$2"; } > "$f" 2>/dev/null
+}
+
+# intercom_own_note add|has <slug> — the notes this session wrote to its own project. The
+# envelope of a note names no author, so when a topic is named on it afterwards this is
+# what says whose it is (intercom-reply-own-project-session, DL #2).
+intercom_own_note() {
+  local f
+  _intercom_sid_ok "${CLAUDE_CODE_SESSION_ID:-}" || return 1
+  f="${TMPDIR:-/tmp}/vdm-intercom-notes-$UID/$CLAUDE_CODE_SESSION_ID"
+  intercom_private_dir "${f%/*}" || return 1
+  if [ "$1" = has ]; then grep -qxF -- "$2" "$f" 2>/dev/null; return; fi
+  printf '%s\n' "$2" >> "$f" 2>/dev/null
 }
 
 # intercom_lost <identity>/<slug> — a letter this session took, and whose it is now:

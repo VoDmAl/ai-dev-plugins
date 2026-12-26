@@ -205,7 +205,7 @@ limit.
   (`for-session`, § An answer goes to the session that asked), a letter sent to one
   session by its id (`--for-session`, the same section), a question for the user
   (`ask`) and its answer, and a letter on a focused session's topic. A note to your own
-  project keeps its own rules (§ Intercom sessions → "A note to its own project").
+  project — not a letter to another session of it — keeps its own rules (§ Intercom sessions → "A note to its own project").
 - **A deferral does not rot.** `sent` names a deferred letter as deferred while it is
   under 3 days old and wakes nobody. Past that it offers the wake or the start as before,
   and the session-start line already names letters of yours unpicked for 3+ days.
