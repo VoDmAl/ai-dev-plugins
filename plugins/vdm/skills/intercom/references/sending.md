@@ -11,7 +11,9 @@
 2. Otherwise **unknown** (exit 2) — with suggestions: agents whose identity /
    alias / name *contains* the input (or is contained in it), or whose
    `description` mentions it. "the intercom agent" → folded `the-intercom-agent`
-   → contains the name `intercom` → suggests `ai-dev-plugins`.
+   → contains the name `intercom` → suggests `ai-dev-plugins`. Where an access
+   layer is on this machine, it is asked whose **subject** the words are, and its
+   keepers are listed too. They are candidates: nothing is sent, the exit is 2.
 
 ### The negative scenario, step by step
 
@@ -23,6 +25,9 @@ memory:
    `send 'агенту плагинов' <slug> --to ai-dev-plugins`. The message is delivered
    there, `to_input` keeps the hint, and the hint is recorded as a name of
    `ai-dev-plugins` — next time it resolves directly.
+   **The words are a subject, and the access layer names its keeper** ("write to
+   whoever has the catering") → `send <keeper> <slug>`, the identity alone: with
+   `--to` the subject would become that agent's name.
 2. **Several suggestions, or none** → `directory`, then **ask the user** which
    agent they mean. Never guess a recipient. Then resend with `--to` as above.
 3. **The hint is circumstantial** ("the one from yesterday") → it is not a

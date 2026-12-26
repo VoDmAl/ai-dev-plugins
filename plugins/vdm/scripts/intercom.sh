@@ -416,6 +416,51 @@ cmd_directory() {
   printf '\nAddress any agent by identity, alias or name: intercom send <name> <slug>. ⚠ unnamed = that repo has not yet registered how the user calls it.\n'
 }
 
+# _ic_topic_keepers <words> — whose subject <words> is, by the access layer (`echelon hq
+# --topic`): `<identity>TAB<its HQ, for a hand; else ->TAB<what matched>` a line. Silent on
+# anything but an answer — no access layer, one without the flag, an error, nothing found,
+# a call past its time: then the caller's text is what it was. The words go as one
+# argument after `=`, so a leading dash is no option. A keeper the directory does not know
+# is no address, and the path of the HQ's file is not repeated
+# (letters-whose-topic-step, DL #1).
+_ic_topic_keepers() {
+  local holder path out line who hq what id
+  local re='^([^ ]+)( \(рука ([^ )]+)\))? — (.+)$'
+  holder="$(intercom_role_resolve access-layer 2>/dev/null)" || return 0
+  path="$(intercom_checkouts "$holder" | sed -n 1p)"
+  [ -n "$path" ] && [ -x "$path/bin/echelon" ] && command -v perl >/dev/null 2>&1 || return 0
+  # The call has a process group of its own, so what it started goes with it: a child left
+  # holding the pipe would keep this waiting past the limit.
+  out="$(perl -e '
+    my $limit = shift; my $pid = fork; exit 1 unless defined $pid;
+    if (!$pid) { setpgrp(0, 0); exec { $ARGV[0] } @ARGV; exit 127 }
+    setpgrp($pid, $pid);
+    my $stop = sub { kill "KILL", -$pid; waitpid $pid, 0; exit 124 };
+    $SIG{$_} = $stop for qw(ALRM INT TERM HUP);
+    alarm $limit; waitpid $pid, 0; exit($? ? 1 : 0);
+  ' "$_IC_TOPIC_LIMIT" "$path/bin/echelon" hq "--topic=$1" 2>/dev/null </dev/null)" || return 0
+  while IFS= read -r line; do
+    [[ "$line" =~ $re ]] || continue
+    who="${BASH_REMATCH[1]}"; hq="${BASH_REMATCH[3]}"; what="${BASH_REMATCH[4]}"
+    case "$what" in *': /'*) what="${what%%: /*}" ;; *) continue ;; esac
+    id="$(intercom_resolve_target "$who" 2>/dev/null)" || continue
+    printf '%s\t%s\t%s\n' "$id" "${hq:--}" "$what"   # `read` folds two tabs into one
+  done <<<"$out"
+}
+# Seconds one such call may take: it answers in 0.3, a loaded machine is ten times slower.
+_IC_TOPIC_LIMIT=5
+
+# _ic_print_keepers <words> <rows> — the keepers as the refusals of `resolve` and `send` list them.
+_ic_print_keepers() {
+  local id hq what self
+  self="$(intercom_identity)"
+  printf '   The access layer knows "%s" as a subject, and keeps it with:\n' "$1"
+  while IFS=$'\t' read -r id hq what; do
+    if [ "$id" = "$self" ]; then hq=" (this project)"; elif [ "$hq" = - ]; then hq=""; else hq=" ($hq is its HQ)"; fi
+    printf '  • %s%s — %s\n' "$id" "$hq" "$what"
+  done <<<"$2"
+}
+
 cmd_resolve() {
   local input="${1:-}"
   [ -n "$input" ] || _ic_die "resolve: missing <name>. Usage: intercom resolve <name>"
@@ -440,6 +485,9 @@ cmd_resolve() {
       else
         printf '   Nothing similar in the directory — see: intercom directory\n' >&2
       fi
+      local keepers
+      keepers="$(_ic_topic_keepers "$input")"
+      [ -z "$keepers" ] || _ic_print_keepers "$input" "$keepers" >&2
       exit 2
       ;;
   esac
@@ -1150,7 +1198,20 @@ cmd_send() {
     fi
     if [ "$rc" -ne 0 ] && [ "$first_contact" -eq 0 ]; then
       printf 'intercom: ✗ no agent is registered as "%s" — not sending.\n' "$to" >&2
-      local sugg
+      local sugg keepers others
+      # A subject is not a name: its keeper is written to by identity alone, and only the
+      # form below, for what the user calls an agent, records the word.
+      keepers="$(_ic_topic_keepers "$to")"
+      if [ -n "$keepers" ]; then
+        _ic_print_keepers "$to" "$keepers" >&2
+        others="$(printf '%s\n' "$keepers" | cut -f1 | grep -vxF -- "$(intercom_identity)" | sort -u)"
+        case "$others" in
+          '')     printf '   If the letter is about that subject, it is this project'"'"'s own: no letter to itself.\n' >&2 ;;
+          *$'\n'*) printf '   If the letter is about that subject, send it to the one whose part it is — not clear which, ask the user:\n     intercom send <one of them> %s\n' "$slug" >&2 ;;
+          *)      printf '   If the letter is about that subject, send it there, by the identity alone — a subject is not a name to record:\n     intercom send %s %s\n' "$others" "$slug" >&2 ;;
+        esac
+        printf '   If "%s" is what the user calls an agent:\n' "$to" >&2
+      fi
       sugg="$(intercom_suggest "$to")"
       if [ -n "$sugg" ]; then
         printf '   Did you mean one of these?\n%s\n' "$sugg" >&2

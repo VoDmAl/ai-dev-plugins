@@ -31,6 +31,7 @@ import comms_config as cfgmod  # noqa: E402
 import comms_frontmatter as fmmod  # noqa: E402
 
 CHECKS = (
+    "Whose subject it is — asked of the access layer (`hq --topic \"<subject>\"`, § 5) unless this project's notes name it as its own: another HQ keeps it → no letter from here, the facts go to that HQ by intercom.",
     "Goal: what changes once it is answered — in `goal:`, one sentence, from the owner's words. A likely answer of \"yes\" or \"we'll see\" → do not write it. What you can assume is not asked: a plan from the assumption, and one line for whoever wants another variant.",
     "Answering a question: the asker does not already see the answer where they look themselves — their ticket, a bot's comment, the merge request; if they do, no draft — one line to the owner on why not.",
     "One subject: one request or one statement; every sentence carries it. One addressee, one letter: an unsent draft to the same person (a family is one) going at the same moment on the same condition joins this one — a different date or condition is a question to the owner.",

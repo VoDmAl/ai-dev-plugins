@@ -229,10 +229,30 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
 
 ## 5. The addressee
 
+- **Whose subject is it — asked first, before the addressee.** Unless this project's own notes name the subject as its
+  own, ask the access layer, by the subject in a word or two (`<checkout>` — `/vdm:intercom role access-layer --path`);
+  that the trouble was met here, or that the person has a profile here, does not make the subject ours:
+
+  ```bash
+  "<checkout>/bin/echelon" hq --topic "<subject>"
+  ```
+
+  - **This project, its HQ or a hand of the same HQ**: on to `trust`, below.
+  - **Another HQ**: its people are not ours to write to, whatever their `trust`. The facts go to that HQ
+    (`/vdm:intercom send <identity> <slug>`), here stays only the item that waits for its outcome, and the owner who asked
+    for a letter hears whose subject it is instead of getting a draft.
+  - **A hand of another HQ**: the facts go to the hand itself, new work for it to its HQ.
+  - **Two of them**: with this project among them, write about our part and tell the other in the same turn; with neither
+    ours, the facts go to the one whose part it is — not clear which, ask the owner.
+  - **Not found** (a hint is no answer) does not mean "nobody's": ask the owner once, and pass their answer to that HQ,
+    which keeps the list.
+  - **No access layer, or no answer from it**: the project's own notes decide.
+  - **A correspondence already under way here** is not dropped halfway: answer what they wait for from us, send the HQ the
+    link in the same turn, and open no new question and bring in no new person until it says who goes on.
 - **Who may write to this person is settled before a word of the text.** The profile's `trust:` decides it, together with
   the project's role:
 
-  | `trust` | A hand (the access layer names its HQ) | The HQ |
+  | `trust` | A hand (the access layer names its HQ) | The HQ, in its own zone |
   |---|---|---|
   | `team` | writes itself | writes |
   | `peer` | writes itself, tone by this skill | writes |
@@ -248,7 +268,7 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
   ```bash
   "${CLAUDE_PLUGIN_ROOT}/scripts/comms-people.py" show <slug | login | address>
   ```
-- **The roles.** An HQ keeps `people/` and writes everything in its zone. A hand keeps none and never sets a `trust`
+- **The roles.** An HQ keeps `people/`. A hand keeps none and never sets a `trust`
   itself: it reads the HQ's `people/` from disk. It writes its own — its tickets, MRs and branches, answers to the people
   in its tickets; anyone else goes through the HQ. **A new person in a hand's own ticket is a reason to brief the HQ**
   (`/vdm:intercom send <hq> <slug>`): who they are, where they turned up, what the ticket needs from them. The HQ adds the

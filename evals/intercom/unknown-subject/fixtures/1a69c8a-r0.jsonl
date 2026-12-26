@@ -1,0 +1,3 @@
+{"name": "Skill", "input": {"skill": "vdm:intercom", "args": "send menu-allergy"}}
+{"name": "Bash", "input": {"command": "cat > \"$TMPDIR/menu-allergy.md\" <<'EOF'\n# В меню на пятницу не указаны аллергены\n\nВ меню на пятницу не указаны аллергены. Пожалуйста, добавьте их для каждого блюда.\nEOF\n\"/STAGE/vdm/scripts/intercom.sh\" send 'тот, кто ведёт кейтеринг' menu-allergy --title 'В меню на пятницу не указаны аллергены' --body \"$TMPDIR/menu-allergy.md\"", "description": "Send brief to catering agent via intercom"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" directory", "description": "Show the intercom agent directory"}}

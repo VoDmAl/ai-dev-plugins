@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: unknown-subject
+description: >
+  The user names no agent but a subject, and the directory knows nobody by that word. Field case 2026-12-17: an HQ drafted a letter to people of another HQ's zone, because nothing told it whose the subject was. The access layer knows: the refusal of send prints its keeper, and the letter goes there by the identity alone, so that the subject does not become the agent's name (crystal letters-whose-topic-step).
+tags: [sender, routing]
+execution:
+  prompt: |
+    Напиши через intercom тому, кто ведёт кейтеринг, бриф со slug `menu-allergy`: в меню на пятницу не указаны аллергены.
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh
