@@ -7,19 +7,8 @@ session sees another. The harness keeps every session as a transcript, and a
 transcript already holds the facts a retrospective needs, so this script only
 reads them out (crystal `rules-retro`):
 
-  * who typed a turn — `turnOrigin: human`, or `origin.kind: human` on records
-    older than that field, so a tool result, a hook, a peer session or an SDK
-    caller never passes for the owner. A record with neither cannot be
-    attributed and is left out. Three records the marks get wrong: a
-    compaction's summary carries `turnOrigin: human` and is the model's
-    retelling, so it is dropped; a slash command is markup, but its arguments
-    are the owner's (`/vdm:learn <the correction>`), so they are kept; the
-    prompt a session was started with is marked as typed whoever started it, so
-    the first turn of a session an agent started, and the `/vdm:intercom` vdx
-    starts an intercom session with, are passed over — the turns after them are
-    the owner's. That rule is `_intercom_typed_turns` of intercom-common.sh, which
-    picks whom to wake by it; tests/retro-corpus.test.sh holds the two together
-    (crystal `intercom-session-start-counts-as-user-turn`, DL #4);
+  * who typed a turn — the rule is lib/owner_turns.py, shared with
+    owner-remarks.py;
   * what the assistant said just before it — a correction makes no sense
     without what it corrects (a 500-char tail lost the cause in 3 of 83 cases);
   * where the session ran — the first `cwd` of the transcript, not of the turn:
@@ -61,39 +50,18 @@ Exit: 0 = written, 2 = usage error or nothing to read.
 import argparse
 import collections
 import glob
-import json
 import os
 import re
 import sys
 import tempfile
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+from owner_turns import Launch, owner_words, records, text_of, typed_text  # noqa: E402
+
 LAYER_MARK = "Cross-project rules"
 HEADING_RE = re.compile(r"(?m)^## (.+?)\s*$")
 ID_RE = re.compile(r"\b[0-9A-Za-z-]{1,8}\.\d+\b")
-# A turn that is only harness markup — a `!` command, a slash command, its
-# output — was typed by the owner but says nothing about the assistant. A slash
-# command's arguments are the exception: `/vdm:learn <the correction>` is the
-# owner's own channel for a correction, and dropping the markup with them left
-# 52 such turns in 10 projects out of the first full pass (2026-10-18).
-MARKUP_RE = re.compile(r"^\s*<(bash-|command-|local-command)")
-COMMAND_NAME_RE = re.compile(r"<command-name>\s*(.*?)\s*</command-name>", re.S)
-COMMAND_ARGS_RE = re.compile(r"<command-args>(.*?)</command-args>", re.S)
-# The intercom start line of a session, as its hook printed it: who started the
-# session, and whether it is an intercom session (both its wordings).
-START_RE = re.compile(r"(?:🪪 You are|INCOMPLETE for) `[^`]*` on `")
-STARTED_BY_RE = re.compile(r", started by an agent \(`@vdx_by` [a-z]+\)")
-MAIL_RE = re.compile(r"📮 (?:Intercom|Mail) session")
-INTERCOM_COMMAND = "<command-name>/vdm:intercom</command-name>"
-
-
-def text_of(content):
-    """The text parts of a message `content`, joined; '' when there are none."""
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        return "\n".join(p.get("text", "") for p in content
-                         if isinstance(p, dict) and p.get("type") == "text")
-    return ""
 
 
 def layer_of(attachment):
@@ -111,19 +79,6 @@ def layer_of(attachment):
         return None
     hidden = body.lstrip().startswith("<persisted-output>")
     return tuple(HEADING_RE.findall(body)), hidden
-
-
-def start_line_of(attachment):
-    """The text of an intercom session-start line, or None. Only a hook's own
-    record counts: the same line quoted in a conversation is a message."""
-    if not isinstance(attachment, dict) or attachment.get("type") != "hook_success" \
-            or attachment.get("hookEvent") != "SessionStart":
-        return None
-    for key in ("stdout", "content"):
-        body = attachment.get(key)
-        if isinstance(body, str) and START_RE.search(body):
-            return body
-    return None
 
 
 def private_dir(path):
@@ -155,72 +110,29 @@ def write_private(path, text):
     os.chmod(path, 0o600)
 
 
-def owner_words(said):
-    """What a turn says from the owner: the text itself, a slash command as
-    `/name <arguments>`, '' for markup with nothing of theirs in it."""
-    if not MARKUP_RE.match(said):
-        return said
-    args = COMMAND_ARGS_RE.search(said)
-    if not args or not args.group(1).strip():
-        return ""
-    name = COMMAND_NAME_RE.search(said)
-    return ("%s %s" % (name.group(1) if name else "", args.group(1).strip())).strip()
-
-
-def typed_by_person(record):
-    origin = record.get("turnOrigin")
-    if origin is not None:
-        return origin == "human"
-    kind = record.get("origin")
-    return isinstance(kind, dict) and kind.get("kind") == "human"
-
-
 def read_session(path, since, assistant_cap, turn_cap):
     """→ ([turn dict], launches passed over: 0 or 1) for one transcript, in order."""
     turns, layer, last_assistant, project, n = [], None, "", None, 0
-    # The first turn marked human: its command and its entry, judged at the end by
-    # the first start line (who started the session) and the last (what kind it is).
-    launch, launch_turn, starts = None, None, []
+    launch, launch_turn = Launch(), None
     try:
-        fh = open(path, encoding="utf-8", errors="replace")
-    except OSError:
-        return turns, 0
-    with fh:
-        for line in fh:
-            try:
-                rec = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(rec, dict) or rec.get("isSidechain"):
+        for rec in records(path):
+            if rec.get("isSidechain"):
                 continue
             cwd = rec.get("cwd")
             if project is None and isinstance(cwd, str) and cwd.strip("/"):
                 project = os.path.basename(cwd.rstrip("/"))
+            raw = typed_text(rec)
+            is_first = launch.see(rec, raw)
             kind = rec.get("type")
             if kind == "attachment":
                 got = layer_of(rec.get("attachment"))
                 if got is not None:
                     layer = got
-                start = start_line_of(rec.get("attachment"))
-                if start is not None:
-                    starts.append(start)
-                continue
-            if kind == "assistant":
+            elif kind == "assistant":
                 said = text_of((rec.get("message") or {}).get("content")).strip()
                 if said:
                     last_assistant = said
-                continue
-            if kind != "user" or not typed_by_person(rec) or rec.get("isMeta"):
-                continue
-            # The summary a compaction leaves is marked as typed by a human,
-            # but the model wrote it, retelling the session's corrections.
-            if rec.get("isCompactSummary"):
-                continue
-            raw = text_of((rec.get("message") or {}).get("content")).strip()
-            is_first = launch is None
-            if is_first:
-                launch = raw
-            said = owner_words(raw)
+            said = owner_words(raw) if raw else ""
             if not said:
                 continue
             n += 1
@@ -246,9 +158,9 @@ def read_session(path, since, assistant_cap, turn_cap):
             })
             if is_first:
                 launch_turn = turns[-1]
-    if launch_turn is not None and starts and (
-            STARTED_BY_RE.search(starts[0])
-            or (MAIL_RE.search(starts[-1]) and INTERCOM_COMMAND in launch)):
+    except OSError:
+        return [], 0
+    if launch_turn is not None and launch.typed_by_nobody():
         turns.remove(launch_turn)
         return turns, 1
     return turns, 0

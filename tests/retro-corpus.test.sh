@@ -295,6 +295,28 @@ for f in "$L"/p/*.jsonl; do
   expect_exit "RED: whom to wake counts the owner's turns of $s as the corpus does" "$c" "$w"
 done
 
+echo "== words typed in the middle of a turn =="
+# The harness keeps them as an attachment and writes no other record: 276 of the owner's
+# turns on one machine, none in the corpus (owner-side-remarks-trace, DL #2).
+Q="$TMP/queued"; mkdir -p "$Q/p"
+python3 - "$Q/p/midturn1.jsonl" <<'PY'
+import json, sys
+def q(text, kind, **kw):
+    return {"type": "attachment", "timestamp": "2026-12-20T10:01:00Z", "attachment": dict(
+        {"type": "queued_command", "commandMode": "prompt", "origin": {"kind": kind}, "prompt": text}, **kw)}
+recs = [{"type": "user", "timestamp": "2026-12-20T10:00:00Z", "turnOrigin": "human", "message": {"content": "start"}},
+        {"type": "assistant", "message": {"content": [{"type": "text", "text": "Working on it."}]}},
+        q("by the way, not that one", "human"), q("PEER QUEUED", "peer"),
+        q("TASK QUEUED", "human", commandMode="task-notification"), q("META QUEUED", "human", isMeta=True)]
+with open(sys.argv[1], "w", encoding="utf-8") as fh:
+    for r in recs:
+        fh.write(json.dumps(dict(r, sessionId="midturn1", cwd="/home/u/delta")) + "\n")
+PY
+run --projects-dir "$Q" --out "$TMP/q1"
+CQ=$(all "$TMP/q1")
+expect_says "RED: they are the owner's, with the answer before them" "$CQ" $'ASSISTANT: Working on it.\nOWNER: by the way, not that one'
+expect_not_says "RED: another session's, a task's and the harness's are not" "$CQ" "QUEUED"
+
 printf 'nothing here\n' > "$TMP/noids"
 run --out "$TMP/o8" --only "$TMP/noids"
 expect_exit "an --only file with no ids ⇒ exit 2" 2 "$rc"

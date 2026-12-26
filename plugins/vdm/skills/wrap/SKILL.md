@@ -68,13 +68,24 @@ Read it for five things:
 
 ### 2. Sweep the chat — eight classes
 
-Go through the session from its start, or from the last compaction summary. For
-each item, ask one question: is it in a file the next session will read — **with
-its date and its addressee**? Check with grep for a distinctive marker (a number,
-a name, a quoted phrase), not from the memory of having written it. The subject
-being in a file is not the item being there: a crystal can hold «the user — three
-words on the text» while the user's own «I'll read it carefully» and the letter
-it feeds are nowhere.
+**The user's words first, from the transcript**, which keeps them whole after a
+compaction:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/owner-remarks.py"
+```
+
+It prints their sentences that no file written since the session began holds. Most are
+questions and requests carried out; a remark made in passing is lost among them. Give
+each line its home or «nothing to record». A trace is not a right record: the words may
+stand in a closed item, or where nobody will look. `NOT CHECKED`: go through their
+turns yourself.
+
+**Then everything else**, yours included, from the start of the session or its last
+compaction summary. Of each item ask: is it in a file the next session will read —
+**with its date and its addressee**? Grep for a distinctive marker (a number, a name),
+don't trust the memory of having written it. The subject being in a file is not the
+item being there.
 
 | Class | Example | Home |
 |---|---|---|

@@ -32,6 +32,18 @@ Bud whenever the conversation surfaces any of:
 If unsure whether to capture — capture. False positives are cheap; the user
 can mark them `cancelled` during review.
 
+**Before you say that everything is recorded**, run
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/owner-remarks.py"
+```
+
+It prints what the user said in this session that no file holds: a remark riding on an
+answer to something else («that one we skip», «by the way…») is the one that gets
+acted on and never written. Give each line its file or «nothing to record»;
+`NOT CHECKED` means the claim has nothing under it. A trace is not a right record:
+open the item and see that it says the whole of it and is still open.
+
 ## Sidetrack card format (DL #5)
 
 Each sidetrack is a numbered heading in `## Sidetracks`:
@@ -134,6 +146,11 @@ section where the marker lives. Together they form a footnote/endnote pair.
 проверка не была сделана шесть недель, потому что заметить это было нечем.
 
 ## Routing (DL #16)
+
+**A remark goes where the next step will look for it**, not into the artefact being
+written now. How to write to a group of people belongs in their profile or the rules of
+such letters, not in the letter at hand; a fact about a person, in that person's file. A
+crystal is the home of what is still to be done or decided.
 
 When the repo has one active crystal — append there, done.
 

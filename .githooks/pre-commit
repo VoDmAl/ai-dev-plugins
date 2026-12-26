@@ -348,6 +348,15 @@ if grep -qE '^plugins/(vdm/(scripts/(intercom[^/]*|shared-rules|owner-facts)|lib
   run_suite store-down
 fi
 
+# Whose words a transcript holds is one module for two commands, and the skills that call
+# the second are checked by its suite; neither name owns the other's files.
+if grep -qE '^plugins/vdm/(lib/owner_turns\.py|skills/(wrap|crystal-bud)/SKILL\.md)$' <<<"$staged"; then
+  run_suite owner-remarks
+fi
+if grep -qE '^plugins/vdm/(lib/owner_turns\.py|scripts/intercom-common\.sh)$' <<<"$staged"; then
+  run_suite retro-corpus
+fi
+
 # The examples of free text, in every file that gives one, and the printed lines run
 # by a shell: a double quote around the text loses `$145` before the script starts.
 if grep -qE '^(plugins/vdm/(scripts/(intercom[^/]*\.sh|rules-write\.py)|skills/(intercom|wrap|learn)/.*\.md)|README\.md)$' <<<"$staged"; then
