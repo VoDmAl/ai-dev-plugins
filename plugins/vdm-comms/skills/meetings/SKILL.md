@@ -99,7 +99,8 @@ for "most" and "only": from a source that counts everyone.
 **The pitch is the file that can be shown; the agenda and the prep never are.**
 The owner shares the whole editor window with the pitch open (2026-10-29): its
 properties are on the screen and every link in it opens there. So the pitch
-holds nothing internal anywhere in the file — no tactics or notes, no "not in
+holds nothing internal anywhere in the file — no tactics or notes but the one
+block below, no "not in
 the track", no track names and no `tracks:` value, no link to the agenda, the
 prep, a letter, a track or a profile. The tracks live in the agenda's
 properties. A diagram or an image the counterpart has seen is embedded in the
@@ -109,6 +110,31 @@ embedded image, an outside URL and an anchor within the pitch are fine, and the
 project's `required-keys` are never asked of a pitch. Words that mark the
 internal in a project's own language — ⚠️, "not in the track" — go into its
 `internal-markers`.
+
+**One exception: a folded block about the last update.** When a pitch changes
+after the owner has read it, the first thing under its heading is a note to them
+— what changed in the text, and what to watch (the owner, 2026-11-19: "a
+collapsible block with a neutral name, but visually very noticeable, at the top
+of the document"):
+
+```markdown
+# <Meeting> <date>
+
+> [!warning]- Обновление 19.11
+> **Изменено в тексте:** …
+> **Обратить внимание:** …
+```
+
+`> [!warning]- Update 19.11` in English. One block, folded (`-`); the title is
+the word and the date and nothing else, since folded it shows its title; no
+changes — no block. The next update replaces it, it does not add a second. The
+linter holds the form for a meeting not yet held.
+
+The exception is for a note, not for what may be on the screen: the block can be
+unfolded while the screen is shared. A link into the project — a `[[KEY]]` of a
+ticket too — and a word from `internal-markers` are errors inside it as anywhere
+in the pitch. Where a point comes from is written in the agenda; a ticket is a
+link to its public or work address, `[KEY](https://…)`.
 
 **The pitch is outgoing text, spoken.** It goes by `/vdm-comms:letters` line by
 line: the cutting pass, no denial of motives, no reference to an unanswered
@@ -165,6 +191,7 @@ language.
 | a track's first segment is a configured root (when configured) | error |
 | `topics[].track` is one of this meeting's `tracks:` | error |
 | a pitch of a meeting not yet held carries a `tracks:` value, or links into the project — an embedded image, an outside URL and an anchor are fine | error |
+| the update block of a pitch of a meeting not yet held is not one folded `[!warning]- Update DD.MM` / `Обновление ДД.ММ`, first under the heading, with text in it | error |
 | a pitch's `topics:` names a topic no other role file of the meeting declares | error |
 | an agenda topic says `pitch: true` and no `pitch*.md` beside it lists it | error |
 | a series file's `slug:`, when present, disagrees with its file name | error |

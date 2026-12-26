@@ -1249,12 +1249,53 @@ expect_says "…a wikilink into a track" "$OUT" "links to «../../gaps/alpha/not
 expect_says "…a link to a profile" "$OUT" "links to «../../people/anna.md»"
 expect_says "…and a note embedded whole is a link too" "$OUT" "line 11 links to «agenda»"
 
+# The one note to the owner in it (crystal `meetings-pitch-block-and-their-agenda`):
+# folded, first under the heading, its title neutral — the title is what shows.
+UB="the update block"
+upd() { scr_pitch "$SCR" "$FUTURE" "" "$1"; run_lint "$SCR/pitch.md"; rc=$?; }
+for t in 'Обновление 19.11' 'Update 19.11'; do
+  upd "> [!warning]- $t"$'\n> **Changed:** topic 1, [KEY-1](https://example.com/KEY-1).\n> - watch the date\n\n## 1. One'
+  expect_silent "GREEN: a folded «${t}» first under the heading" "$OUT"
+done
+upd $'Text.\n\n> [!note] The plan\n> three steps\n\nAn update 19.11 in words.'
+expect_silent "GREEN: another callout and the word in the text are not the block" "$OUT"
+upd $'```\n> [!warning] Update 19.11, long\n```'
+expect_silent "GREEN: nor is one inside a code block" "$OUT"
+updred() { upd "$2"; expect_says "RED: $1" "$OUT" "$3"; expect_says "…named as the block's line" "$OUT" "line 9, $UB"; expect_exit "…an error" 1 "$rc"; }
+updred "unfolded" $'> [!warning] Update 19.11\n> x' "not a folded"
+updred "open by default" $'> [!warning]+ Update 19.11\n> x' "not a folded"
+updred "not a warning — not noticeable" $'> [!note]- Update 19.11\n> x' "not a folded"
+updred "a title that tells" $'> [!warning]- Update 19.11 — they did not answer\n> x' "says more than the word and the date"
+updred "a title with no date" $'> [!warning]- Обновление\n> x' "says more than the word and the date"
+updred "empty" $'> [!warning]- Update 19.11\n\n## 1. One' "holds nothing"
+upd $'Text.\n\n> [!warning]- Update 19.11\n> x'
+expect_says "RED: below the text" "$OUT" "line 11, $UB: it is not the first thing under the heading"
+upd $'> [!warning]- Update 19.11\n> x\n\n> [!warning]- Update 18.11\n> y'
+expect_says "RED: a second one" "$OUT" "line 12, $UB: it is the second one — one block holds the last update; the form is"
+expect_not_says "GREEN: …the first is fine" "$OUT" "line 9"
+upd $'> [!warning]- Update 19.11\n> see [agenda](agenda.md) and [[KEY-1]]'
+expect_says "RED: a link into the project inside the block" "$OUT" "line 10 links to «agenda.md»"
+expect_says "RED: …a ticket's wikilink too" "$OUT" "line 10 links to «KEY-1»"
+cp "$FX/.claude/vdm-plugins.json" "$TMP/scr.json"
+printf '{"comms": {"meeting-rules": {"internal-markers": ["not to say"]}}}' > "$FX/.claude/vdm-plugins.json"
+upd $'> [!warning]- Update 19.11\n> not to say: the budget'
+expect_says "RED: an internal marker inside the block" "$OUT" "line 10 carries «not to say»"
+mv "$TMP/scr.json" "$FX/.claude/vdm-plugins.json"
+printf -- '---\ntype: meeting\ndate: %s\n---\n\n> [!warning]- Update 19.11\n> x\n' "$FUTURE" > "$SCR/pitch.md"
+run_lint "$SCR/pitch.md"; expect_not_says "GREEN: a pitch with no heading — first is first" "x $OUT" "$UB"
+printf -- '---\ntype: meeting\ndate: %s\n---\n\n> [!warning] Update 19.11\n> x\n' "$FUTURE" > "$SCR/agenda.md"
+run_lint "$SCR/agenda.md"; expect_not_says "GREEN: the agenda's own block is open and free of the form" "x $OUT" "$UB"
+rm -f "$SCR/agenda.md"
+OUT=$(python3 "$LINT" --print-contract --project-root "$FX" 2>&1)
+expect_says "--print-contract names the block" "$OUT" "[!warning]- Update DD.MM"
+
 # History: a pitch already shown, and a pitch imported as it was.
 PSCR="$FX/meetings/$PAST-screen"; mkdir -p "$PSCR"
-scr_pitch "$PSCR" "$PAST" $'tracks: [gaps/alpha]\n' '[agenda](agenda.md)'
+scr_pitch "$PSCR" "$PAST" $'tracks: [gaps/alpha]\n' $'[agenda](agenda.md)\n\n> [!warning] Update 19.11'
 run_lint "$PSCR/pitch.md"; rc=$?
 expect_not_says "GREEN: a pitch of a meeting already held is not fitted to the rule" "$OUT" "shown on the screen"
-scr_pitch "$SCR" "$FUTURE" $'tracks: [gaps/alpha]\nmigrated_from: elsewhere\n' '[agenda](agenda.md)'
+expect_not_says "GREEN: …nor its update block to the form" "$OUT" "$UB"
+scr_pitch "$SCR" "$FUTURE" $'tracks: [gaps/alpha]\nmigrated_from: elsewhere\n' $'[agenda](agenda.md)\n\n> [!warning] Update 19.11'
 run_lint "$SCR/pitch.md"; rc=$?
 expect_exit "GREEN: an imported pitch is history ⇒ exit 0" 0 "$rc"
 rm -rf "$SCR" "$PSCR"

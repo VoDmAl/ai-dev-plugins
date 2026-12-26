@@ -43,7 +43,8 @@ Everything else is hardcoded here, because it did NOT differ:
     editor window, properties included: it carries no `tracks:` value and no
     link into the project (an embedded image or diagram, an outside URL and
     an anchor within the pitch are fine). A pitch of a past meeting was
-    shown already, and is not fitted to this
+    shown already, and is not fitted to this. One note to the owner may stand
+    in it: a folded `[!warning]- Update DD.MM` first under the heading
   * a directory without <meetings-dir> exits silently
 
 Above the floor sit a project's OWN conventions, which the plugin enforces
@@ -771,6 +772,7 @@ def _lint_meeting(rep, data, body, path, rel, kind, dir_name, leaf, cfg, project
     _lint_agenda_stage(rep, data, leaf)
     if upcoming:
         _lint_pitch_screen(rep, data, body, path, leaf)
+        _lint_pitch_update(rep, data, body, path, leaf)
     _lint_presence(rep, data, mdir, leaf, upcoming and not cancelled)
     _lint_meeting_rules(rep, data, body, leaf, cfg, project_root, path)
     _lint_hidden_promises(rep, data, path, cfg, project_root)
@@ -1213,6 +1215,57 @@ def _lint_pitch_screen(rep, data, body, path, leaf):
                       "agenda.md" % (i, target))
 
 
+CALLOUT_RE = re.compile(r"^\s{0,3}>\s*\[!([\w-]+)\]([+-]?)\s*(.*?)\s*$")
+UPDATE_TITLE_RE = re.compile(r"^(?:обновлени[ея]|update)(?!\w)", re.I)
+UPDATE_EXACT_RE = re.compile(r"^(?:Обновление|Update) \d{2}\.\d{2}$")
+UPDATE_FORM = "`> [!warning]- Update DD.MM` (`Обновление ДД.ММ`)"
+
+
+def _lint_pitch_update(rep, data, body, path, leaf):
+    """The one block of a pitch that is a note to the owner: what changed in the
+    text since they read it, and what to watch. The owner, 2026-11-19: "a
+    collapsible block with a neutral name, but visually very noticeable, at the
+    top of the document". On a shared screen its title is all that shows, so the
+    title holds nothing but the word and the date, the block is folded, and it
+    stands where the owner's eye starts. Its text is under the same rules as the
+    rest of the file: the owner may unfold it with the screen shared."""
+    if not leaf.startswith("pitch") or data.get("migrated_from"):
+        return
+    lines = (body or "").split("\n")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            before = fh.read().count("\n") - (body or "").count("\n")
+    except (OSError, UnicodeDecodeError):
+        before = 0
+    fence, blocks, first, titled = False, [], None, False
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith(("```", "~~~")):
+            fence = not fence
+        if not fence and not titled and line.startswith("# "):
+            first, titled = None, True
+            continue
+        if first is None and line.strip():
+            first = i
+        m = None if fence else CALLOUT_RE.match(line)
+        if m and UPDATE_TITLE_RE.match(m.group(3)):
+            blocks.append((i, m))
+    for n, (i, m) in enumerate(blocks):
+        said = []
+        if n:
+            said.append("it is the second one — one block holds the last update")
+        if m.group(1).lower() != "warning" or m.group(2) != "-":
+            said.append("it is not a folded `[!warning]-`")
+        if not UPDATE_EXACT_RE.match(m.group(3)):
+            said.append("its title says more than the word and the date, and a folded block shows its title")
+        if not n and i != first:
+            said.append("it is not the first thing under the heading")
+        if i + 1 >= len(lines) or not lines[i + 1].lstrip().startswith(">"):
+            said.append("it holds nothing — no changes, no block")
+        if said:
+            rep.error("line %d, the update block: %s; the form is %s"
+                      % (before + i + 1, "; ".join(said), UPDATE_FORM))
+
+
 def _lint_pitch_link(rep, data, path, leaf):
     """A pitch and the agenda are matched by topic NAME, never by order
     (crystal `vdm-comms-meeting-audience`). The agenda is the owner's — order,
@@ -1488,6 +1541,8 @@ def print_contract():
     print("warning\ttopic without track and without tail")
     print("error\t`prepared:` in agenda.md, when present, is not skeleton | draft | approved")
     print("error\ta pitch of a meeting not yet held with a `tracks:` value, or a link into the project (an embedded image, an outside URL and an anchor are fine)")
+    print("error\tthe update block of a pitch of a meeting not yet held — a callout titled Update / Обновление — that is not "
+          "%s, first under the heading, one, with something in it" % UPDATE_FORM)
     print("error\ta pitch's `topics:` name that no other role file of the meeting declares")
     print("error\tan agenda topic with `pitch: true` that no pitch*.md lists in `topics:`")
     print("never\tbody of a series file")
