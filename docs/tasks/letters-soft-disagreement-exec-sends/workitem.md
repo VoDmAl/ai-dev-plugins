@@ -2,7 +2,7 @@
 title: "vdm-comms:letters — несогласие от имени владельца мягкой формой; письмо адресату exec отправляет владелец"
 slug: letters-soft-disagreement-exec-sends
 description: "Смягчить глаголы позиции в тексте владельца и отдать отправку письма exec ему самому"
-status: in-progress
+status: done
 session-type: docs-only
 created: 2026-12-01
 last-updated: 2026-12-26
@@ -91,8 +91,8 @@ ai-dev-plugins); строки скилла — `plugins/vdm-comms/skills/letters
 - [x] § 6: смягчённые глаголы позиции от имени владельца — правка 1 из «Назначения»
 - [x] § 5: строка `exec` — отправляет владелец сам; HQ кладёт черновик и сверяет с «Отправленными»
 - [x] Версия vdm-comms, marketplace, `PROJECT_CHANGELOG.md`
-- [ ] Итог первому HQ: `intercom send <from: из конверта письма> <slug> --reply-to ai-dev-plugins/letters-softer-disagreement` — раздел и версия
-- [ ] Итог второму HQ: `intercom send <from: из конверта письма> <slug> --reply-to ai-dev-plugins/letters-exec-owner-sends` — раздел и версия
+- [x] Итог первому HQ — ушёл 2026-12-26, `letters-softer-disagreement-outcome-2`
+- [x] Итог второму HQ — ушёл 2026-12-26, `letters-exec-owner-sends-outcome-2`; слою доступа о контроле в листе — `sheet-send-control-exec`
 
 ## References
 
