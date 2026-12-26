@@ -974,6 +974,135 @@ waiting_elsewhere() {
   return 0
 }
 
+# A line passed on for another session (--check-handoff)
+#   A working session without the grant sends its line to the project's HQ, the HQ
+#   checks it and gives it to the owner: the line is right, and it is in another
+#   session's scope. Four letters of three senders (2026-12-02 … 12-22) counted a
+#   lost turn for each. So such a token is looked up in every scope of this machine
+#   — read only: nothing of another session is retired or marked here — and judged
+#   by what its record says. (docs/tasks/git-guard-stop-relayed-line)
+#
+# void_text — the reason of a dead line, out of its `.gone` or its stub on stdin.
+# A commit's subject in it is whatever its author wrote, and goes no further.
+# Only a line that starts so: a live script has the same words inside its checks.
+void_text() {
+  LC_ALL=C sed -n -E -e "/^(echo ')?git-guard: this line is void — /!d" -e 's/^[^—]*— //' \
+    -e "s/' >&2\$//" -e 's/ «.*»//' -e 's/; ask for a new one$//' -e 'p' | head -n 1
+}
+
+# line_fate <token> — what became of the line of that token, whoever prepared it:
+#   live<TAB><its top><TAB><scope>          it waits where it was prepared
+#   dead<TAB><where><TAB><scope><TAB><why>  running it commits nothing, or cannot be judged
+# and nothing when this machine has no record of it.
+line_fate() {
+  local t="$1" f stem="" st="" where="" why="" b="" s
+  for f in "$STATE_DIR"/*-commit-"$t".* "$STATE_DIR"/*/*-commit-"$t".*; do
+    [ -e "$f" ] || continue
+    [ "$stem" != "${f%%-commit-"$t".*}-commit-$t" ] || continue
+    stem="${f%%-commit-"$t".*}-commit-$t"
+    st=""; [ ! -f "$stem.txt" ] || st=$(state_where "$stem")
+    [ "${st%%$'\t'*}" != pending ] || break
+  done
+  if [ -n "$stem" ]; then
+    where="${stem##*/}"; where="${where%-commit-"$t"}"
+    if [ -f "$stem.base" ]; then IFS= read -r b < "$stem.base" || true; fi
+    [ -z "$b" ] || where=$b
+    case "$st" in *$'\t'*) where=${st#*$'\t'} ;; esac
+  fi
+  case "${st%%$'\t'*}" in
+    pending)
+      if ! prep_running "$stem"; then printf 'live\t%s\t%s\n' "$where" "${stem%/*}"; return 0; fi
+      why="its session is committing it right now" ;;
+    consumed\ *) why=${st#consumed }; why="it ran: already committed as ${why:0:7}" ;;
+    dropped\ *)  why=${st#dropped }; why="it ran, and its commit ${why:0:7} is not in its branch" ;;
+    spent)       why="nothing is left to commit on its paths" ;;
+  esac
+  [ -n "$why" ] || [ -z "$stem" ] || [ ! -f "$stem.gone" ] || why=$(void_text < "$stem.gone")
+  if [ -z "$why" ]; then
+    s=$(short_script "$t")
+    [ ! -f "$s" ] || why=$(void_text < "$s")
+    if [ -n "$why" ]; then :
+    elif [ -z "$stem" ]; then [ -f "$s" ] || return 0; why="its message file is gone"
+    elif [ ! -f "$stem.txt" ]; then why="its message file was deleted outside git-guard"
+    elif [ -n "$b" ] && [ ! -d "$b" ]; then why="the directory it was prepared in is not there"
+    else why="whether it still waits cannot be told: its repository is on another branch now, or its history was rewritten"; fi
+  fi
+  printf 'dead\t%s\t%s\t%s\n' "$where" "${stem%/*}" "$why"
+}
+
+# tree_names <top> — what a person calls that work tree, one per line, the best
+# first: its directory, its repository's main directory (a worktree's project), the
+# name in its remote (a clone under another name).
+tree_names() {
+  local g u
+  printf '%s\n' "${1##*/}"
+  common_at "$1"; g=$(real_dir "$GIT_COMMON"); g=${g%/.git}
+  printf '%s\n' "${g##*/}"
+  u=$(git -C "$1" config --get remote.origin.url 2>/dev/null || true); u=${u%/}; u=${u%.git}; u=${u##*[/:]}
+  [ -z "$u" ] || printf '%s\n' "$u"
+}
+
+# prose_of — an answer on stdin without the commit lines and the short calls in it.
+# Both spell the name of a repository whether or not the user was told of it: the
+# full line opens with its `cd`, and its message file is named after it.
+prose_of() {
+  LC_ALL=C sed -E -e "s/\( cd .* \|\| exit 1;.* \)//g" \
+    -e "s/[^[:space:]\`'\"()]*(-commit-|\/)[0-9]{9,11}-[0-9]+[^[:space:]\`'\"()]*//g"
+}
+
+# names_word <text> <name> — the text has that name as a word of its own, in any case.
+names_word() {
+  local n
+  n=$(printf '%s' "$2" | LC_ALL=C sed -e 's/[][\.*^$+?(){}|]/\\&/g')
+  printf '%s\n' "$1" | LC_ALL=C grep -qiE "(^|[^A-Za-z0-9_.-])$n(\$|[^A-Za-z0-9_.-]|[.-](\$|[^A-Za-z0-9_]))"
+}
+
+# tree_named <prose> <its top> <the caller's top> — the text says which repository
+# the line belongs to: the path of its work tree, or one of tree_names. A name the
+# caller's own repository answers to as well tells nothing: an answer says it anyway.
+tree_named() {
+  local own="" n
+  [ "$2" != "$3" ] || return 1
+  if names_word "$1" "$2" || names_word "$1" "~${2#"$HOME"}"; then return 0; fi
+  [ -z "$3" ] || own=$(tree_names "$3")
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    if printf '%s\n' "$own" | grep -qixF -e "$n"; then continue; fi
+    names_word "$1" "$n" && return 0
+  done < <(tree_names "$2")
+  return 1
+}
+
+# named_machine <answer> <token> — the machine the answer gives for that line: in the
+# script's name, in the full line's own words, or in an `ssh <machine>` before it.
+named_machine() {
+  local m
+  m=$(printf '%s\n' "$1" | LC_ALL=C sed -nE "s/^.*\/$2\.run-on-([A-Za-z0-9_-]+)\.sh.*\$/\1/p" | head -n 1)
+  [ -n "$m" ] || m=$(printf '%s\n' "$1" | grep -F -e "-commit-$2." \
+    | LC_ALL=C sed -nE 's/^.*prepared on the machine ([A-Za-z0-9_-]+) and runs only there.*$/\1/p' | head -n 1)
+  [ -n "$m" ] || m=$(printf '%s\n' "$1" | LC_ALL=C awk -v t="$2" '
+    (at = index($0, t)) {
+      n = split(substr($0, 1, at), w, /[ \t]+/); h = ""
+      for (i = 1; i <= n; i++) if (w[i] ~ /(^|[^A-Za-z0-9_.\/-])ssh$/) {
+        j = i + 1
+        while (j <= n && w[j] ~ /^-/) j += (w[j] ~ /^-[bcDEeFIiJLlmOopQRSWw]$/) ? 2 : 1
+        if (j < n && w[j] ~ /^[A-Za-z0-9_.@-]+$/) h = w[j]
+      }
+      if (h != "") { sub(/^.*@/, "", h); sub(/\..*$/, "", h); print h; exit }
+    }')
+  printf '%s' "$m"
+}
+
+# this_machine <name> — it is this one: the owner's name for it, the system's, or,
+# where the caller has no VDX_HOST, a name the scripts prepared here carry.
+this_machine() {
+  local f
+  [ -n "$MACHINE" ] || machine_names
+  case "$1" in "$MACHINE"|"$NODE"|localhost) return 0 ;; esac
+  for f in "$SHORT_DIR"/*.run-on-"$1".sh; do [ ! -e "$f" ] || return 0; done
+  return 1
+}
+
 # sweep_superseded <dir> <base> <head>
 #
 # Every prep begins by clearing the field. Whatever sidecars survived the audit
@@ -1698,9 +1827,11 @@ fi
 
 # --check-handoff: the answer the assistant is about to end its turn with, on
 # stdin. Every commit line or short call it names must be the line of this scope
-# still waiting in this repository, or a line of this session still waiting
-# where it was prepared (state_where); exit 1 and, on stdout, what is wrong and the
-# right line, otherwise exit 0 and silence. The Stop hook asks it at every turn
+# still waiting in this repository, a line of this session still waiting where it
+# was prepared (state_where), or one passed on for another session, alive and with
+# its repository named, or its other machine ("A line passed on for another
+# session"); exit 1 and, on stdout, what is wrong and the right line, otherwise
+# exit 0 and silence. The Stop hook asks it at every turn
 # whose answer names one (scripts/git-guard-stop-check.sh). Field case (a
 # project, 2026-11-17): the prep refused twice — the subject over the ceiling —
 # the assistant's grep cut the refusal away, and it took the newest script in
@@ -1710,7 +1841,8 @@ fi
 # (`<token>.run-on-<machine>.sh`) alike, whatever directory the text spells.
 # (docs/tasks/git-guard-line-handoff)
 if [ "$1" = "--check-handoff" ]; then
-  ch_named=$(grep -oE -e '-commit-[0-9]{9,11}-[0-9]+(-[0-9]+)?\.(txt|paths|gone)' \
+  ch_text=$(cat)
+  ch_named=$(printf '%s\n' "$ch_text" | grep -oE -e '-commit-[0-9]{9,11}-[0-9]+(-[0-9]+)?\.(txt|paths|gone)' \
                       -e '/[0-9]{9,11}-[0-9]+(-[0-9]+)?(\.run-on-[A-Za-z0-9_-]+)?\.sh' 2>/dev/null \
     | sed -E -e 's/^-commit-//' -e 's/^\///' -e 's/\..*$//' | sort -u)
   [ -n "$ch_named" ] || exit 0
@@ -1732,8 +1864,11 @@ if [ "$1" = "--check-handoff" ]; then
   fi
   # A token that is not the line waiting here may still be this session's line
   # waiting where it was prepared — a neighbouring repository, a worktree — and
-  # then it is no wrong line (docs/tasks/git-guard-handoff-other-repo, DL #3).
-  ch_bad=""; ch_scope=$(session_scope)
+  # then it is no wrong line (docs/tasks/git-guard-handoff-other-repo, DL #3). Nor
+  # is another session's, alive, when the answer says whose it is, or one prepared
+  # on another machine, when it says which: this session passes it on. Everything
+  # else is named back with what its record says.
+  ch_bad=""; ch_facts=""; ch_todo=""; ch_scope=$(session_scope)
   while IFS= read -r t; do
     [ -n "$t" ] && [ "$t" != "$ch_tok" ] || continue
     ch_live=""
@@ -1743,17 +1878,42 @@ if [ "$1" = "--check-handoff" ]; then
       [ "${ch_st%%$'\t'*}" = pending ] && ch_live=1
     done
     [ -n "$ch_live" ] && continue
+    ch_fate=$(line_fate "$t"); ch_kind=${ch_fate%%$'\t'*}; ch_rest=${ch_fate#*$'\t'}
+    ch_at=${ch_rest%%$'\t'*}; ch_rest=${ch_rest#*$'\t'}
+    case "$ch_kind" in
+      live)
+        ch_prose=$(printf '%s\n' "$ch_text" | prose_of)
+        tree_named "$ch_prose" "$ch_at" "$ch_root" && continue
+        ch_fact="alive, prepared by another session in $ch_at"
+        if [ "$ch_at" = "$ch_root" ]; then
+          ch_todo="$ch_todo If you pass $t on for that session, tell the user it is another session's line; do not prepare it again."
+        else
+          # The first of its names that is not this repository's own.
+          ch_name=$(tree_names "$ch_at" | grep -vixF -e "$(tree_names "${ch_root:-/}")" | head -n 1 || true)
+          ch_todo="$ch_todo If you pass $t on for that session, name its repository (${ch_name:-$ch_at}) in your answer, outside the command; do not prepare it again."
+        fi ;;
+      dead)
+        ch_fact="${ch_rest#*$'\t'}${ch_at:+ (prepared in $ch_at)}"
+        [ "${ch_rest%%$'\t'*}" = "$ch_scope" ] \
+          || ch_todo="$ch_todo Tell the user not to run $t; a new one comes from the session that prepared it." ;;
+      *)
+        ch_far=$(named_machine "$ch_text" "$t")
+        [ -n "$ch_far" ] && ! this_machine "$ch_far" && continue
+        ch_fact="no record of it on this machine"
+        ch_todo="$ch_todo If $t was prepared on another machine, name that machine with it: the call as printed there, .run-on-<machine>.sh, or inside ssh <machine> '…'." ;;
+    esac
     ch_bad="${ch_bad:+$ch_bad, }$t"
+    ch_facts="$ch_facts $t: $ch_fact."
   done <<< "$ch_named"
   [ -n "$ch_bad" ] || exit 0
   if [ -n "$ch_tok" ]; then
     ch_subject="${ch_waiting##*$'\t'}"
     ch_call=$(short_call "$ch_stem")
-    printf 'Your answer hands the user a commit line that is not the one waiting in this session here (prepared as %s). The one waiting is "%s"%s. Put that one in your answer instead; if you named the other only to say it is void, say so without its command, so it cannot be copied.\n' \
-      "$ch_bad" "$ch_subject" "${ch_call:+ — its short call: \`$ch_call\`}"
+    printf 'Your answer hands the user a commit line that is not the one waiting in this session here (prepared as %s).%s%s The one waiting here is "%s"%s: if you meant that one, put it in your answer instead. If you named the other only to say it is void, say so without its command, so it cannot be copied.\n' \
+      "$ch_bad" "$ch_facts" "$ch_todo" "$ch_subject" "${ch_call:+ — its short call: \`$ch_call\`}"
   else
-    printf 'Your answer hands the user a commit line (prepared as %s), but no line of this session waits in %s. It belongs to another project or session, or it already ran, or git-guard-prepare refused and nothing was prepared. Run git-guard-prepare again, read its whole output unfiltered, and hand off only what it prints; take a short call only from its output, the reminder or --pending, never from the sh/ directory.\n' \
-      "$ch_bad" "${ch_root:-this directory, which is no repository}"
+    printf 'Your answer hands the user a commit line (prepared as %s), but no line of this session waits in %s.%s%s If you meant a line of your own, git-guard-prepare refused and nothing was prepared, or it already ran: run git-guard-prepare, read its whole output unfiltered, and hand off only what it prints; take a short call only from its output, the reminder or --pending, never from the sh/ directory. If you named a line only to say it is void, leave its command out, so it cannot be copied.\n' \
+      "$ch_bad" "${ch_root:-this directory, which is no repository}" "$ch_facts" "$ch_todo"
   fi
   exit 1
 fi
@@ -2460,9 +2620,11 @@ fi
 # machines agent's command, `syncthing-caught-up` (2026-10-14): one call,
 # about 0.3 s with --fast, asked about the commit's files — a file is
 # answered exactly, a directory under --fast is not. Codes: 0 nothing coming,
-# 1 changes coming, 2 not in Syncthing, 3 cannot tell. Only 1 refuses; 3 is
-# said and the line is still prepared, since a paused folder would otherwise
-# stop every commit. No command on PATH — no check: the prep runs in a
+# 1 changes coming, 2 not in Syncthing, 3 cannot tell, and since 2026-12-21
+# 4 an edit of this machine not scanned yet, 5 scanned, with no peer yet. Only 1
+# refuses. 4 and 5 are what a file just edited answers: nothing is coming here,
+# so they pass as 0 does. 3 is said and the line is still prepared, since a
+# paused folder would otherwise stop every commit. No command on PATH — no check: the prep runs in a
 # session, whose PATH carries it wherever the machines agent installed it.
 # GIT_GUARD_SYNC_CHECK: `off`, or the command to ask instead.
 
@@ -2475,16 +2637,21 @@ if [ -n "$sync_cmd" ] && [ "$sync_cmd" != off ]; then
   for p in "${paths[@]}"; do sync_files+=("$(path_file "$p")"); done
   sync_rc=0
   sync_json=$("$sync_cmd" --fast --json "${sync_files[@]}" 2>/dev/null) || sync_rc=$?
+  # Of files with changes coming, or of which it cannot tell; not of this machine's
+  # own edits. No verdicts to read is an answer of its own: exit 1.
+  sync_read=0
   sync_list=$(printf '%s' "$sync_json" | python3 -c '
 import json, sys
 try:
-    rows = json.load(sys.stdin).get("paths", [])
+    rows = json.load(sys.stdin)["paths"]
+    for r in rows:
+        if r.get("verdict") not in ("caught-up", "outside", "ignored", "unscanned", "outgoing"):
+            print("  • %s — %s" % (r.get("path", "?"), r.get("detail", r.get("verdict", "?"))))
 except Exception:
-    sys.exit(0)
-for r in rows:
-    if r.get("verdict") not in ("caught-up", "outside", "ignored"):
-        print("  • %s — %s" % (r.get("path", "?"), r.get("detail", r.get("verdict", "?"))))
-' 2>/dev/null || true)
+    sys.exit(1)
+' 2>/dev/null) || sync_read=1
+  # 4 and 5 rank above 3: a file it cannot tell about may be behind either.
+  case "$sync_rc" in 4|5) [ "$sync_read" -ne 0 ] || [ -n "$sync_list" ] || sync_rc=0 ;; esac
   case "$sync_rc" in
     0|2) ;;
     1)

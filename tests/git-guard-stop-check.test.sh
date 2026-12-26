@@ -7,13 +7,14 @@
 # shared sh/ directory — another project's commit. The owner: «git guard … должен
 # такое брать на себя полностью» (docs/tasks/git-guard-line-handoff).
 #
-# No commit anywhere: every fixture has an unborn HEAD, so the suite runs
-# without committing and the assistant can run it.
+# No `git commit` anywhere: most fixtures have an unborn HEAD, and the one line that
+# "ran" gets its commit from commit-tree — no hook, no guard, nothing outside $TMP.
 #
 # Run: bash tests/git-guard-stop-check.test.sh   (exit 0 = all pass)
 #
 # @see plugins/vdm-git/scripts/git-guard-stop-check.sh
 # @see plugins/vdm-git/bin/git-guard-prepare (--check-handoff)
+# @see docs/tasks/git-guard-stop-relayed-line/workitem.md
 
 set -u
 unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY \
@@ -23,6 +24,7 @@ unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY \
       GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE GIT_EDITOR \
       VDX_FOCUSED VDX_INTERCOM VDX_HQ CLAUDE_CODE_SESSION_ID 2>/dev/null || true
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export VDX_HOST=one
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOOK="${GIT_GUARD_STOP_CHECK:-$REPO_ROOT/plugins/vdm-git/scripts/git-guard-stop-check.sh}"
@@ -96,6 +98,136 @@ out=$(stop "$C" s3 "Commit with: \`$other\`")
 says "RED: nothing waits here and the answer hands off a line → named back" "$out" "no line of this session waits"
 says "…saying the prep may have refused" "$out" "refused"
 says "…and to read its whole output" "$out" "unfiltered"
+
+echo "== a line passed on for another session =="
+# Four letters of two HQs and the machines agent (2026-12-02 … 12-22): working
+# sessions without the commit grant send their line to an HQ, the HQ checks it and
+# gives it to the owner — and the hook called every such line a wrong one.
+full_of() { prep "$@" | head -1; }
+both() { printf '%s\n' "$1" > "$TMP/two"; HANDED_LINE=$(sed -n 1p "$TMP/two"); HANDED_CALL=$(sed -n 's/^# short call: //p' "$TMP/two"); }
+seed() { # a first commit, so that a later one can be found on top of it
+  local t; t=$(git -C "$1" write-tree)
+  git -C "$1" update-ref HEAD "$(printf 'seed\n' | git -C "$1" -c user.name=t -c user.email=t@example.com commit-tree "$t")"
+}
+land() { # <repo> <message> — what the line would have committed
+  local t; t=$(git -C "$1" write-tree)
+  git -C "$1" update-ref HEAD "$(printf '%s\n' "$2" | git -C "$1" -c user.name=t -c user.email=t@example.com commit-tree "$t" -p HEAD)"
+}
+H="$TMP/hub"; mkdir -p "$H"; repo "$H"                      # the HQ: nothing waits here
+D="$TMP/delta-shop"; mkdir -p "$D"; repo "$D"; seed "$D"
+both "$(prep "$D" w1 "[*] delta" d.txt)"
+dline=$HANDED_LINE dcall=$HANDED_CALL
+[ -n "$dline" ] && [ -n "$dcall" ] && ok "the canary: the working session has a line and a call" || bad "the canary: the working session has a line and a call"
+silent "RED: a live call, its repository named → silent" "$(stop "$H" h1 "delta-shop, run it: \`$dcall\`")"
+silent "RED: …its full line → silent" "$(stop "$H" h1 "Commit in Delta-Shop.
+
+\`\`\`
+$dline
+\`\`\`")"
+silent "RED: …named by its path → silent" "$(stop "$H" h1 "In $D: \`$dcall\`")"
+silent "RED: …the call behind a cd into its tree → silent" "$(stop "$H" h1 "\`cd '$D' && $dcall\`")"
+silent "RED: this session's own line waits, the answer names both → silent" "$(stop "$A" s1 "Mine: \`$call\`. And delta-shop: \`$dcall\`")"
+silent "RED: …the other one alone → silent" "$(stop "$A" s1 "delta-shop: \`$dcall\`")"
+
+out=$(stop "$H" h1 "Ready, run it: \`$dcall\`")
+says "a live call, no repository named → named back (the case of 17.11)" "$out" "no line of this session waits"
+says "RED: …saying it is alive" "$out" "alive"
+says "RED: …where it was prepared" "$out" "$D"
+says "RED: …and what is missing: the name" "$out" "name its repository (delta-shop)"
+says "…and still that the prep may have refused" "$out" "refused"
+out=$(stop "$H" h1 "Ready, run it: \`$dline\`")
+says "RED: the full line's own paths do not name its tree for the user" "$out" "name its repository (delta-shop)"
+out=$(stop "$A" s1 "Run: \`$dcall\`")
+says "RED: with a line of its own waiting, the same fact" "$out" "name its repository (delta-shop)"
+says "…beside the line that waits" "$out" "$call"
+says "a longer name is another repository → named back" "$(stop "$H" h1 "delta-shop-2: \`$dcall\`")" "alive"
+out=$(stop "$A" s2 "alpha: \`$call\`")
+says "RED: another session's line in this same tree: the tree's name tells nothing" "$out" "another session"
+says "RED: …nor does its path" "$(stop "$A" s2 "In $A: \`$call\`")" "another session"
+out=$(stop "$H" h1 "delta-shop: \`$dcall\`, and \`$other\`")
+says "RED: of two, the unnamed one is named back" "$out" "name its repository (beta)"
+not_says "…and the named one is not" "$out" "(delta-shop)"
+
+echo "== …named by its project: a worktree, a clone =="
+git -C "$D" worktree add -q "$TMP/wt-7" -b side 2>/dev/null
+wcall=$(prep "$TMP/wt-7" w2 "[*] side" s.txt | sed -n 's/^# short call: //p')
+[ -n "$wcall" ] && ok "the canary: the worktree has a call" || bad "the canary: the worktree has a call"
+silent "RED: a worktree's line, its project named → silent" "$(stop "$H" h1 "delta-shop: \`$wcall\`")"
+says "RED: …from the project's own main tree the project's name tells nothing" "$(stop "$D" w9 "delta-shop: \`$wcall\`")" "name its repository (wt-7)"
+silent "RED: …the worktree's does → silent" "$(stop "$D" w9 "wt-7: \`$wcall\`")"
+K="$TMP/copy-3"; mkdir -p "$K"; repo "$K"; git -C "$K" remote add origin git@example.com:team/kappa.git
+kcall=$(prep "$K" w3 "[*] kappa" k.txt | sed -n 's/^# short call: //p')
+silent "RED: a clone's line, named by its remote → silent" "$(stop "$H" h1 "kappa: \`$kcall\`")"
+
+J="$TMP/other/hub"; mkdir -p "$J"; repo "$J"                # its directory is called as the HQ's
+jcall=$(prep "$J" w8 "[*] hub two" j.txt | sed -n 's/^# short call: //p')
+says "RED: a repository called as this one, by that name → named back, with its path" "$(stop "$H" h1 "hub: \`$jcall\`")" "name its repository ($J)"
+silent "RED: …by its path → silent" "$(stop "$H" h1 "$J: \`$jcall\`")"
+N="$TMP/other/state"; mkdir -p "$N"; repo "$N"              # its name is a word of every call's path
+ncall=$(prep "$N" w8 "[*] state" n.txt | sed -n 's/^# short call: //p')
+case "$ncall" in */state/*) ok "the canary: the call's path spells that name" ;; *) bad "the canary: the call's path spells that name" "$ncall" ;; esac
+says "RED: the call's own path does not name a repository" "$(stop "$H" h1 "Run: \`$ncall\`")" "name its repository (state)"
+
+echo "== …dead: what became of it =="
+git -C "$TMP/delta-shop" rev-parse -q --verify HEAD >/dev/null && ok "the canary: delta-shop has a first commit" || bad "the canary: delta-shop has a first commit"
+land "$D" "[*] delta"; sha=$(git -C "$D" rev-parse --short=7 HEAD)
+for form in "$dcall" "$dline"; do
+  out=$(stop "$H" h1 "delta-shop: \`$form\`")
+  says "RED: it ran → named back though its repository is named" "$out" "already committed as $sha"
+  says "RED: …with the place" "$out" "$D"
+  says "RED: …a new one comes from its own session" "$out" "from the session that prepared it"
+done
+out=$(stop "$A" s1 "delta-shop: \`$dcall\`")
+says "RED: …the same with a line of its own waiting" "$out" "already committed as $sha"
+E="$TMP/epsilon"; mkdir -p "$E"; repo "$E"
+both "$(prep "$E" w4 "[*] epsilon" e.txt)"; ecall=$HANDED_CALL eline=$HANDED_LINE
+( cd "$E" && CLAUDE_CODE_SESSION_ID=w4 bash "$PREP" --withdraw 'wrong branch' >/dev/null 2>&1 )
+for form in "$ecall" "$eline"; do
+  out=$(stop "$H" h1 "epsilon: \`$form\`")
+  says "RED: withdrawn → named back with the reason" "$out" "wrong branch"
+  says "RED: …and whose it was" "$out" "epsilon"
+done
+Z="$TMP/zeta"; mkdir -p "$Z"; repo "$Z"
+zcall=$(prep "$Z" w5 "[*] zeta" z.txt | sed -n 's/^# short call: //p')
+rm -f "$GIT_GUARD_STATE_DIR"/w5/*.txt
+says "RED: its message file deleted → named back" "$(stop "$H" h1 "zeta: \`$zcall\`")" "message file"
+Q="$TMP/theta"; mkdir -p "$Q"; repo "$Q"; seed "$Q"
+qcall=$(prep "$Q" w6 "[*] theta" q.txt | sed -n 's/^# short call: //p')
+git -C "$Q" symbolic-ref HEAD refs/heads/elsewhere
+says "RED: its repository now on another branch → named back" "$(stop "$H" h1 "theta: \`$qcall\`")" "another branch"
+Y="$TMP/iota"; mkdir -p "$Y"; repo "$Y"
+ycall=$(prep "$Y" w7 "[*] iota" y.txt | sed -n 's/^# short call: //p')
+sleep 60 & sp=$!
+for f in "$GIT_GUARD_STATE_DIR"/w7/*.txt; do printf '%s\n' "$sp" > "${f%.txt}.running"; done
+says "RED: its session is committing it right now → named back" "$(stop "$H" h1 "iota: \`$ycall\`")" "right now"
+kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
+
+echo "== …prepared on another machine =="
+far="$HOME/.local/state/vdm-git/sh/1797000000-77"
+silent "RED: the call names another machine → silent" "$(stop "$H" h1 "Run: \`sh $far.run-on-two.sh\`")"
+silent "RED: …with a line of its own waiting → silent" "$(stop "$A" s1 "Run: \`sh $far.run-on-two.sh\`")"
+says "the call names this machine and is not here → named back" "$(stop "$H" h1 "Run: \`sh $far.run-on-one.sh\`")" "no record"
+fline=$(printf '%s' "$eline" | sed -e "s/machine one/machine two/g" -e "s/$(printf '%s' "$ecall" | sed -E 's/.*\/([0-9-]+)\..*/\1/')/1797000000-78/g")
+silent "RED: a full line that names another machine → silent" "$(stop "$H" h1 "Run: \`$fline\`")"
+silent "RED: a call inside ssh → silent" "$(stop "$H" h1 "Run: \`ssh two 'sh $far.sh'\`")"
+silent "RED: …with options, a user → silent" "$(stop "$H" h1 "Run: \`ssh -t -o BatchMode=yes me@two.example.com sh $far.sh\`")"
+says "ssh to this very machine → named back" "$(stop "$H" h1 "Run: \`ssh one 'sh $far.sh'\`")" "no record"
+says "RED: …behind its options too" "$(stop "$H" h1 "Run: \`ssh -t -p 22 one 'sh $far.sh'\`")" "no record"
+says "ssh named without a machine → named back" "$(stop "$H" h1 "Over ssh \`sh $far.sh\`")" "no record"
+out=$(stop "$H" h1 "Run: \`sh $far.sh\`")
+says "no file here and no machine named → named back" "$out" "no record"
+says "RED: …and says to name the machine" "$out" "name that machine"
+says "RED: with no vdx name, the scripts here still tell this machine's" \
+  "$(unset VDX_HOST; stop "$H" h1 "Run: \`sh $far.run-on-one.sh\`")" "no record"
+
+out=$(stop "$H" h1 "\`$ecall\` and \`sh $far.sh\`")
+says "RED: two wrong ones: the fact of the first" "$out" "wrong branch"
+says "RED: …and of the second" "$out" "no record"
+
+echo "== the other session's record is only read =="
+snap() { ( cd "$GIT_GUARD_STATE_DIR" && find . -type f -exec cksum {} + | sort ); }
+before=$(snap); stop "$H" h1 "\`$dcall\` \`$ecall\` \`$zcall\` \`$qcall\` \`$kcall\` \`$other\`" >/dev/null
+[ "$before" = "$(snap)" ] && ok "nothing in the state directory changed" || bad "nothing in the state directory changed"
 
 echo "== where it stays silent =="
 silent "its own continuation (stop_hook_active) → silent" "$(stop "$A" s1 "Run: \`$other\`" true)"

@@ -1454,12 +1454,15 @@ cat > "$stub" <<'STUB'
 printf '%s\n' "$@" > "${STUB_LOG:-/dev/null}"
 rc="${STUB_RC:-0}"
 case "$rc" in 1) v=incoming; t="едут изменения" ;; 3) v=unknown; t="Syncthing не отвечает" ;;
+              4) v=unscanned; t="ещё не просканировано" ;; 5) v=outgoing; t="ещё не уехало" ;;
               2) v=outside; t="не в папке Syncthing" ;; *) v=caught-up; t="здесь та же версия" ;; esac
 printf '{"paths": ['
 sep=""
 for a in "$@"; do
   case "$a" in --*) continue ;; esac
-  printf '%s{"path": "%s", "verdict": "%s", "detail": "%s"}' "$sep" "$a" "$v" "$t"; sep=", "
+  w=$v d=$t                                  # $STUB_ODD: "<file name>=<verdict> …"
+  for o in ${STUB_ODD:-}; do [ "${a##*/}" = "${o%%=*}" ] && w=${o#*=} d="odd ${o#*=}"; done
+  printf '%s{"path": "%s", "verdict": "%s", "detail": "%s"}' "$sep" "$a" "$w" "$d"; sep=", "
 done
 printf '], "exit": %s}\n' "$rc"
 exit "$rc"
@@ -1492,6 +1495,34 @@ expect_exit "Syncthing cannot tell → still prepared" 0 "$rc"
 expect_says "…but says it is not counted as caught up" "$out" "not counted as caught up"
 expect_says "…names the file" "$out" "$d/x.md — Syncthing не отвечает"
 expect_says "…and the line is there" "$out" "git commit -F"
+
+# 4 and 5 (the machines agent, 2026-12-21): an edit of this machine not scanned yet,
+# or scanned and with no peer yet. Nothing is coming here — the question asked.
+for code in 4 5; do
+  out=$(GIT_GUARD_SYNC_CHECK="$stub" STUB_RC=$code "$PREP" --supersede "[*] x" 2>&1); rc=$?
+  expect_exit "code $code, this machine's own edit → prepared" 0 "$rc"
+  expect_not_says "RED: …without a word about Syncthing" "$(printf '%s\n' "$out" | grep -v 'git commit -F')" "Syncthing"
+done
+printf 'y\n' > y.md; printf 'z\n' > z.md; git add y.md z.md
+for code in 4 5; do
+  out=$(GIT_GUARD_SYNC_CHECK="$stub" STUB_RC=$code STUB_ODD="y.md=unknown" "$PREP" --supersede "[*] x" 2>&1); rc=$?
+  expect_exit "code $code hides a file it cannot tell about → prepared" 0 "$rc"
+  expect_says "…and that file is still named" "$out" "$d/y.md — odd unknown"
+  expect_not_says "RED: …without the own edits" "$out" "$d/x.md — "
+done
+out=$(GIT_GUARD_SYNC_CHECK="$stub" STUB_RC=4 STUB_ODD="y.md=brand-new" "$PREP" --supersede "[*] x" 2>&1)
+expect_says "a verdict nobody knows is 'cannot tell'" "$out" "$d/y.md — odd brand-new"
+out=$(GIT_GUARD_SYNC_CHECK="$stub" STUB_RC=1 STUB_ODD="y.md=unscanned z.md=outgoing" "$PREP" --supersede "[*] x" 2>&1); rc=$?
+expect_exit "one file coming among own edits → nothing prepared" 1 "$rc"
+expect_says "…the coming one is named" "$out" "$d/x.md — едут изменения"
+expect_not_says "RED: …an unscanned one is not" "$out" "$d/y.md — "
+expect_not_says "RED: …an outgoing one is not" "$out" "$d/z.md — "
+out=$(GIT_GUARD_SYNC_CHECK="$stub" STUB_RC=6 "$PREP" --supersede "[*] x" 2>&1); rc=$?
+expect_exit "a code nobody knows → prepared" 0 "$rc"
+expect_says "…and said" "$out" "not counted as caught up"
+mute="$stub_dir/mute"; printf '#!/bin/bash\nexit 4\n' > "$mute"; chmod +x "$mute"
+out=$(GIT_GUARD_SYNC_CHECK="$mute" "$PREP" --supersede "[*] x" 2>&1)
+expect_says "code 4 with no verdicts to read → said, not taken for 'nothing coming'" "$out" "not counted as caught up"
 
 rm -f "$STUB_LOG"
 out=$(GIT_GUARD_SYNC_CHECK=off STUB_RC=1 "$PREP" --supersede "[*] x" 2>&1); rc=$?
