@@ -129,7 +129,8 @@ or no access layer on the machine, means the project is its own HQ; a layer that
 cannot answer makes everyone `careful` until it can. Two fields in a profile decide who may write and from which address —
 `trust: team | peer | careful | exec` (none = `careful`; the former `top` reads as `exec`) and `mail_from` pairs —
 a third, `addressed_as`, is the form of address the draft is told when it is born;
-a fourth, `away`, is a dated absence, which the access layer reads when a date is checked;
+`knows: [area, …]`, printed beside it, is what the person knows better than we do;
+one more, `away`, is a dated absence, which the access layer reads when a date is checked;
 the format is in `/vdm-comms:letters` → *People profiles*.
 
 `labels` is the wording of the files the generator writes **into your

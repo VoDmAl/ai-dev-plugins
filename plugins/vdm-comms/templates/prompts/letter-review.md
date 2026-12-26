@@ -17,7 +17,7 @@ nothing.** You read and return remarks. Shell only to read: `"<plugin root>/scri
    The `>` lines and everything above the separator are the sender's notes, not the text; read them as what
    the sender claims to have checked — `**Rests on:**`, `**What we know**`.
 2. **Each recipient's profile** — `"<plugin root>/scripts/comms-people.py" show <slug>`: `trust`,
-   `addressed_as`, what they take and how they answer.
+   `addressed_as`, `knows` (areas they know better than we do), what they take and how they answer.
 3. **The thread** — the other letters in the same `comms/` folder with this person or on this subject: what was
    already asked, promised, answered; their own words and terms.
 4. **The skill** — `<plugin root>/skills/letters/SKILL.md`, the sections the draft touches; and the project's
@@ -39,7 +39,8 @@ Blockers — the text should not go with them:
 
 Remarks — on wording and composition: the register, a bare order or a date for their answer that names nothing
 that breaks without it (`letters` § 6), a greeting to someone already spoken to today (§ 5), an exit ("if not, fine"), our internal corrections, the
-reader's own field explained to them, what the cutting pass removes (`letters` § 9).
+reader's own field explained to them — an area in `knows` first of all: no reasons, minimums or how-to there, and none
+in your own replacements either — what the cutting pass removes (`letters` § 9).
 
 ## What you return
 

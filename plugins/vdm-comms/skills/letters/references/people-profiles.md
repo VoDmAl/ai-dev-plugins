@@ -10,6 +10,7 @@ The fields the skill reads from a profile's frontmatter, in `<people-dir>/<slug>
 ---
 trust: peer                       # team | peer | careful | exec; none = careful
 addressed_as: "Mr. Smith"         # one line: the form of address in the text (§ 5)
+knows: [events, first aid]        # areas they know better than we do; who said it and when
 mail_from:                        # the owner's word on From, per address of theirs
   - to: ivan@their.example
     from: Our Name <me@ours.example>
@@ -23,6 +24,13 @@ away:                             # dated absences, one item each
     source: "her letter 2026-12-01"
 ---
 ```
+
+## `knows`: what the person knows better than we do
+
+Written when it is learned — from the owner's word, from what the person has done — with the source in a comment on the
+line. The area names are the project's own. It is printed with `trust` when a draft is born, and the second reader (§ 15)
+reads it too. With no field nothing is printed: "not recorded", not "a beginner". A value that cannot be read is
+a `note:`, and `trust` stays as it was.
 
 ## `away`: an absence with exact dates
 

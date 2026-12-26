@@ -68,7 +68,18 @@ A short form taken from the profile's title instead is a guess, and one that
 went out twice. No field — nothing is printed, and the form comes from how the
 person writes, not from their name.
 
-A fourth, `away`, is a dated absence, one form for every HQ, because the access
+Beside it, `knows` — the areas the person knows better than we do:
+
+    knows: [events, first aid]    # who said it, and when
+
+The names are the project's own, there is no closed list. The skill has long
+said not to explain to a reader their own field, and a draft explained it all
+the same: nothing in front of the writer said whose field it was (crystal
+`comms-profile-knows`). So it is printed with the level. No field — nothing is
+printed: that is "not recorded", not "a beginner". It is read by its own lines
+(`areas_of`), and one that cannot be read is a note.
+
+One more, `away`, is a dated absence, one form for every HQ, because the access
 layer reads it for its date check — what falls on a day, before it is proposed
 (crystal `people-away-format`):
 
@@ -428,8 +439,25 @@ def find(pdir, who):
     return in_fm or in_body
 
 
+def areas_of(fm_text):
+    """`knows:` of a profile's frontmatter → (areas, note). A list in either
+    form, or the areas on one line through a comma. Read by its own lines, so a
+    shape outside the reader's subset elsewhere does not hide it."""
+    try:
+        found, value = fmmod.key(fm_text, "knows")
+    except fmmod.FrontmatterError as exc:
+        return [], "knows unreadable: %s" % exc
+    if not found:
+        return [], None
+    items = value.split(",") if isinstance(value, str) else value
+    if not isinstance(items, list) or not all(isinstance(i, str) for i in items):
+        return [], "knows: not a list of areas — write `knows: [area, area]`"
+    areas = [i.strip() for i in items if i.strip()]
+    return areas, None if areas else "knows: no area named — write `knows: [area, area]`, or drop the field"
+
+
 def read_profile(path):
-    """→ {"trust", "trust_note", "addressed_as", "mail_from", "notes"}. Never
+    """→ {"trust", "trust_note", "addressed_as", "knows", "mail_from", "notes"}. Never
     raises on a readable file: a profile the reader cannot fully parse still has
     a level."""
     with open(path, encoding="utf-8", errors="replace") as fh:
@@ -446,6 +474,9 @@ def read_profile(path):
     addressed_as = form.strip() if isinstance(form, str) and form.strip() else None
     if addressed_as is None and "addressed_as" in keys:
         notes.append("addressed_as: no line of text — the field is one line, the form the person is addressed by")
+    knows, unread = areas_of(fm_text)
+    if unread:
+        notes.append(unread)
     pairs = []
     if fm_text and re.search(r"(?m)^mail_from:", fm_text):
         try:
@@ -461,7 +492,7 @@ def read_profile(path):
         if value is not None and not isinstance(value, list):
             notes.append("mail_from is a list of `- to: … / from: …` pairs — not read")
     return {"trust": level, "trust_note": note, "addressed_as": addressed_as,
-            "mail_from": pairs, "notes": notes}
+            "knows": knows, "mail_from": pairs, "notes": notes}
 
 
 def _away_repeats(fm_text):
@@ -657,6 +688,9 @@ def describe(project_root, cfg, who):
     lines.append("trust: %s%s — %s" % (info["trust"], note, MEANING[info["trust"]]))
     if info["addressed_as"]:
         lines.append("addressed_as: %s — the form of address in the text" % info["addressed_as"])
+    if info["knows"]:
+        lines.append("knows: %s — better than we do: name the goal and ask for their choice, "
+                     "no reasons or how-to (`letters` § 5)" % ", ".join(info["knows"]))
     for to, frm in info["mail_from"]:
         lines.append("mail_from: to %s → from %s" % (to, frm))
     for n in info["notes"]:

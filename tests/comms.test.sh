@@ -2958,7 +2958,7 @@ printf '{"identity": "hq-proj", "aliases": [], "names": ["the hq"], "paths": ["%
 printf -- '---\nslug: anna\ntrust: team\nidentity:\n  jira: anna_k\n---\n# Anna\n' > "$HQ/crew/anna.md"
 printf -- '---\ntrust: Peer\naddressed_as:\n  - Boris\n  - Bob\nmail_from:\n  - to: boris@their.example\n    from: Owner <me@ours.example>\n---\n# Boris\n' > "$HQ/crew/boris.md"
 printf -- '---\ntrust: carefull\n---\n# Vera — writes to anna_k often\n' > "$HQ/crew/vera.md"
-printf -- '---\ntrust: exec\naddressed_as: "Mr. Gleb"   # as he signs\n---\n# Gleb\n' > "$HQ/crew/gleb.md"
+printf -- '---\ntrust: exec\naddressed_as: "Mr. Gleb"   # as he signs\nknows: [payments]\n---\n# Gleb\n' > "$HQ/crew/gleb.md"
 printf -- '---\ntrust: top\nconfidential: true\n---\n# Legacy lead\n' > "$HQ/crew/legacy-lead.md"   # the former name of exec
 printf '# Dina\n\n**Email**: dina@their.example\nWorks with Al on payments.\n' > "$HQ/crew/dina.md"   # no frontmatter at all
 printf -- '---\ntrust: peer\naddressed_as: Egor\nlinks:\n  blocks:\n    - x: 1\nmail_from:\n  - to: e@their.example\n    from: me@ours.example\n---\n# Egor\n' > "$HQ/crew/egor.md"
@@ -3009,6 +3009,33 @@ run_people show egor --project-root "$HAND"; rc=$?
 expect_says "RED: trust survives frontmatter the reader cannot parse" "$OUT" "trust: peer"
 expect_says "…while mail_from there is reported, not guessed" "$OUT" "mail_from unreadable"
 expect_says "RED: …and the form of address survives it too" "$OUT" "addressed_as: Egor"
+# Crystal `comms-profile-knows`: the rule not to explain a reader's own field was
+# there, and nothing in front of the writer said whose field it was.
+kn() { printf -- '---\ntrust: peer\n%b---\n# Knows\n' "$1" > "$HQ/crew/knows-x.md"; run_people show knows-x --project-root "$HAND"; rc=$?; }
+kn 'knows: [events, first aid]   # his own word\n'
+expect_says "RED: what the person knows better than we do is printed, the comment gone" "$OUT" "knows: events, first aid — better than we do"
+kn 'knows:\n  - events\n  - first aid\n'
+expect_says "RED: …from a dash list" "$OUT" "knows: events, first aid — better"
+kn 'knows: events, first aid\n'
+expect_says "RED: …and from one line without brackets" "$OUT" "knows: events, first aid — better"
+kn 'links:\n  blocks:\n    - x: 1\nknows: [events]\n'
+expect_says "RED: a neighbour the reader cannot parse does not take the field with it" "$OUT" "knows: events — better"
+kn ''
+expect_not_says "GREEN: no field — nothing is printed" "$OUT" "knows:"
+for bad in 'knows:\n' 'knows: []\n' 'knows: true\n' 'knows:\n  - area: events\n' 'knows:\n  events: yes\n' 'knows: [events,\n  first aid]\n'; do
+  kn "$bad"
+  expect_exit "a value that cannot be read ($bad) does not fail the profile ⇒ exit 0" 0 "$rc"
+  expect_says "RED: …it is a note" "$OUT" "note: knows"
+  expect_says "…the level is as written" "$OUT" "trust: peer —"
+  expect_not_says "…and no area is printed" "$OUT" "better than we do"
+done
+rm -f "$HQ/crew/knows-x.md"
+KNS="$(awk '/^- \*\*Do not explain to the reader/{p=1; print; next} /^- /{p=0} p' "$P/skills/letters/SKILL.md" | tr -s ' \n' '  ')"
+expect_says "RED: § 5 says what to do with \`knows:\`" "$KNS" "name the goal and ask for their choice: no reasons, minimums or how-to"
+expect_says "RED: …and what its absence means" "$KNS" 'No field means "not recorded", not "a beginner"'
+RVW="$(tr -s ' \n' '  ' < "$P/templates/prompts/letter-review.md")"
+expect_says "RED: the second reader reads the field" "$RVW" "\`knows\` (areas they know better than we do)"
+expect_says "RED: …and keeps to it in its own replacements" "$RVW" "none in your own replacements either"
 run_people show nobody-here --project-root "$HAND"; rc=$?
 expect_exit "RED: not in people/ ⇒ exit 2" 2 "$rc"
 expect_says "…and counts as careful" "$OUT" "trust: careful"
@@ -3099,6 +3126,7 @@ expect_exit "RED: the scaffold still writes the draft ⇒ exit 0" 0 "$rc"
 expect_says "RED: …and tells the hand who the recipient is, at the moment the letter is born" "$OUT" "Recipient \`gleb\`:"
 expect_says "…with the next step" "$OUT" "do not write — brief the HQ"
 expect_says "RED: …and the form of address, before a word of the greeting" "$OUT" "addressed_as: Mr. Gleb"
+expect_says "RED: …and what he knows better than we do" "$OUT" "knows: payments — better than we do"
 hq_answer ""
 OUT=$(cd "$HAND" && env -u ECHELON_BIN -u ECHELON_HOME COMMS_TODAY="$TODAY" VDM_INTERCOM_ROOT="$STORE" python3 "$NEW" --project-root "$HAND" --channel email --to boris --track gaps/alpha 2>&1); rc=$?
 expect_exit "GREEN: a project with no people/ at all still gets its draft ⇒ exit 0" 0 "$rc"

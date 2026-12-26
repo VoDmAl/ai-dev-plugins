@@ -292,8 +292,10 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
   profile. So the address it came from is kept with the letter when it is filed (`comms/*-in.md`).
 - **Someone who was in the room gets it short**: the letter or ticket is a formality. Full context only for new readers.
 - **Two antagonists in one letter** — consider two parallel letters instead.
-- **Do not explain to the reader their own field, process or role.** My news is not their news; a fact goes into the
-  reference file, the letter carries only the consequence that changes their next step.
+- **Do not explain to the reader their own field, process or role.** A fact goes into the reference file, the letter
+  carries only the consequence that changes their next step. In an area from the profile's `knows:`, printed when the
+  draft is born, name the goal and ask for their choice: no reasons, minimums or how-to. No field means "not recorded",
+  not "a beginner".
 - **Do not write the wording for their zone.** Describe what we have and ask "does this apply?".
 - **What their own task will do is asked of them, not told**: "will X solve this?", not "X will close this" — our reading
   of their ticket is not a source for its assignee. Nor do we tell them what they do in the meantime.
