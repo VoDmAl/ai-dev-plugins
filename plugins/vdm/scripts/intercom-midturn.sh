@@ -72,15 +72,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 id="$(intercom_identity 2>/dev/null)"
 [ -n "$id" ] || exit 0
 
-# unattended — whose turn this is: an intercom session's, or one nobody sits at.
-unattended() {
-  local by stays
-  ! intercom_mail_session || return 0
-  by="$(_intercom_tmux_option "${TMUX:-}" "${TMUX_PANE:-}" @vdx_by)"
-  case "${by//[[:space:]]/}" in ''|*[!a-z]*) return 1 ;; esac
-  stays="$(_intercom_tmux_option "${TMUX:-}" "${TMUX_PANE:-}" @vdx_stays)"
-  [ "${stays//[[:space:]]/}" != 1 ]
-}
+# unattended — whose turn this is: an intercom session's, joined or not, or one nobody sits at.
+unattended() { intercom_mail_session || intercom_nobody_here; }
 
 # The store is not there: nothing to look at, and the stamp stays as it was — moved, it
 # would pass over what came meanwhile once the store is back. The turn is not told: the

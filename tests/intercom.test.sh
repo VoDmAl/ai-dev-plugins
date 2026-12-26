@@ -1664,7 +1664,13 @@ out="$(arrive arr-sid)"
 says "RED: a letter that came in during the session is named, with no config at all" "$out" '`late` from `hop-a`'
 says_not "…not one that was there before the session started" "$out" "early"
 says_not "…nor one a session has taken" "$out" "held"
-says "…with the receiver's rule: the user's message first, one line, no retelling" "$out" "retell nothing else"
+says "…with the receiver's rule: the user's message first, one line, no retelling" "$out" "do not retell the mail"
+# Field case 2026-12-24: "retell nothing else — the user's open steps are still on their
+# screen" ended an answer with no word of three open questions; the user's next message was
+# "go on", and the session went on past them. What is on the screen no hook knows.
+says "RED: …what the user has not answered or done stays in the answer" "$out" "What the user has not answered or done yet stays in your answer"
+says "…short, not the table again (field case 2026-10-01)" "$out" "a line each"
+says_not "RED: …with no claim of what is on the screen" "$out" "on their screen"
 printf '%s' "$out" | jq -e . >/dev/null 2>&1 && ok "…as valid hook JSON, a quote in the title included" \
   || bad "…as valid hook JSON, a quote in the title included" "$out"
 out="$(arrive arr-sid)"

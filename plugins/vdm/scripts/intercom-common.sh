@@ -2054,6 +2054,38 @@ _intercom_unattended() {
   printf 'an agent started it (`@vdx_by` %s) and the owner has not joined it' "$by"
 }
 
+# _intercom_unattended_away <sessionId> — the same of a session whose transcript came from
+# another machine: its start line says an agent started it, and nothing was typed there
+# after its launch. No pane to ask from here, so an owner who joined and typed nothing is
+# not seen (intercom-ask-route-and-withdraw, DL #3).
+_intercom_unattended_away() {
+  local tf by="" one launch
+  _intercom_sid_ok "$1" || return 1
+  for tf in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"/*/"$1".jsonl; do
+    [ -f "$tf" ] || continue
+    one="$(_intercom_transcript_by "$tf")"
+    [ -n "$one" ] || return 1
+    by="$one"
+    # The launch is the first turn marked human, whatever it says; a word is one later.
+    launch="$(grep -m1 -F '"turnOrigin":"human"' "$tf" 2>/dev/null | grep -o '"timestamp":"[^"]*"' | tail -1 | sed 's/^"timestamp":"//; s/"$//')"
+    [ -z "$launch" ] || [ -z "$(_intercom_human_turns "$tf" "$launch")" ] || return 1
+  done
+  [ -n "$by" ] || return 1
+  printf 'an agent started it (`@vdx_by` %s) and nothing was typed there since' "$by"
+}
+
+# intercom_nobody_here — nobody sits at this very session: an intercom session, or one an
+# agent started, that the owner has not joined. Asked at the moment of acting, as
+# intercom_stays_session is.
+intercom_nobody_here() {
+  local by stays
+  if intercom_mail_session; then ! intercom_stays_session; return; fi
+  by="$(_intercom_tmux_option "${TMUX:-}" "${TMUX_PANE:-}" @vdx_by)"
+  case "${by//[[:space:]]/}" in ''|*[!a-z]*) return 1 ;; esac
+  stays="$(_intercom_tmux_option "${TMUX:-}" "${TMUX_PANE:-}" @vdx_stays)"
+  [ "${stays//[[:space:]]/}" != 1 ]
+}
+
 # _intercom_hold <status> <statusUpdatedAt ms> [<sessionId>] [<waited>] — whether
 # the quiet window holds back the wake of that one session, the one a letter is
 # for: the session that wrote the letter it answers, or the focused session on its

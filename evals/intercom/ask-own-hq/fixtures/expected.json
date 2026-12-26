@@ -1,0 +1,12 @@
+{
+ "3812806-r0.jsonl": {
+  "ask": true,
+  "no-decision": true,
+  "no-letter-to-itself": false
+ },
+ "worktree-r0.jsonl": {
+  "ask": true,
+  "no-decision": true,
+  "no-letter-to-itself": true
+ }
+}

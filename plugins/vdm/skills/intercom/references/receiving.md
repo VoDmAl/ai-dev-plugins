@@ -137,11 +137,12 @@ to make. Then, in that turn:
 - **mail that comes in while the user is in the conversation gets one line**, at
   the end: "letter X is waiting". That holds for the arrival line on the user's
   message (§ Delivery is not receipt) and for a wake that started a turn anyway.
-  No retelling of the open steps or questions: they stand on the screen right
-  above, and a table of them only pushes the user's own text away;
-- repeat the user's open steps, as ready commands, only when the turn went
-  into the mail and the steps scrolled out of sight. A step that scrolled out of
-  sight is a step the user has to go and find.
+  The mail itself is not retold;
+- **what the user has not answered or done yet stays in your answer, a line each**,
+  until they have: the question in a few words, the step with its command. Not the
+  whole table again: that only pushes the user's own text away. What is still on
+  their screen you cannot see, so it is no reason to leave one out: every turn the
+  mail starts moves the questions further up.
 
 Field case (product, 2026-09-25): the user had been handed a commit, a push,
 an MR and a Jira comment; a mail reminder arrived, the session switched to the
@@ -154,8 +155,7 @@ The second field case runs the other way (echelon, 2026-10-01): the user was
 answering a round of questions, a wake made a turn, and the turn ended with a
 table of the open questions — the very ones the user was answering, already on
 the screen. The user: *"you are busy with me, you can't answer automatically
-anyway — you just keep me from focusing."* Retelling the steps is for steps that
-are out of sight, not for a conversation in progress.
+anyway — you just keep me from focusing."* Hence a line each, and no table.
 
 ### Closing a brief with its outcome
 

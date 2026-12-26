@@ -1,0 +1,217 @@
+#!/bin/bash
+# intercom-ask-route.test.sh — a question or a step for the user does not go to a session
+# nobody sits at (docs/tasks/intercom-ask-route-and-withdraw, DL #2, Sidetrack #5).
+#
+# hop-w receives the briefs, hop-s writes them from sessions of three kinds: one an agent
+# started, one the owner started, one outside tmux. hop-hq keeps the user's list; the
+# access layer is hop-acc, whose `bin/echelon hq` answers from $TMP/hq.
+#
+# Run: bash tests/intercom-ask-route.test.sh   (exit 0 = all pass)
+# On another copy of the plugin: INTERCOM_SCRIPTS=<dir>/scripts
+set -u
+unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY \
+      GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_NAMESPACE \
+      GIT_PREFIX GIT_CEILING_DIRECTORIES GIT_INDEX_VERSION \
+      GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE \
+      GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE GIT_EDITOR \
+      VDX_FOCUSED VDX_INTERCOM VDX_HQ VDX_HOST CLAUDE_CODE_SESSION_ID CLAUDE_PROJECT_DIR TMUX TMUX_PANE \
+      EVAL_VDX_FOCUSED EVAL_VDX_INTERCOM EVAL_VDX_HQ 2>/dev/null || true
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPTS="${INTERCOM_SCRIPTS:-$REPO_ROOT/plugins/vdm/scripts}"
+IC="$SCRIPTS/intercom.sh"; REM="$SCRIPTS/intercom-reminder.sh"
+
+PASS=0; FAIL=0
+ok()  { PASS=$((PASS+1)); printf '  ✓ %s\n' "$1"; }
+bad() { FAIL=$((FAIL+1)); printf '  ✗ %s\n' "$1"; [ -n "${2:-}" ] && printf '      %s\n' "$2"; }
+says() { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1" "did not mention: $3"$'\n'"      got: $2" ;; esac; }
+says_not() {
+  [ -n "$2" ] || { bad "$1" "output is empty — absence proves nothing there; assert silence instead"; return; }
+  case "$2" in *"$3"*) bad "$1" "should not mention: $3"$'\n'"      got: $2" ;; *) ok "$1" ;; esac
+}
+eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3], got [$2]"; fi; }
+command -v jq >/dev/null 2>&1 || { echo "intercom-ask-route: jq is required" >&2; exit 1; }
+
+TMP="$(mktemp -d 2>/dev/null || mktemp -d -t askroute)"; TMP="$(cd "$TMP" && pwd -P)"
+PIDS=()
+trap 'kill ${PIDS[@]+"${PIDS[@]}"} 2>/dev/null; rm -rf "${TMP:?}"' EXIT
+export HOME="$TMP/home" TMPDIR="$TMP/tmpdir" VDM_INTERCOM_ROOT="$TMP/store" CLAUDE_CONFIG_DIR="$TMP/cfg"
+PROJ="$CLAUDE_CONFIG_DIR/projects/p"; SESS="$CLAUDE_CONFIG_DIR/sessions"
+mkdir -p "$HOME" "$TMPDIR" "$VDM_INTERCOM_ROOT/_registry" "$PROJ" "$SESS" "$TMP/bin" "$TMP/panes"
+printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/vdx"
+# tmux answers @vdx_by and @vdx_stays from a file per pane; the machine's server is never asked.
+cat > "$TMP/bin/tmux" <<STUB
+#!/bin/bash
+sock="" pane="" fmt=""
+while [ \$# -gt 0 ]; do
+  case "\$1" in -S) sock="\$2"; shift 2 ;; -t) pane="\$2"; shift 2 ;; -*|display-message) shift ;; *) fmt="\$1"; shift ;; esac
+done
+[ "\$sock" = "$TMP/sock" ] || exit 1
+f="$TMP/panes/\${pane#%}"
+case "\$fmt" in *vdx_stays*) f="\$f.stays" ;; *vdx_by*) f="\$f.by" ;; esac
+[ -f "\$f" ] && cat "\$f"
+exit 0
+STUB
+chmod +x "$TMP/bin/vdx" "$TMP/bin/tmux"
+export PATH="$TMP/bin:$PATH"
+[ "$(command -v tmux)" = "$TMP/bin/tmux" ] || { echo "intercom-ask-route: the tmux stub is not first on PATH" >&2; exit 1; }
+# joined <pane> yes|no — the owner has joined that session (@vdx_stays), or not.
+joined() { if [ "$2" = yes ]; then echo 1 > "$TMP/panes/$1.stays"; else : > "$TMP/panes/$1.stays"; fi; }
+
+W="$TMP/hop-w"
+mk() { mkdir -p "$1"; git -C "$1" init -q; git -C "$1" remote add origin "git@example.com:acme/$2.git"
+       ( cd "$1" && bash "$IC" register --name "$2" --describe "fixture $2" "${@:3}" >/dev/null 2>&1 ); }
+mk "$W" hop-w; mk "$TMP/hop-s" hop-s; mk "$TMP/hop-hq" hop-hq
+mk "$TMP/hop-acc" hop-acc --role access-layer
+mkdir -p "$TMP/hop-acc/bin"
+printf '#!/bin/sh\n[ "$1" = hq ] && [ "$3" = --obligations ] && [ -d "$2" ] && cat "%s"\n' "$TMP/hq" > "$TMP/hop-acc/bin/echelon"
+chmod +x "$TMP/hop-acc/bin/echelon"
+echo hop-hq > "$TMP/hq"
+IN="$VDM_INTERCOM_ROOT/hop-w"; SI="$VDM_INTERCOM_ROOT/hop-s"; HI="$VDM_INTERCOM_ROOT/hop-hq"
+mkdir -p "$IN" "$SI" "$HI"
+
+# live <sessionId> <pane|-> — a live process standing for that session of hop-s.
+live() {
+  local pid
+  if [ "$2" = - ]; then python3 -c 'import time; time.sleep(300)' &
+  else env TMUX="$TMP/sock,1,0" TMUX_PANE="%$2" python3 -c 'import time; time.sleep(300)' & fi
+  pid=$!; disown "$pid" 2>/dev/null || true; PIDS+=("$pid")
+  jq -n --arg s "$1" --arg c "$TMP/hop-s" --argjson p "$pid" \
+    '{pid: $p, sessionId: $s, name: $s, cwd: $c, status: "idle", startedAt: 1000, statusUpdatedAt: 1000}' > "$SESS/$1.json"
+  [ "$2" = - ] && return 0
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    { [ -r "/proc/$pid/environ" ] || ps -wwE -p "$pid" -o command= 2>/dev/null | grep -q "TMUX_PANE=%$2"; } && return 0
+    python3 -c 'import time; time.sleep(0.2)'
+  done
+}
+live sid-step 1; live sid-owner 2; live sid-bare -
+echo agent > "$TMP/panes/1.by"
+NOW="$(date -u +%Y-%m-%dT%H:%M)"
+start_line() {  # start_line <sessionId> <mark> — a transcript started on the other machine
+  printf '{"hookEvent":"SessionStart","type":"hook_success","content":"[intercom] 🪪 You are `hop-s` on `m-other`%s. Focused"}\n' "$2" > "$PROJ/$1.jsonl"
+}
+typed() { printf '{"type":"user","turnOrigin":"human","timestamp":"%s:%s.000Z",%s"message":{"content":"%s"}}\n' "$NOW" "$2" "${4:-}" "$3" >> "$PROJ/$1.jsonl"; }
+BY=', started by an agent (`@vdx_by` agent)'
+start_line sid-far "$BY";       typed sid-far 01 "Бриф: сделай шаг"; typed sid-far 02 "сводка" '"isCompactSummary":true,'
+start_line sid-far-owner "$BY"; typed sid-far-owner 01 "Бриф: сделай шаг"; typed sid-far-owner 02 "а почему так?"
+start_line sid-far-cmd "$BY";   typed sid-far-cmd 01 "<command-name>/x</command-name>"; typed sid-far-cmd 02 "а почему так?"
+start_line sid-far-term "";     typed sid-far-term 01 "привет"
+
+brief() {  # brief <slug> <sessionId> [<sender>]
+  printf -- '---\nintercom: v1\nfrom: %s\nto: hop-w\ncreated: 2026-10-04T09:00:00Z\nslug: %s\nfrom-session: %s\nstatus: pending\n---\n\n# Brief %s\n\nDo it.\n' \
+    "${3:-hop-s}" "$1" "$2" "$1" > "$IN/$1.md"
+}
+mail() { ( cd "$W" && VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID=sid-m bash "$IC" "$@" 2>&1 ); }
+# route <case> <sessionId> <0|3> — ask and step on a letter of that session, each checked:
+# they share the route, and a repair of one alone is half a repair.
+n=0
+route() {
+  local v want="$3" out rc s
+  for v in ask step; do
+    n=$((n+1)); s="r-$n"; brief "$s" "$2"
+    if [ "$v" = ask ]; then out="$(mail ask "$s" --question "Какой вариант?")"; rc=$?
+    else out="$(mail step "$s" --work "Блок")"; rc=$?; fi
+    eq "$1: $v exits $want" "$rc" "$want"
+    if [ "$want" = 0 ]; then
+      [ -f "$SI/$s-$v.md" ] && ok "…the letter is with that session" || bad "…the letter is with that session" "$out"
+    else
+      [ -f "$SI/$s-$v.md" ] && bad "…nothing sent" "it went" || ok "…nothing sent"
+      says "…the way to the user's list" "$out" "one line on their list at HQ"
+      says_not "…the letter does not claim to wait" "$(cat "$IN/$s.md")" "deferred:"
+    fi
+    OUT="$out"
+  done
+}
+
+echo "== where a question and a step go, by who sits at the author's session =="
+route "RED: an agent started it, the owner has not joined" sid-step 3
+says "RED: …the reason in words" "$OUT" 'an agent started it (`@vdx_by` agent) and the owner has not joined it'
+says "…a step's line is printed for the list" "$OUT" "--focused 'Блок'"
+joined 1 yes
+route "the owner joined it since (@vdx_stays)" sid-step 0
+joined 1 no
+route "started from a terminal" sid-owner 0
+route "no tmux: who sits there is not known, as before" sid-bare 0
+route "RED: on the other machine, an agent started it, nothing typed after its launch" sid-far 3
+says "RED: …the reason names the machine" "$OUT" 'on `m-other`'
+route "on the other machine, the owner typed there" sid-far-owner 0
+route "…also after a launch that was a command" sid-far-cmd 0
+route "on the other machine, started from a terminal" sid-far-term 0
+
+echo "== the list at HQ is this project's own =="
+echo hop-w > "$TMP/hq"
+brief h-ask sid-step; out="$(mail ask h-ask --question "Какой?")"; rc=$?
+eq "ask exits 3" "$rc" "3"
+says "RED: the line goes into its own list" "$out" 'the HQ that keeps their list is this project'
+says "…naming the letter" "$out" "hop-w/h-ask"
+says_not "RED: …not as a letter to itself" "$out" "a new letter there"
+brief h-step sid-step; out="$(mail step h-step --work "Блок")"
+says "RED: a step the same way" "$out" 'the HQ that keeps their list is this project'
+says "…its line below" "$out" "--focused 'Блок'"
+echo hop-hq > "$TMP/hq"
+brief h-other sid-step; out="$(mail ask h-other --question "Какой?")"
+says "another project's HQ: a letter there" "$out" "a new letter there"
+echo > "$TMP/hq"
+brief h-none sid-step; out="$(mail ask h-none --question "Какой?")"
+says "no HQ named: the way as it was" "$out" "a new letter there"
+echo hop-hq > "$TMP/hq"
+# The asker is an intercom session the owner joined: they are at hand.
+echo letter > "$TMP/panes/9.by"; joined 9 yes
+stays() { ( cd "$W" && TMUX="$TMP/sock,1,0" TMUX_PANE=%9 VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID=sid-m bash "$IC" "$@" 2>&1 ); }
+brief h-here sid-step; out="$(stays ask h-here --question "Какой?")"
+says "RED: the user sits at the asking session: put it to them there" "$out" "the user sits here"
+says_not "…not by a list" "$out" "one line on their list at HQ"
+
+echo "== an outcome held for the main session's ball: the hint changes its way too =="
+printed() { printf '%s\n' "$1" | grep -F -- "$2" | head -1 | sed 's/^ *//'; }
+runline() { ( cd "$W" && VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID=sid-m bash -c "$1" 2>&1 ); }
+BALL='hop-w main session — the page'
+brief m-1 sid-step; out="$(mail reply m-1 --done x --ball "$BALL")"; rc=$?
+eq "the outcome is held" "$rc" "5"
+line="$(printed "$out" ' send ')"
+says "RED: a letter to the HQ, not a step to a session nobody sits at" "$line" "send 'hop-hq' 'm-1-step'"
+out="$(runline "$line")"
+[ -f "$HI/m-1-step.md" ] && ok "RED: …it runs as printed" || bad "RED: …it runs as printed" "$line :: $out"
+out="$(mail reply m-1 --done x --ball "$BALL")"
+[ -f "$SI/m-1-outcome.md" ] && ok "…and then the same reply goes" || bad "…and then the same reply goes" "$out"
+joined 1 yes
+brief m-2 sid-step; out="$(mail reply m-2 --done x --ball "$BALL")"
+says "the owner joined it: step, as before" "$(printed "$out" ' step ')" "step 'm-2' --work"
+joined 1 no
+echo hop-w > "$TMP/hq"
+brief m-3 sid-step; out="$(mail reply m-3 --done x --ball "$BALL")"
+line="$(printed "$out" ' send ')"; runline "$line" >/dev/null
+out="$(mail reply m-3 --done x --ball "$BALL")"
+[ -f "$SI/m-3-outcome.md" ] && ok "this project is the HQ: the printed line frees the reply too" || bad "this project is the HQ: the printed line frees the reply too" "$line :: $out"
+echo hop-hq > "$TMP/hq"
+
+echo "== a question already in the inbox of a session nobody sits at =="
+STARTED="$(python3 -c 'import time; print(int((time.time() - 3600) * 1000))')"
+jq --argjson ms "$STARTED" '.startedAt = $ms' "$SESS/sid-step.json" > "$TMP/s.json" && mv "$TMP/s.json" "$SESS/sid-step.json"
+put() { printf -- '---\nintercom: v1\nfrom: hop-w\nto: hop-s\ncreated: %s\nslug: %s\nfor-session: sid-step\nask: %s\nstatus: pending\n---\n\n# %s\n\nWhich?\n' \
+          "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$1" > "$SI/$1.md"; }
+put q-here owner; put s-here step
+author() { ( cd "$TMP/hop-s" && TMUX="$TMP/sock,1,0" TMUX_PANE=%1 VDX_FOCUSED=1 CLAUDE_CODE_SESSION_ID=sid-step "$@" 2>&1 ); }
+entry() { printf '%s\n' "$1" | awk -v f="/$2.md" 'index($0, f) { on = 1 } on && NF == 0 { exit } on'; }
+out="$(author bash "$IC" check)"
+says "RED: check there sends the question to the list at HQ" "$(entry "$out" q-here)" "one line on their list at HQ"
+says_not "RED: …not to a user who is not there" "$(entry "$out" q-here)" "put it to them now"
+says_not "…nor calls the author gone" "$(entry "$out" q-here)" "is gone"
+says "RED: a step the same" "$(entry "$out" s-here)" "one line on their list at HQ"
+arrive() { author env TMPDIR="$TMP/tmpdir/$1" bash -c "printf '{\"session_id\":\"sid-step\"}' | bash '$REM'" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null; }
+mkdir -p "$TMP/tmpdir/a1" "$TMP/tmpdir/a2"
+ctx="$(arrive a1)"
+says "the arrival line names both" "$ctx" '`q-here` from `hop-w`'
+says "RED: …and says nobody sits here" "$ctx" "Nobody sits at this session"
+says_not "RED: …asking nobody" "$ctx" "put it to them as written"
+joined 1 yes
+out="$(author bash "$IC" check)"
+says "the owner joined: put to them" "$(entry "$out" q-here)" "put it to them now"
+says "…a step told to them" "$(entry "$out" s-here)" "tell them now"
+ctx="$(arrive a2)"
+says "…by the arrival line as well" "$ctx" "put it to them as written"
+says_not "…with no word of an empty seat" "$ctx" "Nobody sits at this session"
+
+printf '\nintercom-ask-route: %d passed, %d failed\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

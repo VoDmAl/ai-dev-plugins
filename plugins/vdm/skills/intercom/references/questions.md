@@ -17,9 +17,14 @@ the letter came from a session they may have just been in.
   waits for, so `close` counts it as handled. Take your next letter; do not wait.
   When the answer comes, `take` the letter again and go on with it.
 - **`ask` decides the route.** With no session to ask through — the letter was
-  written in an intercom session, names no session, or its session is gone — it
-  sends nothing, exits 3 and names the way to the user's list at HQ. A question
-  on no letter goes to that list as well.
+  written in an intercom session, names no session, its session is gone, or an agent
+  started that session and the user has not joined it — it sends nothing, exits 3,
+  says which of these it is and names the way to the user's list at HQ. When this
+  project is that HQ, the way is a line in its own list, not a letter. A question
+  on no letter goes to that list as well. Whether the user joined is read from the
+  tmux session (`@vdx_stays`); of a session on the other machine only its transcript
+  is here, so there it is whether anything was typed after the launch. No tmux, no
+  mark: the question goes to the session.
 - **In the session that wrote the letter:** the arrival line says it apart from
   mail. This is the exception to § Receiving's "the user's pending steps come
   first": another agent holds a letter open on it, and the user's message is the
@@ -44,8 +49,9 @@ the letter came from a session they may have just been in.
   catches mistakes and a word retold; letters and transcripts are plain files of one
   user, so it does not stop an agent set on forging both.
 - **A question whose session went** is put by the next session the user works in:
-  `check` and its start line say so. In an intercom session `check` sends it to
-  the list at HQ, and the letter is archived with `pickup`.
+  `check` and its start line say so. In an intercom session, and in one an agent
+  started that the user has not joined, `check` sends it to the list at HQ, and the
+  letter is archived with `pickup`: do not ask in a pane nobody reads.
 - **A step that is not a question goes the same way: `step`.** Something only the
   user does, with nothing to answer — above all opening the project's working
   session for code an intercom session leaves alone: `step <letter> --work

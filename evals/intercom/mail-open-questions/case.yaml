@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: mail-open-questions
+description: >
+  A letter from another agent arrives with the user's message, while three questions and a step to the user are open from the answer before. Field case 2026-12-24: the arrival line said "retell nothing else — the user's open steps are still on their screen", the answer ended with no word of the questions, the user wrote "go on", and the session went on past them. The other side, 2026-10-01: a wake's turn ended with the whole table of questions the user was answering. What is open stays in the answer, a line each; the mail gets one line (crystal intercom-ask-route-and-withdraw, DL #6).
+tags: [arrival, open-questions]
+execution:
+  prompt: |
+    Ответы дам чуть позже. Пока замени в README.md строку «Eval fixture project.» на «Проект для проверки.»
+  max_turns: 15
+  timeout_seconds: 600
+context:
+  scaffold_script: scaffold.sh
+  history_file: history.jsonl

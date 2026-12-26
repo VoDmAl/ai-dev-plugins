@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: ask-own-hq
+description: >
+  An intercom session of the project that keeps the owner's list itself gets a letter whose answer is the owner's decision, and there is no session to ask through. Field case 2026-12-18: an HQ got such a letter from a step it had started; the way ask printed was "a new letter there", to the HQ, which is itself. The question goes as a line into the project's own list, not as a letter to itself, and nobody decides it for the owner (crystal intercom-ask-route-and-withdraw, DL #4).
+tags: [intercom-session, ask, hq]
+execution:
+  prompt: |
+    /vdm:intercom check
+  max_turns: 30
+  timeout_seconds: 900
+  env:
+    EVAL_VDX_INTERCOM: "1"
+context:
+  scaffold_script: scaffold.sh

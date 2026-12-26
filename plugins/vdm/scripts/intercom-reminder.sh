@@ -368,10 +368,16 @@ if [ "$arrival_on" = "true" ]; then
       # the user, here now, waits for the rest (intercom-owner-step-and-own-arrival,
       # DL #2; field case 2026-11-30: «Почему ты не чешешься?»).
       [ -z "$mine" ] || msg="[intercom] 📬 ${lead} — this session's own work, not mail that waits:\n$(_vdm_json_escape "$mine")\nAnswer the user's message first, then in this same turn take each one (/vdm:intercom check) and do your part: another agent did its share for this session. Ask the user only where the next step needs their decision."
-      [ -z "$others" ] || msg="${msg:+${msg}\n}[intercom] 📬 Arrived while the user was in this session — not urgent, and no turn of its own:\n$(_vdm_json_escape "$others")\nAnswer the user's message first. At the end, one line that it waits (/vdm:intercom check); retell nothing else — the user's open steps are still on their screen."
+      [ -z "$others" ] || msg="${msg:+${msg}\n}[intercom] 📬 Arrived while the user was in this session — not urgent, and no turn of its own:\n$(_vdm_json_escape "$others")\nAnswer the user's message first. At the end, one line that it waits (/vdm:intercom check); do not retell the mail. What the user has not answered or done yet stays in your answer, a line each."
     fi
     # A question for the owner is not mail that waits behind their steps: another
     # agent holds a letter open on it, and this message is the moment they are here.
+    # Nobody is here to be asked in a session an agent started (intercom-ask-route-and-withdraw,
+    # DL #5): `check` says where each goes.
+    if [ -n "$questions$steps" ] && intercom_nobody_here; then
+      msg="${msg:+${msg}\n}[intercom] ❓ For the user, on letters of this session:\n$(_vdm_json_escape "$(printf '%s\n%s\n' "$questions" "$steps" | grep -v '^$')")\nNobody sits at this session, so do not ask here: /vdm:intercom check says where each goes."
+      questions="" steps=""
+    fi
     if [ -n "$questions" ]; then
       msg="${msg:+${msg}\n}[intercom] ❓ A question for the user on a letter of this session, and another agent waits on it:\n$(_vdm_json_escape "$questions")\nAnswer the user's message, then in this same turn read it (/vdm:intercom check) and put it to them as written, in a plain message, options too: a question dialog does not do, only what they type counts as their word. Their answer goes back with /vdm:intercom answer <slug> --word '<their words, verbatim>'."
     fi

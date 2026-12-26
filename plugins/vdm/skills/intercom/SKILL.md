@@ -101,7 +101,8 @@ Every subcommand and flag: `references/commands.md`.
 - **The user's pending steps come first.** Mail that arrives while the user is in the
   conversation gets one line at the end — except this session's own: a letter on its
   topic, an answer to its letter, a question or a step for the user. Those are taken in
-  the same turn, after the user's message is answered.
+  the same turn, after the user's message is answered. What the user has not answered or
+  done yet stays in your answer, a line each.
 - **A wait longer than an hour does not live in a session, nor does a reminder at a
   time.** A timer (`CronCreate`, a background `sleep`) dies with `/clear` and with the
   session. A wait goes to a crystal item (`when:` / `(due: …)`); to be woken on the date,

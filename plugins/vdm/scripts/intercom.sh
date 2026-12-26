@@ -591,15 +591,17 @@ _ic_check_entry() {
     gone) printf '    %s a session that is gone — an ordinary letter\n' "$fwhat" ;;
   esac
   # A question for the owner, and the owner's word back (intercom-hitl-via-initiator, DL #5).
+  local askgone=""
+  [ "$fstate" = self ] || askgone=", and the session that wrote the letter is gone"
   if [ "$(intercom_fm_field "$f" ask)" = step ] && [ "$fstate" != live ] && [ "$fstate" != away ]; then
-    if intercom_mail_session && ! intercom_stays_session; then
-      printf '    👣 a step for the user, and the session that wrote the letter is gone. Nobody sits here: one line on their list at HQ with the step and its line (the access layer'"'"'s `hq <project root> --obligations`), then pickup\n'
+    if intercom_nobody_here; then
+      printf '    👣 a step for the user%s. Nobody sits here: one line on their list at HQ with the step and its line (the access layer'"'"'s `hq <project root> --obligations`), then pickup\n' "$askgone"
     else
       printf '    👣 a step for the user: tell them now, its line on a line of its own, ready to paste; nothing goes back — then /vdm:intercom pickup %s\n' "$(basename "$f" .md)"
     fi
   elif [ -n "$(intercom_fm_field "$f" ask)" ] && [ "$fstate" != live ] && [ "$fstate" != away ]; then
-    if intercom_mail_session && ! intercom_stays_session; then
-      printf '    ❓ a question for the user, and the session that wrote the letter is gone. Nobody sits here: one line on their list at HQ, naming this letter (the access layer'"'"'s `hq <project root> --obligations`), then pickup\n'
+    if intercom_nobody_here; then
+      printf '    ❓ a question for the user%s. Nobody sits here: one line on their list at HQ, naming this letter (the access layer'"'"'s `hq <project root> --obligations`), then pickup\n' "$askgone"
     else
       printf '    ❓ a question for the user: put it to them now, as written, in a plain message, options too; then /vdm:intercom answer %s --word '"'"'<their words, verbatim>'"'"'\n' "$(basename "$f" .md)"
     fi
@@ -882,11 +884,21 @@ _ic_word_line() {
 # _ic_hq_way <letter ref> — where a question for the owner goes when no session
 # of theirs can put it.
 _ic_hq_way() {
-  local what="the question the owner has to answer"
+  local what="the question the owner has to answer" here="" id
   [ "${2:-}" != step ] || what="the step below, its line too"
-  if intercom_hq_session; then
-    printf '   You are the HQ session and the user sits here: put it to them in this session, in words, with your\n'
+  ! intercom_stays_session || here="The user joined this intercom session"
+  ! intercom_hq_session || here="You are the HQ session"
+  if [ -n "$here" ]; then
+    printf '   %s and the user sits here: put it to them in this session, in words, with your\n' "$here"
     printf '   recommendation, and go on with `%s` by what they decide.\n' "$1"
+    return 0
+  fi
+  # Its own HQ: a letter there would be a letter to itself (intercom-ask-route-and-withdraw, DL #4).
+  id="$(intercom_identity)"
+  if [ "$(_ic_own_hq)" = "$id" ]; then
+    printf '   Put it to the owner instead: the HQ that keeps their list is this project, `%s`, so no letter —\n' "$id"
+    printf '   one line on their list at HQ, in the file where this project keeps it, naming `%s`, with %s.\n' "$1" "$what"
+    printf '   Then take your next letter.\n'
     return 0
   fi
   printf '   Put it to the owner instead: one line on their list at HQ — the access layer'"'"'s `hq <project root>\n'
@@ -3762,12 +3774,20 @@ cmd_ask() {
 }
 
 # _ic_owner_why <letter> — why no session of the owner's can be handed something on
-# this letter; nothing when the session that wrote it can. Shared by ask and step.
+# this letter; nothing when the session that wrote it can. Shared by ask, step and the
+# refusal of an outcome (_ic_refuse_main_ball). A session an agent started and the owner
+# has not joined has nobody to put it to (intercom-ask-route-and-withdraw, DL #2).
 _ic_owner_why() {
-  local fsid
+  local fsid state machine why
   fsid="$(intercom_fm_field "$1" from-session)"
   if [ -n "$fsid" ]; then
-    [ "$(intercom_session_state "$fsid")" != gone ] || printf 'the session that wrote it is gone'
+    state="$(intercom_session_state "$fsid")"
+    case "$state" in
+      gone)  printf 'the session that wrote it is gone' ;;
+      live*) ! why="$(_intercom_unattended "$fsid")" || printf 'nobody sits at the session that wrote it: %s' "$why" ;;
+      away*) IFS=$'\037' read -r _ machine _ <<<"$state"
+             ! why="$(_intercom_unattended_away "$fsid")" || printf 'nobody sits at the session that wrote it, on `%s`: %s' "$machine" "$why" ;;
+    esac
   elif [ "$(intercom_fm_field "$1" session)" = mail ]; then
     printf 'it was written in an intercom session, where nobody sits'
   else
