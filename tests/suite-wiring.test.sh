@@ -66,7 +66,8 @@ owners() { printf '%s\n' "$@" | bash "$SUITES_FOR" | tr '\n' ' ' | sed 's/ $//';
 
 echo "== the rule: a suite owns what it is named after =="
 expect_eq "a script named after its suite"          "$(owners plugins/vdm/scripts/distill-scan.sh)" "distill-scan"
-expect_eq "a dash-prefix: intercom-common → intercom" "$(owners plugins/vdm/scripts/intercom-common.sh)" "intercom"
+ic="$(owners plugins/vdm/scripts/intercom-common.sh)"
+expect_eq "a dash-prefix: intercom-common → intercom" "${ic%% *}" "intercom"
 expect_eq "a longer name: fffd-precommit-check → fffd" "$(owners plugins/vdm-git/scripts/fffd-precommit-check.sh)" "fffd"
 expect_eq "any extension: crystal-lint.py"          "$(owners plugins/vdm/scripts/crystal-lint.py)" "crystal-lint"
 expect_eq "a lib file, in either plugin"            "$(owners plugins/vdm-git/lib/crystal-path.sh)" "crystal-path"
@@ -74,10 +75,28 @@ expect_eq "a helper with no extension — and every suite that runs it by path" 
   "$(owners plugins/vdm-git/bin/git-guard-prepare)" "git-guard-prepare crystal-entry fffd git-guard-hook git-guard-line-lifetime git-guard-own-stage git-guard-prepare-check git-guard-reminder git-guard-short-call git-guard-stop-check git-guard-two-machines sync-copies"
 expect_eq "both a full name and its prefix own it"  "$(owners plugins/vdm-comms/scripts/comms-pending.py)" "comms-pending comms"
 expect_eq "a staged suite owns itself"              "$(owners tests/intercom.test.sh)" "intercom"
-expect_eq "each owner is named once"                "$(owners plugins/vdm/scripts/intercom.sh plugins/vdm/scripts/intercom-common.sh)" "intercom"
+expect_eq "each owner is named once"                "$(owners plugins/vdm/scripts/intercom.sh plugins/vdm/scripts/intercom-common.sh)" "$ic"
 expect_eq "outside scripts/lib/bin — nobody"        "$(owners README.md plugins/vdm/hooks/hooks.json)" ""
 expect_eq "a name no suite carries — nobody"        "$(owners plugins/vdm/scripts/zz-nothing-owns-this.sh)" ""
 expect_eq "a suite that does not exist — nobody"    "$(owners tests/zz-no-such.test.sh)" ""
+
+echo "== the rule: a suite cut into parts is run whole =="
+# In a tree of its own: the rule reads tests/ beside itself. zz-c only names the
+# fixture in a comment, zz-loose has the suite's name and does not source it.
+PX="$TMP/parts"; mkdir -p "$PX/scripts" "$PX/tests"; cp "$SUITES_FOR" "$PX/scripts/"
+printf 'x=1\n' > "$PX/tests/zz-setup.sh"
+for s in zz zz-a yy-b; do printf '. "$(dirname "$0")/zz-setup.sh" || exit 1\n' > "$PX/tests/$s.test.sh"; done
+printf '# not from tests/zz-setup.sh\n' > "$PX/tests/zz-c.test.sh"
+printf 'x=1\n' > "$PX/tests/zz-loose.test.sh"
+px() { bash "$PX/scripts/suites-for.sh" "$@" | tr '\n' ' ' | sed 's/ $//'; }
+expect_eq "RED: a script runs its suite and every part of it, whatever a part is called" "$(px plugins/p/scripts/zz.sh)" "zz yy-b zz-a"
+expect_eq "RED: …and so does a script the suite owns by prefix" "$(px plugins/p/scripts/zz-common.sh)" "zz yy-b zz-a"
+expect_eq "RED: the shared fixture runs them all" "$(px tests/zz-setup.sh)" "yy-b zz-a zz"
+expect_eq "a staged part runs alone" "$(px tests/zz-a.test.sh)" "zz-a"
+expect_eq "a fixture nobody sources — nobody" "$(px tests/yy-setup.sh)" ""
+# The real ones: a suite of intercom's that sources the fixture is a part of it.
+n_parts=$(printf '%s\n' $ic | grep -c .)
+if [ "$n_parts" -gt 1 ]; then ok "intercom is run in $n_parts parts"; else bad "intercom is run in parts" "owners: $ic"; fi
 
 # explicit_suites <pre-commit> — names the pre-commit runs by name, comments out.
 explicit_suites() {

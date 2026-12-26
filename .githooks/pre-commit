@@ -324,6 +324,11 @@ fi
 # The mid-turn suite holds half of what intercom.sh prints as well — who hears a letter
 # in a running turn, what continues a letter — and its name owns only the hook.
 if grep -qE '^plugins/vdm/scripts/intercom[^/]*\.sh$' <<<"$staged"; then
+  # The parts of tests/intercom.test.sh first: they are the longest, and queued last by
+  # gate 11 they ran on after everything else was done. Named by the rule, not here.
+  for s in $(printf '%s\n' "$staged" | grep -E '^plugins/vdm/scripts/intercom' | bash scripts/suites-for.sh); do
+    run_suite "$s"
+  done
   run_suite intercom-midturn
   run_suite intercom-race   # one letter taken on two machines: the hook, check, take, send
   run_suite intercom-wake-on   # a letter for a time that names its machine

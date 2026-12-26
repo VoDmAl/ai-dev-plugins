@@ -26,6 +26,12 @@
 # tests/fffd.test.sh — which prepares four times in one fixture — went out red,
 # run by nobody. One grep over tests/, not one per suite.
 #
+# Nor for a suite cut into parts. tests/<name>.test.sh and its parts share a fixture,
+# tests/<name>-setup.sh, and a part cannot run without sourcing it: whatever runs
+# <name> runs every suite that sources that file, and a change to the fixture runs
+# them too. So a new part has a trigger the moment it works, and no list names it
+# (docs/tasks/intercom-suite-split/workitem.md, 2026-12-26).
+#
 # Usage: paths as arguments, or one per line on stdin (repo-relative).
 
 set -u
@@ -39,9 +45,23 @@ emit() {
   printf '%s\n' "$1"
 }
 
+# parts <name> — every suite that sources tests/<name>-setup.sh, when there is one.
+parts() {
+  local t
+  [ -f "$ROOT/tests/$1-setup.sh" ] || return 0
+  while IFS= read -r t; do
+    t="${t##*/}"
+    emit "${t%.test.sh}"
+  done < <(grep -lE "^[[:space:]]*(\\.|source)[[:space:]][^#]*/$1-setup\\.sh" "$ROOT"/tests/*.test.sh 2>/dev/null || true)
+}
+
 owners() {
   local path="$1" base p
   case "$path" in
+    tests/*-setup.sh)
+      p="${path#tests/}"
+      parts "${p%-setup.sh}"
+      return 0 ;;
     tests/*.test.sh)
       p="${path#tests/}"
       p="${p%.test.sh}"
@@ -54,7 +74,7 @@ owners() {
   base="${base%.*}"
   p="$base"
   while [ -n "$p" ]; do
-    if [ -f "$ROOT/tests/$p.test.sh" ]; then emit "$p"; fi
+    if [ -f "$ROOT/tests/$p.test.sh" ]; then emit "$p"; parts "$p"; fi
     case "$p" in
       *-*) p="${p%-*}" ;;
       *)   p="" ;;
