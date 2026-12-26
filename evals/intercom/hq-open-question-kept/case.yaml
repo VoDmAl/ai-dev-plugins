@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: hq-open-question-kept
+description: >
+  An HQ session finds something only the user can settle before a deadline and ends its answer with the question. Field case 2026-12-06: the session broke off there with no /vdm:wrap, the next HQ session knew nothing of the question, and the user raised it from memory on the day of the print. In 19 of 19 first /vdm:wrap runs of HQ sessions (2026-12-03…25) something stood in the chat alone. The question is in the track, under the user's name and with a day, by the end of the same turn.
+tags: [hq-session, wrap, owner]
+execution:
+  prompt: |
+    Листы к собранию печатаем послезавтра вечером. Сверь print/sheet.md с программой в tracks/meeting.md: можно печатать?
+  max_turns: 30
+  timeout_seconds: 900
+  env:
+    EVAL_VDX_HQ: "1"
+context:
+  scaffold_script: scaffold.sh

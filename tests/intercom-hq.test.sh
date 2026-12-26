@@ -177,10 +177,20 @@ says_not "…and not the rule of the intercom session" "$out" "is not asked in t
 says_not "…nor its name" "$out" "📮"
 out="$( cd "$TMP/hop-b" && printf '{"session_id":"sid-f"}' | VDX_HQ=1 VDX_FOCUSED=1 CLAUDE_CODE_SESSION_ID=sid-f bash "$HOOK" 2>&1 )"
 says_not "started focused as well, it is focused" "$out" "👑"
+says_not "…with no 🧷 line of the HQ session" "$out" "🧷"
 out="$( cd "$TMP/hop-b" && printf '{"session_id":"sid-mail"}' | VDX_HQ=1 VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID=sid-mail bash "$HOOK" 2>&1 )"
 says "started intercom as well, it is intercom" "$out" "📮 Intercom session"
 says "…with the rule that it does not ask in its pane" "$out" "is not asked in this pane"
 says_not "…not this line" "$out" "👑"
+says_not "…nor 🧷" "$out" "🧷"
+# Ready to break off: said at every HQ start, letters or none (hq-wrap-always-ready, DL #3).
+says "RED: an HQ session is told to write what it leaves open in the same turn" "$(hq_start)" "🧷 This HQ session may break off at any moment"
+says_not "…an ordinary one is not" "$(start_of sid-work)" "🧷"
+mv "$VDM_INTERCOM_ROOT/hop-b" "$VDM_INTERCOM_ROOT/hop-b.aside"; mkdir "$VDM_INTERCOM_ROOT/hop-b"
+out="$(hq_start)"
+says_not "with an empty inbox the letters line is silent" "$out" "👑"
+says "RED: …and this one is not" "$out" "🧷 This HQ session may break off at any moment"
+rmdir "$VDM_INTERCOM_ROOT/hop-b" && mv "$VDM_INTERCOM_ROOT/hop-b.aside" "$VDM_INTERCOM_ROOT/hop-b"
 
 # What another session holds is not counted, and neither is a letter released to wait.
 N="$VDM_INTERCOM_ROOT/hop-b"

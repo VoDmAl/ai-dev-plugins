@@ -34,6 +34,10 @@ the user's word sends either one to the other's work.
   for this session and says "check now"; with nothing waiting it says nothing, and
   the access layer names the role.
 
+- **Ready to break off at any moment.** The start line 🧷 says it, whether letters wait or
+  not: what the session leaves open goes into its file in the turn it appears.
+  `/vdm:wrap` stays the user's check, not the moment things get written.
+
 - **The intercom session's letters are not the HQ session's.** A letter from another
   agent with no question for the owner goes to the project's intercom session — live
   here, or started by the sender (§ Intercom sessions) — and the HQ session's arrival

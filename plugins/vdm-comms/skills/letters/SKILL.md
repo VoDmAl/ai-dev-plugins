@@ -140,7 +140,9 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
   calls it — and that it is not sent; when the project may draft into several boxes and the thread does not settle which,
   that line is the question instead. The box follows the file: an edit agreed in the conversation replaces the draft
   there; one the owner opened or changed in the mail client is theirs, replaced only at their word and never doubled by a
-  second draft beside it. A letter the owner put on hold stays a file.
+  second draft beside it. A letter the owner put on hold stays a file. One you hold back yourself, until a check or
+  somebody's answer, goes into the box all the same: the line says not to send it yet, what it waits for and until when,
+  the file carries the same mark, and the check is a `when:` item in the track.
 - **A step out comes from the owner's word.** The send — and a draft that others see or that publishes at once (a ticket
   comment, a page), and a print — only when the project has the right to that step and the owner said so in the
   conversation about this letter. The right is the access layer's: its tool for the step is there and does not refuse. A

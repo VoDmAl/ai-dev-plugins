@@ -289,9 +289,14 @@ fi
 
 # An HQ session's count is its work, not a reason to call the owner
 # (docs/tasks/hq-session-active): the owner sits at it, unlike at an intercom
-# session, so a question goes to them here. Nothing is said while nothing waits: the
-# access layer names its role, and a letter that comes says this again.
+# session, so a question goes to them here. Nothing is said of letters while nothing
+# waits: the access layer names its role, and a letter that comes says this again.
+# The 🧷 line stands always: the start is the one place every HQ session reads, and what
+# lived only in the chat came to a file at /vdm:wrap or not at all (crystal
+# hq-wrap-always-ready, DL #2, #3).
 if intercom_hq_session; then
+  msg="${msg}
+🧷 This HQ session may break off at any moment, with no /vdm:wrap before it. A question you leave with the user, a promise, a date, a wait: write it into its file in the same turn, before the answer that names it — whose it is, by when, what you recommend. The chat, a cron and a monitor are no home."
   hq_work="$(intercom_hq_work "$id" 2>/dev/null)"
   case "$hq_work" in ''|*[!0-9]*) hq_work=0 ;; esac
   if [ "$hq_work" -gt 0 ]; then
