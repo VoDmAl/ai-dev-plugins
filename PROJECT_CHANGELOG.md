@@ -10,6 +10,15 @@ This file tracks significant changes: features, bugs, architecture decisions, an
 
 ## 2026-12-26
 
+### 🔒 SEC — переменные в отказе на сброс общего дерева читаются, как их видит git (vdm-git 2.45.2)
+
+- Присваивание перед `bash -c` снова доходит до скрипта внутри: `P=. bash -c 'git checkout -- "$P"'` получает отказ. В 2.45.1 это сломалось.
+- `GIT_WORK_TREE`, заданная без `export`, дерева не меняет: git её не видит. Раньше `GIT_WORK_TREE=/other; git reset --hard` проходила.
+
+Проверка: `scripts/test-git-guard-hook.py` — 445 случаев; из новых на коде 2.45.1 красных 4. Кристалл:
+`docs/tasks/git-guard-shared-tree-discards/workitem.md`, DL #5.
+Эвал: не нужен — навык intercom и его вывод не тронуты.
+
 ### 🔒 SEC — отказ на команду, забирающую всё дерево: закрыты пять обходов (vdm-git 2.45.1)
 
 Ревью безопасности выпуска 2.45.0 и повторное чтение модуля. При живой соседке проходили:

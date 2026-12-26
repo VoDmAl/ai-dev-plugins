@@ -28,6 +28,9 @@ _WORDS = re.compile(r"stash|reset|checkout|restore")
 _GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace",
                "--config-env", "--super-prefix", "--attr-source"}
 _MAX_DEPTH = 4
+# The key of `values` for a GIT_WORK_TREE git would see: exported, or given to a shell.
+# One only set stays under its own name, for `$GIT_WORK_TREE`. No variable holds a space.
+_SEEN_TREE = "exported GIT_WORK_TREE"
 # `pop` and `apply` bring work back: refused, they would lock in what is already
 # hidden, a neighbour's included. git itself stops them where they would overwrite.
 _STASH_PASSES = {"list", "show", "pop", "apply"}
@@ -130,18 +133,24 @@ def discards(command, cwd, depth=0, values=None):
             dirs[scope[-1]] = _goto(here, to[0] if to else "~", values) if name != "popd" else None
         elif name in ("export", "local", "declare", "typeset", "readonly"):
             values.update(w.split("=", 1) for w in argv[k + 1:] if "=" in w)
+            named = any(w.partition("=")[0] == "GIT_WORK_TREE" for w in argv[k + 1:])
+            if named and "GIT_WORK_TREE" in values and (name == "export" or "-x" in argv):
+                values[_SEEN_TREE] = values["GIT_WORK_TREE"]
         elif name == "git":
             found += _git(argv[k + 1:], here, cwd, values, given.get("GIT_WORK_TREE"))
+        within = {**values, **given}
+        if "GIT_WORK_TREE" in given:
+            within[_SEEN_TREE] = given["GIT_WORK_TREE"]
         for script, where in inner_scripts(argv, fed):
             if not where:
                 found += [(what, tree, sure and here is not None) for what, tree, sure in
-                          discards(script, here or cwd, depth + 1, values)]
+                          discards(script, here or cwd, depth + 1, within)]
     return found
 
 
 def _git(args, here, cwd, values, tree):
     """discards() for the words after one `git`; `tree` is its GIT_WORK_TREE."""
-    i, tree = 0, tree or values.get("GIT_WORK_TREE")
+    i, tree = 0, tree or values.get(_SEEN_TREE)
     while i < len(args) and args[i].startswith("-"):
         option, eq, value = args[i].partition("=")
         if not eq and option in _GIT_VALUED:
