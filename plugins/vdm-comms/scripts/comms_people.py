@@ -119,18 +119,17 @@ DEFAULT_LEVEL = "careful"
 RENAMED = {"top": "exec"}
 
 
-_CONFIDENTIAL_RE = re.compile(r"(?im)^[ \t]*[\"']?confidential[\"']?[ \t]*:(.*)$")
-_OPEN_RE = re.compile(r"""^\s*["']?(?:false|no)["']?\s*(?:#.*)?$""", re.I)
+_OPEN_LINE_RE = re.compile(r"""(?im)^[ \t]*(?:confidential[ \t]*:[ \t]*["']?(?:false|no)["']?[ \t]*(?:#.*)?|#.*)$""")
+_CLOSED_RE = re.compile(r"""(?i)confidential|\btrust["']?\s*:\s*["']?top\b""")
 
 
 def is_confidential(fm_text):
-    """Whether a profile's frontmatter closes the person's threads: the former
-    `trust: top`, which answered both questions, or `confidential:` in any case
-    and at any depth — closed unless it says `false` or `no` outright. A value
-    nobody can read must not open a card."""
-    if str(fmmod.scalar_keys(fm_text).get("trust")).strip().lower() == "top":
-        return True
-    return any(not _OPEN_RE.match(m.group(1)) for m in _CONFIDENTIAL_RE.finditer(fm_text))
+    """Whether a profile's frontmatter closes the person's threads. Not a parse
+    of the key but the reverse: whole-line comments and the plain lines
+    `confidential: false` / `no` are taken out, and the word anywhere in what is
+    left closes the card, as does the former `trust: top`. YAML has more ways to
+    write a key than a pattern can list; a form nobody foresaw must close."""
+    return bool(_CLOSED_RE.search(_OPEN_LINE_RE.sub("", fm_text)))
 
 
 MEANING = {

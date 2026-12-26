@@ -3334,15 +3334,20 @@ OUT="$(born_text 'zed_login')"; expect_says "a login no card names — the edits
 printf -- '---\nconfidential: true\nidentity:\n  jira: zed_login\n---\n# Zed\n' > "$LS/people/zed.md"
 OUT="$(born_text 'zed_login')"
 case "$OUT" in *EDIT-LOGIN*) bad "RED: a login another card holds leaves it unsettled" "$OUT" ;; *"could not be settled"*) ok "RED: a login another card holds leaves it unsettled" ;; *) bad "RED: a login another card holds leaves it unsettled" "$OUT" ;; esac
+for held in '@zed_login' '_zed_login_' 'zed_login@example.com'; do
+  printf -- "---\nconfidential: true\n---\n# Zed\n\nWrites as $held in chats.\n" > "$LS/people/zed.md"
+  OUT="$(born_text 'zed_login')"
+  case "$OUT" in *EDIT-LOGIN*) bad "RED: …written as $held too" "$OUT" ;; *"could not be settled"*) ok "RED: …written as $held too" ;; *) bad "RED: …written as $held too" "$OUT" ;; esac
+done
 open=""; shut=""
-for mark in 'Confidential: true' 'confidential: "true"' 'confidential: 1' 'confidential: on' 'confidential:' 'confidential: [true]' 'access:\n  confidential: true'; do
+for mark in 'Confidential: true' 'confidential: "true"' 'confidential: 1' 'confidential: on' 'confidential:' 'confidential: [true]' 'access:\n  confidential: true' 'access: {confidential: true}' '{trust: peer, confidential: true}' '- confidential: true' '? confidential\n: true' 'Trust: top' 'confidential: no\nconfidential: true'; do
   printf -- "---\ntrust: peer\n$mark\n---\n# Q\n\n## How to write\n\nQ-SECRET\n" > "$LS/people/q-q.md"
   OUT="$(born_text 'q-q')"; case "$OUT" in *Q-SECRET*) open="$open [$mark]" ;; *"is confidential"*) ;; *) open="$open [$mark: silent]" ;; esac
 done
 printf -- '\357\273\277---\nconfidential: true\n---\n# Q\n\n## How to write\n\nQ-SECRET\n' > "$LS/people/q-q.md"
 OUT="$(born_text 'q-q')"; case "$OUT" in *Q-SECRET*) open="$open [BOM]" ;; esac
 [ -z "$open" ] && ok "RED: any mark but an outright no closes the card" || bad "RED: any mark but an outright no closes the card" "printed with:$open"
-for mark in 'confidential: false' 'confidential: no   # asked them'; do
+for mark in 'confidential: false' 'confidential: no   # asked them' '# confidential: true'; do
   printf -- "---\ntrust: peer\n$mark\n---\n# Q\n\n## How to write\n\nQ-SECRET\n" > "$LS/people/q-q.md"
   OUT="$(born_text 'q-q')"; case "$OUT" in *Q-SECRET*) ;; *) shut="$shut [$mark]" ;; esac
 done

@@ -102,13 +102,15 @@ def _find_card(pdir, slug, address):
     the whole tree, or by an address the card lists as its own — not
     `comms_people.find`, which takes a mention in somebody else's prose."""
     hits, mentioned = [], False
-    token = re.compile(r"(?<![\w.@+-])%s(?![\w@+-])" % re.escape((slug or address).lower()))
+    # A plain substring, wider than a name's own bounds on purpose: a mention only
+    # withholds the lines, and `@login` or `_login_` missed would print them.
+    wanted = (slug or address).lower()
     for path in comms_people._profiles(pdir):
         if slug and os.path.splitext(os.path.basename(path))[0].lower() == slug.lower():
             hits.append(path)
             continue
         try:
-            if not token.search(_read(path).lower()):
+            if wanted not in _read(path).lower():
                 continue
         except OSError:
             mentioned = True   # may be theirs: not known
@@ -161,7 +163,7 @@ def card(path):
         fm_text, body = fmmod.split_frontmatter(text)
     except fmmod.FrontmatterError:
         return section(text), True
-    return section(body), comms_people.is_confidential(fm_text)
+    return section(body), comms_people.is_confidential(fm_text or text)
 
 
 # --- the log -----------------------------------------------------------------
