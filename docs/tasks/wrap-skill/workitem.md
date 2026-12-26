@@ -407,7 +407,7 @@ UserPromptSubmit — только если описание не помогае�
 **Status:** resolved 2026-12-26 — [[wrap-phrase-held-by-pending/workitem|wrap-phrase-held-by-pending]] DL #6 (vdm 2.121.0)
 
 - [x] Sidetrack #3 — § 2 и § 4 wrap: незаконченная работа с решением за владельцем → висяк в его списке у штаба, фраза — указатель; бамп vdm, changelog
-- [ ] Outcome to the sender (агент проекта, адрес — в конверте письма): intercom reply wrap-unfinished-owner-work --done "<что легло в § 2 и § 4, версия
+- [x] Outcome to the sender (агент проекта, адрес — в конверте письма): intercom reply wrap-unfinished-owner-work --done "<что легло в § 2 и § 4, версия
       vdm>" --ball "nobody — closed". Письмо в архиве `_done/`
 
 ### #4. Ассистент сам предложил другую сессию — wrap не запустился; echelon просит Stop-хук

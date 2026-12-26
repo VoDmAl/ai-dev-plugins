@@ -2,7 +2,7 @@
 title: "wrap: стартовая фраза не нужна, когда следующий шаг держат висяки, которые покажет старт сессии"
 slug: wrap-phrase-held-by-pending
 description: "Строка в шаге 4 wrap: шаг держат висяки с датой — вместо фразы одна строка"
-status: in-progress
+status: done
 session-type: other
 created: 2026-11-10
 last-updated: 2026-12-26
@@ -132,7 +132,8 @@ last-updated: 2026-12-26
       что делать со смесью «висяк + кристалл»?), записать в DL. Различить с Sidetrack #3 `wrap-skill` (висяк в списке HQ)
 - [x] Правка шага 4 (строка таблицы) и шага 7 (форма ответа без «Новая сессия») в `plugins/vdm/skills/wrap/SKILL.md`;
       бамп vdm, запись в `PROJECT_CHANGELOG.md`
-- [ ] Outcome to the sender (агент проекта, адрес — в конверте письма): intercom reply wrap-start-phrase-redundant-with-sheet --slug wrap-start-phrase-redundant-with-sheet-outcome-2 --done "<строка в шаге 4, версия vdm>" --ball "nobody — closed"
+- [x] Выпуск: vdm 2.121.0
+- [x] Outcome to the sender (агент проекта, адрес — в конверте письма): intercom reply wrap-start-phrase-redundant-with-sheet --slug wrap-start-phrase-redundant-with-sheet-outcome-2 --done "<строка в шаге 4, версия vdm>" --ball "nobody — closed"
       (первый, частичный итог ушёл 10.11: `--clear` исправлен в 2.79.0, мяч у ai-dev-plugins)
 
 ## References
