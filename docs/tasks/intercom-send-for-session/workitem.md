@@ -2,7 +2,7 @@
 title: "send --for-session: письмо о работе конкретной сессии, не ответ"
 slug: intercom-send-for-session
 description: "send пишет for-session по ключу, с проверкой id и строками будильника как у ответа"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-06
 last-updated: 2026-12-25
@@ -12,6 +12,9 @@ relates-to:
 ---
 
 # send --for-session: письмо о работе конкретной сессии, не ответ
+
+> **Закрыт 25.12, vdm 2.113.0.** Строка о будильнике echelon ведётся в
+> [[intercom-reply-own-project-session/workitem|intercom-reply-own-project-session]], Sidetrack #2.
 
 > Бриф echelon от 06.11 (`intercom-send-for-session`). Сессия intercom приняла его в кристалл, код не трогала:
 > правка — для основной сессии владельца, рабочее дерево у них общее. Бриф пересказан, его адрес — в DL #1.
@@ -212,7 +215,8 @@ focused-сессии, она вернула письмо `--miss`, и до A о�
 - [x] Документы: `references/commands.md`, `sessions.md`, `sending.md`, `send --help`. В ядро `SKILL.md` — нет: ключ зовёт
       скрипт, знающий id, а не каждая сессия. Было: ключ в таблице подкоманд и в § An answer goes to the session that asked;
       версия vdm, `marketplace.json`, `PROJECT_CHANGELOG.md`
-- [ ] Outcome to `echelon` — ключ send --for-session в vdm, итог с версией — письмом echelon: intercom reply
+- [x] (25.12: ушёл `echelon/intercom-send-for-session-outcome-2`, без `--waits`; в нём отказы ключа с кодом 6 и совет послать
+      тогда письмо без ключа) Outcome to `echelon` — ключ send --for-session в vdm, итог с версией — письмом echelon: intercom reply
       intercom-send-for-session --slug intercom-send-for-session-outcome-2 --done "<что сделано, версия vdm>" --ball
       "echelon — убрать свою дописку for-session и перейти на ключ" — when: ключ вышел в vdm; check: `plugin.json` vdm
       несёт версию с ключом. Частичный итог ушёл 06.11 (`echelon/intercom-send-for-session-outcome`): решение «ключ»,
