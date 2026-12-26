@@ -76,6 +76,10 @@ whose ball it is, and repeating it on every line is noise.
                                          added, never renamed without notice
     comms-pending.py --lint [files]      contract violations
     comms-pending.py --lint --changed F  only lines absent from HEAD (the hook)
+    comms-pending.py --hook-payload      a PostToolUse payload on stdin: the same for
+                                         a Write or an Edit, and what the write
+                                         closed (comms_closing); after a shell
+                                         command, only the second
 
 Exit: 0 clean, 1 violations (`--lint`) or something to say (`--brief`).
 """
@@ -94,22 +98,14 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import comms_config as cfgmod  # noqa: E402
+import comms_closing as closing  # noqa: E402
 import comms_frontmatter as fmmod  # noqa: E402
+from comms_closing import BLOCK_ID_RE, FENCE_RE, ITEM_DONE_RE, ITEM_OPEN_RE  # noqa: E402
 
 SOON_DAYS = 7
 HEAD_CHARS = 160
 
-FENCE_RE = re.compile(r"^(```|~~~)")
 HEADING_RE = re.compile(r"^(#{1,2})\s+(.*?)\s*$")
-# A checkbox's state is the one character between its brackets. Obsidian Tasks
-# writes `x` for done, `-` for cancelled and `/` for in progress, and a vault
-# may add its own; only `x`, `X` and `-` close an item, and every other state
-# is open — an extra line in the summary costs less than a lost one. A line
-# `- [-] … [due:: …]` used to be read as open and would have turned into a false
-# overdue (vault agent, 2026-10-24). Past the space, the next character must be
-# whitespace or the end, as Tasks requires: `- [a](url)` is a link, not a state.
-ITEM_OPEN_RE = re.compile(r"^- \[(?: \]|[^\]xX-]\](?=\s|$))\s*(.*)$")
-ITEM_DONE_RE = re.compile(r"^- \[[xX-]\]")
 ITEM_BULLET_RE = re.compile(r"^- (?!\[(?: \]|[^\]]\](?=\s|$)))\s*(.*)$")
 
 BOLD_RE = re.compile(r"\*\*([^*]+?)\*\*")
@@ -615,8 +611,8 @@ def pending_files(root, cfg):
 
 # A block id closes the line — ` ^a3f` (Obsidian). now.md links to an item by it
 # and the owner names an item by it in the chat (workitem vdm-comms-live-now,
-# DL #2, #4). One pattern for the linter and for the builder.
-BLOCK_ID_RE = re.compile(r"\s\^([A-Za-z0-9-]+)\s*$")
+# DL #2, #4). One pattern for the linter and for the builder: BLOCK_ID_RE, in
+# comms_closing, which pairs a closed line with the open one by it.
 
 
 def block_ids(root, cfg):
@@ -1802,6 +1798,13 @@ def print_contract():
     print("scope\t<meetings-dir>/<series>.md of every declared series is read too")
     print("draft\tany */comms/*.md whose frontmatter says draft: true or sent: false, and has no sent: value")
     print("skip\t- [x], ~~struck through~~, indented children, fenced code blocks")
+    print("closing\t→ отдать: <who> — <why>; … (or → hand to: …) on an open item: who else needs the answer. Closing, "
+          "cancelling or removing the item names them, unless the closed line says «отдано» / 'handed over' or, for a "
+          "single recipient, links a letter that is sent")
+    print("closing\ta filed ticket — a comms/*.md with `filed: <KEY>` — keeps an open item with that key in the pending "
+          "files until `accepted: <YYYY-MM-DD>`; `no-open-line: <reason>` — none is owed")
+    print("error\ta ticket filed since HEAD with no open item holding its key")
+    print("error\tthe last open item with a filed ticket's key closed or removed, and the ticket not accepted")
     print("error\tbroken date marker")
     print("error\tno owner (declared section only)")
     print("error\tno date (declared section only)")
@@ -1820,6 +1823,7 @@ def main(argv):
     ap.add_argument("--lint", action="store_true")
     ap.add_argument("--changed", action="store_true")
     ap.add_argument("--cap", type=int, default=None)
+    ap.add_argument("--hook-payload", action="store_true")
     ap.add_argument("--print-contract", action="store_true")
     ap.add_argument("--project-root", default=None)
     args = ap.parse_args(argv)
@@ -1828,7 +1832,15 @@ def main(argv):
         print_contract()
         return 0
 
+    args.payload = None
+    if args.hook_payload:
+        args.payload = json.loads(sys.stdin.read())
+        if args.payload.get("tool_name") != "Bash":
+            args.files = [args.payload["tool_input"]["file_path"]]
+
     root = args.project_root
+    if root is None and args.payload and not args.files:
+        root = cfgmod.project_root_of(args.payload.get("cwd") or os.getcwd())
     if root is None:
         root = cfgmod.project_root_of(args.files[0] if args.files else os.getcwd())
     root = os.path.abspath(root)
@@ -1850,6 +1862,27 @@ def main(argv):
         return 1
 
 
+# Between the violations and the reminder on stdout: the hook prints the first as
+# feedback that has to be answered, the second as context.
+REMINDER_MARK = "\x1e"
+
+
+def after_write(payload, root, cfg, scoped, today):
+    """The hook's whole question in one process: → 1 with a violation, else 0."""
+    rc = 0
+    if payload.get("tool_name") != "Bash":
+        path = os.path.abspath(payload["tool_input"]["file_path"])
+        if path in scoped:
+            rc = lint(root, cfg, collect(root, cfg, today, files=[path]),
+                      changed_only=True, cap=LINT_CAP, today=today)
+    violations, reminders = closing.check(payload, root, scoped, lambda p: letter_flags(p)[1])
+    for line in violations:
+        print(line)
+    if reminders:
+        print(REMINDER_MARK + "\n".join(reminders))
+    return 1 if violations else rc
+
+
 def run(args, root, cfg, today):
     # Before the pending-paths gate: letters live in `comms/` whether or not the
     # project keeps pending items.
@@ -1860,6 +1893,9 @@ def run(args, root, cfg, today):
             print(edited_line(edited))
             return 1
         return 0
+
+    if args.payload is not None:
+        return after_write(args.payload, root, cfg, scoped, today)
 
     if args.files:
         wanted = {os.path.abspath(f) for f in args.files}

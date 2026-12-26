@@ -1107,5 +1107,218 @@ expect_exit "…and nothing else: on its track, in the plan, a named track, a pa
 OUT=$(cd "$LD" && COMMS_TODAY="$TODAY" python3 "$PEND" --project-root "$LD" 2>&1)
 expect_says "RED: the full view shows the ladder" "$OUT" "2026-09-24 · 2026-09-24-sb · 2 working day(s) · skeleton · 🔴 behind: draft owed · 🔴 no pitch"
 
+printf '\n=== an item is closed: who else needs the answer, and a filed ticket left with no open item ===\n'
+
+# Crystals pending-hand-over-on-close and filed-ticket-open-line. The fixture's
+# HEAD is a real commit: before a shell command there is nothing else to compare
+# with. Before an Edit is what the harness hands over with it.
+CL="$TMP/closing"; mkdir -p "$CL/.claude" "$CL/tracks/a/comms" "$CL/tracks/b/comms"
+CL=$(cd "$CL" && pwd -P)
+cat > "$CL/.claude/vdm-plugins.json" <<'JSON'
+{ "comms": { "pending-paths": ["tracks/*/index.md"], "owners": ["product", "legal"],
+             "pending-sections": { "waiting": ["Ожидаем"] } } }
+JSON
+cat > "$CL/tracks/a/index.md" <<'MD'
+# a
+
+## Ожидаем
+
+- [ ] **legal** — the number for the contract → отдать: `product` — step two; Petrov — the total ⏰ 2026-09-30 ↪ asked twice
+- [ ] **legal** — the wording of the banner → hand to: Petrov — for the site ⏰ 2026-09-30
+- [ ] **legal** — an item that names nobody else ⏰ 2026-09-30
+- [x] **legal** — closed long ago → отдать: Sidorov — the old answer ⏰ 2026-09-01
+- [ ] **product** — second wording of PROJ-12 ⏰ 2026-09-30
+- [ ] **product** — the release that carries PROJ-123 ⏰ 2026-09-30
+- [ ] **product** — my step on PROJ-7, accepted already ⏰ 2026-09-30
+- [ ] **product** — my step on PROJ-8, theirs to deliver ⏰ 2026-09-30
+- [ ] **product** — my step on PROJ-9, never filed by us ⏰ 2026-09-30
+MD
+printf '# b\n\n## Ожидаем\n\n- [ ] **legal** — something of track b ⏰ 2026-09-30\n' > "$CL/tracks/b/index.md"
+ticket() { printf -- '---\ntype: ticket\n%b---\n\n# text\n' "$2" > "$CL/tracks/$1"; }
+ticket a/comms/2026-09-01-p12.md 'filed: PROJ-12\nsent: 2026-09-01\n'
+ticket a/comms/2026-09-01-p7.md 'filed: PROJ-7\nsent: 2026-09-01\naccepted: 2026-09-20\n'
+ticket a/comms/2026-09-01-p8.md 'filed: PROJ-8\nsent: 2026-09-01\nno-open-line: the other team delivers it\n'
+ticket a/comms/2026-09-01-old.md 'filed: PROJ-77\nsent: 2026-09-01\n'
+ticket a/comms/2026-09-01-draft.md 'draft: true\nfiled:\nsent:\n'
+ticket a/comms/2026-09-20-petrov-tg-out.md 'sent: 2026-09-20\n'
+ticket a/comms/2026-09-21-petrov-tg-out.md 'draft: true\n'
+( cd "$CL" && git init -q . && git add -A &&
+  git -c user.email=t@example.invalid -c user.name=t commit -q -m fixture ) >/dev/null 2>&1
+
+# cl <Edit|Write|Bash|bare> <file> <old> <new> — make the edit on disk (a literal
+# replace) and run the hook on what the harness would send for it.
+cl() {
+  local pl
+  pl=$(python3 - "$CL" "$@" <<'PY'
+import difflib, json, os, sys
+root, how, rel, old, new = sys.argv[1:6]
+path = os.path.join(root, rel)
+was = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+assert old in was, old
+now = was.replace(old, new, 1) if old else new
+open(path, "w", encoding="utf-8").write(now)
+if how == "Bash":
+    print(json.dumps({"tool_name": "Bash", "cwd": root, "duration_ms": 50,
+                      "tool_input": {"command": "python3 edit.py # - [x] filed:"}, "tool_response": {}}))
+    sys.exit()
+lines = [x for x in list(difflib.unified_diff(was.split("\n"), now.split("\n"), lineterm="", n=1))[2:]
+         if not x.startswith("@@")]
+resp = {"Edit": {"originalFile": None, "structuredPatch": [{"lines": lines}]},
+        "bare": {}}["bare" if how == "bare" else "Edit"]
+asked = {"content": now} if how == "Write" else {"old_string": old, "new_string": new}
+print(json.dumps({"tool_name": "Write" if how == "Write" else "Edit", "cwd": root, "tool_response": resp,
+                  "tool_input": dict(asked, file_path=path)}, ensure_ascii=False))
+PY
+) || { OUT="the fixture's edit failed"; rc=99; return; }
+  OUT=$(cd "$CL" && printf '%s' "$pl" | CLAUDE_PROJECT_DIR="$CL" COMMS_TODAY="$TODAY" bash "$PENDSH" --hook 2>&1); rc=$?
+}
+undo() { ( cd "$CL" && git checkout -q -- . && git clean -fdq ) >/dev/null 2>&1; touch -t 202601010000 "$CL"/tracks/*/index.md; }
+A=tracks/a/index.md
+L1='- [ ] **legal** — the number for the contract'
+L2='- [ ] **legal** — the wording of the banner'
+
+# Closed by an earlier command and not committed yet; asked about at the end of
+# this block, once the change is older than the hook's allowance of 5 s.
+cp -R "$CL" "$TMP/closing-before"; CB=$(cd "$TMP/closing-before" && pwd -P); CB_AT=$SECONDS
+python3 - "$CB/$A" <<'PY'
+import sys
+t = open(sys.argv[1], encoding="utf-8").read()
+open(sys.argv[1], "w", encoding="utf-8").write(t.replace("- [ ] **legal** — the number", "- [x] **legal** — the number"))
+PY
+readonly_bash() { # readonly_bash <repo>
+  OUT=$(cd "$1" && printf '%s' '{"tool_name":"Bash","cwd":"'"$1"'","duration_ms":5,"tool_input":{"command":"grep \"[x]\" tracks/a/index.md"}}' | CLAUDE_PROJECT_DIR="$1" bash "$PENDSH" --hook 2>&1); rc=$?
+}
+
+for how in Edit Write bare Bash; do
+  cl $how $A "$L1" "${L1/\[ \]/[x]}"
+  expect_exit "$how: closing an item that names recipients is no refusal" 0 "$rc"
+  expect_says "RED: $how: every recipient is named, with why" "$OUT" '→ `product` — step two; Petrov — the total'
+  expect_says "RED: $how: …and how to hand it over" "$OUT" "intercom reply or send"
+  expect_not_says "$how: …only that item: the one closed long ago stays quiet" "$OUT" "Sidorov"
+  expect_not_says "$how: …and what follows the phrase is not part of it" "$OUT" "the total ⏰"
+  undo
+done
+cl Edit $A "$L2" "${L2/\[ \]/[X]}"
+expect_says "RED: the English form is read too" "$OUT" "→ Petrov — for the site"
+undo
+cl Edit $A "$L2" "${L2/\[ \]/[-]}"
+expect_says "RED: a cancelled item: they still wait" "$OUT" "cancelled: "
+undo
+cl Edit $A "$L2" "- [x] ✅ done 22.09, the reply came in the morning — **legal** — the wording of the banner"
+expect_says "RED: closed and rewritten, the phrase dropped" "$OUT" "→ Petrov — for the site"
+undo
+cl Edit $A "$L2 → hand to: Petrov — for the site ⏰ 2026-09-30
+" ""
+expect_says "RED: removed whole: the names go with the line" "$OUT" "removed: "
+undo
+
+quiet() { expect_exit "GREEN: $1" 0 "$rc"; expect_silent "…and says nothing" "$OUT"; }
+cl Edit $A "$L2 → hand to: Petrov — for the site ⏰ 2026-09-30" "${L2/\[ \]/[x]} → hand to: Petrov — for the site ⏰ 2026-09-30 ↪ handed over to Petrov 22.09"
+quiet "the closed line says it was handed over"; undo
+cl Edit $A "$L2 → hand to: Petrov — for the site ⏰ 2026-09-30" "${L2/\[ \]/[x]} → hand to: Petrov — for the site ⏰ 2026-09-30 ↪ [[comms/2026-09-20-petrov-tg-out|sent]]"
+quiet "the closed line links the letter that went"; undo
+cl Edit $A "$L2 → hand to: Petrov — for the site ⏰ 2026-09-30" "${L2/\[ \]/[x]} → hand to: Petrov — for the site ⏰ 2026-09-30 ↪ [[comms/2026-09-21-petrov-tg-out|draft]]"
+expect_says "RED: …a draft is not a letter that went" "$OUT" "→ Petrov — for the site"; undo
+cl Edit $A "$L1 → отдать: \`product\` — step two; Petrov — the total ⏰ 2026-09-30 ↪ asked twice" "${L1/\[ \]/[x]} → отдать: \`product\` — step two; Petrov — the total ⏰ 2026-09-30 ↪ [[comms/2026-09-20-petrov-tg-out|sent]]"
+expect_says "RED: …and one letter does not answer two" "$OUT" 'product` — step two; Petrov'; undo
+cl Edit $A "$L1 → отдать: \`product\` — step two; Petrov — the total ⏰ 2026-09-30 ↪ asked twice" "${L1/\[ \]/[x]} → отдать: \`product\` — step two; Petrov — the total ⏰ 2026-09-30 ↪ не отдано"
+expect_says "RED: …nor does «не отдано»" "$OUT" 'product` — step two; Petrov'; undo
+cl Edit $A "$L1" "$L1, now with the annex"
+quiet "the item rewritten and still open"; undo
+cl Edit $A "an item that names nobody else" "an item that names nobody"
+quiet "an edit of the line beside it"; undo
+cl Edit $A "- [ ] **legal** — an item that names nobody else" "- [x] **legal** — an item that names nobody else"
+quiet "closing an item that names nobody"; undo
+cl Edit $A "closed long ago" "closed long ago, checked"
+quiet "an edit of a line closed before"; undo
+cl Bash $A "closed long ago" "closed long ago, checked"
+quiet "…the same through the shell"; undo
+cl Edit $A "$L2 → hand to: Petrov — for the site ⏰ 2026-09-30
+- [ ] **legal** — an item that names nobody else ⏰ 2026-09-30" "- [ ] **legal** — an item that names nobody else ⏰ 2026-09-30
+$L2 → hand to: Petrov — for the site ⏰ 2026-09-30"
+quiet "the item moved within the file"; undo
+printf '%s\n' "$L2 → hand to: Petrov — for the site ⏰ 2026-09-30" >> "$CL/tracks/b/index.md"
+cl Edit $A "$L2 → hand to: Petrov — for the site ⏰ 2026-09-30
+" ""
+quiet "…or to another pending file"; undo
+readonly_bash "$CL"
+quiet "a shell command that only reads"
+
+NOLINE="no open item in the pending files holds its key"
+for how in Edit Bash; do
+  cl $how tracks/a/comms/2026-09-01-draft.md 'filed:' 'filed: PROJ-1'
+  expect_exit "RED: $how: a ticket just filed with no open item" 2 "$rc"
+  expect_says "RED: $how: …is named, and PROJ-12 does not stand in for PROJ-1" "$OUT" "PROJ-1 is filed, and $NOLINE"
+  undo
+done
+cl Edit tracks/a/comms/2026-09-01-draft.md 'filed:' 'filed: PROJ-123'
+quiet "filed, and an open item holds the key"; undo
+cl Edit tracks/a/comms/2026-09-01-draft.md 'filed:' 'filed: PROJ-1
+no-open-line: the other team delivers it'
+quiet "filed, and no line is owed"; undo
+cl Edit tracks/a/comms/2026-09-01-draft.md 'filed:' 'filed: 2026-09-22'
+quiet "a date in \`filed:\` is no ticket key"; undo
+cl Edit tracks/a/comms/2026-09-01-old.md '# text' '# text, corrected'
+quiet "an old filed ticket with no open item, edited"; undo
+
+P12='- [ ] **product** — second wording of PROJ-12'
+for how in Edit Bash; do
+  cl $how $A "$P12" "${P12/\[ \]/[x]}"
+  expect_exit "RED: $how: the last open item of a filed ticket is closed" 2 "$rc"
+  expect_says "RED: $how: …PROJ-123 beside it does not count" "$OUT" "the last open item with PROJ-12 is closed"
+  expect_says "$how: …and the ticket's file is named" "$OUT" "tracks/a/comms/2026-09-01-p12.md does not say the work was accepted"
+  undo
+done
+cl Edit $A "$P12 ⏰ 2026-09-30
+" ""
+expect_says "RED: …or removed whole" "$OUT" "the last open item with PROJ-12 is gone from the file"; undo
+printf -- '- [ ] **product** — the delivery of PROJ-12 ⏰ 2026-10-30\n' >> "$CL/tracks/b/index.md"
+cl Edit $A "$P12" "${P12/\[ \]/[x]}"
+quiet "another file still holds an open item with the key"; undo
+cl Edit $A "$P12" "${P12/second/third}"
+quiet "the last item rewritten and still open"; undo
+for k in "PROJ-7, accepted already" "PROJ-8, theirs to deliver" "PROJ-9, never filed by us"; do
+  cl Edit $A "- [ ] **product** — my step on $k" "- [x] **product** — my step on $k"
+  quiet "$k"; undo
+done
+
+REST=' → hand to: Petrov — for the site ⏰ 2026-09-30'
+cl Edit $A "$L2$REST" "- [ ] **legal** — the wording of the banner: Petrov has it, the site is left ⏰ 2026-09-30"
+quiet "still open, the phrase taken off"; undo
+cl Edit $A "$L2$REST" "${L2/\[ \]/[x]}, the first half
+- [ ] **product** — quite another matter, about invoices$REST"
+quiet "closed in part, the phrase carried by a new open item"; undo
+cl Edit $A "$L2$REST" "- [ ] **product** — quite another matter, about invoices ⏰ 2026-09-30"
+expect_says "RED: replaced by an unrelated open item" "$OUT" "removed: "; undo
+cl Edit $A "$L2" "- [ ] **legal** — the form \`→ hand to:\` explained in the guide ⏰ 2026-09-30
+$L2"
+cl Edit $A "- [ ] **legal** — the form" "- [x] **legal** — the form"
+quiet "the form named in backquotes is no recipient"; undo
+cl Edit $A "$L2$REST" "$L2$REST
+$L2$REST"
+cl Edit $A "$L2$REST
+" ""
+quiet "one of two equal lines removed"; undo
+cl Edit $A "$L2$REST" "$L2$REST ^a3f"
+cl Edit $A "$L2$REST ^a3f" "- [ ] **product** — quite another matter, about invoices ⏰ 2026-09-30 ^a3f"
+quiet "reworded whole, the same item by its block id"; undo
+cl Edit $A "$P12" "\`\`\`
+$P12 as an example
+\`\`\`
+$P12"
+cl Edit $A "$P12 ⏰" "${P12/\[ \]/[x]} ⏰"
+expect_says "RED: an example in a code block holds no key" "$OUT" "the last open item with PROJ-12 is closed"; undo
+# HEAD still has the item open; the write in hand did not close it.
+for how in Edit Write bare; do
+  cl $how $A "$L1" "${L1/\[ \]/[x]}"
+  cl $how $A "an item that names nobody else" "an item that names nobody"
+  quiet "$how: the next edit of the file does not repeat what the one before closed"; undo
+done
+while [ $((SECONDS - CB_AT)) -lt 7 ]; do sleep 1; done
+readonly_bash "$CB"
+quiet "closed by an earlier command: a later one that does not write the file"
+touch "$CB/$A"; readonly_bash "$CB"
+expect_says "…and one that does write it is told again, until it is answered or committed" "$OUT" "Petrov — the total"
+
 printf '\ncomms-pending: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

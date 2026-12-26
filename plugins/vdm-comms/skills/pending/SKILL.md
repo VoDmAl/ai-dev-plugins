@@ -77,6 +77,39 @@ and a vault querying `due` would meet text among its dates. If the event might
 never come, write both — the event stays in the line as text, `[due::]` is the
 day we look again, and the date is what fires.
 
+### Who else needs the answer — `→ hand to:`
+
+When someone besides us waits for the answer, the open line names them: `→ hand to: <who> — <why>; <who> — <why>`
+(`→ отдать:` reads the same), before the date.
+
+```
+- [ ] **<what>** — <details> → hand to: product — step two; Petrov — the total [who:: legal] [state:: sent] [due:: 2026-09-26]
+```
+
+The answer closes the first place it was awaited in, and the others are then seen by nobody. So the write that closes
+such a line — `[x]`, `[-]`, struck through, or the line removed — prints everyone it named. Give each of them the
+outcome in the same turn, then say so on the closed line: «отдано <who>, <where>» or "handed over to …". The reminder is
+silent when the line says that, when a line with one recipient links a letter that carries `sent:`, and when the phrase
+moved on to another open line. It never refuses the write.
+
+### A filed ticket keeps an open line until the work is accepted
+
+A file in a `comms/` directory with `filed: <KEY>` in its frontmatter is a filed ticket, whatever the tracker. While the
+work is not accepted, some open item in the pending files holds that key, whole: `ABC-12` is not found in `ABC-123`.
+Closing the line about your own step (“second wording of the description”) is how the delivery is lost: rewrite the line
+to the next step, or add one for the delivery. Two violations:
+
+- a ticket **filed since `HEAD`** with no open item holding its key;
+- **the last open item with the key** closed or removed while the ticket's file has no `accepted:`.
+
+| Field in the ticket's file | Says |
+|---|---|
+| `accepted: <YYYY-MM-DD>` | the work was accepted; no line is owed any more |
+| `no-open-line: <reason>` | none is owed at all: another team delivers it, it was withdrawn |
+
+An old ticket with no line and no mark is left alone until its last line is closed. A `filed:` that holds no key (a
+date) is not checked.
+
 ### The old form, read during the transition
 
 Lines written before the full form are read as before and give an item with no
@@ -348,6 +381,13 @@ not in `HEAD` — and a violation is returned to the assistant as feedback. The
 old tail is deliberately out of scope: every repository that keeps open items
 has one, it predates the contract, and re-reporting it on every edit is how a
 linter becomes background noise. Fix the tail as a migration, not as a hook.
+
+**What a write closed** is asked at the same moment (*Who else needs the answer*, *A filed ticket*), after Write and Edit
+and after a shell command too: on two projects' transcripts of December 2026 the shell closed items about twice to three
+times as often as Edit did. After an Edit only that edit counts. After a shell command the comparison is with `HEAD`, for files
+that changed while it ran, so the reminder repeats at the next command that writes the file, until the line is answered
+or committed. Not seen: a file closed and committed by one command, a file git does not hold, an edit made outside the
+session. The contract of new lines is still checked after Write and Edit only.
 
 Both hooks stay silent in a project that has not set `pending-paths`, except
 for the line about edited sent letters. The

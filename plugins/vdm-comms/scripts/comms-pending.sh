@@ -2,7 +2,11 @@
 # comms-pending.sh — the pending-item contract linter, as a PostToolUse hook
 # and as a CLI.
 #
-#   comms-pending.sh --hook          read a hook payload on stdin (PostToolUse)
+#   comms-pending.sh --hook          read a hook payload on stdin (PostToolUse):
+#                                    Write, Edit, MultiEdit — the new items, and what
+#                                    the write closed; Bash — only the second, since
+#                                    most items are closed by a shell command
+#                                    (crystal pending-hand-over-on-close, DL #2)
 #   comms-pending.sh                 the summary
 #   comms-pending.sh --owner|--all|--json|--brief
 #   comms-pending.sh --lint [files]  violations
@@ -41,6 +45,18 @@ fi
 payload=$(cat)
 [ -z "$payload" ] && exit 0
 
+# A shell command that writes no closed checkbox and no `filed:` is not ours —
+# nearly every one, dropped here before any process starts.
+is_bash=""
+case "$payload" in
+  *'"tool_name":"Bash"'*|*'"tool_name": "Bash"'*)
+    is_bash="yes"
+    case "$payload" in
+      *'[x]'*|*'[X]'*|*'[-]'*|*'filed:'*) ;;
+      *) exit 0 ;;
+    esac ;;
+esac
+
 # Dependency-free scope prefilter, and the one place this hook differs from its
 # sibling. `comms-lint` can prefilter on a literal (`/meetings/`); here the
 # scope is `comms.pending-paths`, which is JSON and therefore unreadable in the
@@ -50,6 +66,11 @@ payload=$(cat)
 # marker. It over-triggers, and only in a broken environment, which is exactly
 # where a loud failure is the correct one.
 pending_in_scope() {
+  if [ -n "$is_bash" ]; then
+    printf '%s' "$payload" | grep -q '\.md' 2>/dev/null || return 1
+    printf '%s' "$payload" | grep -qE -- '- \[[xX-]\]|filed:' 2>/dev/null || return 1
+    return 0
+  fi
   printf '%s' "$payload" | grep -qE '"tool_name"[[:space:]]*:[[:space:]]*"(Write|Edit|MultiEdit)"' 2>/dev/null || return 1
   printf '%s' "$payload" | grep -q '\.md' 2>/dev/null || return 1
   printf '%s' "$payload" | grep -qE '⏰|\(due:|\[due::|- \[[^]xX-]\]' 2>/dev/null || return 1
@@ -99,17 +120,17 @@ tool_name=$(read_field "tool_name")
 [ -z "$tool_name" ] && pending_unverified "could not read \`tool_name\` from the hook payload"
 
 case "$tool_name" in
-  Write|Edit|MultiEdit) ;;
+  Write|Edit|MultiEdit)
+    file_path=$(read_field "tool_input.file_path")
+    [ -z "$file_path" ] && exit 0
+    case "$file_path" in
+      *.md) ;;
+      *) exit 0 ;;
+    esac
+    [ -f "$file_path" ] || exit 0 ;;
+  Bash) file_path="" ;;
   *) exit 0 ;;
 esac
-
-file_path=$(read_field "tool_input.file_path")
-[ -z "$file_path" ] && exit 0
-case "$file_path" in
-  *.md) ;;
-  *) exit 0 ;;
-esac
-[ -f "$file_path" ] || exit 0
 
 command -v python3 >/dev/null 2>&1 || pending_unverified "python3 is not on PATH"
 [ -f "$LINTER" ] || pending_unverified "linter not found at $LINTER" "reinstall the plugin, or"
@@ -117,8 +138,13 @@ command -v python3 >/dev/null 2>&1 || pending_unverified "python3 is not on PATH
 # Only NEW lines. Every repository that keeps open items has a tail of old ones
 # written before the contract existed; re-reporting them on every edit is how a
 # linter becomes background noise, and the tail is a migration, not a hook's job.
-out=$(python3 "$LINTER" --lint --changed --cap 20 "$file_path" 2>&1)
+out=$(printf '%s' "$payload" | python3 "$LINTER" --hook-payload 2>&1)
 rc=$?
+# Past the mark: who still needs the answer of an item this write closed.
+reminder=""
+case "$out" in
+  *$'\x1e'*) reminder="${out#*$'\x1e'}"; out="${out%%$'\x1e'*}" ;;
+esac
 
 case "$rc" in
   0|1) ;;
@@ -132,28 +158,39 @@ esac
 # vdm-comms-live-now, DL #1, #9); the assistant runs the rebuild. A reminder, so
 # it fails open: no builder, no line.
 stale=""
-if [ -f "$SELF_DIR/comms-now.py" ]; then
+if [ -n "$file_path" ] && [ -f "$SELF_DIR/comms-now.py" ]; then
   stale=$(python3 "$SELF_DIR/comms-now.py" --check --file "$file_path" 2>/dev/null)
+fi
+
+context="$stale"
+if [ -n "$reminder" ]; then
+  context="📤 comms-pending: an item was closed, and it names who else needs the answer:
+$reminder
+Give each of them the outcome in this turn: an agent — /vdm:intercom reply or send; a person — a letter or a message
+draft; the owner — here or in the sheet. Already given — say so on the closed line («отдано <who>, <where>» / \"handed
+over to …\"): the reminder then stays quiet.${stale:+
+
+$stale}"
 fi
 
 if [ "$rc" -eq 1 ]; then
   {
-    printf '🚫 comms-pending: new open items outside the contract:\n'
+    printf '🚫 comms-pending: open items outside the contract:\n'
     printf '%s\n' "$out"
     printf '\n'
     printf 'An item needs an owner and a date to be a signal rather than a note.\n'
     printf 'Print the contract with:\n'
     printf '  "${CLAUDE_PLUGIN_ROOT}/scripts/comms-pending.sh" --print-contract\n'
-    [ -n "$stale" ] && printf '\n%s\n' "$stale"
+    [ -n "$context" ] && printf '\n%s\n' "$context"
   } >&2
   exit 2
 fi
 
-if [ -n "$stale" ]; then
-  printf '%s' "$stale" | python3 -c '
+if [ -n "$context" ]; then
+  printf '%s' "$context" | python3 -c '
 import json, sys
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse",
     "additionalContext": sys.stdin.read()}}, ensure_ascii=False))
-' 2>/dev/null || printf '%s\n' "$stale" >&2
+' 2>/dev/null || printf '%s\n' "$context" >&2
 fi
 exit 0

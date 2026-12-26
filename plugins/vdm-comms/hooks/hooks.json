@@ -1,5 +1,5 @@
 {
-  "description": "VDM comms hooks — meeting contract linter (PostToolUse), pending-item contract linter (PostToolUse), outgoing-draft guard (PreToolUse), what the owner corrected before in letters to the recipients of a new draft (PreToolUse on Write), a check after shell commands that no outgoing letter was left marked sent without proof (PostToolUse), a copy of every version of an outgoing letter as it is written — before and after a write or a shell command (PreToolUse on Bash, PostToolUse, and inside the draft guard and the shell check) — and two session-start signals: the registry/pointer drift and what is overdue. Every hook exits silently in a project that has not configured the part it guards.",
+  "description": "VDM comms hooks — meeting contract linter (PostToolUse), pending-item contract linter, which also names who still needs the answer of an item just closed and a filed ticket left with no open item (PostToolUse, after a write and after a shell command), outgoing-draft guard (PreToolUse), what the owner corrected before in letters to the recipients of a new draft (PreToolUse on Write), a check after shell commands that no outgoing letter was left marked sent without proof (PostToolUse), a copy of every version of an outgoing letter as it is written — before and after a write or a shell command (PreToolUse on Bash, PostToolUse, and inside the draft guard and the shell check) — and two session-start signals: the registry/pointer drift and what is overdue. Every hook exits silently in a project that has not configured the part it guards.",
   "hooks": {
     "SessionStart": [
       {
@@ -100,6 +100,16 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/comms-sent-check.sh\"",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/comms-pending.sh\" --hook",
             "timeout": 30
           }
         ]
