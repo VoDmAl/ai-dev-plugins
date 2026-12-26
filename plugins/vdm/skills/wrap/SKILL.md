@@ -173,6 +173,29 @@ the next session guess. The phrase ends there: no «сначала …», no ste
 check. A step written in two places drifts apart, and the user retypes the stale one;
 what you want to add to the phrase goes into the block.
 
+**The next session is focused: one line, and no phrase.** It is focused when the user
+says so («в focused», «отдельной сессией на тему X»), or when you are about to hand them
+`vdx ai … --focused` yourself. That *this* session is focused says nothing about the next.
+The topic of a focused session is its first prompt, so a phrase beside the line would be a
+second one.
+
+1. Choose the topic once: a few words of the subject, never the task, which is in the
+   carrier. For a crystal its slug is among them: «сверка счетов, кристалл `<slug>`» — the
+   new session opens it, and «С чего браться» says the rest.
+2. A note to self carries that topic, or the new session does not see it: add
+   `--topic '<topic>'` to its `send`; one sent earlier without it gets it by
+   `intercom.sh topic <this-repo>/<slug> '<topic>'`.
+3. The line is the script's, not yours — the same argument, quoted there:
+
+   ```bash
+   "${CLAUDE_PLUGIN_ROOT}/scripts/intercom.sh" open-line '<topic>'
+   ```
+
+   Hand it over as printed, without `--prompt`.
+
+Only when a note cannot be given the topic (`topic` refuses: archived, or not yours) does
+the answer say so: «записку `<slug>` новая сессия сама не увидит».
+
 ### 5. One commit, at the end
 
 Finish all writes first, then prepare one commit:
@@ -222,6 +245,15 @@ Answer in the user's language, short, in this shape:
 <строка коммита, если есть>
 
 Новая сессия: «<фраза со слагом>»
+```
+
+For a focused next session the last line is the one `open-line` printed, on a line of its
+own, instead of the phrase. Never both:
+
+```
+Новая сессия:
+
+vdx ai '<root>' --focused '<тема>'
 ```
 
 **A promise to a person with no dated letter is not «Можно» yet.** Write the letter,
@@ -331,6 +363,7 @@ less visibly.
 | Preparing the commit before the writes are finished | the user runs a line that misses files |
 | A start phrase without a slug | the next session guesses among active crystals |
 | A start phrase with a tail, «…: сначала разобрать X» | the first open item of the crystal was a step the same session had dropped, and the right one lived only in the phrase; the user: the crystal must surface by itself, and say by itself where to begin (2026-11-05) |
+| The line `vdx ai … --focused` and, beside it, «первой фразой: `/vdm:intercom pickup <slug>`» | two first prompts for one session; the note already carried the topic and would have been counted at the start. The owner: «--focused — это и есть промпт, т.е. первая команда» (2026-11-06) |
 | Handling the inbox or doing found work during the check | a long answer, a second commit, and the check stops being short |
 | Saying "everything is in files" from memory | an item you believed written wasn't there; grep for it instead |
 | Committing what another session staged | their work lands in your commit |
@@ -352,7 +385,7 @@ less visibly.
 | `/vdm:crystal-bud` | a chat-only item that is a sidetrack |
 | `/vdm:crystal-grow` | the next goal needs its own crystal (`status: ready`); with `--clear`, work no crystal covers (`status: in-progress`) |
 | `crystal-cave.sh` | with `--clear`, finding the crystal the work belongs to |
-| `/vdm:intercom` | the letter for a time that keeps a wait (`send --at`); the note to a future session of this repository; from an HQ session it is marked for the next HQ session (`session: hq`), which takes it |
+| `/vdm:intercom` | the line that opens a focused session (`open-line`); the letter for a time that keeps a wait (`send --at`); the note to a future session of this repository; from an HQ session it is marked for the next HQ session (`session: hq`), which takes it |
 | `/vdm:learn` | a lesson that is a rule, not a fact |
 | `vdm-git:guard` | the single commit at the end |
 

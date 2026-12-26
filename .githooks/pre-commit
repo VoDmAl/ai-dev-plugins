@@ -331,6 +331,7 @@ if grep -qE '^plugins/vdm/scripts/intercom[^/]*\.sh$' <<<"$staged"; then
   run_suite intercom-registry   # what the directory's writers write, and which paths are paths
   run_suite intercom-for-session   # a letter for one session that is no answer: written, refused, inherited
   run_suite intercom-own-project   # a letter to another session of one project, and what stays a note
+  run_suite intercom-topic-line   # a topic copied with its session's name, and the line that opens a session on it
   run_suite intercom-help   # --help changes nothing; a word with a dash is no letter's name
 fi
 

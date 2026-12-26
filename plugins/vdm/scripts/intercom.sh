@@ -29,6 +29,7 @@
 #   intercom step <letter> (--work TOPIC | --do T [--run L]) [--slug S] [--force]
 #                                         a step for the user, not a question: the way of ask
 #   intercom answer <question letter> --word W [--slug S] [--force]
+#   intercom open-line '<topic>'          the line that opens a focused session here on that topic
 #   intercom sent                         your letters still unpicked in other inboxes (aka: outbox)
 #   intercom waits <letter> '<what>'      a deferred letter of yours is waited on after all: reach it now
 #
@@ -1155,6 +1156,14 @@ cmd_send() {
     fi
   fi
 
+  # The line `topics` prints, copied whole, is the topic it names.
+  local rows="" rows_read=0
+  if [ -n "$topic" ]; then
+    rows="$(_intercom_session_rows "$canon")"; rows_read=1
+    _ic_topic_read "$canon" "$topic" "$rows"
+    topic="$_IC_TOPIC"
+  fi
+
   # A chain link that points at nothing reads exactly like a chain that was
   # never broken, so an unresolvable --reply-to is a hard stop, the same law
   # that governs an unresolvable recipient. Resolved BEFORE the file is written:
@@ -1518,6 +1527,8 @@ cmd_send() {
     printf '    heading: the body'"'"'s own — "%s"; the title "%s" is not written above it.\n' "$body_h1" "$title"
   fi
 
+  [ -z "$topic" ] || _ic_topic_said "$canon/$slug"
+
   # Delivery is not receipt: a letter in an inbox is read only when somebody
   # runs `check`. If the recipient has a session alive on this machine right
   # now, say so and hand over the pointer — the assistant sends it; nothing here
@@ -1574,8 +1585,8 @@ cmd_send() {
         printf '    ↩ %s is gone — an ordinary letter.\n' "$fwhy" ;;
     esac
   fi
-  local rows live wlive start choice verdict wname wstatus why wmode wsid
-  rows="$(_intercom_session_rows "$canon")"
+  local live wlive start choice verdict wname wstatus why wmode wsid
+  [ "$rows_read" -eq 1 ] || rows="$(_intercom_session_rows "$canon")"
   live="$(intercom_live_sessions "$canon" "$rows")"
   # A letter on the topic of a live focused session here is that session's
   # (intercom-focused-topic, DL #4): it alone is woken, by the rule of any
@@ -1618,6 +1629,7 @@ cmd_send() {
   if [ "$canon" != "$from" ] && [ -z "$waits" ]; then
     [ -z "$live" ] || printf '    📣 live session(s) of `%s` on this machine: %s\n' "$canon" "$(_ic_live_list "$live")"
     _ic_deferred_lines "$canon" "$slug" "$body_set" "$live"
+    [ -z "$topic" ] || _ic_open_lines "$canon" "$topic"
     return 0
   fi
   start="$(intercom_mail_route "$canon" "$live" "$from")"
@@ -1934,6 +1946,51 @@ _ic_deferred_lines() {
   [ "$body" = 1 ] && printf ' now' || printf ' once the body is written'
   printf ', and it reaches the recipient at once:\n'
   printf '         intercom waits %s/%s '"'"'<what of yours waits on it>'"'"'\n' "$id" "$slug"
+}
+
+# _ic_focused_line <checkout> <topic> — the line that opens a focused session there on that
+# topic: the one place it is written. The topic is that session's first prompt and what
+# letters are compared with, so a task does not go into it (wrap-focused-start, DL #4).
+_ic_focused_line() { printf 'vdx ai %s --focused %s' "$(intercom_sq "$1")" "$(intercom_sq "$2")"; }
+
+# _ic_open_lines <identity> <topic> — for the sender of a deferred letter on a topic no
+# session is on: the line for the user, should they be the one to open that session. Field
+# case (2026-12-24): a sender put the whole task into the topic of such a line, and the
+# owner had expected it in the letter. Silent with no checkout here, and to the recipient
+# who names a topic: the line is the sender's to hand over. Whether this shell has vdx is
+# not asked: the line is for the user's, and a topic is named only where vdx gives them
+# (an eval, 2026-12-25: with no vdx on the agent's PATH it wrote the line itself).
+_ic_open_lines() {
+  local clone
+  [ "$1" != "$(intercom_identity)" ] || return 0
+  clone="$(_intercom_mail_clone "$1")"
+  [ -n "$clone" ] || return 0
+  printf '       If the user is to open a session of `%s` for it — not otherwise, the letter needs none — hand them this line\n' "$1"
+  printf '       as it is: the task stays in the letter, and that session finds it by the topic:\n'
+  printf '         %s\n' "$(_ic_focused_line "$clone" "$2")"
+}
+
+# _ic_topic_read <identity> <value> [<rows>] — sets _IC_TOPIC to the topic to write for
+# what the sender gave, and _IC_TOPIC_READ to what they are told of it (_ic_topic_said).
+_ic_topic_read() {
+  _IC_TOPIC="$2"
+  if [ $# -ge 3 ]; then _IC_TOPIC_READ="$(intercom_topic_read "$1" "$2" "$3")"
+  else _IC_TOPIC_READ="$(intercom_topic_read "$1" "$2")"; fi
+  case "$_IC_TOPIC_READ" in one$'\037'*) _IC_TOPIC="${_IC_TOPIC_READ#one$'\037'}" ;; esac
+}
+_ic_topic_said() {   # _ic_topic_said <identity>/<slug>
+  local rest t
+  case "${_IC_TOPIC_READ:-}" in
+    one$'\037'*)
+      printf '    🎯 the topic came with its session'"'"'s name or quotes: written as «%s», the topic alone.\n' "$_IC_TOPIC" ;;
+    near$'\037'*)
+      printf '    🎯 the topic is written as given, and it is not the topic of a live session, though it holds one. The letter is on it? Then:\n'
+      rest="${_IC_TOPIC_READ#near$'\037'}"$'\037'
+      while [ -n "$rest" ]; do
+        t="${rest%%$'\037'*}"; rest="${rest#*$'\037'}"
+        printf '         intercom topic %s %s\n' "$1" "$(intercom_sq "$t")"
+      done ;;
+  esac
 }
 
 # _ic_pointer <slug> <from> <title> <mode> [<topic>] — the wake text. Into a mail
@@ -2341,12 +2398,32 @@ cmd_topics() {
     return 0
   fi
   printf '🎯 intercom: focused sessions of `%s`, by topic:\n' "$canon"
-  [ -z "$own" ] || printf '  • this session — «%s»\n' "$own"
-  printf '%s\n' "$lines" | awk -F '\037' 'NF { if ($5 != "") printf "  • %s — «%s»\n", $1, $5; else printf "  • %s — no topic: deaf to every letter\n", $1 }'
+  if [ -n "$own" ]; then printf '  • this session — «%s»\n' "$own"; _ic_topic_copy "$own"; fi
+  local name status upd
+  while IFS=$'\037' read -r name status sid upd topic; do
+    [ -n "$name" ] || continue
+    if [ -z "$topic" ]; then printf '  • %s — no topic: deaf to every letter\n' "$name"; continue; fi
+    printf '  • %s — «%s»\n' "$name" "$topic"; _ic_topic_copy "$topic"
+  done <<<"$lines"
   while IFS=$'\037' read -r m sid mins topic; do
-    [ -z "$m" ] || printf '  • on `%s`, active %s ago — «%s»; it cannot be woken from here\n' "$m" "$(_intercom_ago "$mins")" "$topic"
+    [ -n "$m" ] || continue
+    printf '  • on `%s`, active %s ago — «%s»; it cannot be woken from here\n' "$m" "$(_intercom_ago "$mins")" "$topic"; _ic_topic_copy "$topic"
   done <<<"$far"
-  printf '   A topic is compared whole: send --topic '"'"'<as printed>'"'"', or afterwards: intercom topic <letter> '"'"'<topic>'"'"'\n'
+  printf '   A topic is compared whole, without the session'"'"'s name: copy the --topic line into send, or afterwards: intercom topic <letter> '"'"'<topic>'"'"'\n'
+}
+_ic_topic_copy() { printf '      --topic %s\n' "$(intercom_sq "$1")"; }
+
+# `open-line '<topic>'` — the line that opens a focused session of this project on that
+# topic, for a session leaving for one (/vdm:wrap). It prints and starts nothing: run by
+# the agent itself, `vdx ai --focused` would change its own topic.
+cmd_open_line() {
+  local usage="Usage: intercom open-line '<topic>'" topic top
+  [ $# -eq 1 ] || _ic_die "open-line: one topic, quoted. $usage" 2
+  topic="$(_intercom_topic_clean "$1")"
+  [ -n "$topic" ] || _ic_die "open-line: the topic is empty. $usage" 2
+  _ic_no_flag open-line "$topic" "the topic" "$usage"
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || top="$PWD"
+  printf '%s\n' "$(_ic_focused_line "$top" "$topic")"
 }
 
 # _ic_topic_letter <verb> <ref> — the one letter a reference names: this
@@ -2417,6 +2494,7 @@ _ic_topic_route() {
   # An ordinary letter nobody waits on is deferred here as in `send` (DL #3).
   if [ "$id" != "$from" ] && [ -z "$(intercom_fm_field "$f" waits)" ]; then
     _ic_deferred_lines "$id" "$slug" 1
+    [ -z "$ts" ] || _ic_open_lines "$id" "${ts#free$'\037'}"
     return 0
   fi
   live="$(intercom_live_sessions "$id")"
@@ -2478,6 +2556,7 @@ cmd_topic() {
   old="$(_intercom_topic_clean "$(intercom_fm_field "$f" topic)")"
   who="$(_intercom_taker)"
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  if [ "$mode" != miss ]; then _ic_topic_read "$inbox_id" "$value"; value="$_IC_TOPIC"; fi
 
   case "$mode" in
     set)
@@ -2492,6 +2571,7 @@ cmd_topic() {
           || printf 'intercom: ⚠ could not write its author into %s: an answer will not come back here\n' "$f" >&2
       fi
       printf '🎯 intercom: %s/%s — topic «%s»%s.\n' "$inbox_id" "$(basename "$f" .md)" "$value" "${old:+ (was «${old}»)}"
+      _ic_topic_said "$inbox_id/$(basename "$f" .md)"
       ;;
     miss)
       [ "$in_done" -eq 0 ] || _ic_die "topic: '$ref' is archived — --miss gives back a letter still in the inbox. A miss noticed afterwards: intercom topic $ref --missed '<topic>' '<why>'"
@@ -2508,6 +2588,7 @@ cmd_topic() {
       _intercom_fm_put "$f" topic-missed "$who $now «${value}» — $why" append \
         || _ic_die "topic: could not write the miss into $f"
       printf '🎯 intercom: %s/%s — recorded: on «%s», and it went past (%s).\n' "$inbox_id" "$(basename "$f" .md)" "$value" "$why"
+      _ic_topic_said "$inbox_id/$(basename "$f" .md)"
       taken="$(intercom_fm_field "$f" taken)"
       if [ "$in_done" -eq 1 ]; then
         printf '    archived already — the record is for the count: intercom topic-misses\n'
@@ -3369,7 +3450,7 @@ _ic_refuse_main_ball() {
   topic="$(printf '%s\n' "$balls" | head -n 1 | cut -f2)"
   topic="$(_intercom_topic_clean "$name: $topic")"
   top="$(git rev-parse --show-toplevel 2>/dev/null)" || top="$PWD"
-  run="vdx ai $(intercom_sq "$top") --focused $(intercom_sq "$topic")"
+  run="$(_ic_focused_line "$top" "$topic")"
   ic="$(intercom_sq "$_INTERCOM_SCRIPT_DIR/intercom.sh")"
   {
     printf 'intercom: ✗ %s: this leaves a ball to the main session of `%s`, and the user has not been told — nothing sent, nothing archived.\n' "$verb" "$id"
@@ -3746,7 +3827,7 @@ cmd_step() {
     local top
     top="$(git rev-parse --show-toplevel 2>/dev/null)" || top="$PWD"
     what="open a working session of \`$id\` on «${work}»: the letter $id/$slug waits on a change of code, and an intercom session does not write code"
-    run="vdx ai $(intercom_sq "$top") --focused $(intercom_sq "$work")"
+    run="$(_ic_focused_line "$top" "$work")"
   fi
 
   local why
@@ -3931,6 +4012,7 @@ case "$sub" in
   chain)                      cmd_chain "$@" ;;
   close)                      cmd_close "$@" ;;
   topics)                     cmd_topics "$@" ;;
+  open-line)                  cmd_open_line "$@" ;;
   topic)                      cmd_topic "$@" ;;
   topic-misses)               cmd_topic_misses "$@" ;;
   waits)                      cmd_waits "$@" ;;
@@ -4049,7 +4131,10 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         refuses while a letter nobody took is in the inbox, and,
                                         where the project grants commit, while notes this session
                                         wrote have none (--leave-notes: close, naming them)
-  intercom topics [<agent>]             the topics of an agent's live focused sessions here
+  intercom topics [<agent>]             the topics of an agent's live focused sessions here, each
+                                        with the --topic to copy
+  intercom open-line '<topic>'          print the line that opens a focused session of this project
+                                        on that topic; the user pastes it, nothing is started here
   intercom topic <letter> '<topic>'     name a letter's topic afterwards (its sender, or its recipient
                                         handing it on); --miss '<why>': give back a letter off your
                                         topic; --missed '<topic>' '<why>': a letter that went past it
@@ -4058,5 +4143,5 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         at session start
 HELP
     ;;
-  *) _ic_die "unknown subcommand '$sub' (try: identity|whoami|store|register|names|describe|unregister|directory|resolve|check|open-set|send|claim|take|pickup|reply|sent|chain|close|topics|topic|topic-misses|ball-home)" ;;
+  *) _ic_die "unknown subcommand '$sub' (try: identity|whoami|store|register|names|describe|unregister|directory|resolve|check|open-set|send|claim|take|pickup|reply|sent|chain|close|topics|open-line|topic|topic-misses|ball-home)" ;;
 esac

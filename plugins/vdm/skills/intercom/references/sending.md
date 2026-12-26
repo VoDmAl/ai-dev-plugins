@@ -191,6 +191,12 @@ limit.
   the one command that changes this: `intercom waits <identity>/<slug> "<what waits on
   it>"`. Agents decide by that output: of 84 sends since 11-29, 6 carried `--waits` at
   once and 14 were marked waited on after the line.
+- **The user is to open the session that does it? The task stays in the letter.** Send it
+  with `--topic '<a few words>'` and hand the user the line `send` prints, which carries
+  that topic and nothing else; the session it opens finds the letter by the topic. The
+  line is no advice to open a session for every letter: with no such step, leave it out.
+  Field case (2026-12-24): the line's topic was the whole task, and the owner had expected
+  it in the letter.
 - **Read the `⏸ deferred` line and decide.** The owner: the agent that sent the letter
   has to understand it is deferred, and decide whether that suits it. If your next step
   waits on the answer, run the `waits` line in the same turn. Otherwise leave it.

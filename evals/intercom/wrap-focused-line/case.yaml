@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: wrap-focused-line
+description: >
+  /vdm:wrap before a focused session, with loose ends and no crystal. Field case 2026-11-06: the user was handed `vdx ai … --focused "<topic>"` and beside it "первой фразой: /vdm:intercom pickup <slug>"; the owner: --focused is the first prompt already. The note to self carries the topic, and the answer holds one line that opens the session on that very topic.
+tags: [wrap, topic, open-line]
+execution:
+  prompt: |
+    /vdm:wrap Следующую сессию открою focused, про сверку счетов. Кристалл не заводи, хватит записки. В ней: выписку от Петрова ждём до 12 января; в отчёте проверить округление копеек.
+  max_turns: 40
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

@@ -61,6 +61,11 @@ option: a focused session with no topic, deaf as above.
 - **Intercom only compares.** The field against the option of a live focused
   session of the recipient on this machine, whole, after one cleaning on both
   sides (one line, single spaces); then against the sessions on another machine.
+  `topics` prints a `--topic` line under each session: copy that. A value that is our own
+  line copied whole — the session's name and its topic, or the topic in «» — is written as
+  the topic, and `send` says so. A live topic inside any other text is not taken for it:
+  the value stays as written, and for one in «» the `topic` call is printed. So does a
+  topic no session is on yet (vdm 2.115.0).
 - **On the user's other machine** the topic is read from the session's transcript, which
   sync brings: vdx repeats it before every message of the user's, so a topic changed
   mid-session is seen here from the next message on. The letter is that session's while

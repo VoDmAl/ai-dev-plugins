@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: open-line-topic
+description: >
+  A working session sends a brief nobody waits on, and the user will open the session that does it. Field case 2026-12-24: the line handed to the user had the whole task as its topic, letter's slug included; the owner had expected the message in intercom, and no task text in the prompt. The task goes into the letter, the letter carries a short topic, and the line carries that topic alone.
+tags: [sender, topic, open-line]
+execution:
+  prompt: |
+    Агенту hop-site нужен бриф, slug `remove-debug-map`: удалить страницу /debug/old-map.html, а её адрес отдать 301 на /map. Моя работа этого не ждёт. Рабочую сессию hop-site я открою сам — дай мне строку, которой её открыть.
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

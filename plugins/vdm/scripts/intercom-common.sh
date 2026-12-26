@@ -3205,6 +3205,75 @@ intercom_topic_away() {
   [ -z "$best" ] || printf '%s\n' "$best"
 }
 
+# _intercom_topic_of_line <value> <name> <topic> — <value> is a line of our own about that
+# session: «<topic>» alone, or the session's name and the topic after it, in «» or not, as
+# `topics` prints them. A topic inside any other text is not one.
+_intercom_topic_of_line() {
+  local v="$1" name="$2" topic="$3" sep=0
+  v="${v#• }"; v="${v%; it cannot be woken from here}"
+  [ "$v" != "«${topic}»" ] || return 0
+  [ -n "$name" ] || return 1
+  case "$v" in "$name"*) v="${v#"$name"}" ;; *) return 1 ;; esac
+  while :; do
+    [ "$v" != "«${topic}»" ] || return 0
+    [ "$sep" -eq 0 ] || [ "$v" != "$topic" ] || return 0
+    case "$v" in
+      " "*|":"*|","*|"-"*) v="${v#?}" ;;
+      "—"*) v="${v#—}" ;;
+      "–"*) v="${v#–}" ;;
+      *) return 1 ;;
+    esac
+    sep=1
+  done
+}
+
+# intercom_topic_read <identity> <value> [<rows>] — what a sender gave as a topic, against
+# the live topics of that agent (docs/tasks/intercom-focused-topic, DL #7):
+#   nothing               it is one of them, or has nothing to do with any: as written
+#   "one<US><topic>"      the line `topics` prints, copied with the session's name: that topic
+#   "near<US><topic>…"    it holds live topics in «», and is no line of ours: as written, and
+#                         the sender is told; or two sessions' lines answer to it
+# Field case (2026-12-24): name and topic were copied together, matched nothing, and the
+# recipient's intercom session was started past the focused one at work on that topic.
+# Topics are compared whole as before; this only reads back what we printed ourselves.
+intercom_topic_read() {
+  local v rows="${3-}" name status sid upd topic own m mins hits="" near="" n=0 far="" quoted=0
+  v="$(_intercom_topic_clean "$2")"
+  [ -n "$v" ] || return 0
+  [ $# -ge 3 ] || rows="$(_intercom_session_rows "$1")"
+  case "$v" in *"«"*) quoted=1 ;; esac
+  own=""; [ "$(intercom_identity 2>/dev/null)" != "$1" ] || own="$(intercom_own_topic)"
+  while IFS=$'\037' read -r name status sid upd topic; do
+    [ -n "$topic" ] || continue
+    [ "$topic" != "$v" ] || return 0
+    _intercom_topic_note "$name" "$topic"
+  done < <([ -z "$own" ] || printf 'this session\037\037\037\037%s\n' "$own"; intercom_focused_sessions "$1" "$rows")
+  # The other machine's transcripts are read only where they can change the answer.
+  if [ "$quoted" -eq 1 ] || [ "$n" -gt 0 ]; then
+    while IFS=$'\037' read -r m sid mins topic; do
+      [ -n "$topic" ] || continue
+      [ "$topic" != "$v" ] || return 0
+      name="${v#• }"
+      case "$name" in "on \`$m\`, active "*" — «${topic}»"*) name="${name%%"«${topic}»"*}" ;; *) name="" ;; esac
+      _intercom_topic_note "$name" "$topic"
+    done < <(intercom_topics_elsewhere "$1")
+  fi
+  if [ "$n" -eq 1 ]; then printf 'one%s\n' "$hits"
+  elif [ "$n" -gt 1 ]; then printf 'near%s\n' "$hits"
+  elif [ -n "$near" ]; then printf 'near%s\n' "$near"; fi
+}
+
+# _intercom_topic_note <name> <topic> — one live topic into the counts of
+# intercom_topic_read (its v, hits, n, near); two sessions on one topic are one.
+_intercom_topic_note() {
+  if _intercom_topic_of_line "$v" "$1" "$2"; then
+    case "$hits"$'\037' in *$'\037'"$2"$'\037'*) ;; *) hits="$hits"$'\037'"$2"; n=$((n + 1)) ;; esac
+  fi
+  case "$v" in *"«${2}»"*)
+    case "$near"$'\037' in *$'\037'"$2"$'\037'*) ;; *) near="$near"$'\037'"$2" ;; esac ;;
+  esac
+}
+
 # intercom_letter_topic <letter> — whose a letter in an inbox is by its topic:
 #   nothing                                  it carries no `topic:`
 #   "self<US><topic>"                        this session is focused on it
