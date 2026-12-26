@@ -119,11 +119,18 @@ DEFAULT_LEVEL = "careful"
 RENAMED = {"top": "exec"}
 
 
-def is_confidential(keys):
-    """Whether a profile's scalar keys close the person's threads: the field, or
-    the former `trust: top`, which answered both questions."""
-    return (str(keys.get("confidential")).strip().lower() in ("true", "yes")
-            or str(keys.get("trust")).strip().lower() == "top")
+_CONFIDENTIAL_RE = re.compile(r"(?im)^[ \t]*[\"']?confidential[\"']?[ \t]*:(.*)$")
+_OPEN_RE = re.compile(r"""^\s*["']?(?:false|no)["']?\s*(?:#.*)?$""", re.I)
+
+
+def is_confidential(fm_text):
+    """Whether a profile's frontmatter closes the person's threads: the former
+    `trust: top`, which answered both questions, or `confidential:` in any case
+    and at any depth — closed unless it says `false` or `no` outright. A value
+    nobody can read must not open a card."""
+    if str(fmmod.scalar_keys(fm_text).get("trust")).strip().lower() == "top":
+        return True
+    return any(not _OPEN_RE.match(m.group(1)) for m in _CONFIDENTIAL_RE.finditer(fm_text))
 
 
 MEANING = {

@@ -3327,6 +3327,26 @@ OUT="$(born_text 'zed@example.com')"; expect_says "no card names the address —
 printf -- '---\nconfidential: true\n---\n# Zed\n\n**Email**: zed@example.com\n' > "$LS/people/zed.md"
 OUT="$(born_text 'zed@example.com')"
 case "$OUT" in *EDIT-ZED*) bad "RED: a card that only mentions the address leaves it unsettled" "$OUT" ;; *"could not be settled"*) ok "RED: a card that only mentions the address leaves it unsettled" ;; *) bad "RED: a card that only mentions the address leaves it unsettled" "$OUT" ;; esac
+# …and by the review of the fix: a login in `to:`, and a mark written another way.
+letter_to_ 2026-01-02-login-out 'zed_login'
+printf -- '- 02.01 · [[t/comms/2026-01-02-login-out|to Zed]] · EDIT-LOGIN\n' >> "$LS/docs/llm/letter-cuts.md"
+OUT="$(born_text 'zed_login')"; expect_says "a login no card names — the edits are shown" "$OUT" "EDIT-LOGIN"
+printf -- '---\nconfidential: true\nidentity:\n  jira: zed_login\n---\n# Zed\n' > "$LS/people/zed.md"
+OUT="$(born_text 'zed_login')"
+case "$OUT" in *EDIT-LOGIN*) bad "RED: a login another card holds leaves it unsettled" "$OUT" ;; *"could not be settled"*) ok "RED: a login another card holds leaves it unsettled" ;; *) bad "RED: a login another card holds leaves it unsettled" "$OUT" ;; esac
+open=""; shut=""
+for mark in 'Confidential: true' 'confidential: "true"' 'confidential: 1' 'confidential: on' 'confidential:' 'confidential: [true]' 'access:\n  confidential: true'; do
+  printf -- "---\ntrust: peer\n$mark\n---\n# Q\n\n## How to write\n\nQ-SECRET\n" > "$LS/people/q-q.md"
+  OUT="$(born_text 'q-q')"; case "$OUT" in *Q-SECRET*) open="$open [$mark]" ;; *"is confidential"*) ;; *) open="$open [$mark: silent]" ;; esac
+done
+printf -- '\357\273\277---\nconfidential: true\n---\n# Q\n\n## How to write\n\nQ-SECRET\n' > "$LS/people/q-q.md"
+OUT="$(born_text 'q-q')"; case "$OUT" in *Q-SECRET*) open="$open [BOM]" ;; esac
+[ -z "$open" ] && ok "RED: any mark but an outright no closes the card" || bad "RED: any mark but an outright no closes the card" "printed with:$open"
+for mark in 'confidential: false' 'confidential: no   # asked them'; do
+  printf -- "---\ntrust: peer\n$mark\n---\n# Q\n\n## How to write\n\nQ-SECRET\n" > "$LS/people/q-q.md"
+  OUT="$(born_text 'q-q')"; case "$OUT" in *Q-SECRET*) ;; *) shut="$shut [$mark]" ;; esac
+done
+[ -z "$shut" ] && ok "GREEN: an outright no leaves it open" || bad "GREEN: an outright no leaves it open" "closed with:$shut"
 mv "$LS/people" "$LS/people.away"
 OUT="$(born_text '[jane-roe]')"
 case "$OUT" in *EDIT-*) bad "RED: no people directory — the lines by number only" "$OUT" ;; *"could not be settled"*) ok "RED: no people directory — the lines by number only" ;; *) bad "RED: no people directory — the lines by number only" "$OUT" ;; esac

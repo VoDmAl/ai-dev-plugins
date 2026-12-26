@@ -31,8 +31,8 @@ letter's own.
 
 A card with `confidential: true` (or the former `trust: top`): neither its text
 nor the lines are printed, only that they are there. A card that could not be
-settled — the people directory unresolved, two cards, an address some card
-mentions without listing it — may be such a one: the lines are named by number
+settled — the people directory unresolved, two cards, a slug or an address some
+card mentions and none has as its own — may be such a one: the lines are named by number
 and not printed. Nothing found, no file, a reading that broke: silence
 — a draft is never held up by this.
 
@@ -67,7 +67,8 @@ LETTER_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})-")
 
 
 def _read(path):
-    with open(path, encoding="utf-8", errors="replace") as fh:
+    # -sig: a BOM before `---` would hide the frontmatter, and with it the mark
+    with open(path, encoding="utf-8-sig", errors="replace") as fh:
         return fh.read()
 
 
@@ -101,19 +102,19 @@ def _find_card(pdir, slug, address):
     the whole tree, or by an address the card lists as its own — not
     `comms_people.find`, which takes a mention in somebody else's prose."""
     hits, mentioned = [], False
+    token = re.compile(r"(?<![\w.@+-])%s(?![\w@+-])" % re.escape((slug or address).lower()))
     for path in comms_people._profiles(pdir):
-        if slug:
-            if os.path.splitext(os.path.basename(path))[0].lower() == slug.lower():
-                hits.append(path)
+        if slug and os.path.splitext(os.path.basename(path))[0].lower() == slug.lower():
+            hits.append(path)
             continue
         try:
-            if address not in _read(path).lower():
+            if not token.search(_read(path).lower()):
                 continue
         except OSError:
             mentioned = True   # may be theirs: not known
             continue
         mentioned = True
-        if address in comms_people.addresses(path):
+        if address and address in comms_people.addresses(path):
             hits.append(path)
     if len(hits) == 1:
         return hits[0], True
@@ -160,7 +161,7 @@ def card(path):
         fm_text, body = fmmod.split_frontmatter(text)
     except fmmod.FrontmatterError:
         return section(text), True
-    return section(body), comms_people.is_confidential(fmmod.scalar_keys(fm_text))
+    return section(body), comms_people.is_confidential(fm_text)
 
 
 # --- the log -----------------------------------------------------------------
