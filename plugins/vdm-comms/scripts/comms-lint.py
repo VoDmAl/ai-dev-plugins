@@ -111,6 +111,7 @@ import comms_unwrap as unwrapmod  # noqa: E402
 import comms_letter as lettermod  # noqa: E402
 import comms_meeting as meetingmod  # noqa: E402
 import comms_markup as markupmod  # noqa: E402
+import comms_sides as sidesmod  # noqa: E402
 
 DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-([^/]+)$")
 ROLE_RE = meetingmod.ROLE_RE
@@ -556,6 +557,30 @@ def _lint_markup(rep, text, body, keys, cfg):
     return True
 
 
+def _lint_sides(rep, text, body, keys, fm_text):
+    """Who the draft speaks to (`comms_sides.py`). A warning: whether the second
+    person in To is asked is the writer's to say. Returns whether the check
+    applied."""
+    channel = channel_of(keys.get("channel"))
+    if channel in (None, "intercom"):
+        return False
+    lines = text.split("\n")
+    start, end = unwrapmod.outgoing(lines)
+    body_lines = body.split("\n")
+    sep = next((i for i, ln in enumerate(body_lines) if SEPARATOR_RE.match(ln)), None)
+    if sep is None:
+        while start < end and (not lines[start].strip() or _service_line(lines[start])):
+            start += 1
+    sent = "\n".join(lines[start:end])
+    if markupmod.family(channel) == "email" and not lettermod.declares(fm_text, "asks"):
+        found = sidesmod.extra_recipients(sent, lettermod.recipients_written(fm_text))
+        if found:
+            rep.warn("the text speaks to one person («%s»), and To holds %d — To is whoever the text asks, "
+                     "the rest are in copy (skill `letters` § 5): move them to `cc:`, or write what is asked "
+                     "of each. A wider To on purpose says why: `asks: none — <why>` in the frontmatter" % found)
+    return True
+
+
 def _lint_initiative(rep, fm_text):
     """`initiative:` — a letter the owner did not ask for (`comms_initiative.py`).
     No field, no finding. With it the reason is owed: by the reason the owner
@@ -620,6 +645,7 @@ def _lint_letter(rep, path, cfg, outside=False, project_root=None):
     if is_draft:
         checked = _lint_unwrapped(rep, path, text, keys, cfg) or checked
         checked = _lint_markup(rep, text, body, keys, cfg) or checked
+        checked = _lint_sides(rep, text, body, keys, fm_text) or checked
         checked = _lint_initiative(rep, fm_text) or checked
     if outside:
         if not is_draft:
@@ -1726,6 +1752,8 @@ def print_contract():
     print("draft\tmarkup the channel does not show, after the separator — email: `#` headings, backquotes, links not "
           "to a web address, wikilinks, `__…__`, `~~…~~`, tables, tags but a paired <span> / <mark>; telegram, sms: "
           "any markup; zulip: `__…__`; another channel is not judged\terror")
+    print("draft\temail that greets one person, speaks to nobody else by name and holds more in `to:` — silent with "
+          "`asks:` in the frontmatter (`asks: none — <why>`)\twarning")
     print("# people profiles — <people-dir>/**.md that carry `away:`")
     print("profile\taway: a block list — `from` + `to`, or `on`, dates YYYY-MM-DD; `kind` one of %s; `what`, "
           "`source` for the HQ alone; another form, key or kind, an end before the start\terror"

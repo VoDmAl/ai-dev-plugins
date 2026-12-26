@@ -112,7 +112,7 @@ def _blank(m):
     return "".join("\n" if c == "\n" else "·" for c in m.group(0))
 
 
-def _uncommented(text):
+def uncommented(text):
     """`<!-- … -->` blanked, its lines kept; an unclosed one stays as written.
     By `find`, not by a pattern: that would read to the end from every `<!--`."""
     out, pos = [], 0
@@ -164,7 +164,7 @@ def findings(lines, start, end, channel):
         if not keep:
             text = regex.sub(_blank, text)
 
-    text = _uncommented(text)
+    text = uncommented(text)
     take(FENCE_RE, CODE)
     take(INLINE_CODE_RE, CODE)
     # The text of a link stays: bold around it or in it is judged on its own.

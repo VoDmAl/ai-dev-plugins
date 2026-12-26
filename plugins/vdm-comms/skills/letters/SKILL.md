@@ -314,8 +314,11 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
   the subject is not dropped, and the thread goes on without them: reply-all does not pick up a blind copy. Only the
   first answer; whoever must act is in copy, not in BCC. Where a project switches on the `recipients` element of
   `comms.letter-form`, the draft's recipients line carries a blind-copy segment, `—` when nobody.
-- **Whoever the greeting names is in To, not in copy.** The greeting says whom the text speaks to; a copy says who only
-  needs to know.
+- **To is whoever the text asks or gives something to do; whoever only needs to know is in copy.** The greeting names the
+  same people: whoever it names is in To, and someone named there with nothing asked of them gets their ask in the text,
+  or leaves the greeting for the copy. A text that asks nothing of anyone goes To whoever it speaks to. Answering a
+  thread, do not gather To from its participants. The linter names a mail that greets one person with more in To; wider
+  on purpose — `asks: none — <why>` in the frontmatter.
 - **A request is addressed to a person**, chosen for the competence — an open call ("any takers?") is not a request.
   Check: is there a sentence that starts with a name? Offer a choice only when the candidates are equal.
 - **Do not present our gain as their merit.** Thank for the concrete thing done; what the find is worth to us stays in

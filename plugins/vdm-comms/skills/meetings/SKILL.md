@@ -859,6 +859,12 @@ the lines and what to write instead. `## Message 1` in a messenger's draft is th
 mark of a message's end and stays. In a draft with no `---` line the header it opens
 with (`# →`, the `>` block, the subject and recipients lines) is not judged.
 
+### Who is in To
+
+A warning on a mail draft that opens with one name, speaks to nobody else by name and holds more people in `to:` — To is
+whoever the text asks, the rest are in copy (`letters` § 5). `asks:` in the frontmatter silences it: `asks: none — <why>`
+when To is wider on purpose.
+
 ### Outgoing text outside comms/
 
 A file anywhere that declares `channel:` and a draft marker is an outgoing draft

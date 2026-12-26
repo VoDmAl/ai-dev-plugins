@@ -2736,6 +2736,56 @@ for what in asterisks spaces comments; do expect_says "a long line of unpaired $
 rm -rf "$MK"
 
 echo ""
+echo "== a mail that greets one person, with more in To =="
+# Field case (2026-11-11): the text spoke to one participant of a thread, `to:`
+# held two, and the owner moved the second to copy by hand. To is whoever the
+# text asks (owner, 2026-11-06; crystal `letters-to-cc-by-ask`).
+SD="$TMP/sides"; mkdir -p "$SD/.git" "$SD/.claude" "$SD/gaps/alpha/comms"
+SDF="$SD/gaps/alpha/comms/2026-11-12-plan-out.md"
+# sd <channel> <frontmatter lines> <header line> <text line>... — a draft, linted into $OUT.
+sd() { local ch="$1" fm="$2" hd="$3"; shift 3
+  { printf -- '---\ndraft: true\nchannel: %s\n%s\n---\n\n# → Иван\n**Subject**: Plan\n%s\n\n---\n\n' "$ch" "$fm" "$hd"; printf '%s\n' "$@"; } > "$SDF"
+  OUT=$(cd "$SD" && COMMS_TODAY="$TODAY" python3 "$LINT" --project-root "$SD" "$SDF" 2>&1); rc=$?; }
+TWO='to: [anna@example.com, petr@example.com]'
+W_TO="the text speaks to one person"
+sd email "$TWO" "" "Иван, завёл PROJ-123 — посмотри, пожалуйста."
+expect_says "RED: one person greeted, two in To: named" "$OUT" "$W_TO («Иван»), and To holds 2"
+expect_exit "…as a warning, not a refusal" 0 "$rc"
+sd email $'to:\n  - anna-petrova\n  - john-doe\n  - jane-roe' "" "Hi Anna," "" "Could you look at PROJ-123?"
+expect_says "RED: …slugs in a block list, an English greeting" "$OUT" "(«Anna»), and To holds 3"
+sd mail "$TWO" "" "Иван, добрый день!" "" "Подскажите, пожалуйста, срок. Отлично, что вход заработал."
+expect_says "RED: …an imperative or an adverb before a comma is nobody's name" "$OUT" "$W_TO"
+quiet_to() { local name="$1"; shift; sd "$@"; expect_not_says "GREEN: $name" "$OUT" "$W_TO"; }
+quiet_to "one person in To"                        email "to: anna@example.com" "" "Иван, посмотри, пожалуйста."
+quiet_to "two boxes of one person"                 email "to: [anna@example.com, anna@example.org]" "" "Иван, посмотри, пожалуйста."
+quiet_to "the second person is asked in the text"  email "$TWO" "" "Иван, привет!" "" "Срок знаю." "" "Пётр, подскажи, пожалуйста, адрес."
+quiet_to "two names in the greeting"               email "$TWO" "" "Hi Anna and Peter," "" "The plan is attached."
+quiet_to "…through a comma"                        email "$TWO" "" "Иван, Пётр, добрый день!"
+quiet_to "a group in the greeting"                 email "$TWO" "" "Иван, коллеги, привет!"
+quiet_to "no greeting at all"                      email "$TWO" "" "Перенесли на пятницу."
+quiet_to "To is wider on purpose, with the reason" email "$TWO"$'\nasks: "none — a letter to both parents"' "" "Иван, посмотри, пожалуйста."
+quiet_to "a channel with no copy"                  telegram "$TWO" "" "Иван, посмотри, пожалуйста."
+sd email "$TWO"$'\nasks:' "" "Иван, посмотри, пожалуйста."
+expect_says "RED: an empty \`asks:\` is no reason" "$OUT" "$W_TO"
+sd email "$TWO" "> Иван, письмо к вам обоим." "Перенесли на пятницу."
+expect_not_says "GREEN: a greeting in our own notes above the separator" "$OUT" "$W_TO"
+sd email "$TWO" "" "Иван, посмотри, пожалуйста."
+sed -e 's/^draft: true/sent: 2026-11-12/' "$SDF" > "$SDF.t" && mv "$SDF.t" "$SDF"
+OUT=$(cd "$SD" && COMMS_TODAY="$TODAY" python3 "$LINT" --project-root "$SD" "$SDF" 2>&1)
+expect_not_says "GREEN: a letter already sent is history" "$OUT" "$W_TO"
+OUT=$(python3 "$LINT" --print-contract --project-root "$SD" 2>&1)
+expect_says "--print-contract names the check" "$OUT" "email that greets one person"
+OUT=$(python3 "$P/scripts/comms_checklist.py" --project-root "$SD" 2>&1)
+expect_says "RED: the checklist says who is in To" "$OUT" "To is whoever the text asks"
+
+OUT=$(python3 -c 'import sys, time; sys.path.insert(0, sys.argv[1]); import comms_sides as m
+for name, unit, n in (("names", "Anna ", 40000), ("comments", "<!--", 40000), ("quotes", "\"«", 40000)):
+    t = time.process_time(); m.extra_recipients("Anna, hi. " + unit * n, ["a", "b"]); t = time.process_time() - t
+    print("%s: %s" % (name, "fast" if t < 8 else "slow, %.1f s" % t))' "$P/scripts" 2>&1)
+for what in names comments quotes; do expect_says "a long line of $what is read within the hook's time" "$OUT" "$what: fast"; done
+rm -rf "$SD"
+
+echo ""
 echo "== an outgoing draft declared outside comms/ =="
 # Field case, 2026-09-25 (hq): a board post for two outside readers lived a
 # day in a working file of its track, and no tool saw it — every one of them

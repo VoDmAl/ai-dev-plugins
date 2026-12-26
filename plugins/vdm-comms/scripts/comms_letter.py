@@ -321,6 +321,29 @@ def _values(value):
     return [str(v).strip() for v in items if v not in (None, "", False, True) and str(v).strip()]
 
 
+def recipients_written(fm_text, role="to"):
+    """The values of `to:` (or of `person:`, where a project names the recipient
+    so), as written; [] for a shape the reader refuses — that is no verdict."""
+    for name in (role, "person") if role == "to" else (role,):
+        try:
+            values = _values(fm.key(fm_text, name)[1])
+        except fm.FrontmatterError:
+            return []
+        if values:
+            return values
+    return []
+
+
+def declares(fm_text, name):
+    """Whether the frontmatter gives `name:` any value, one the reader refuses
+    included: the field is there."""
+    try:
+        found, value = fm.key(fm_text, name)
+    except fm.FrontmatterError:
+        return True
+    return bool(found) and value not in (None, "", False, [], {})
+
+
 def _recipient(written, where):
     """One value of `to:` / `cc:` / `bcc:`. `where` is the people directory this
     project reads, as `comms_people.locate` answers, or None."""
