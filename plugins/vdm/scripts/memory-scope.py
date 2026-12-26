@@ -330,22 +330,27 @@ def before_command(folder, name, start):
 def typed_here(before, after, command):
     """Does the command itself carry a run of the text added? A pull, a patch, a
     file sync or another session changes a record the command names just as well,
-    and its words are another's: git and its dates prove no author."""
+    and its words are another's: git and its dates prove no author. Only prose counts,
+    three words or more: a long record name stands in its own `name:` and in links to
+    it, so a command that merely names a record, by path, loop or glob, would pass for
+    its author (security reviews of 2.124.0 and 2.124.1)."""
     for line in after.splitlines():
         if line in before:
             continue
         for at in range(0, len(line) - OWN + 1, OWN // 2):
             run = line[at:at + OWN]
-            if run in command and run not in before:
+            if len(run.split()) > 2 and run in command and run not in before:
                 return True
     return False
 
 
-def without_names(command, name):
-    """The command less the files it names. To name a record is not to type it: a name
-    of OWN characters stands in the record's own `name:` too, and in a link to it, so a
-    `cp` of a stranger's record passed for its author (security review of 2.124.0)."""
-    return re.sub(r"[^\s'\"`;|&<>()=]*\.md\b", "\n", command).replace(name[:-3], "\n")
+def without_names(command, names):
+    """The command less the record names long enough to fill a run: one that is itself
+    a sentence would pass for prose."""
+    for name in names:
+        if len(name) >= OWN and name.endswith(".md"):
+            command = command.replace(name[:-3], "\n")
+    return command
 
 
 def bash_hook():
@@ -377,7 +382,8 @@ def bash_hook():
             place = up if up != place and not os.path.isdir(tree) else None
     start, found, fresh = None, [], {}
     for folder in folders:
-        for name in sorted(os.listdir(folder)):
+        names = sorted(os.listdir(folder))
+        for name in names:
             path = os.path.join(folder, name)
             if name not in command or not is_record(path) or not os.path.isfile(path):
                 continue
@@ -388,7 +394,7 @@ def bash_hook():
             if os.stat(path).st_ctime < start:
                 continue
             before, after = before_command(folder, name, start), whole(path)
-            text = without_names(command, name)
+            text = without_names(command, names)
             if not before:
                 fm = frontmatter(path)
                 if fm and typed_here("", fm, text):
@@ -400,9 +406,9 @@ def bash_hook():
             if grown and typed_here(before, after, text):
                 found.append((name, grown))
     said = []
-    for msg, names in fresh.items():
-        plain = [n for n in names if PLAIN_NAME.match(n[:-3])]
-        said.append(msg.replace("%s", listed(plain, len(names) - len(plain)), 1))
+    for msg, asked in fresh.items():
+        plain = [n for n in asked if PLAIN_NAME.match(n[:-3])]
+        said.append(msg.replace("%s", listed(plain, len(asked) - len(plain)), 1))
     if found:
         said.append(added_msg(found, "while this command ran, text was added to"))
     if said:
