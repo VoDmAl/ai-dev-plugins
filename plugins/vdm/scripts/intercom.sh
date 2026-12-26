@@ -431,6 +431,17 @@ _ic_limited() {
   ' "$@" 2>/dev/null </dev/null
 }
 
+# _ic_sync_cmd — the command that answers for the sync of the store; fails where there is
+# none, or it is switched off: one machine, or nobody to ask.
+_ic_sync_cmd() {
+  local cmd="${VDM_INTERCOM_SYNC_CHECK:-}" gcfg="$HOME/.claude/vdm-plugins.json"
+  command -v jq >/dev/null 2>&1 || return 1
+  [ -n "$cmd" ] || [ ! -f "$gcfg" ] || cmd="$(jq -r '.intercom["sync-check"] // empty' "$gcfg" 2>/dev/null)"
+  [ -n "$cmd" ] || cmd=syncthing-caught-up
+  [ "$cmd" != off ] && command -v "$cmd" >/dev/null 2>&1 || return 1
+  printf '%s' "$cmd"
+}
+
 # _ic_sync_ask <identity> [<letter>…] — what Syncthing is still bringing of those letters
 # (intercom-take-race, DL #5), in two variables:
 #   _IC_SYNC_COMING  "<path>TAB<epoch it was changed, or 0>TAB<machine>" a line, for each
@@ -442,14 +453,10 @@ _ic_limited() {
 # agent's, not this plugin's: none on PATH, one that hangs, fails or answers no JSON —
 # nothing is said. What it cannot see is a mark its own machine has not announced.
 _ic_sync_ask() {
-  local id="$1" cmd gcfg="$HOME/.claude/vdm-plugins.json" out
+  local id="$1" cmd out
   shift
   _IC_SYNC_COMING=""; _IC_SYNC_OLD=""
-  command -v jq >/dev/null 2>&1 && command -v perl >/dev/null 2>&1 || return 0
-  cmd="${VDM_INTERCOM_SYNC_CHECK:-}"
-  [ -n "$cmd" ] || [ ! -f "$gcfg" ] || cmd="$(jq -r '.intercom["sync-check"] // empty' "$gcfg" 2>/dev/null)"
-  [ -n "$cmd" ] || cmd=syncthing-caught-up
-  [ "$cmd" != off ] && command -v "$cmd" >/dev/null 2>&1 || return 0
+  command -v perl >/dev/null 2>&1 && cmd="$(_ic_sync_cmd)" || return 0
   out="$(_ic_limited "$_IC_SYNC_LIMIT" "$cmd" --json "$(intercom_store_root)/_registry/$id.json" "$@")"
   [ -n "$out" ] || return 0
   # `unknown` of a file is a file it has not indexed yet; of anything else — a folder
@@ -2483,6 +2490,33 @@ _ic_close_notes() {
   return 1
 }
 
+# _ic_close_await <identity> — a session about to close that took no letter at all: the one
+# it was started for may still be on its way from the machine that wrote it. 0: a file of
+# the inbox came or changed, look again; 1: nothing to wait for, or nothing came.
+# Field case (2026-12-09): a letter with a hard deadline was written on one machine and the
+# session started on the other in the same command; it closed 38 s after the letter was
+# written, never saw it, and the letter lay for 37 min. By transcripts of 2026-12-06…26:
+# 270 letters waited on and written within 5 min before a start, 4 the session never saw,
+# all written on another machine (intercom-mass-mail, DL #3). The wait is this command's,
+# not a line for the agent. No longer than 90 s: arrivals measured take 4–82 s, and a
+# shell tool stops a call at 2 min; one deadline a call, whatever comes meanwhile. Not
+# where the store does not travel.
+_IC_CLOSE_AWAIT=90; _IC_CLOSE_UNTIL=""
+_ic_close_await() {
+  local dir was sid="${CLAUDE_CODE_SESSION_ID:-}" step=3
+  _intercom_sid_ok "$sid" && [ ! -e "$(intercom_taken_list "$sid")" ] || return 1
+  _ic_sync_cmd >/dev/null || return 1
+  case "${VDM_INTERCOM_CLOSE_AWAIT:-}" in ''|*[!0-9]*) ;; *) _IC_CLOSE_AWAIT="$VDM_INTERCOM_CLOSE_AWAIT"; step=1 ;; esac
+  dir="$(intercom_inbox_dir "$1")"
+  [ -n "$_IC_CLOSE_UNTIL" ] || _IC_CLOSE_UNTIL=$((SECONDS + _IC_CLOSE_AWAIT))
+  was="$(ls -ln "$dir" 2>/dev/null)"
+  while [ "$SECONDS" -lt "$_IC_CLOSE_UNTIL" ]; do
+    sleep "$step"
+    [ "$(ls -ln "$dir" 2>/dev/null)" = "$was" ] || return 0
+  done
+  return 1
+}
+
 # `close` — the intercom session ends itself once its inbox is handled
 # (intercom-session-wake, DL #13): `vdx ai --close --waiting <n>`, n being the
 # letters it took and leaves in the inbox for the owner — read from `taken:`,
@@ -2511,18 +2545,24 @@ cmd_close() {
   # of theirs (intercom-owner-step-and-own-arrival, DL #3). Not open and not
   # counted: taken on the other machine, released with a note, the answer to a
   # session still there, on a focused session's topic, a note to itself.
-  while IFS=$'\t' read -r kind _ f; do
-    [ -n "$f" ] || continue
-    case "$kind" in
-      # Its own mark on a letter that became another session's: not the owner's, and
-      # left on, it would refuse that session its letter (intercom-release-own-mark).
-      mine)           owner="$(_ic_letter_owner "$f")"
-                      if [ -z "$owner" ]; then n=$((n + 1)); else passed="${passed}$(_ic_passed_line "$f" "$owner")"$'\n'; fi ;;
-      left|step)      n=$((n + 1)) ;;
-      urgent|open)    from="$(intercom_fm_field "$f" from)"
-                      open="${open}     • $(basename "$f" .md) — from ${from:-?}"$'\n' ;;
-    esac
-  done < <(intercom_inbox_kinds "$id")
+  # Nothing open: the look is repeated while a letter may still be on its way.
+  while :; do
+    n=0; open=""; passed=""
+    while IFS=$'\t' read -r kind _ f; do
+      [ -n "$f" ] || continue
+      case "$kind" in
+        # Its own mark on a letter that became another session's: not the owner's, and
+        # left on, it would refuse that session its letter (intercom-release-own-mark).
+        mine)           owner="$(_ic_letter_owner "$f")"
+                        if [ -z "$owner" ]; then n=$((n + 1)); else passed="${passed}$(_ic_passed_line "$f" "$owner")"$'\n'; fi ;;
+        left|step)      n=$((n + 1)) ;;
+        urgent|open)    from="$(intercom_fm_field "$f" from)"
+                        open="${open}     • $(basename "$f" .md) — from ${from:-?}"$'\n' ;;
+      esac
+    done < <(intercom_inbox_kinds "$id")
+    [ -z "$open$passed" ] || break
+    _ic_close_await "$id" || break
+  done
   if [ -n "$open" ]; then
     printf 'intercom: ✗ not closing — letters nobody has taken are in the inbox:\n%s' "$open" >&2
     printf '   Handle each (take it, then reply or pickup), take it and leave it for the owner, or release it\n' >&2

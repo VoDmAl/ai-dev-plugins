@@ -210,6 +210,9 @@ start line said nobody sits there.
   too — read from `taken:` and kept nowhere. vdx marks the project's other tmux sessions on
   this machine with that n and closes the intercom session's pane; the turn ends on
   its result.
+  A session that took no letter waits up to 90 s in `close`, where the store is synced: the
+  letter it was started for may still be on its way from the machine that wrote it. One that
+  comes is named like any letter nobody took.
 - **Its notes go in before it ends, where the project grants commit.** A crystal or
   memory file this session wrote — by its transcript: an Edit or Write on it, or a
   Bash call that names it and writes — and that has no commit keeps `close` refused,

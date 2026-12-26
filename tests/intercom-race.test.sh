@@ -519,6 +519,47 @@ sync_says ok "two.$CONF" "$(local_iso $MADE)"
 says "RED: a second letter under Syncthing's name is asked about by that name" "$(b take "two.$CONF")" "take: not yet"
 sync_says ok; b pickup "two.$CONF" >/dev/null
 eq "RED: …and keeps it in the archive" "$(ls "$IN/_done")" "two.$CONF.md"
+
+echo "== close: the letter the session was started for is still on its way (intercom-mass-mail, DL #3) =="
+# Whether it waited is read from the calls of sleep, not from the clock: this machine's
+# load decides the clock.
+SL="$TMP/slept"; CL="$TMP/closed"
+printf '#!/bin/sh\necho "$1" >> "%s"\nexec /bin/sleep "$1"\n' "$SL" > "$TMP/bin/sleep"
+printf '#!/bin/sh\ncase "$*" in *--close*) echo "$*" >> "%s" ;; *) echo "vdx 0.85.0" ;; esac\n' "$CL" > "$TMP/bin/vdx"
+chmod +x "$TMP/bin/sleep" "$TMP/bin/vdx"
+fresh() { clean; : > "$SL"; : > "$CL"; sync_says ok; }
+shut() {  # shut <seconds> — close in an intercom session; the exit code in $rc
+  out="$( cd "$TMP/hop-b" && VDX_INTERCOM=1 VDM_INTERCOM_CLOSE_AWAIT="$1" CLAUDE_CODE_SESSION_ID="$SID" bash "$IC" close 2>&1 )"; rc=$?
+}
+# arrive <command…> — run once close has begun to wait, as sync would: never before it.
+arrive() { ( n=0; until [ -s "$SL" ] || [ "$n" -ge 100 ]; do /bin/sleep 0.1; n=$((n+1)); done; "$@" ) & }
+
+fresh; arrive letter "$IN/late.md" late ""; shut 60; wait
+eq "RED: a letter that comes while close waits keeps the session" "$rc" "1"
+says "RED: …named like any letter nobody took" "$out" "• late — from hop-a"
+eq "RED: …and nothing is closed" "$(cat "$CL")" ""
+
+fresh; shut 2
+eq "nothing comes: closed" "$rc|$(cat "$CL")" "0|ai --close --waiting 0"
+[ -s "$SL" ] && ok "RED: …after a wait" || bad "RED: …after a wait" "it did not wait"
+
+# What comes and is not its letter ends no wait early, and draws none out either.
+fresh; arrive letter "$IN/theirs.md" theirs "taken: far/other session:zz $EARLY"; shut 3; wait
+eq "RED-guard: a letter another session holds stops no close" "$rc|$(cat "$CL")" "0|ai --close --waiting 0"
+fresh
+( n=0; while [ ! -s "$CL" ] && [ "$n" -lt 40 ]; do letter "$IN/theirs.md" theirs "taken: far/other session:zz $EARLY" "$(printf '%*s' "$n" '')"; n=$((n+1)); /bin/sleep 0.5; done; echo "$n" > "$TMP/writes" ) &
+shut 3; wait
+[ "$(grep -c . "$SL")" -le 4 ] && ok "RED-guard: an inbox that keeps changing has one deadline" || bad "RED-guard: one deadline" "slept $(grep -c . "$SL") times"
+
+fresh; letter "$IN/one.md" one ""; b take one >/dev/null; b pickup one >/dev/null; : > "$SL"; shut 60
+eq "RED-guard: a session that took a letter, closed since, does not wait" "$rc|$(cat "$SL")" "0|"
+fresh; letter "$IN/one.md" one ""; shut 60
+eq "RED-guard: nor one with an open letter: refused at once" "$rc|$(cat "$SL")" "1|"
+fresh; VDM_INTERCOM_SYNC_CHECK=off shut 60
+eq "RED-guard: nor where the store does not travel" "$rc|$(cat "$SL")" "0|"
+fresh; VDM_INTERCOM_SYNC_CHECK=no-such-command shut 60
+eq "RED-guard: …or nothing there can say so" "$rc|$(cat "$SL")" "0|"
+rm -f "$TMP/bin/sleep"
 export VDM_INTERCOM_SYNC_CHECK=off
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
