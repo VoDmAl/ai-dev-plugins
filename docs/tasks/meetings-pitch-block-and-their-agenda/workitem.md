@@ -2,7 +2,7 @@
 title: "vdm-comms:meetings — свёрнутый блок «Обновление» вверху питча и повестка встречи, которую ведёт не владелец"
 slug: meetings-pitch-block-and-their-agenda
 description: "Два слова владельца 19.11 к контракту встреч: исключение для блока в pitch.md, agenda.md чужой встречи — вопросы, не порядок"
-status: in-progress
+status: done
 session-type: prd-prep
 created: 2026-11-19
 last-updated: 2026-12-26
@@ -61,7 +61,7 @@ someone is missing», а `templates/meeting/agenda.md` разделы «If not e
 
 ## Текущая модель
 
-Состояние 2026-12-26, vdm-comms 0.62.0: сделано всё, остались итоги отправителям.
+Состояние 2026-12-26, vdm-comms 0.62.0: сделано всё, итоги отправлены.
 
 - Файлы встречи и слово владельца — `plugins/vdm-comms/scripts/comms_meeting.py`: один список ролей на линтер, индекс, сводку и
   `cancelled:`; `presence: attend | read`, нет ключа — «неизвестно» (DL #2).
@@ -153,7 +153,7 @@ someone is missing», а `templates/meeting/agenda.md` разделы «If not e
 владельца у echelon (его бриф); неизвестно — штаб спрашивает один раз в листе. Рядом с входящим 2 здесь (у чужой
 встречи `agenda.md` — наш список вопросов): решать вместе.
 
-**Status:** open
+**Status:** resolved — DL #2, #3
 
 ## Next actions
 
@@ -161,11 +161,9 @@ someone is missing», а `templates/meeting/agenda.md` разделы «If not e
 - [x] Питч: решить про `internal-markers` и проверку ссылок внутри блока; про проверку формы в линтере — DL
 - [x] Повестка чужой встречи: поле в шапке (`organizer:` или иное), ветка шаблона без разделов о ведении, ход — сообщение организатору или блоки на общую доску; проверка `must` у чужой встречи — DL
 - [x] Блок в питче: red-тесты `comms-lint` на то, что берём; версия vdm-comms, marketplace, `PROJECT_CHANGELOG.md`
-- [ ] Outcome to echelon on the pitch: intercom reply pitch-collapsed-update-block --done "<что принято, версия vdm-comms>" --link <коммит> --ball "echelon — whatsup выровнять по контракту"
-- [ ] Outcome to echelon on the agenda: intercom reply their-meeting-agenda-contract --done "<что сделано и где>" --link <коммит> --ball "nobody — closed"
-- [ ] см. Sidetrack #1 — `presence: attend | read` в контракте шапки, `questions.md` как тип файла,
-      `agenda.md`/`pitch.md` при `read` — нарушение, лестница только для `attend`, `read` в `INDEX.md` и указателях;
-      итог штабу — `send <from: письма> <slug> --reply-to ai-dev-plugins/meeting-presence-attend-read`
+- [x] Outcome to echelon on the pitch — отправлен 2026-12-26: `pitch-collapsed-update-block-outcome`
+- [x] Outcome to echelon on the agenda — отправлен 2026-12-26: `their-meeting-agenda-contract-outcome`
+- [x] Sidetrack #1 — `presence: attend | read`, `questions.md`; итог штабу отправлен 2026-12-26 ответом на `meeting-presence-attend-read`
 
 ## References
 
