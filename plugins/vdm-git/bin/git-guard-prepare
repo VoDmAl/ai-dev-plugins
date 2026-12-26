@@ -847,52 +847,82 @@ is_spent() {
 # at_head <dir> <path>... — on those paths, named from <dir>, the index equals HEAD
 # and the work tree the index: the question is_spent asks of a whole prep.
 at_head() {
-  local b="$1" top f idx wt rc ps; shift
+  local b="$1" top f meta wt rc ps idx=() files=(); shift
   ps=("$@")
   GIT_OPTIONAL_LOCKS=0 git -C "$b" diff-index --cached --quiet HEAD -- "${ps[@]}" >/dev/null 2>&1 || return 1
   rc=0; GIT_OPTIONAL_LOCKS=0 git -C "$b" diff-files --quiet -- "${ps[@]}" >/dev/null 2>&1 || rc=$?
   [ "$rc" -eq 0 ] && return 0
   [ "$rc" -eq 1 ] || return 1
   top=$(git -C "$b" rev-parse --show-toplevel 2>/dev/null) || return 1
-  while IFS= read -r -d '' f; do
+  # The raw form carries the index's blob: ":<mode> <mode> <id> <id> <status>".
+  while IFS= read -r -d '' meta && IFS= read -r -d '' f; do
     { [ -f "$top/$f" ] && [ ! -L "$top/$f" ]; } || return 1
-    idx=$(git -C "$top" rev-parse -q --verify ":$f" 2>/dev/null) || return 1
-    wt=$(git -C "$top" hash-object -- "$f" 2>/dev/null) || return 1
-    [ "$idx" = "$wt" ] || return 1
-  done < <(GIT_OPTIONAL_LOCKS=0 git -C "$b" diff-files --name-only -z -- "${ps[@]}" 2>/dev/null)
-  return 0
+    meta=${meta#* * }; meta=${meta%% *}
+    # A name --stdin-paths would read otherwise: a line each, a leading quote quotes.
+    case "$f" in
+      \"*|*$'\n'*)
+        wt=$(git -C "$top" hash-object -- "$f" 2>/dev/null) || return 1
+        [ "$meta" = "$wt" ] || return 1 ;;
+      *) idx+=("$meta"); files+=("$f") ;;
+    esac
+  done < <(GIT_OPTIONAL_LOCKS=0 git -C "$b" diff-files --raw --no-abbrev -z -- "${ps[@]}" 2>/dev/null)
+  [ ${#files[@]} -gt 0 ] || return 0
+  wt=$(set -o pipefail; printf '%s\n' "${files[@]}" | git -C "$top" hash-object --stdin-paths 2>/dev/null) || return 1
+  [ "$wt" = "$(printf '%s\n' "${idx[@]}")" ]
 }
 
-# unchanged <dir> <path> — the path, named from <dir>, has nothing to commit: at
-# HEAD, with nothing untracked under it that git would show. An entry git was told
+# unchanged <dir> <path>... — the paths, named from <dir>, have nothing to commit: at
+# HEAD, with nothing untracked under them that git would show. An entry git was told
 # not to look at (--assume-unchanged, --skip-worktree) may differ on disk, where a
 # pathspec commit takes it from: that is "cannot say", and so is every error.
 unchanged() {
-  local seen
-  at_head "$1" "$2" || return 1
-  seen=$(set -o pipefail; GIT_OPTIONAL_LOCKS=0 git -C "$1" ls-files --others --exclude-standard -z -- "$2" 2>/dev/null | LC_ALL=C tr '\0' '\n') || return 1
+  local b="$1" seen; shift
+  at_head "$b" "$@" || return 1
+  seen=$(set -o pipefail; GIT_OPTIONAL_LOCKS=0 git -C "$b" ls-files --others --exclude-standard -z -- "$@" 2>/dev/null | LC_ALL=C tr '\0' '\n') || return 1
   [ -z "$seen" ] || return 1
-  seen=$(set -o pipefail; git -C "$1" ls-files -v -z -- "$2" 2>/dev/null | LC_ALL=C tr '\0' '\n') || return 1
+  seen=$(set -o pipefail; git -C "$b" ls-files -v -z -- "$@" 2>/dev/null | LC_ALL=C tr '\0' '\n') || return 1
   case $'\n'"$seen" in *$'\n'[!H]*) return 1 ;; esac
 }
 
+# head_has <top> <path>... — what HEAD holds at those paths, named from the top: a line
+# "<type> <id> <path>" each, the path as one_line writes it; nothing for one not there.
+# One process however many paths (xargs splits only past the system's limit).
+# The names go as they are: macOS git recomposes the ones in its arguments.
+head_has() {
+  local top="$1" rec p; shift
+  printf '%s\0' "$@" | GIT_LITERAL_PATHSPECS=1 xargs -0 git -C "$top" -c core.precomposeunicode=false ls-tree --full-tree -z HEAD -- 2>/dev/null \
+    | while IFS= read -r -d '' rec; do
+        p=${rec#*$'\t'}; rec=${rec%%$'\t'*}
+        one_line "$p"; printf '%s %s\n' "${rec#* }" "$ONE_LINE"
+      done
+}
+
 # landed <stem> — true when what the prep staged is in HEAD: every blob it staged
-# is HEAD's, and every path it untracked is gone from there.
+# is HEAD's, and every path it untracked is gone from there. The reminder asks it at
+# a prompt, so git is asked once for all the paths (docs/tasks/git-guard-spent-per-path).
 landed() {
-  local stem="$1" b top rec p want got
+  local stem="$1" b top rec p want got ps=() recs=()
   b=$(spent_base "$stem"); [ -n "$b" ] || b=$(pwd)
   top=$(git -C "$b" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$b")
   if [ -f "$stem.blobs" ]; then
     while IFS= read -r -d '' rec; do
-      p="${rec%%$'\t'*}"; want="${rec#*$'\t'}"
-      got=$(git -C "$top" rev-parse -q --verify "HEAD:$p" 2>/dev/null || true)
-      [ "$got" = "$want" ] || return 1
+      p="${rec%%$'\t'*}"; one_line "$p"
+      ps+=("$p"); recs+=("${rec#*$'\t'} $ONE_LINE")
     done < "$stem.blobs"
+    if [ ${#ps[@]} -gt 0 ]; then
+      want=$(printf '%s\n' "${recs[@]}" | LC_ALL=C sort -u)
+      got=$(head_has "$top" "${ps[@]}" | cut -d' ' -f2- | LC_ALL=C sort -u) || true
+      [ "$got" = "$want" ] || return 1
+    fi
   fi
+  ps=()
   if [ -f "$stem.dels" ]; then
-    while IFS= read -r -d '' p; do
-      git -C "$top" cat-file -e "HEAD:$p" 2>/dev/null && return 1
-    done < "$stem.dels"
+    while IFS= read -r -d '' p; do ps+=("$p"); done < "$stem.dels"
+  fi
+  if [ ${#ps[@]} -gt 0 ]; then
+    # A submodule's commit is not an object of this repository, and does not count.
+    got=$(head_has "$top" "${ps[@]}" | grep -v '^commit ' || true)
+    [ -z "$got" ] || return 1
   fi
   return 0
 }
@@ -1571,7 +1601,7 @@ _verify_one() {
   if [ ${#missing[@]} -gt 0 ] && [ ${#actual[@]} -gt 0 ] && [ ${#extra[@]} -eq 0 ] \
      && [ ${#kept[@]} -eq 0 ] && [ ${#changed[@]} -eq 0 ]; then
     hit=0
-    for p in "${missing[@]}"; do unchanged "${base:-$top}" "$p" || { hit=1; break; }; done
+    unchanged "${base:-$top}" "${missing[@]}" || hit=1
     if [ "$hit" -eq 0 ]; then
       a=""
       for p in "${missing[@]}"; do a="${a:+$a, }$p"; done
@@ -2278,7 +2308,8 @@ if [ -n "$sync_found" ]; then
           ;;
         index.sync-conflict-*|worktrees/*/index.sync-conflict-*)
           echo "      → a copy of the index: the live index may have lost an update. Compare \`git status\` with what"
-          echo "        you staged, \`git reset -- <path>\` an entry that should not be there, then delete the copy"
+          echo "        you staged; \`git reset -- <path>\` only an entry no live session of this tree staged, then"
+          echo "        delete the copy"
           ;;
         *)
           echo "      → compare it with ${rel%%.sync-conflict-*}, keep the right version, then delete the copy"
@@ -3170,8 +3201,8 @@ if [ "$whole_index" -eq 1 ]; then
       # What is untracked on purpose is mostly in .gitignore.
       for p in "${untracked[@]}"; do
         git -C "$repo_root" check-ignore -q -- "$p" 2>/dev/null && continue
-        echo "                   ⚠ no .gitignore covers $(shell_quote "$p"). If you did not untrack it, it came with a"
-        echo "                     commit from another machine: git reset -- $(shell_quote "$p"), and prepare again."
+        echo "                   ⚠ no .gitignore covers $(shell_quote "$p"). If neither you nor another session of this"
+        echo "                     tree untracked it, it came with a commit from another machine: git reset -- $(shell_quote "$p"), and prepare again."
       done
     fi
     echo "                   The index holds only this commit's paths now; the line checks it is unchanged"

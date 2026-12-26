@@ -2411,13 +2411,16 @@ sized() { # sized <shape> <n> — a repo whose last commit has n paths, prepared
            git commit -q --allow-empty --only -m neighbour; git commit -qm "[*] n" ;;
     taken) some x "$2"; git add x; "$PREP" "[*] n" >/dev/null 2>&1
            git commit -qm neighbour; printf 'z\n' > z; git add z; git commit -qm "[*] n" ;;
+    idle)  some x "$2"; printf 'z\n' > z; git add x z; "$PREP" "[*] n" >/dev/null 2>&1
+           git commit -qm neighbour -- x; git commit -qm "[*] n" ;;
   esac
 }
-for shape in same dir other dels blobs taken; do
+for shape in same dir other dels blobs taken idle; do
   sized "$shape" 10;  audit; s1=$STEPS g1=$GITS
   sized "$shape" 40; audit
   case "$shape" in
     other) expect_says "$shape: canary — both directions are reported" "$AUDIT" "NOT COMMITTED" ;;
+    idle)  expect_says "$shape: canary — the paths a neighbour took are named" "$AUDIT" "and equal to HEAD" ;;
     taken) expect_says "$shape: canary — the one path nobody named is reported" "$AUDIT" "SWEPT IN" ;;
     *)     expect_says "$shape: canary — the commit was audited" "$AUDIT" "matches what was prepared" ;;
   esac
@@ -2425,6 +2428,47 @@ for shape in same dir other dels blobs taken; do
   else bad "$shape: commands grow with the paths" "10 paths: $s1, 40 paths: $STEPS"; fi
   expect_eq "$shape: git processes do not grow" "$g1" "$GITS"
 done
+
+printf '\n=== asking whether a line is spent costs no git process per path ===\n'
+# The reminder asks --pending at every prompt. A line whose paths another commit
+# took cost a git process per path, and two more per file git saw as touched
+# (docs/tasks/git-guard-spent-per-path).
+pend() { : > "$GIT_CALLS"; PEND=$(PATH="$TMP/gitshim:$PATH" "$PREP" --pending 2>/dev/null); PRC=$?; GITS=$(grep -c . "$GIT_CALLS"); }
+spent_of() { # spent_of <shape> <n> — a line of n paths that another commit took
+  d=$(new_repo "spent_$1_$2"); cd "$d" || exit 1
+  export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+  printf 'tmp/\n' > .git/info/exclude
+  some x "$2"; git add x
+  [ "$1" != dels ] || { git commit -qm files; git rm -rq --cached x; }
+  "$PREP" "[*] n" >/dev/null 2>&1; git commit -qm neighbour
+  [ "$1" != touched ] || touch -t 203001010000 x/*
+}
+for shape in blobs dels touched; do
+  spent_of "$shape" 10; pend; g1=$GITS
+  spent_of "$shape" 40; pend
+  expect_exit "$shape: canary — the line is spent → 5" 5 "$PRC"
+  expect_says "$shape: canary — …and its content is in HEAD" "$PEND" "is in HEAD already"
+  expect_eq "RED: $shape: git processes do not grow" "$g1" "$GITS"
+done
+# One path of many decides, wherever it stands in the list.
+spent_of touched 40; printf 'edited\n' > x/f7; pend
+expect_exit "one touched file of 40 was edited → the line waits, 0" 0 "$PRC"
+spent_of blobs 10; mv x/f7 same; ln -s ../same x/f7; pend
+expect_exit "a file replaced by a link to the same content → the line waits, 0" 0 "$PRC"
+spent_of blobs 40; printf 'theirs\n' > x/f7; git add x; git commit -qm theirs; pend
+expect_says "one path of 40 has another's content → not what was prepared" "$PEND" "not with what it prepared"
+spent_of dels 40; git add x/f7; git commit -qm back; pend
+expect_says "one untracked path of 40 is back in HEAD → not what was prepared" "$PEND" "not with what it prepared"
+# Names that a list on stdin, or git's own reading of its arguments, would change.
+d=$(new_repo spent_odd); cd "$d" || exit 1
+export TMPDIR="$d/tmp" GIT_GUARD_STATE_DIR="$d/tmp"
+printf 'tmp/\n' > .git/info/exclude; git config core.precomposeunicode false
+for f in "with space" "имя" $'two\nlines' '"q".txt' '"q' ":colon" " lead" "x*" "[a]" "$(printf 'e\314\201')"; do printf '%s\n' "$f" > "./$f"; done
+git add -A; "$PREP" "[*] odd" -- . >/dev/null 2>&1; git commit -qm neighbour; git config core.precomposeunicode true
+expect_says "canary: the record holds the name with a leading colon" "$(tr '\0' '\n' < "$(ls "$d"/tmp/*-commit-*.blobs)")" ":colon"
+touch -t 203001010000 ./*; pend
+expect_exit "odd names, all touched → spent, 5" 5 "$PRC"
+expect_says "…with their content in HEAD" "$PEND" "is in HEAD already"
 
 # Names a line-based tool would split, quote or read as a pattern.
 d=$(new_repo odd_names); cd "$d" || exit 1
