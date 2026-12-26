@@ -2420,9 +2420,11 @@ cat > "$QPROJ/sid-qf.jsonl" <<'JSONL'
 {"type":"attachment","timestamp":"2020-01-01T00:01:00.000Z","attachment":{"type":"queued_command","origin":{"kind":"human"},"commandMode":"prompt","prompt":"посреди хода до вопроса"}}
 not json yet, "human"
 JSONL
-# The turns come after the question: `created:` of a letter is the clock's, so an
-# hour ahead of it, whatever the day. The two dated 2020 stay before it.
-QLATER="$(python3 -c 'import time; print(time.strftime("%Y-%m-%dT%H", time.gmtime(time.time() + 3600)))')"
+# The turns come after the question: `created:` of a letter is the clock's, so ahead of
+# it, whatever the day. Two hours, for only the hour is written: the next one begins
+# while the section runs, and its questions were then newer than the turns (2026-12-26).
+# The two dated 2020 stay before it.
+QLATER="$(python3 -c 'import time; print(time.strftime("%Y-%m-%dT%H", time.gmtime(time.time() + 7200)))')"
 sed "s/2026-10-04T10:/${QLATER}:/" "$QPROJ/sid-qf.jsonl" > "$TMP/qf.jsonl" && mv "$TMP/qf.jsonl" "$QPROJ/sid-qf.jsonl"
 
 qbrief q-1

@@ -5,7 +5,7 @@ description: "ask спрашивает у HQ, где владелец сидит
 status: ready
 session-type: other
 created: 2026-11-12
-last-updated: 2026-12-25
+last-updated: 2026-12-26
 ---
 
 # intercom ask: вопрос туда, где сидит владелец, и снятие решённого вопроса
@@ -246,7 +246,8 @@ sessions (`ask: owner` — HQ). Пара на диске, по которой м
 настоящим часам. Прогон перешёл через час, вопросы стали новее слов, и `answer` отказал: 4 падения. От правки не зависит. Лечение —
 `QLATER` на два часа вперёд или часы вопроса из `VDM_INTERCOM_NOW`.
 
-**Status:** open
+**Status:** resolved 2026-12-26 — `QLATER` на два часа вперёд. Секция, вырезанная в копию, прогнана на сдвинутых часах: прежняя
+фикстура за 6 секунд до начала часа — 6 падений из 144, в середине часа — 0; новая — 0 и 0.
 
 ## Next actions
 
@@ -276,7 +277,7 @@ sessions (`ask: owner` — HQ). Пара на диске, по которой м
       до выпуска; итог — `send echelon <slug> --reply-to ai-dev-plugins/answer-many-words-and-topic-detached` (п. 1)
 
 - [x] Sidetrack #5: `ask`, `step`, отказ `reply`, `check` и строка прихода — vdm 2.116.0, `tests/intercom-ask-route.test.sh`
-- [ ] см. Sidetrack #7 — фикстура `QLATER`: прогон через начало часа не краснеет
+- [x] (26.12) см. Sidetrack #7 — фикстура `QLATER`: прогон через начало часа не краснеет
 - [ ] см. Sidetrack #6 — механизм вопросов, заданных в чате: решить вместе с `pending-question-marker`
 
 ## References
