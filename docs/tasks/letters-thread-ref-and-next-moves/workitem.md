@@ -2,7 +2,7 @@
 title: "vdm-comms:letters — письмо выше без даты; перед закреплением договорённости — ходы адресата; соратник — не контрагент"
 slug: letters-thread-ref-and-next-moves
 description: "Письмо выше — без даты; перед закреплением договорённости — ходы адресата; соратник — не контрагент"
-status: ready
+status: done
 session-type: prd-prep
 created: 2026-11-03
 last-updated: 2026-12-26
@@ -184,7 +184,7 @@ DL #1. Гейт отвергнут: «письмо закрепляет дого
       `tests/comms.test.sh` рядом с «RED: the step after is a letter first»; красные на HEAD
 - [x] Бамп `vdm-comms` (MINOR: новое поведение) в `plugin.json` и `marketplace.json`, запись в
       `PROJECT_CHANGELOG.md`; проверить сигнал дрейфа `suite.md`
-- [ ] Outcome to `hq`: intercom reply letters-thread-ref-and-next-moves --done "<что легло в § 1, § 10 и
+- [x] (2026-12-26) Outcome to `hq`: intercom reply letters-thread-ref-and-next-moves --done "<что легло в § 1, § 10 и
       чек-лист, версия vdm-comms>" --link <url> --ball "<штаб — пункт 16 его CLAUDE.md и его память о тесте
       противника становятся указателями на скилл, если он так решит>". Получателя `reply` берёт из конверта
       письма, имя здесь — только метка. `--done` называет и `letters-ally-vs-counterparty`: один итог
