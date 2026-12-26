@@ -3310,8 +3310,110 @@ intercom_session_state() {
   printf 'gone'
 }
 
-# intercom_letter_for <letter> — the state of the session a letter answers;
-# nothing when it answers none.
+# _intercom_owners_at <physical dir> <owners> — every agent registered on the longest
+# path around that directory (_intercom_owner_of names one of them).
+_intercom_owners_at() {
+  printf '%s\n' "$2" | _IC_DIR="$1/" awk -F '\t' '
+    $1 != "" && index(ENVIRON["_IC_DIR"], $1 "/") == 1 {
+      if (length($1) > best) { best = length($1); n = 0 }
+      if (length($1) == best) who[++n] = $2
+    }
+    END { for (i = 1; i <= n; i++) print who[i] }'
+}
+
+# _intercom_dir_own <dir> — "<source><US><identity><US><main checkout>" as the folder
+# itself says it: the last one is where a worktree hangs. A git hook's GIT_DIR would
+# answer for every folder alike.
+_intercom_dir_own() {
+  local g
+  unset GIT_DIR GIT_WORK_TREE
+  cd "$1" 2>/dev/null || return 0
+  g="$(git rev-parse --git-common-dir 2>/dev/null)"
+  [ -z "$g" ] || g="$(_intercom_realpath "$g")"
+  printf '%s\037%s\037%s\n' "$(intercom_identity_source)" "$(intercom_identity)" "${g%/.git}"
+}
+
+# _intercom_dir_agent <dir> <identity> <owners> — whose directory that is: <identity>
+# as soon as anything says so, else another REGISTERED agent, else nothing (not known).
+# One project has several paths — a folder moved away, the other machine's, a
+# sub-directory, a worktree — so the registry, the folder's own identity and the
+# checkout a worktree hangs on are all asked. What does not name a registered agent is
+# "not known", never "another project" (crystal intercom-send-for-session, DL #3).
+_intercom_dir_agent() {
+  local dir="$1" id="$2" real whos src own main res
+  real="$(_intercom_realpath "$dir")"
+  whos="$(_intercom_owners_at "$real" "$3")"
+  if grep -qxF -e "$id" <<<"$whos"; then printf '%s' "$id"; return 0; fi
+  if [ ! -d "$dir" ]; then
+    # Not here to be asked: only a path registered as it stands says whose it was. A
+    # wider one around it may have held several projects since.
+    printf '%s\n' "$3" | _IC_DIR="$real" awk -F '\t' '$1 == ENVIRON["_IC_DIR"] { printf "%s", $2; exit }'
+    return 0
+  fi
+  IFS=$'\037' read -r src own main <<<"$(_intercom_dir_own "$dir")"
+  case "$src" in
+    config|remote|git-toplevel)
+      if [ "$own" = "$id" ]; then printf '%s' "$id"; return 0; fi
+      if [ -n "$main" ] && grep -qxF -e "$id" <<<"$(_intercom_owners_at "$main" "$3")"; then
+        printf '%s' "$id"; return 0
+      fi
+      if res="$(intercom_resolve_target "$own")"; then printf '%s' "$res"; fi ;;
+    *) printf '%s\n' "$whos" | sed -n 1p ;;
+  esac
+}
+
+# intercom_session_agent <sessionId> <identity> — is that session one of <identity>'s:
+#   yes
+#   no<US><other identity>   known to be another project's
+#   unknown                  the session is here, its project cannot be told
+#   absent                   no transcript and no session file of it on this machine
+# Read from the directories it ran in: the harness's session file, then every `cwd` of
+# its transcript, in order. One that is <identity>'s settles it; "no" takes the first one
+# being known as another's. A wrong "no" costs the sender the letter, a missed one a
+# letter that lies until that session closes — so every doubt is "unknown".
+intercom_session_agent() {
+  local sid="$1" id="$2" base="${CLAUDE_CONFIG_DIR:-$HOME/.claude}" f dirs="" found="" owners cwd who first="" n=0
+  for f in "$base/sessions"/*.json; do
+    [ -f "$f" ] || continue
+    case "${f##*/}" in *.sync-conflict-*) continue ;; esac
+    grep -qF "\"$sid\"" "$f" 2>/dev/null || continue
+    cwd="$(jq -r --arg s "$sid" 'select(.sessionId == $s) | .cwd // ""' "$f" 2>/dev/null)"
+    [ -n "$cwd" ] || continue
+    found=1; dirs="$dirs$cwd"$'\n'
+  done
+  for f in "$base/projects"/*/"$sid".jsonl; do
+    [ -f "$f" ] || continue
+    found=1
+    dirs="$dirs$(grep -o '"cwd":"[^"]*"' "$f" 2>/dev/null | awk '!s[$0]++' | sed 's/^"cwd":"//; s/"$//')"$'\n'
+  done
+  [ -n "$found" ] || { printf 'absent'; return 0; }
+  owners="$(_intercom_owners)"
+  while IFS= read -r cwd; do
+    [ -n "$cwd" ] || continue
+    n=$((n + 1))
+    who="$(_intercom_dir_agent "$cwd" "$id" "$owners")"
+    [ "$who" != "$id" ] || { printf 'yes'; return 0; }
+    [ "$n" -gt 1 ] || first="$who"
+  done <<<"$dirs"
+  if [ -n "$first" ]; then printf 'no\037%s' "$first"; else printf 'unknown'; fi
+}
+
+# intercom_is_answer <letter> — the letter answers one its recipient wrote. A letter
+# for a session (`for-session`) may also be the sender's own word to it, or continue
+# the sender's own letter: `send --for-session`, `send --reply-to` on one's own
+# (crystal intercom-send-for-session, DL #4). A link that no longer resolves counts
+# as an answer, as every such letter was one before.
+intercom_is_answer() {
+  local ref prev
+  ref="$(intercom_fm_field "$1" reply-to)"
+  [ -n "$ref" ] || return 1
+  prev="$(intercom_find_letter "$ref" | sed -n 1p)"
+  [ -n "$prev" ] || return 0
+  [ "$(intercom_fm_field "$prev" from)" = "$(intercom_fm_field "$1" to)" ]
+}
+
+# intercom_letter_for <letter> — the state of the session a letter is for;
+# nothing when it is for none.
 intercom_letter_for() {
   local sid
   sid="$(intercom_fm_field "$1" for-session)"

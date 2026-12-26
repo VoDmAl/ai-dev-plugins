@@ -202,7 +202,8 @@ limit.
   exactly that, and the owner answered that waking is the access layer's job, not the
   sender's and not his.
 - **Waited on by construction, no flag needed:** the answer to a session that asked
-  (`for-session`, § An answer goes to the session that asked), a question for the user
+  (`for-session`, § An answer goes to the session that asked), a letter sent to one
+  session by its id (`--for-session`, the same section), a question for the user
   (`ask`) and its answer, and a letter on a focused session's topic. A note to your own
   project keeps its own rules (§ Intercom sessions → "A note to its own project").
 - **A deferral does not rot.** `sent` names a deferred letter as deferred while it is

@@ -116,6 +116,20 @@ there.
   sender carry `for-session: <id>`; a relay to a third party carries none. A
   harness that names no session writes neither, and the letter goes as without
   them.
+- **A letter that continues your own** — `send --reply-to` on the letter you sent
+  that same agent — inherits the `for-session` it carried, and goes to the same
+  session. One to another agent, and a note to the project itself, inherit nothing.
+- **A letter to a session that answers none: `send --for-session <id>`** (vdm
+  2.113.0). For a script that knows the id — the access layer telling a session that
+  the letter it drafted went out. The field is there from the first write, and from
+  then on everything below holds, `--waits` or not: the session alone is woken, and
+  once it is gone the letter is ordinary (then `--waits` decides, as for any).
+  Refused with exit 6, nothing written: not an id; this very session; a session
+  known to be another project's; another id than the one `--reply-to` leads to.
+  Whose a session is comes from the directories it ran in — the registry, the
+  folder's own identity, a worktree's main checkout — never from the name of its
+  transcript's folder; what cannot be told, or has no transcript here, is written
+  with a `⚠️`. A script that must not lose the letter sends it again without the key.
 - **The id, not the name.** A restart keeps it. A new conversation in the same
   process gets another, and rightly: it has none of the letter's context.
 - **While that session is live here, the letter is its own,** as a taken letter

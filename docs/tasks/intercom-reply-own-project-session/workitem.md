@@ -5,7 +5,7 @@ description: "send пишет from-session и на письмо своему п�
 status: ready
 session-type: short-bug
 created: 2026-11-06
-last-updated: 2026-11-24
+last-updated: 2026-12-25
 relates-to:
   - "[[intercom-hitl-via-initiator/workitem|intercom-hitl-via-initiator]]"
   - "[[intercom-hq-wakes-focused/workitem|intercom-hq-wakes-focused]]"
@@ -77,6 +77,17 @@ relates-to:
   появится `from-session`, `send --reply-to` перенесёт его сам. Остаётся снять отказ в `reply` — и, когда автор
   письма HQ-сессия, научить её ветки не считать такой ответ заметкой себе (Sidetrack #6).
 - **Сосед того же класса** — `ask` с тем же отказом (Sidetrack #1).
+- **С vdm 2.113.0 поле `for-session` пишет и ключ** `send --for-session`
+  ([[intercom-send-for-session/workitem|intercom-send-for-session]], DL #3–#5). Для этого кристалла меняется вот что:
+  - письмо своему проекту с `for-session` возможно уже сейчас, ключом, и Sidetrack #6 касается его тоже: HQ-сессия сочтёт
+    его заметкой себе;
+  - `for_session` в `cmd_send` теперь решается до первой записи, рядом с разбором `--reply-to`; `from-session` пишется
+    по-прежнему при сборке конверта;
+  - продолжение своего письма наследует `for-session` только в чужом ящике. Письму своему проекту — решить здесь: там
+    унаследованный id может быть id самой отвечающей сессии;
+  - `intercom_is_answer` считает ответом письмо, у которого `from` прежнего равен `to` нового; своему проекту это верно
+    всегда, отдельной ветки не нужно;
+  - строка away общая у ответа и у письма по ключу: Sidetrack #2 чинит обе одной правкой.
 - **Строка «cannot be woken»** — открыто (Sidetrack #2). Путь выбран: будильник видно по строке стартового хука echelon
   в транскрипте сессии. echelon ответил 06.11, что так сделает; строки пока нет, вид пришлёт с коммитом.
 

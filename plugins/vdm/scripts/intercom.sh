@@ -16,7 +16,7 @@
 #   intercom check [--count|--all]        list (or count) pending messages; an intercom session gets its work list
 #   intercom open-set [--json] [<agent>]  the letters open for an intercom session to take, waited-on first
 #   intercom chain <slug>                 the relay chain behind a letter, and where each link lives
-#   intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic T] [--waits W] [--at TIME [--on MACHINE] [--done-by T] [--if-missed owner]] [--to ID] [--first-contact]
+#   intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic T] [--for-session ID] [--waits W] [--at TIME [--on MACHINE] [--done-by T] [--if-missed owner]] [--to ID] [--first-contact]
 #   intercom claim <inbox> [--force]      move an unclaimed inbox addressed to one of your names home
 #   intercom take <slug> [--force]        mark a letter taken by this session before working on it
 #   intercom release <slug> [--note T] [--force]
@@ -562,11 +562,13 @@ _ic_check_entry() {
   esac
   # By the session it answers (intercom-hitl-via-initiator, DL #4).
   IFS=$'\037' read -r fstate fa fb fc <<<"$(intercom_letter_for "$f")"
+  local fwhat="for"
+  [ -z "$fstate" ] || ! intercom_is_answer "$f" || fwhat="the answer to a letter of"
   case "$fstate" in
-    self) printf '    the answer to a letter of this session — yours\n' ;;
-    live) printf '    the answer to a letter of the session %s, live here — leave it to that session\n' "$fa" ;;
-    away) printf '    the answer to a letter of a session on `%s`, active %s ago — not checked from here; leave it to that session\n' "$fa" "$(_intercom_ago "$fb")" ;;
-    gone) printf '    the answer to a letter of a session that is gone — an ordinary letter\n' ;;
+    self) printf '    %s this session — yours\n' "$fwhat" ;;
+    live) printf '    %s the session %s, live here — leave it to that session\n' "$fwhat" "$fa" ;;
+    away) printf '    %s a session on `%s`, active %s ago — not checked from here; leave it to that session\n' "$fwhat" "$fa" "$(_intercom_ago "$fb")" ;;
+    gone) printf '    %s a session that is gone — an ordinary letter\n' "$fwhat" ;;
   esac
   # A question for the owner, and the owner's word back (intercom-hitl-via-initiator, DL #5).
   if [ "$(intercom_fm_field "$f" ask)" = step ] && [ "$fstate" != live ] && [ "$fstate" != away ]; then
@@ -953,8 +955,8 @@ _ic_splice_body() {
 cmd_send() {
   local to="" slug="" title="" title_given=0 from_agent="" first_contact=0 deliver_to="" reply_to=""
   local body_file="" body_set=0 topic="" topic_set=0 waits="" waits_set=0 at="" at_set=0
-  local done_by="" done_by_set=0 if_missed="" if_missed_set=0 on="" on_set=0 standby=""
-  local usage="Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic '<topic>'] [--waits '<what of yours waits on it>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]"
+  local done_by="" done_by_set=0 if_missed="" if_missed_set=0 on="" on_set=0 standby="" for_key="" for_set=0
+  local usage="Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic '<topic>'] [--for-session <id>] [--waits '<what of yours waits on it>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]"
   to="${1:-}"; [ $# -gt 0 ] && shift
   slug="${1:-}"; [ $# -gt 0 ] && shift
   # An agent whose name does begin with a dash is addressed by its identity.
@@ -962,7 +964,7 @@ cmd_send() {
   _ic_no_flag send "$slug" "the letter's <slug>" "$usage"
   while [ $# -gt 0 ]; do
     case "$1" in
-      --title|--from-agent|--to|--reply-to|--body|--topic|--waits|--at|--on|--done-by|--if-missed)
+      --title|--from-agent|--to|--reply-to|--body|--topic|--for-session|--waits|--at|--on|--done-by|--if-missed)
                         _intercom_need_value "$1" $# || exit 2 ;;
     esac
     case "$1" in
@@ -986,6 +988,8 @@ cmd_send() {
       --body=*)         body_file="${1#--body=}"; body_set=1; shift ;;
       --topic)          topic="$2"; topic_set=1; shift 2 ;;
       --topic=*)        topic="${1#--topic=}"; topic_set=1; shift ;;
+      --for-session)    for_key="$2"; for_set=1; shift 2 ;;
+      --for-session=*)  for_key="${1#--for-session=}"; for_set=1; shift ;;
       --waits)          waits="$2"; waits_set=1; shift 2 ;;
       --waits=*)        waits="${1#--waits=}"; waits_set=1; shift ;;
       --first-contact)  first_contact=1; shift ;;
@@ -1167,6 +1171,47 @@ cmd_send() {
     reply_title="$(grep -m1 "^# " "$reply_path" 2>/dev/null | sed "s/^# //")"
   fi
 
+  # The session the letter is for (`for-session:`), settled before a byte is written.
+  # An answer goes back to the session that wrote the letter answered
+  # (intercom-hitl-via-initiator, DL #3); a letter continuing the sender's OWN letter in
+  # that inbox goes to the session that one was for — it carried no id before, and the
+  # thread lost its session (intercom-send-for-session, Sidetrack #4). A note to the
+  # project itself inherits nothing: intercom-reply-own-project-session settles those.
+  local for_session="" for_warn=""
+  if [ -n "$reply_path" ]; then
+    if [ "$(intercom_fm_field "$reply_path" from)" = "$canon" ]; then
+      for_session="$(intercom_fm_field "$reply_path" from-session)"
+    elif [ "$canon" != "$sender_id" ] && [ "${reply_ref%%/*}" = "$canon" ] \
+         && [ "$(intercom_fm_field "$reply_path" from)" = "$sender_id" ]; then
+      for_session="$(intercom_fm_field "$reply_path" for-session)"
+    fi
+  fi
+  # --for-session: the same field by the sender's word, for a letter that answers none
+  # (the access layer telling a session that the letter it drafted went out). Refused
+  # where the mistake is known, exit 6 — a code of its own, so a script can send the
+  # letter without the key instead of repeating it; written with a warning where this
+  # machine cannot tell (intercom-send-for-session, DL #2, #3).
+  if [ "$for_set" -eq 1 ]; then
+    case "$for_key" in ''|*[!A-Za-z0-9_-]*)
+      _ic_die "send: --for-session takes a session id — letters, digits, - and _ — not '${for_key}'. Not sending." 6 ;;
+    esac
+    [ "$for_key" != "${CLAUDE_CODE_SESSION_ID:-}" ] \
+      || _ic_die "send: --for-session $for_key is this very session — a letter to yourself in the same conversation. Not sending." 6
+    if [ -n "$for_session" ] && [ "$for_key" != "$for_session" ]; then
+      _ic_die "send: --for-session $for_key, but --reply-to $reply_ref takes the letter to the session $for_session. Leave --for-session out, or send it without --reply-to. Not sending." 6
+    fi
+    if [ -z "$for_session" ]; then
+      local for_of
+      for_of="$(intercom_session_agent "$for_key" "$canon")"
+      case "$for_of" in
+        no*)     _ic_die "send: --for-session $for_key is a session of \`${for_of#no$'\037'}\`, not of \`$canon\` — in that inbox nobody would take the letter while it lives. Not sending." 6 ;;
+        absent)  for_warn="no transcript of session $for_key on this machine — whose it is was not checked; the letter names it all the same" ;;
+        unknown) for_warn="session $for_key: its project cannot be told from here — not checked; the letter names it all the same" ;;
+      esac
+      for_session="$for_key"
+    fi
+  fi
+
   # An intercom session continuing a chain whose last links were all written by
   # intercom sessions: agents answering each other with nobody's move in between. Past
   # the limit the link is not written, and the question goes to the owner
@@ -1315,8 +1360,8 @@ cmd_send() {
   # Which session wrote it, and which session it answers (intercom-hitl-via-initiator,
   # DL #3). An intercom session's letter is answered by the project's intercom
   # session, whichever that is by then; a note to the project itself by nobody.
-  # Only a letter back to the sender carries the id: a relay goes to a third party.
-  local session_line="" for_session=""
+  # Whose the letter is by `for-session` was settled above, before anything was written.
+  local session_line=""
   if intercom_mail_session; then
     session_line="session: mail"
     # The owner sits at one they started or joined: an answer or a question finds it
@@ -1333,9 +1378,6 @@ cmd_send() {
     session_line="session: hq"
   elif [ "$canon" != "$from" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
     session_line="from-session: $CLAUDE_CODE_SESSION_ID"
-  fi
-  if [ -n "$reply_path" ] && [ "$(intercom_fm_field "$reply_path" from)" = "$canon" ]; then
-    for_session="$(intercom_fm_field "$reply_path" from-session)"
   fi
   [ -z "$for_session" ] || session_line="${session_line:+$session_line$'\n'}for-session: $for_session"
   # A question for the owner and the owner's word: set by `ask` and `answer` (DL #5).
@@ -1470,25 +1512,32 @@ cmd_send() {
     return 0
   fi
   if [ -n "$for_session" ]; then
-    local fstate fa fb fc fengaged
+    local fstate fa fb fc fengaged fwhat="for" fwhy="the session the letter is for" fmode=for fwaited=""
+    [ -z "$for_warn" ] || printf '    ⚠️  %s.\n' "$for_warn"
+    # Only the wait of the letter ANSWERED is that session's own; a letter of ours that
+    # this one continues holds our wait, and lifts no quiet window there.
+    if intercom_is_answer "$outfile"; then
+      fwhat="the answer to a letter of"; fwhy="the session that wrote the letter this answers"
+      fmode=reply; fwaited="$(intercom_fm_field "$reply_path" waits)"
+    fi
     IFS=$'\037' read -r fstate fa fb fc <<<"$(intercom_session_state "$for_session")"
     case "$fstate" in
       live)
-        printf '    ↩ the answer to a letter of the session %s of `%s` — the letter is that session'"'"'s alone.\n' "$fa" "$canon"
+        printf '    ↩ %s the session %s of `%s` — the letter is that session'"'"'s alone.\n' "$fwhat" "$fa" "$canon"
         # The letter answered waits on this one, or nobody sits at that session: the
         # quiet window does not hold it (intercom-hq-wakes-focused, DL #2).
-        if fengaged="$(_intercom_hold "$fb" "$fc" "$for_session" "$(intercom_fm_field "$reply_path" waits)")"; then
+        if fengaged="$(_intercom_hold "$fb" "$fc" "$for_session" "$fwaited")"; then
           _ic_held_line "$fa" "$fengaged"
         else
-          _ic_wake_lines "$(_ic_addr "$fa" "$for_session")" "the session that wrote the letter this answers${fengaged:+ — $fengaged}" "$slug" "$from" "$title" "${_IC_ASK:-reply}" "$body_set"
+          _ic_wake_lines "$(_ic_addr "$fa" "$for_session")" "$fwhy${fengaged:+ — $fengaged}" "$slug" "$from" "$title" "${_IC_ASK:-$fmode}" "$body_set"
         fi
         return 0 ;;
       away)
-        printf '    ↩ the answer to a letter of a session of `%s` on `%s`, active %s ago — the letter is that session'"'"'s;\n' "$canon" "$fa" "$(_intercom_ago "$fb")"
+        printf '    ↩ %s a session of `%s` on `%s`, active %s ago — the letter is that session'"'"'s;\n' "$fwhat" "$canon" "$fa" "$(_intercom_ago "$fb")"
         printf '       it cannot be woken from here: the letter reaches it as one line with the next message there, or at its next `check`.\n'
         return 0 ;;
       gone)
-        printf '    ↩ the session that wrote the letter this answers is gone — an ordinary letter.\n' ;;
+        printf '    ↩ %s is gone — an ordinary letter.\n' "$fwhy" ;;
     esac
   fi
   local rows live wlive start choice verdict wname wstatus why wmode wsid
@@ -1873,6 +1922,8 @@ _ic_pointer() {
     printf '📬 intercom: `%s` from `%s` — %s. On your topic «%s»: /vdm:intercom check — not urgent: the user'"'"'s pending steps come first' "$1" "$2" "$3" "$5"
   elif [ "$4" = reply ]; then
     printf '📬 intercom: `%s` from `%s` — %s. The answer to a letter of this session: /vdm:intercom check — not urgent: the user'"'"'s pending steps come first' "$1" "$2" "$3"
+  elif [ "$4" = for ]; then
+    printf '📬 intercom: `%s` from `%s` — %s. For this session: /vdm:intercom check — not urgent: the user'"'"'s pending steps come first' "$1" "$2" "$3"
   elif [ "$4" = ask ]; then
     printf '❓ intercom: `%s` from `%s` — %s. A question for the user on a letter of this session: /vdm:intercom check, then put it to them as written, in a plain message; a letter waits on the answer' "$1" "$2" "$3"
   elif [ "$4" = step ]; then
@@ -1960,26 +2011,27 @@ cmd_sent() {
     # The answer to a letter of a session still there: that session's, as in
     # `send` (intercom-hitl-via-initiator, DL #4). One that is gone: ordinary.
     IFS=$'\037' read -r fstate fa fb fc <<<"$(intercom_letter_for "$file")"
+    local fwhat="for" fmode=for
+    if [ -n "$fstate" ] && intercom_is_answer "$file"; then fwhat="the answer to a letter of"; fmode=reply; fi
     case "$fstate" in
       live)
-        local fref fwaited=""
-        fref="$(intercom_fm_field "$file" reply-to)"
+        local fref="" fwaited=""
+        [ "$fmode" != reply ] || fref="$(intercom_fm_field "$file" reply-to)"
         [ -z "$fref" ] || fwaited="$(intercom_fm_field "$(intercom_find_letter "$fref" | sed -n 1p)" waits)"
         if engaged="$(_intercom_hold "$fb" "$fc" "$(intercom_fm_field "$file" for-session)" "$fwaited")"; then
-          printf '      the answer to a letter of the session %s — %s\n' "$fa" "$(_ic_held_short "$engaged")"
+          printf '      %s the session %s — %s\n' "$fwhat" "$fa" "$(_ic_held_short "$engaged")"
         else
-          local fmode=reply
           case "$(intercom_fm_field "$file" ask)" in
             '')   ;;
             step) fmode=step ;;
             *)    fmode=ask ;;
           esac
-          printf '      the answer to a letter of the session %s%s → wake it with SendMessage: %s\n' \
-            "$(_ic_addr "$fa" "$(intercom_fm_field "$file" for-session)")" "${engaged:+ ($engaged)}" "$(_ic_pointer "$slug" "$id" "$title" "$fmode")"
+          printf '      %s the session %s%s → wake it with SendMessage: %s\n' \
+            "$fwhat" "$(_ic_addr "$fa" "$(intercom_fm_field "$file" for-session)")" "${engaged:+ ($engaged)}" "$(_ic_pointer "$slug" "$id" "$title" "$fmode")"
         fi
         continue ;;
       away)
-        printf '      the answer to a letter of a session on `%s`, active %s ago — it cannot be woken from here\n' "$fa" "$(_intercom_ago "$fb")"
+        printf '      %s a session on `%s`, active %s ago — it cannot be woken from here\n' "$fwhat" "$fa" "$(_intercom_ago "$fb")"
         continue ;;
     esac
     # On the topic of a live focused session here: that session alone is
@@ -2699,11 +2751,12 @@ _ic_reply_hint() {
 # topic). Nothing for a letter that is anybody's. The one place that says so, for the
 # refusal below and for `release`, `check` and `close` (intercom-release-own-mark).
 _ic_letter_owner() {
-  local ts fstate fa fb fc
+  local ts fstate fa fb fc fwhat="is for"
   IFS=$'\037' read -r fstate fa fb fc <<<"$(intercom_letter_for "$1")"
+  case "$fstate" in live|away) ! intercom_is_answer "$1" || fwhat="answers a letter of" ;; esac
   case "$fstate" in
-    live) printf 'live\037answers a letter of the session %s, live here' "$fa"; return 0 ;;
-    away) printf 'away\037answers a letter of a session on `%s`, active %s ago' "$fa" "$(_intercom_ago "$fb")"; return 0 ;;
+    live) printf 'live\037%s the session %s, live here' "$fwhat" "$fa"; return 0 ;;
+    away) printf 'away\037%s a session on `%s`, active %s ago' "$fwhat" "$fa" "$(_intercom_ago "$fb")"; return 0 ;;
   esac
   ts="$(intercom_letter_topic "$1")"
   IFS=$'\037' read -r fstate fa fb _ fc <<<"$ts"
@@ -3855,13 +3908,19 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         with a count of the rest by kind (for code that wakes
                                         an intercom session)
   intercom chain <slug>                 the relay chain behind a letter, and where each link lives
-  intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic '<topic>'] [--waits '<what waits>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to ID] [--first-contact]
+  intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic '<topic>'] [--for-session <id>] [--waits '<what waits>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to ID] [--first-contact]
                                         stage a message addressed to <to> (identity, alias
                                         or name); unknown target = hard stop with next steps.
                                         --to <identity>: deliver there and record <to> as
                                         that agent's name (after the user said whom they meant).
                                         --topic: the letter is on the topic of the recipient's
                                         focused session, which alone takes it and is woken.
+                                        --for-session <id>: the letter is for that session of
+                                        <to>, which alone takes it and is woken, as with an
+                                        answer; once it is gone the letter is ordinary. For a
+                                        script that knows the id; an answer carries it by
+                                        itself. Exit 6, nothing sent: not an id, this session,
+                                        another project's, or not the one --reply-to goes to.
                                         --waits '<what of yours waits on it>': your work stops
                                         until it is answered (it blocks you, or has a hard
                                         deadline) — only then is the recipient woken or its

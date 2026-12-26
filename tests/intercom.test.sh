@@ -1833,7 +1833,7 @@ for f in 1 2; do
   jq --arg t "hop-b@m:@$f.%$f" '.tmux = $t' "$SESS/sb-t$f.json" > "$SESS/sb-t$f.tmp" && mv "$SESS/sb-t$f.tmp" "$SESS/sb-t$f.json"
 done
 for s in sb-addr sb-addr-one; do ( cd "$TMP/hop-a" && bash "$IC" send hop-b "$s" --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 ); done
-forsid() { awk -v l="for-session: $2" 'NR == 1 { print; print l; next } { print }' "$VDM_INTERCOM_ROOT/hop-b/$1.md" > "$TMP/fs.tmp" \
+forsid() { awk -v l="for-session: $2" 'NR == 1 { print; print l; print "reply-to: hop-a/asked"; next } { print }' "$VDM_INTERCOM_ROOT/hop-b/$1.md" > "$TMP/fs.tmp" \
   && mv "$TMP/fs.tmp" "$VDM_INTERCOM_ROOT/hop-b/$1.md"; }
 forsid sb-addr sid-twin-2
 forsid sb-addr-one sid-hop-b-11
@@ -2324,7 +2324,7 @@ rtranscript() {  # rtranscript <id> <machine> <timestamp>
   printf '{"hookEvent":"SessionStart","type":"hook_success","content":"[intercom] 🪪 You are `hop-r` on `%s`"}\n{"type":"assistant","timestamp":"%s"}\n' "$2" "$3" > "$RPROJ/$1.jsonl"
 }
 rtranscript sid-far m-other "2026-10-04T10:30:00.000Z"
-printf -- '---\nintercom: v1\nfrom: hop-a\nto: hop-r\ncreated: 2026-10-04T10:40:00Z\nslug: ra-far\nfor-session: sid-far\nstatus: pending\n---\n\n# Far\n' > "$RI/ra-far.md"
+printf -- '---\nintercom: v1\nfrom: hop-a\nto: hop-r\ncreated: 2026-10-04T10:40:00Z\nslug: ra-far\nreply-to: hop-a/ra-far-asked\nfor-session: sid-far\nstatus: pending\n---\n\n# Far\n' > "$RI/ra-far.md"
 out="$(rmail check --all)"
 says "RED: an answer for a session on another machine stays that session's" "$(tl "$out" ra-far)" "a session on \`m-other\`, active 30 min ago — not checked from here; leave it to that session"
 out="$(rmail take ra-far)"; rc=$?
@@ -2341,7 +2341,7 @@ trap 'kill "$LIVE_PID" "$RF_PID" "$RM_PID" "$RF2_PID" "$RF3_PID" 2>/dev/null; rm
 mksession rf3.json "$RF3_PID" "$TMP/hop-r" hop-r-focus3 idle "$SOCKS/b.sock" sid-rarr-focus
 jq --argjson ms "$(( ($(date -u +%s) - 3600) * 1000 ))" '.startedAt = $ms' "$SESS/rf3.json" > "$TMP/rf3.json" && mv "$TMP/rf3.json" "$SESS/rf3.json"
 jq -n --argjson ms "$(( ($(date -u +%s) - 3600) * 1000 ))" '{pid: 1, sessionId: "rarr-plain", startedAt: $ms}' > "$SESS/rarr.json"
-rfresh() { printf -- '---\nintercom: v1\nfrom: hop-a\nto: hop-r\ncreated: %s\nslug: %s\nfor-session: %s\nstatus: pending\n---\n\n# %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$1" > "$RI/$1.md"; }
+rfresh() { printf -- '---\nintercom: v1\nfrom: hop-a\nto: hop-r\ncreated: %s\nslug: %s\nreply-to: hop-a/asked\nfor-session: %s\nstatus: pending\n---\n\n# %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$1" > "$RI/$1.md"; }
 rfresh ra-arr sid-rarr-focus
 printf -- '---\nintercom: v1\nfrom: hop-a\nto: hop-r\ncreated: %s\nslug: ra-other\nstatus: pending\n---\n\n# ra-other\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$RI/ra-other.md"
 out="$( cd "$TMP/hop-r" && printf '{"session_id":"sid-rarr-focus"}' | VDX_FOCUSED=1 TMPDIR="$TMP/arr-tmp" bash "$REM" 2>&1 )"
@@ -3910,7 +3910,7 @@ says_not "…and nothing that is not a plain host name" "$out" "(vdx"
 out="$( cd "$TMP/hop-a" && printf '{}' | bash "$HOOK" )"
 says_not "…nor without vdx" "$out" "(vdx"
 out="$(bash "$IC" --help)"
-says "RED: send's help names --waits" "$(printf '%s\n' "$out" | grep -A12 '^  intercom send ')" "--waits '<what of yours waits on it>'"
+says "RED: send's help names --waits" "$(printf '%s\n' "$out" | grep -A24 '^  intercom send ')" "--waits '<what of yours waits on it>'"
 
 mkrepo "$TMP/hop-x" "git@example.com:acme/hop-x.git"
 ( cd "$TMP/hop-x" && bash "$IC" register --name "hop-x" --describe "nobody anywhere" >/dev/null 2>&1 )

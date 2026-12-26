@@ -349,7 +349,7 @@ im() { ( cd "$TMP/hop-b" && VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID="$SID" bash "$
 printf '#!/bin/sh\necho "vdx $*"\n' > "$TMP/bin/vdx"
 for w in away live; do
   if [ "$w" = away ]; then whose="answers a letter of a session on \`farbox\`"; else whose="answers a letter of the session s-far, live here"; fi
-  unrevive; clean; letter "$IN/own.md" own "for-session: s-far"
+  unrevive; clean; letter "$IN/own.md" own $'for-session: s-far\nreply-to: hop-a/asked'
   says "$w: gone, the letter is an ordinary one and is taken" "$(b take own)" "own taken by"
   revive "$w"
   out="$(b pickup own)"
