@@ -2,7 +2,7 @@
 title: "git-guard: stash и сброс всего дерева, когда в дереве работают и другие сессии"
 slug: git-guard-shared-tree-discards
 description: "Решает, останавливать ли git stash и сброс всего дерева, пока в нём работает другая сессия"
-status: in-progress
+status: done
 session-type: other
 created: 2026-11-26
 last-updated: 2026-12-26
@@ -195,7 +195,7 @@ HQ-сессии. В её ответе от 13:44 UTC 27.11 вопрос пока
       записать новым DL с `Basis: user-stated`
 - [x] (26.12, vdm-git 2.45.0, DL #3) Сделать A (DL #2): хук, красные тесты первыми в `scripts/test-git-guard-hook.py`, версии,
       changelog. Зеркало `hq-session.sh` не понадобилось
-- [ ] Итог программному штабу: `intercom reply git-guard-block-bare-stash` — что сделано, где, у кого мяч
+- [x] (26.12, `git-guard-block-bare-stash-outcome`) Итог программному штабу: что сделано, где, у кого мяч
 - [x] (26.12, DL #4) Sidetrack #1: не делаем, ответ штабу — в итоге шага 39
 
 ## References
