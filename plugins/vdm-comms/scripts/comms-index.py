@@ -50,6 +50,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import comms_cancelled as cancelledmod  # noqa: E402
 import comms_config as cfgmod  # noqa: E402
 import comms_frontmatter as fm  # noqa: E402
 
@@ -86,6 +87,7 @@ class Meeting:
         self.data = {}
         self.body = ""
         self.title = self.slug
+        self.cancelled = cancelledmod.cancellation(self.abs_dir, cfgmod.today())
         for leaf in SOURCE_ORDER:
             path = os.path.join(root, meetings_dir, dir_name, leaf)
             if os.path.isfile(path):
@@ -106,6 +108,13 @@ class Meeting:
         if m:
             return m.group(1)
         return self.slug
+
+    def heading(self, lab):
+        """The title, and that the meeting did not take place when it did not: a
+        row or a pointer without it reads as a meeting that was held."""
+        if self.cancelled:
+            return lab["meeting-cancelled"] % {"title": self.title}
+        return self.title
 
     @property
     def rel_dir(self):
@@ -290,8 +299,8 @@ def _cell(col, w, root, cfg, lab, m):
         return m.date
     if col == "meeting":
         if m.abs_source:
-            return w.link(m.abs_source, m.title, table=True)
-        return m.title.replace("|", "\\|")
+            return w.link(m.abs_source, m.heading(lab), table=True)
+        return m.heading(lab).replace("|", "\\|")
     if col == "series":
         if not m.series:
             return "—"
@@ -364,7 +373,7 @@ def pointer_body(root, meeting, track, cfg, lab):
         "generated: %s" % GENERATED_BY,
         "---",
         "",
-        "# %s" % meeting.title,
+        "# %s" % meeting.heading(lab),
         "",
         # `link` stays the bare relative path and `source` its text, so a
         # project that overrode `pointer-line` in the old `[%(source)s](%(link)s)`

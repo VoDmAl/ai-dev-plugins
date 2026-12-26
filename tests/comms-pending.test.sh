@@ -1014,7 +1014,7 @@ kn "RED: the keys of an unsent draft" \
 kn "RED: the keys of a meeting without a transcript" \
   "doc['meetings_without_transcript'] and all(set(m) == {'meeting', 'age'} for m in doc['meetings_without_transcript'])"
 kn "RED: the keys of a series meeting ahead" \
-  "doc['series_upcoming'] and all(set(s) == {'series', 'date', 'days', 'passed', 'prepared', 'stage', 'file'}
+  "doc['series_upcoming'] and all(set(s) == {'series', 'date', 'days', 'passed', 'prepared', 'stage', 'cancelled', 'file'}
    for s in doc['series_upcoming'])"
 
 echo ""
@@ -1106,6 +1106,83 @@ n=$(printf '%s\n' "$OUT" | grep -c 'knotted on\|names #')
 expect_exit "…and nothing else: on its track, in the plan, a named track, a past meeting, no agenda" 2 "$n"
 OUT=$(cd "$LD" && COMMS_TODAY="$TODAY" python3 "$PEND" --project-root "$LD" 2>&1)
 expect_says "RED: the full view shows the ladder" "$OUT" "2026-09-24 · 2026-09-24-sb · 2 working day(s) · skeleton · 🔴 behind: draft owed · 🔴 no pitch"
+
+echo ""
+echo "== a cancelled meeting is not held, not ahead, and signals nothing to those who wait =="
+# Crystal `meetings-cancelled-not-held`. Field case, 2026-11-06: two meetings of
+# one day, one called off, one moved, both in «Held, no transcript yet»; on the
+# same tree on 2026-12-26 all ten meetings listed there had not taken place.
+CX="$TMP/cancelled"; M="$CX/meetings"; mkdir -p "$CX/.claude" "$CX/tracks/a" "$M"
+( cd "$CX" && git init -q . ) >/dev/null 2>&1
+cat > "$CX/.claude/vdm-plugins.json" <<'JSON'
+{ "comms": { "pending-paths": ["tracks/*/index.md"], "series": ["sb", "ops", "two"], "pending-transcript-days": 45 } }
+JSON
+cx() { # cx <dir> <leaf> <frontmatter lines> [<body>]
+  mkdir -p "$M/$1"
+  printf -- '---\ntype: meeting\ndate: %s\n%s---\n\n# m\n%s\n' "${1:0:10}" "$3" "${4:-}" > "$M/$1/$2.md"
+}
+cx 2026-09-10-agenda  agenda $'cancelled: 2026-09-10 — the lawyer is ill\n'
+cx 2026-09-10-prep    prep   $'cancelled: "2026-09-09: moved to meetings/2026-09-17-prep"\n'
+cx 2026-09-11-record  agenda ''
+cx 2026-09-11-record  index  $'cancelled: 2026-09-12 — nobody came\n'
+cx 2026-09-11-odd     agenda $'cancelled: 2026-09-11 — called off\nshape: {a: b}\n  odd line\n'
+cx 2026-09-14-empty   agenda $'cancelled:\n'
+cx 2026-09-14-true    agenda $'cancelled: true\n'
+cx 2026-09-14-nowhy   agenda $'cancelled: 2026-09-14\n'
+cx 2026-09-14-nodate  agenda $'cancelled: the lawyer is ill\n'
+cx 2026-09-14-baddate agenda $'cancelled: 2026-13-45 — the lawyer is ill\n'
+cx 2026-09-14-ahead   agenda $'cancelled: 2026-09-29 — moved\n'
+cx 2026-09-14-words   agenda '' 'The meeting did not take place, cancelled: 2026-09-14 — ill'
+cx 2026-09-14-held    agenda ''
+cx 2026-09-24-sb      agenda $'series: sb\nprepared: skeleton\ncancelled: 2026-09-21 — a holiday there\n'
+cx 2026-09-24-ops     agenda $'series: ops\nprepared: skeleton\n'
+cx 2026-09-23-two     agenda $'series: two\nprepared: draft\n'
+cx 2026-09-23-alt    agenda $'series: two\ncancelled: 2026-09-21 — a double of the other\n'
+printf -- '---\ntype: meeting-series\nnext: 2026-09-24\n---\n' | tee "$M/sb.md" > "$M/ops.md"
+printf -- '---\ntype: meeting-series\nnext: 2026-09-23\n---\n' > "$M/two.md"
+cat > "$CX/tracks/a/index.md" <<'MD'
+# a
+
+- [ ] **L1** — x ⏰ after: the transcript of meetings/2026-09-10-agenda
+- [ ] **L2** — x ⏰ после: протокол [[../../meetings/2026-09-11-record/index|регулярки 11.09]]
+- [ ] **L3** — x ⏰ after: [[../../meetings/2026-09-10-prep/prep|the regular]]
+- [ ] **L4** — x [who:: we] [state:: ask] [plan:: meetings/2026-09-10-agenda#a1b] [due:: 2026-10-30]
+- [ ] **L5** — x [who:: we] [state:: ask] [at:: meetings/2026-09-24-sb] [due:: 2026-10-30]
+- [ ] **Q1** — x ⏰ after: the reply to the letter about meetings/2026-09-10-agenda
+- [ ] **Q2** — x ⏰ после: транскрипт регулярки 10.09
+- [ ] **Q3** — x ⏰ after: the transcript of meetings/2026-09-14-held
+- [ ] **Q4** — x ⏰ after: the record arrives — see meetings/2026-09-10-agenda
+- [ ] **Q5** — the notes of meetings/2026-09-10-agenda (due: 2026-10-30)
+- [ ] **Q6** — x ⏰ after: the transcript of meetings/2026-09-14-nowhy
+MD
+cxr() { OUT=$(cd "$CX" && COMMS_TODAY="$TODAY" python3 "$PEND" "$@" --project-root "$CX" 2>&1); }
+cxr --json
+held() { kn "$1" "{m['meeting'].split('/')[-1] for m in doc['meetings_without_transcript']} & {$2} == {$3}"; }
+held "CONTROL: a past meeting with no mark is held" "'2026-09-14-held'" "'2026-09-14-held'"
+held "RED: cancelled in the agenda, in the prep, in the record — none is held" \
+  "'2026-09-10-agenda', '2026-09-10-prep', '2026-09-11-record'" "*()"
+held "RED: …nor when another key of the frontmatter cannot be read" "'2026-09-11-odd'" "*()"
+held "RED: no value, true, no reason, no date, an impossible date, a date ahead — each still held" \
+  "'2026-09-14-empty', '2026-09-14-true', '2026-09-14-nowhy', '2026-09-14-nodate', '2026-09-14-baddate', '2026-09-14-ahead'" \
+  "'2026-09-14-empty', '2026-09-14-true', '2026-09-14-nowhy', '2026-09-14-nodate', '2026-09-14-baddate', '2026-09-14-ahead'"
+held "GREEN: words in the body are no mark" "'2026-09-14-words'" "'2026-09-14-words'"
+kn "RED: a cancelled meeting ahead owes no agenda; its neighbour of the same day does" \
+  "[u['meeting'].split('/')[-1] for u in doc['meetings_upcoming']] == ['2026-09-23-two', '2026-09-24-ops']"
+kn "RED: a series whose next meeting is cancelled says why, another says null" \
+  "{s['series']: (s['cancelled'], s['prepared']) for s in doc['series_upcoming']} == {'sb': ('a holiday there', None), 'ops': (None, 'meetings/2026-09-24-ops/agenda.md'), 'two': (None, 'meetings/2026-09-23-two/agenda.md')}"
+cxr --lint
+for l in L1 L2 L3 L4 L5; do expect_says "RED: $l waits on a cancelled meeting" "$(printf '%s\n' "$OUT" | grep -B1 "^    $l ")" "did not take place"; done
+expect_exit "GREEN: and no other line: a reply awaited, a meeting in words, one held, one named past the dash, no event, a broken mark" \
+  5 "$(printf '%s\n' "$OUT" | grep -c 'did not take place')"
+expect_says "RED: a moved meeting — the finding names where it went" "$OUT" "«moved to meetings/2026-09-17-prep»"
+cxr
+expect_says "RED: the full view lists them" "$OUT" "Waiting on a meeting that did not take place (5)"
+expect_says "RED: …and the next meeting that will not be" "$OUT" "2026-09-24 · sb · in 2 days · 🔴 cancelled («a holiday there»)"
+cxr --brief
+expect_says "RED: the session-start line counts them" "$OUT" "5 item(s) wait on a meeting that did not take place"
+expect_says "RED: …and names the series" "$OUT" "\`next:\` names a cancelled meeting: sb 2026-09-24"
+expect_not_says "…which is not also a series without an agenda" "$OUT" "series meeting without an agenda"
+expect_not_says "…nor threads off an agenda" "$OUT" "knotted on a meeting ahead"
 
 printf '\n=== an item is closed: who else needs the answer, and a filed ticket left with no open item ===\n'
 

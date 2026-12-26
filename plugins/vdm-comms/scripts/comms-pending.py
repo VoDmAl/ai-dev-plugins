@@ -97,6 +97,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import comms_cancelled as cancelledmod  # noqa: E402
 import comms_config as cfgmod  # noqa: E402
 import comms_closing as closing  # noqa: E402
 import comms_frontmatter as fmmod  # noqa: E402
@@ -971,7 +972,7 @@ def meetings_without_transcript(root, cfg, today):
     The window exists because the signal is about a transcript that is still
     easy to get; a year-old meeting is history, not a loose end. Today's
     meeting is not counted — its transcript arriving later that day is the
-    normal case, not a lapse."""
+    normal case, not a lapse. A cancelled one was not held."""
     try:
         window = int(cfg.get("pending-transcript-days", 0) or 0)
     except (TypeError, ValueError):
@@ -991,7 +992,7 @@ def meetings_without_transcript(root, cfg, today):
         held = _mkdate(*m.groups())
         if not held or not edge <= held < today:
             continue
-        if has_transcript(mdir):
+        if has_transcript(mdir) or cancelledmod.cancellation(mdir, today):
             continue
         out.append({"meeting": os.path.relpath(mdir, root), "age": (today - held).days})
     return out
@@ -1229,6 +1230,35 @@ def knot_meetings(root, cfg, value):
 DATE_ONLY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+# What an event waits for opens it: `⏰ after: the transcript of meetings/<dir>`,
+# `⏰ после: протокол [[../../meetings/<dir>/index|…]]`, or the meeting itself.
+# «The reply to the letter about meetings/<dir>» waits for a reply, and naming it
+# would be a finding nobody could answer. A meeting named in words alone
+# («транскрипт регулярки 05.11») is not guessed at.
+EVENT_RECORD_RE = re.compile(
+    r"^\W*(?:(?:the|a|an)\s+)?(?:transcript|record|minutes|notes|meeting(?!s/)|транскрипт|расшифровк|"
+    r"протокол|запис[ьи]|встреч|регуляр)", re.I)
+EVENT_STOP_RE = re.compile(r"\s(?:—|–|→|↪|·|\|)\s|[.;]\s|\[(?:who|state|due|nudges|track|at|plan)::|\(due:")
+
+
+def event_meetings(root, cfg, line):
+    """→ [meeting dir relative to root] whose record — or which itself — the
+    line's `⏰ after:` event waits for, named by the directory."""
+    m = EVENT_RE.search(line)
+    if not m:
+        return []
+    event = EVENT_STOP_RE.split(line[m.end():], maxsplit=1)[0]
+    meetings_dir = str(cfg.get("meetings-dir") or "meetings").strip("/")
+    names = list(re.finditer(r"(?<![\w-])%s/(\d{4}-\d{2}-\d{2}-[\w-]+)" % re.escape(meetings_dir), event))
+    if not names:
+        return []
+    # Opened by the directory itself: nothing but link syntax and `../` before it.
+    if not EVENT_RECORD_RE.match(event) and re.search(r"\w", event[:names[0].start()]):
+        return []
+    dirs = [os.path.join(meetings_dir, n.group(1)) for n in names]
+    return [d for d in dirs if os.path.isdir(os.path.join(root, d))]
+
+
 def plan_id_declared(mdir, plan_id):
     """A plan item's id is declared in a file of its meeting: as a block id
     (` ^<id>` closing a line) or as `id: <id>` — the form a plan file's
@@ -1268,16 +1298,30 @@ def knot_findings(root, cfg, items, today):
     agenda does not list threads. A `plan::` id that a file of the meeting
     declares is the thread's place in the plan; one that none declares points
     at nothing. A thread knotted otherwise is in the agenda when its track is
-    one of the agenda's tracks."""
+    one of the agenda's tracks. A thread that waits on a cancelled meeting, past
+    or ahead, by a knot or by its event, will not hear from it."""
     out = {}
-    cache = {}
+    cache, off = {}, {}
+
+    def cancelled(mrel):
+        if mrel not in off:
+            off[mrel] = cancelledmod.cancellation(os.path.join(root, mrel), today)
+        return off[mrel]
+
     for it in items:
         found = []
+        waits = [mrel for name in KNOT_FIELDS for mrel, _ in knot_meetings(root, cfg, it.get(name))]
+        for mrel in dict.fromkeys(waits + event_meetings(root, cfg, it["line"])):
+            if cancelled(mrel):
+                found.append({"meeting": mrel, "kind": "cancelled",
+                              "text": "waits on %s, and that meeting did not take place («%s») — it will "
+                                      "give no record; move the line to what will signal now"
+                                      % (mrel, cancelled(mrel))})
         for name in ("at", "plan"):
             for mrel, plan_id in knot_meetings(root, cfg, it.get(name)):
                 m = MEETING_DIR_RE.match(os.path.basename(mrel))
                 held = _mkdate(*m.groups()) if m else None
-                if held is None or held < today:
+                if held is None or held < today or cancelled(mrel):
                     continue
                 if mrel not in cache:
                     cache[mrel] = meeting_prep(os.path.join(root, mrel))
@@ -1299,8 +1343,8 @@ def knot_findings(root, cfg, items, today):
 
 
 def meetings_upcoming(root, cfg, today, items=()):
-    """Every meeting directory dated today or later and not yet held (no
-    `index.md`): its date, working days to it, the agenda's stage against the
+    """Every meeting directory dated today or later, not yet held (no
+    `index.md`) and not cancelled: its date, working days to it, the agenda's stage against the
     one the ladder owes, the pitch, and the open threads knotted on it that its
     agenda does not cover. A meeting with an agenda that names no stage is not
     behind: the field is soft until the agenda writes it. One with neither an
@@ -1325,7 +1369,7 @@ def meetings_upcoming(root, cfg, today, items=()):
         if day is None or day < today:
             continue
         prep = meeting_prep(mdir)
-        if prep["held"]:
+        if prep["held"] or cancelledmod.cancellation(mdir, today):
             continue
         rel = os.path.relpath(mdir, root)
         workdays = workdays_until(today, day)
@@ -1364,7 +1408,8 @@ def series_upcoming(root, cfg, today):
 
     Reported: a meeting within SOON_DAYS (with whether it has an agenda or a
     prep yet), and a `next:` that has already passed — the field then says
-    something false about the future, which is worse than saying nothing."""
+    something false about the future, which is worse than saying nothing. So
+    does a `next:` whose only meeting is cancelled: `cancelled` says why."""
     meetings_dir = str(cfg.get("meetings-dir") or "meetings")
     out = []
     for series in cfg.get("series") or []:
@@ -1385,13 +1430,18 @@ def series_upcoming(root, cfg, today):
         days = (d - today).days
         if days > SOON_DAYS:
             continue
-        prepared, stage = None, None
+        prepared, stage, off, live = None, None, None, False
         for dirpath in sorted(glob.glob(os.path.join(root, meetings_dir, "%s-*" % d.isoformat()))):
             if not os.path.isdir(dirpath):
                 continue
             declared = _series_of_dir(dirpath)
             slug = os.path.basename(dirpath)[11:]
             if declared == series or (declared is None and series in slug):
+                why = cancelledmod.cancellation(dirpath, today)
+                if why:
+                    off = why
+                    continue
+                live = True
                 for leaf in ("agenda.md", "prep.md"):
                     if os.path.isfile(os.path.join(dirpath, leaf)):
                         prepared = os.path.relpath(os.path.join(dirpath, leaf), root)
@@ -1403,6 +1453,7 @@ def series_upcoming(root, cfg, today):
         # that name is `stage` here — one name, two meanings, would be a rename.
         out.append({"series": series, "date": d.isoformat(), "days": days,
                     "passed": days < 0, "prepared": prepared, "stage": stage,
+                    "cancelled": None if live else off,
                     "file": os.path.relpath(path, root)})
     return sorted(out, key=lambda x: x["date"])
 
@@ -1549,9 +1600,11 @@ def report(root, cfg, items, today, by_owner=False, show_all=False):
         print("## 📅 Series meetings within %d days (%d)" % (SOON_DAYS, len(soon_series)))
         for u in soon_series:
             when = "today" if u["days"] == 0 else "tomorrow" if u["days"] == 1 else "in %d days" % u["days"]
-            prep = "prepared: %s" % u["prepared"] if u["prepared"] else "🔴 no agenda yet"
+            prep = ("🔴 cancelled («%s») — write the date of the next one" % u["cancelled"] if u["cancelled"]
+                    else "prepared: %s" % u["prepared"] if u["prepared"] else "🔴 no agenda yet")
             print("  %s · %s · %s · %s" % (u["date"], u["series"], when, prep))
         print()
+    knots = knot_findings(root, cfg, items, today)
     ladder = [u for u in meetings_upcoming(root, cfg, today, items) if u["owed"]]
     if ladder:
         print("## 📋 Meetings ahead — the agenda by the ladder (%d)" % len(ladder))
@@ -1570,6 +1623,13 @@ def report(root, cfg, items, today, by_owner=False, show_all=False):
         print("## ⚠ `next:` has passed — write the following meeting's date (%d)" % len(passed))
         for u in passed:
             print("  %s · %s · %s" % (u["date"], u["series"], u["file"]))
+        print()
+    waiting = [(it, x) for it in items for x in knots.get((it["file"], it["line_no"]), [])
+               if x["kind"] == "cancelled"]
+    if waiting:
+        print("## 🚫 Waiting on a meeting that did not take place (%d)" % len(waiting))
+        for it, x in waiting:
+            print("  %s:%d · %s\n      %s" % (it["file"], it["line_no"], x["text"], it["text"][:140]))
         print()
     untranscribed = meetings_without_transcript(root, cfg, today)
     if untranscribed:
@@ -1616,7 +1676,8 @@ def brief(root, cfg, items, today, edited=()):
     drafts = unsent_drafts(root, cfg, today)
     untranscribed = meetings_without_transcript(root, cfg, today)
     upcoming = series_upcoming(root, cfg, today)
-    unprepared = [u for u in upcoming if not u["passed"] and not u["prepared"]]
+    off = [u for u in upcoming if not u["passed"] and u["cancelled"]]
+    unprepared = [u for u in upcoming if not u["passed"] and not u["prepared"] and not u["cancelled"]]
     passed = [u for u in upcoming if u["passed"]]
     named = {(u["date"], u["series"]) for u in unprepared}
     not_ready = []
@@ -1627,7 +1688,9 @@ def brief(root, cfg, items, today, edited=()):
               (["no pitch"] if u["pitch_owed"] and not u["pitch"] else [])
         if why:
             not_ready.append("%s (%s)" % (os.path.basename(u["meeting"]), ", ".join(why)))
-    off_agenda = knot_findings(root, cfg, items, today)
+    knots = knot_findings(root, cfg, items, today).values()
+    off_agenda = [f for f in knots if any(x["kind"] != "cancelled" for x in f)]
+    waiting = [f for f in knots if any(x["kind"] == "cancelled" for x in f)]
     parts = []
     if b["overdue"]:
         parts.append("%d overdue%s" % (len(b["overdue"]), whose(b["overdue"])))
@@ -1648,6 +1711,11 @@ def brief(root, cfg, items, today, edited=()):
             "%s %s" % (u["series"], u["date"]) for u in unprepared[:3]))
     if passed:
         parts.append("%d series with a past `next:`" % len(passed))
+    if off:
+        parts.append("`next:` names a cancelled meeting: %s"
+                     % ", ".join("%s %s" % (u["series"], u["date"]) for u in off[:3]))
+    if waiting:
+        parts.append("%d item(s) wait on a meeting that did not take place (--lint names them)" % len(waiting))
     if not_ready:
         # The ladder owes a draft two working days ahead; a skeleton then, or a
         # spoken topic with no pitch, is the meeting arriving unprepared.
@@ -1776,7 +1844,13 @@ def print_contract():
     print("json\tknot: the date at the start of at:: (else plan::), or opening the last folder of its path before #; "
           "null otherwise")
     print("json\tevery item carries the same keys; new keys are added, a rename or a new meaning is announced first")
-    print("json\tmeetings_upcoming: every meeting directory dated today or later with no index.md — date, workdays "
+    print("key\tcancelled: <YYYY-MM-DD> — <why> in a role file of a meeting: not held, not ahead, owes no transcript and no "
+          "agenda; a value without a date or a reason cancels nothing")
+    print("cancelled\tan item whose at:: / plan:: names a cancelled meeting's directory, or whose ⏰ after: opens with a "
+          "transcript, a record or the meeting itself and names the directory — a --lint warning; a meeting named in words "
+          "is not guessed at")
+    print("json\tseries_upcoming.cancelled: why the meeting `next:` names did not take place, null otherwise")
+    print("json\tmeetings_upcoming: every meeting directory dated today or later with no index.md and not cancelled — date, workdays "
           "(Monday to Friday, holidays not known), stage (agenda's prepared:), owed (the ladder: skeleton at 7, draft at 2), "
           "behind, agenda, pitch, pitch_owed, not_in_agenda")
     print("ladder\tagenda.md prepared: skeleton | draft | approved; an agenda without it is never behind; no agenda and "

@@ -147,6 +147,14 @@ do then — «→ followup», «→ raise at the regular», «→ escalate to X�
 arrive on its own (a transcript, a reply to a letter already sent, a ticket
 shipping). If the event might never happen, put a date.
 
+**Waiting for a meeting's transcript or record, name the meeting by its directory**, and open
+the event with what is awaited: `⏰ after: the transcript of meetings/2026-11-05-legal` (a link
+to a file in it does too). If the meeting is then called off (`cancelled:`,
+`/vdm-comms:meetings`), the line would wait for ever, and the summary names it, as it names an
+item whose `at::` / `plan::` is that meeting: the session-start line counts them, `--lint` and the
+full view give the file, the line and the reason. "The transcript of the regular on 05.11" names
+no directory, and nothing is guessed from it.
+
 **`(due: YYYY-MM-DD)`** is the crystal suite's own form and means the same
 thing. Both are read; neither is converted. `⏰ after:` cannot be written as
 `(due:)`, which is why two forms exist rather than one.
@@ -170,7 +178,8 @@ meeting, written by a person. The summary then shows:
   in `<meetings-dir>/<that date>-*/`. A meeting tomorrow with no agenda is flagged 🔴 and named
   in the session-start line — the same weight as an overdue item;
 - **a `next:` that has passed** — the field now says something false about the future; write
-  the following date.
+  the following date;
+- **a `next:` whose meeting is `cancelled:`** — named the same way: write the date of the next one.
 
 Nothing is computed from `cadence`: "as questions arise" was once read as "no more regulars",
 and that is exactly the promise this field exists to make explicit.
@@ -180,7 +189,7 @@ and that is exactly the promise this field exists to make explicit.
 An agenda grows: a **skeleton** of the lines to touch a week ahead, the meat — a **draft** —
 two working days ahead, and **approved** if the owner had the time to read it (the owner,
 2026-11-24). The stage is `prepared:` in the meeting's `agenda.md` (`/vdm-comms:meetings`).
-For every meeting directory dated today or later and not yet held (no `index.md`), the summary
+For every meeting directory dated today or later, not yet held (no `index.md`) and not `cancelled:`, the summary
 counts the working days to it and compares the stage with what the ladder owes:
 
 | Working days to the meeting | Owed |
@@ -261,7 +270,7 @@ sensible default: three repositories keep them in three different shapes.
 | `owners` | the names that count as owners; also the order groups appear in (your own name last) |
 | `people-dir` | where profiles live, for the wikilink form (default `people`) |
 | `pending-draft-days` | age at which an unsent draft is reported — any `*/comms/*.md` whose frontmatter says `draft: true` or `sent: false` and carries no `sent:` value; `0` switches it off |
-| `pending-transcript-days` | window for "held, no transcript yet": a meeting in the last N days (today's excluded) with no `transcript*` file beside it and no `transcript:` in its `index.md`. Default `0` — off |
+| `pending-transcript-days` | window for "held, no transcript yet": a meeting in the last N days (today's excluded) with no `transcript*` file beside it, no `transcript:` in its `index.md` and no `cancelled:` in its role files. Default `0` — off |
 
 Once `pending-paths` is set, the **queue of every declared series**
 (`<meetings-dir>/<series>.md` for each name in `comms.series`) is read too — a
@@ -324,7 +333,7 @@ included, carries the same keys, `null` where the line has none: `file`,
 deadline — that is `knot`, the knot's date in ISO, or `null`. `at` and `plan`
 are the values as written. A series meeting ahead carries `series`, `date`,
 `days`, `passed`, `prepared` — the path of its agenda or prep, as before — `stage`
-— its agenda's `prepared:` — and `file`. A meeting ahead (`meetings_upcoming`)
+— its agenda's `prepared:` —, `cancelled` — why that meeting did not take place, or `null` — and `file`. A meeting ahead (`meetings_upcoming`)
 carries `meeting`, `date`, `series`, `workdays`, `stage`, `owed`, `behind`,
 `agenda`, `pitch`, `pitch_owed` and `not_in_agenda` — the `file:line` of each
 thread knotted on it whose track its agenda is not on (see *The agenda's

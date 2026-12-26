@@ -121,7 +121,9 @@ language.
 |------|-------|
 | a meeting lives in `<meetings-dir>/<YYYY-MM-DD>-<slug>/` | error |
 | `date:` present, parseable, equal to the directory's date | error |
-| `index.md` exists **only if the meeting is in the past** | error |
+| `index.md` exists **only if the meeting is in the past** and is not `cancelled:` | error |
+| `cancelled:`, when present, holds a date that is not ahead of today, and a reason; the key is not spelt `canceled:` | error |
+| a meeting is `cancelled:` and has a transcript | warning |
 | `series:` is one of the declared series (when the list is configured) | error |
 | each track in `tracks:` resolves as `<track>/` **or** `<track>.md` | error |
 | a track's first segment is a configured root (when configured) | error |
@@ -156,6 +158,27 @@ approve, the meeting goes by the draft. The pending summary compares it with the
 a skeleton a week ahead, a draft two working days ahead — and names an agenda behind it at
 session start (`/vdm-comms:pending`, *The agenda's ladder*). An agenda without the field is
 never behind; a value outside the three is an error, since it compares with nothing.
+
+**A meeting that did not take place says so.** The directory's date passes whether or not
+anybody met, and every check then takes the meeting for held. So the frontmatter of any role
+file of the meeting — the record if there is one, else the agenda or the prep — gets
+
+```yaml
+cancelled: 2026-11-05 — the lawyer is ill, asked by letter instead
+```
+
+The date is the day it became known, not a new day of the meeting; the reason is required.
+Quote the value when it holds a colon. Then nobody asks for the record, the transcript, the
+promises section or the next stage of the agenda, the registry and the track pointers say
+"cancelled", and the pending summary names what still waits on the meeting. A value with no date
+or no reason is an error and cancels nothing: the signals stay on. Words in the body
+("did not take place") are not read. Do not write anything into `transcript:` to silence the
+summary: that is a false record.
+
+**A moved meeting is the same field in the old directory**, the reason naming the new one:
+`cancelled: 2026-11-05 — moved to meetings/2026-11-12-legal`. The old directory is not renamed —
+tracks and letters link to it; the new day gets a directory of its own, and the series' `next:`
+the new date.
 
 **A series names its next meeting.** `next: YYYY-MM-DD` in the series file's frontmatter —
 written by a person after each meeting, never computed from `cadence`. The pending summary

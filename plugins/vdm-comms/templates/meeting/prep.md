@@ -2,6 +2,7 @@
 type: meeting
 date: YYYY-MM-DD
 series: null
+# cancelled: YYYY-MM-DD — why   # uncomment when the meeting did not take place; moved — «moved to meetings/<new directory>»
 people: []
 tracks: []
 topics:

@@ -126,6 +126,10 @@ table belongs inside those files is the project's call, so:
   stay where they are, including ones this plugin wrote: the layer's owner
   decides what to remove.
 
+A meeting marked `cancelled:` (`/vdm-comms:meetings`) keeps its row and its
+pointer — letters link to it — and its title there says it was cancelled, in
+the wording of `comms.labels` (`meeting-cancelled`).
+
 ## Pointers
 
 For every meeting × every track in its `tracks:`, when that track resolves to a

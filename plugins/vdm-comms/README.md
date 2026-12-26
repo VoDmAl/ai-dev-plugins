@@ -32,6 +32,7 @@ files. One home for a tool three repositories had each copied and drifted.
 | generated-layer drift signal | `SessionStart` hook | once per session, and only when something is behind |
 | overdue signal | `SessionStart` hook | once per session, and only when something is due, unsent or untranscribed |
 | the agenda's ladder | same `SessionStart` hook + `comms-pending --json` / `--lint` | an agenda's `prepared:` (skeleton → draft → approved) against working days to the meeting — a skeleton 7 ahead, a draft 2 ahead; the session-start line names a meeting 2 working days ahead whose agenda is behind or whose spoken topic has no pitch, and counts threads knotted on a meeting its agenda or plan does not cover; `meetings_upcoming` in `--json` (v0.46.0) |
+| a meeting that did not take place | meetings linter + `comms-pending` + `comms-index`, `cancelled: <date> — <why>` in a role file | no record, transcript or agenda is asked for it; the registry and the pointers say it was cancelled; an item waiting on it by its directory is named; a value without a date or a reason is an error and cancels nothing (v0.59.0) |
 | `/vdm-comms:meetings` | skill | the contract, configuration, onboarding |
 | `/vdm-comms:index` | skill | rebuild the registry, series lists and track pointers |
 | `/vdm-comms:pending` | skill | who owes what, to whom, and by when |

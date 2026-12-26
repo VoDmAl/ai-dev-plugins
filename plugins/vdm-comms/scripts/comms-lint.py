@@ -27,6 +27,9 @@ Everything else is hardcoded here, because it did NOT differ:
   * `index.md` is required ONLY when the meeting is in the past — before it,
     its absence is the normal state of a planned meeting, and demanding it
     blocks every write into a perfectly healthy directory
+  * a meeting that did not take place says so — `cancelled: <YYYY-MM-DD> — <why>`
+    in any role file — and then owes no record; a value without a date or a
+    reason is an error, and cancels nothing
   * a track may resolve as `<track>/` OR `<track>.md`, at any depth, with no
     assumption about case
   * `series:` without its file is a warning; the invariant is membership in
@@ -90,6 +93,7 @@ import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import comms_cancelled as cancelledmod  # noqa: E402
 import comms_config as cfgmod  # noqa: E402
 import comms_frontmatter as fm  # noqa: E402
 import comms_unwrap as unwrapmod  # noqa: E402
@@ -677,6 +681,10 @@ def _lint_meeting(rep, data, body, path, rel, kind, dir_name, leaf, cfg, project
     if not ROLE_RE.match(leaf):
         rep.warn("file name %r is not a known role (index|prep|agenda|pitch)" % leaf)
 
+    mdir = os.path.dirname(os.path.abspath(path))
+    cancelled = cancelledmod.cancellation(mdir, today())
+    _lint_cancelled(rep, data, mdir, cancelled)
+
     upcoming = False
     raw_date = data.get("date")
     date_str = str(raw_date) if raw_date is not None else ""
@@ -689,10 +697,12 @@ def _lint_meeting(rep, data, body, path, rel, kind, dir_name, leaf, cfg, project
     else:
         meeting_date = datetime.date.fromisoformat(date_str)
         upcoming = meeting_date >= today()
-        index_path = os.path.join(os.path.dirname(os.path.abspath(path)), "index.md")
-        if meeting_date < today() and not os.path.isfile(index_path):
+        index_path = os.path.join(mdir, "index.md")
+        if meeting_date < today() and not cancelled and not os.path.isfile(index_path):
             rep.error("the meeting is in the past and %s/%s/index.md does not exist "
-                      "(before the date its absence is normal)" % (meetings_dir, dir_name))
+                      "(before the date its absence is normal; a meeting that did not take "
+                      "place says so in this file: %s)"
+                      % (meetings_dir, dir_name, cancelledmod.FORM))
 
     series = data.get("series")
     if series:
@@ -740,7 +750,7 @@ def _lint_meeting(rep, data, body, path, rel, kind, dir_name, leaf, cfg, project
         _lint_pitch_screen(rep, data, body, path, leaf)
     _lint_meeting_rules(rep, data, body, leaf, cfg, project_root, path)
     _lint_hidden_promises(rep, data, path, cfg, project_root)
-    _lint_promise_section(rep, data, body, path, leaf, dir_date, cfg, project_root)
+    _lint_promise_section(rep, data, body, path, leaf, dir_date, cfg, project_root, cancelled)
     _lint_unclear_section(rep, data, body, path, leaf, dir_date, cfg)
 
     # A pitch's headings are the topics as the counterpart knows them, not their
@@ -808,6 +818,21 @@ def _lint_hidden_promises(rep, data, path, cfg, project_root):
         soft("line %d: a dated promise in a meeting record, and the pending summary does not "
              "read meeting records — it fires nowhere. Move it to %s and leave a link here "
              "(or add this file to comms.pending-paths)" % (it["line_no"], where))
+
+
+def _lint_cancelled(rep, data, mdir, cancelled):
+    """`cancelled:` — the meeting did not take place (`comms_cancelled.py`). A
+    value every reader ignores is the worst one to leave quiet: its author
+    believes the signal is off."""
+    if cancelledmod.MISSPELT in data and cancelledmod.KEY not in data:
+        rep.error("`canceled:` is read by nothing — the key is %s" % cancelledmod.FORM)
+    if cancelledmod.KEY in data:
+        _, problem = cancelledmod.read_value(data[cancelledmod.KEY], today())
+        if problem:
+            rep.error(problem)
+    if cancelled and _pending().has_transcript(mdir):
+        rep.warn("the meeting is marked cancelled («%s») and has a transcript — one of the two "
+                 "is wrong" % cancelled)
 
 
 AGENDA_STAGES = ("skeleton", "draft", "approved")
@@ -927,7 +952,7 @@ def _find_block(files, block_id):
     return None, None
 
 
-def _lint_promise_section(rep, data, body, path, leaf, dir_date, cfg, project_root):
+def _lint_promise_section(rep, data, body, path, leaf, dir_date, cfg, project_root, cancelled=None):
     """The promises made at a meeting, listed in the record — each line linked
     to the open item of its track (crystal `meetings-promise-section`).
 
@@ -939,7 +964,9 @@ def _lint_promise_section(rep, data, body, path, leaf, dir_date, cfg, project_ro
 
     Off until the project names its section (`comms.meeting-rules.promises`).
     A record dated before `since` is not looked at: the section did not exist
-    when it was written. Everything here is a warning — the sender asked for
+    when it was written. A cancelled meeting owes no section and no «none»: nobody
+    promised anything at it; a line written there is checked as any other.
+    Everything here is a warning — the sender asked for
     warnings, and the hook hands them to the assistant with the tool result."""
     heading, since, none, problem = promise_rule(cfg)
     if heading is None or leaf != "index.md" or data.get("migrated_from") or not path:
@@ -960,6 +987,8 @@ def _lint_promise_section(rep, data, body, path, leaf, dir_date, cfg, project_ro
     except (OSError, UnicodeDecodeError):
         before = 0
     section = _section_lines(body, heading)
+    if cancelled and not any(line.strip() for _, line in section or []):
+        return
     if section is None:
         try:
             transcribed = _pending().has_transcript(record_dir)
@@ -1380,7 +1409,12 @@ def print_contract():
     print("error\tmissing type")
     print("error\tmissing or unparseable date")
     print("error\tdate disagrees with directory")
-    print("error\tindex.md missing for a PAST meeting")
+    print("error\tindex.md missing for a PAST meeting that is not cancelled")
+    print("key\tcancelled: <YYYY-MM-DD> — <why>, in any role file: the meeting did not take place; moved — the reason "
+          "names the new directory")
+    print("error\t`cancelled:` with no date, a date ahead of today or no reason — and such a meeting counts as held; "
+          "`canceled:`")
+    print("warning\ta cancelled meeting with a transcript")
     print("error\tseries not in declared list")
     print("error\ttrack root not configured")
     print("error\ttrack resolves to neither <p>/ nor <p>.md")

@@ -1833,6 +1833,72 @@ expect_says "GREEN: the field is the agenda's — another role file's is not rea
 rm -rf "$FX/meetings/$FUTURE-stage"
 
 echo ""
+echo ""
+echo "== a meeting that did not take place: cancelled: <date> — <why> =="
+# Crystal `meetings-cancelled-not-held`: the linter asked every past meeting for
+# its record, and there was no way to say there was nothing to record.
+CC="$TMP/cancelled"; mkdir -p "$CC/.claude" "$CC/meetings" "$CC/gaps/alpha"
+( cd "$CC" && git init -q . ) >/dev/null 2>&1
+cat > "$CC/.claude/vdm-plugins.json" <<'JSON'
+{ "comms": { "series": ["sync"], "meeting-rules": { "promises": { "heading": "Promises" } } } }
+JSON
+ccm() { # ccm <dir> <leaf> <frontmatter lines> [<body>]
+  mkdir -p "$CC/meetings/$1"
+  printf -- '---\ntype: meeting\ndate: %s\n%s---\n\n# The %s\n%s\n' "${1:0:10}" "$3" "${1:11}" "${4:-}" > "$CC/meetings/$1/$2.md"
+}
+ccl() { OUT=$(cd "$CC" && COMMS_TODAY="$TODAY" python3 "$LINT" --quiet --project-root "$CC" "$CC/meetings/$1" 2>&1); rc=$?; }
+ccm "$PAST-off" agenda $'cancelled: 2026-09-01 — the lawyer is ill\n'
+ccm "$PAST-off" pitch ''
+ccl "$PAST-off/agenda.md"; expect_silent "RED: a cancelled past meeting owes no index.md" "$OUT"
+ccl "$PAST-off/pitch.md";  expect_silent "RED: …asked of any file of it" "$OUT"
+ccm "$PAST-plain" agenda ''
+ccl "$PAST-plain/agenda.md"
+expect_exit "CONTROL: without the mark it does" 1 "$rc"
+expect_says "RED: …and the finding names the way to say so" "$OUT" "cancelled: <YYYY-MM-DD> — <why>"
+ccbad() { # ccbad <desc> <line> <said>
+  ccm "$PAST-bad" agenda "$2"$'\n'; ccl "$PAST-bad/agenda.md"
+  expect_says "RED: $1" "$OUT" "$3"
+  expect_says "RED: …and the record is still owed" "$OUT" "index.md does not exist"
+}
+ccbad "an empty value" "cancelled:" "holds no date"
+ccbad "true" "cancelled: true" "holds no date"
+ccbad "a reason with no date" "cancelled: the lawyer is ill" "holds no date"
+ccbad "an impossible date" "cancelled: 2026-02-30 — ill" "holds no date"
+ccbad "a date with no reason" "cancelled: 2026-09-01 —" "does not say why"
+ccbad "a comment is no reason" "cancelled: 2026-09-01   # why" "does not say why"
+ccbad "the new day of a moved meeting in place of the day it was called off" "cancelled: 2026-10-05 — moved" "ahead of today"
+ccbad "the other spelling" "canceled: 2026-09-01 — ill" "is read by nothing"
+ccm "$PAST-rec" index $'cancelled: 2026-09-02 — nobody came\n' $'\n## Promises\n'
+ccl "$PAST-rec/index.md"; expect_silent "RED: a cancelled meeting's record owes no promises" "$OUT"
+ccm "$PAST-rec" index '' $'\n## Promises\n'
+ccl "$PAST-rec/index.md"; expect_says "CONTROL: an empty section of a held one is named" "$OUT" "section is empty"
+ccm "$PAST-rec" index $'cancelled: 2026-09-02 — nobody came\n' $'\n## Promises\n\n- John: «I will send it»\n'
+ccl "$PAST-rec/index.md"; expect_says "GREEN: a promise written there is checked as any other" "$OUT" "no link to its track item"
+printf 'Speaker 1: …\n' > "$CC/meetings/$PAST-off/transcript.txt"
+ccl "$PAST-off/agenda.md"
+expect_says "RED: cancelled, and a transcript beside it — one of the two is wrong" "$OUT" "has a transcript"
+rm -f "$CC/meetings/$PAST-off/transcript.txt"; rm -rf "$CC/meetings/$PAST-bad"
+for leaf in agenda prep index; do
+  mkdir -p "$CC/meetings/$PAST-tpl"
+  sed -e "s/^date: .*/date: $PAST/" -e "s/^# cancelled: YYYY-MM-DD — why/cancelled: $PAST — ill/" "$P/templates/meeting/$leaf.md" > "$CC/meetings/$PAST-tpl/$leaf.md"
+  ccl "$PAST-tpl/$leaf.md"
+  expect_not_says "the $leaf template's commented line, uncommented, is a cancellation" "x $OUT" "cancelled"
+  grep -q "^cancelled: $PAST" "$CC/meetings/$PAST-tpl/$leaf.md" && ok "…and it is there to uncomment" || bad "…and it is there to uncomment"
+done
+rm -rf "$CC/meetings/$PAST-tpl"
+OUT=$(python3 "$LINT" --print-contract --project-root "$CC" 2>&1)
+expect_says "--print-contract names the key" "$OUT" "cancelled: <YYYY-MM-DD> — <why>"
+
+ccm "$PAST-off" agenda $'cancelled: 2026-09-01 — the lawyer is ill\nseries: sync\ntracks: [gaps/alpha]\n'
+ccm "$PAST-plain" agenda $'series: sync\ntracks: [gaps/alpha]\n'
+printf '<!-- registry:start -->\n<!-- registry:end -->\n' > "$CC/meetings/INDEX.md"
+printf -- '---\ntype: meeting-series\n---\n<!-- meetings:start -->\n<!-- meetings:end -->\n' > "$CC/meetings/sync.md"
+COMMS_TODAY="$TODAY" python3 "$INDEX" --write --project-root "$CC" >/dev/null 2>&1
+expect_says "RED: the registry says the meeting was cancelled" "$(cat "$CC/meetings/INDEX.md")" "[The off — cancelled]"
+expect_says "GREEN: …and nothing of a held one" "$(cat "$CC/meetings/INDEX.md")" "[The plain]"
+expect_says "RED: so does the series' list" "$(cat "$CC/meetings/sync.md")" "[The off — cancelled]"
+expect_says "RED: so does the track's pointer" "$(cat "$CC/gaps/alpha/comms/$PAST-off-meeting.md")" "# The off — cancelled"
+
 echo "== a series names its next meeting =="
 printf -- '---\ntype: meeting-series\nnext: soon\n---\n\n# s\n' > "$FX/meetings/nxbad.md"
 run_lint "$FX/meetings/nxbad.md"; rc=$?
