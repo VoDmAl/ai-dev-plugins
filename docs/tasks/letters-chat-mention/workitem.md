@@ -2,7 +2,7 @@
 title: "letters: адресат в групповом чате — настоящим упоминанием; «@» перед именем кириллицей им не является"
 slug: letters-chat-mention
 description: "Правило упоминания в letters распространить на групповые чаты: Telegram — @username или поле упоминания инструмента, Zulip — @**Имя**"
-status: in-progress
+status: done
 session-type: other
 created: 2026-12-17
 last-updated: 2026-12-26
@@ -77,7 +77,7 @@ Zulip и текст, который владелец вставляет рука
 - [x] (DL #1: нет) Решить, ловит ли `comms-lint` или чек-лист «@» + кириллицу под чертой черновика с `channel:` чата; если да —
       красный тест
 - [x] Версия vdm-comms (0.64.0), marketplace, `PROJECT_CHANGELOG.md`
-- [ ] Итог штабу: `send <from: письма> <slug> --reply-to ai-dev-plugins/letters-chat-mention` — раздел и версия
+- [x] (отправлен 26.12, `letters-chat-mention-result`) Итог штабу: `send <from: письма> <slug> --reply-to ai-dev-plugins/letters-chat-mention` — раздел и версия
 
 ## References
 
