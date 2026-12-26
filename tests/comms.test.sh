@@ -4303,5 +4303,73 @@ expect_exit "a file outside the project ⇒ exit 2" 2 "$rc"
 expect_says "RED: …said so" "$ERR" "outside the project"
 rm -rf "$LT" "$TMP/lt-err" "$TMP/lt-outside"
 
+echo ""
+echo "== comms-versions: no versions here — what the access layer keeps of the mail draft =="
+# Crystal `letter-versions`: a draft made with no file has no versions here, and
+# the access layer keeps its texts. Its `edited` is read, never a diff; `edited`
+# missing is "not checked", not "no edits".
+EL="$TMP/el"; mkdir -p "$EL/bin" "$EL/hq/t/comms"
+( cd "$EL/hq" && git init -q . ) >/dev/null 2>&1
+cat > "$EL/bin/echelon" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$EL_CALLS"
+[ "$1 $2 $4" = "drafts versions --json" ] || exit 2
+cat "$EL_ANSWER"
+STUB
+chmod +x "$EL/bin/echelon"
+export EL_CALLS="$EL/calls" EL_ANSWER="$EL/answer"
+ELL="$EL/hq/t/comms/2026-12-01-petrov-out.md"
+el_letter() { printf -- '---\n%s\n---\n\nText.\n' "$1" > "$ELL"; }
+el_answer() { # el_answer <the last row's fields> [<file of the first row>]
+  printf '{"project":"hq","chains":[{"kind":"mail","subject":"x","versions":[{"phase":"draft","at":"2026-12-01T10:00:00Z","text":"a","file":"%s"},{"phase":"sent","at":"2026-12-01T11:00:00Z","text":"b","message_id":"<m1@mail.example.com>",%s}]}]}' \
+    "${2:-t/comms/2026-12-01-petrov-out.md}" "$1" > "$EL_ANSWER"
+}
+el_run() { : > "$EL_CALLS"; OUT=$(ECHELON_BIN="${EL_BIN:-$EL/bin/echelon}" python3 "$VERSIONS_CLI" "${@:-list}" "$ELL" 2>&1); }
+
+el_letter $'channel: email\ndraft: true'
+el_answer '"by":"pass","edited":true'
+el_run list; rc=$?
+expect_exit "no versions here is still exit 1" 1 "$rc"
+expect_says "RED: the command that shows them is named, with the project's name" "$OUT" "drafts versions hq --json"
+expect_says "RED: …this letter is found by its file" "$OUT" "this letter is there: 2 texts"
+expect_says "RED: …and the owner's edit is read from \`edited\`" "$OUT" "the owner changed the words of what left"
+el_run diff
+expect_says "RED: \`diff\` says it too" "$OUT" "the owner changed the words of what left"
+el_answer '"by":"pass","edited":true,"emphasis":"added"'; el_run list
+expect_says "RED: emphasis alone is named as emphasis" "$OUT" "the owner added emphasis in what left, the words are the same"
+el_answer '"by":"pass","edited":false,"emphasis":"same"'; el_run list
+expect_says "an unedited letter is said to be unedited" "$OUT" "what left is the last draft, unedited"
+el_answer '"by":"pass","behind":{"machine":"desk"}'; el_run list
+expect_says "RED: \`behind\` ⇒ not checked, and whose data is late" "$OUT" "NOT CHECKED — the data of desk has not arrived here"
+expect_not_says "…never «unedited»" "$OUT" "unedited"
+el_answer '"by":"pass"'; el_run list
+expect_says "RED: no \`edited\` at all ⇒ not checked" "$OUT" "NOT CHECKED"
+el_answer '"via":"mail_send"'; el_run list
+expect_not_says "GREEN: a letter the tool sent itself is not «not checked»" "$OUT" "NOT CHECKED"
+el_answer '"by":"pass","edited":false' "t/comms/other-out.md"; el_run list
+expect_says "a letter tied to no file: look by subject and recipient" "$OUT" "look by \`subject\` and \`to\`"
+el_letter $'channel: email\nsent: 2026-12-01\nsent-proof: <m1@mail.example.com>'; el_run list
+expect_says "RED: a renamed letter is found by its Message-ID" "$OUT" "this letter is there"
+printf 'not json' > "$EL_ANSWER"; el_run list; rc=$?
+expect_exit "an answer that cannot be read ⇒ still exit 1" 1 "$rc"
+expect_says "RED: …and that is said" "$OUT" "is not known"
+
+el_one() { expect_exit "GREEN: $1 — one line, as before" 1 "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"; }
+printf '{"project":"hq","chains":[]}' > "$EL_ANSWER"; el_run list
+el_one "a project the access layer keeps no drafts of"
+el_answer '"by":"pass","edited":true'
+EL_BIN="$EL/no-such" el_run list; el_one "no access layer on this machine"
+el_letter $'channel: telegram\ndraft: true'; el_run list; el_one "a letter by another channel"
+expect_silent "…and the access layer is not asked" "$(cat "$EL_CALLS")"
+el_letter 'draft: true'; el_answer '"by":"pass","edited":true' "t/comms/other-out.md"; el_run list
+el_one "a letter with no channel, tied to none"
+el_letter $'channel: email\ndraft: true'
+vpay Write "$ELL" | bash "$VERSIONS_SH" >/dev/null 2>&1
+el_run list; rc=$?
+expect_exit "GREEN: versions are kept here ⇒ exit 0" 0 "$rc"
+expect_silent "…and the access layer is not asked" "$(cat "$EL_CALLS")"
+rm -rf "$EL"
+unset EL_CALLS EL_ANSWER
+
 printf '\ncomms: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

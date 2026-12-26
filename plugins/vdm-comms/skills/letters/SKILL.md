@@ -516,6 +516,11 @@ And around them:
   find it in Sent (through the access layer where it is), make the copy in `comms/` the text that left, and add each
   difference to the log of struck clauses — the last step of `diff`. A promise of the owner's that appears only in the
   sent text goes to their list at HQ. The guard says so at the moment the letter turns sent.
+  - Edited in the mail client and not sent yet: their copy goes into the file before your next version
+    (`/vdm-comms:meetings` → *The letter file is the record*). Tell the owner each edit as what they did — "you made this
+    phrase bold", "you struck the second question" — checked against their copy, not against what landed in the file.
+  - A draft that had no file: `comms-versions.py` says what the access layer keeps of it. The owner's edit is its `edited`
+    and `emphasis`, not a line diff; no `edited` is "not checked", and goes into no log.
 
 ## 10. Subject and thread
 

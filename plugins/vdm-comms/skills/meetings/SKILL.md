@@ -656,6 +656,13 @@ work tree; a mail draft made through the access layer with no file — write the
 draft into `comms/` first (*The letter file is the record*). If a version could
 not be saved, the hook says so. Nothing is ever blocked.
 
+The access layer keeps the texts of the mail drafts it made, with a file or without
+(echelon: `drafts versions <project> --json`). For a letter by mail with no versions
+here the reader asks it and says what is there; exit 1 stays. What the owner changed is
+its `edited` and `emphasis` (`added`, `removed`, `changed` — the words are the same),
+not a line diff: a mail client re-wraps lines and writes bold as `*x*`. No `edited` is
+"not checked", not "no edits"; `behind` names the machine whose data is late.
+
 ### Start a draft from the scaffold
 
 ```bash
@@ -740,6 +747,13 @@ whether it left. Everything else that mentions a letter points at it.
 - **Every edit goes into the file.** Sent with changes — by the owner in the
   mail client, after a review — the file is first brought to what went out, and
   only then marked `sent:`. What the recipient read is what the file says.
+- **So does an edit the owner made in the mail client and has not sent**, before
+  any new version: the file's text becomes their copy's (echelon: `mail_drafts` →
+  `owner_copies[].text`), then what was agreed since goes on top. Emphasis is
+  carried sign for sign — the copy comes in the file's own markup, `**bold**`,
+  `*italic*`. With `unformatted` beside it, or from any plain text of a mail, `*x*`
+  is either: ask the owner which, do not guess. `sent:` and `sent-proof:` come
+  after this step, not in its place. The report — `/vdm-comms:letters` § 9.
 - **The state is read from the file**: `draft:`, `sent:`. A pending item, a
   ledger line or a row in the track's index carries a link to the letter, never
   a copy of its state.
