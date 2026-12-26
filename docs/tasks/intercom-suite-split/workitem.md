@@ -2,7 +2,7 @@
 title: "Разделить набор тестов intercom, чтобы коммит не ждал 14 минут"
 slug: intercom-suite-split
 description: "Те же проверки intercom частями рядом, а не одним набором подряд"
-status: in-progress
+status: dormant
 session-type: maintenance
 created: 2026-12-26
 last-updated: 2026-12-26

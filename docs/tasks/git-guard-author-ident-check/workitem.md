@@ -2,7 +2,7 @@
 title: "git-guard-prepare: проверить автора коммита до строки"
 slug: git-guard-author-ident-check
 description: "Отказывать в строке коммита, когда git не знает автора репозитория"
-status: in-progress
+status: done
 session-type: short-bug
 created: 2026-11-04
 last-updated: 2026-12-26
@@ -108,7 +108,7 @@ a hook refused» — причина не та.
 
 - [x] Проверка автора в `git-guard-prepare` по DL #1: отказ с причиной и командами `git config user.name … && git config user.email …`, файл сообщения не пишется; тест в `tests/git-guard-prepare.test.sh` (RED без проверки, контроль с автором); bump vdm-git, marketplace, changelog
 - [x] Решить Sidetrack #1 — уже решён выпуском короткого вызова с отметкой (DL #3)
-- [ ] Outcome to `echelon`: intercom reply git-guard-author-ident-check --done "<what was done>" --link <url> --ball "<who holds the ball — what ⏰ date>"
+- [x] Итог echelon отправлен 26.12: `git-guard-author-ident-check-outcome-2`, vdm-git 2.46.0
 
 ## References
 
