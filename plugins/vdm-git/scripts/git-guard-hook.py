@@ -675,7 +675,7 @@ def build_block_message(op_name, reason, command, cwd=None):
         lines.append("─" * 60)
         lines.append("")
 
-    lines.append("Allowed git ops: status, diff, log, show, branch, add, stash, fetch")
+    lines.append("Allowed git ops: status, diff, log, show, branch, add, fetch")
     lines.append("")
 
     return "\n".join(lines)
@@ -935,6 +935,51 @@ def subject_note(command, op):
     ])
 
 
+def build_tree_refusal(what, tree, sure, others, command):
+    """For a command that takes the whole working tree while others work in it."""
+    return "\n".join([
+        "",
+        f"git-guard: BLOCKED — `{what}` in a tree where another live session works.",
+        "",
+        f"Command: {command}",
+        "",
+        f"Beside this session, in {tree}:",
+        *(f"  «{name}» — pid {pid}" + (f", tmux {tmux}" if tmux else "") for name, pid, tmux in others),
+        "",
+        "Uncommitted files here may be theirs, and they are not told: their work would vanish from",
+        "disk while they go on writing. Instead:",
+        "",
+        "  - the committed text of a file:       git show HEAD:<path> > <scratch>/<name>",
+        "  - your own change, set aside:         cp <path> <scratch>/, then git checkout -- <path>",
+        "    (only files nobody but you has changed, each by its name)",
+        "  - a clean tree to test or build in:   git worktree add --detach <scratch>/<name> HEAD",
+        "",
+        *([] if sure else [
+            "The directory could not be read from the command, so this session's own tree was taken.",
+            "If it is another one, write the path literally: `git -C <path> …`.",
+            "",
+        ]),
+        "`git stash list`, `show`, `pop` and `apply` pass, and so does a reset of files by name.",
+        "Do not end the other session for this, and do not retry.",
+        "",
+    ])
+
+
+def tree_refusal(command, cwd, own):
+    """The refusal when `command` takes a whole tree another live session stands in, or
+    None. A reminder of a risk, not the gate on commits: whatever fails in here lets the
+    command through, as it went before (docs/tasks/git-guard-shared-tree-discards, DL #3)."""
+    try:
+        from shared_tree import discards, neighbours
+        for what, tree, sure in discards(command, cwd or os.getcwd()):
+            others = neighbours(tree, own)
+            if others:
+                return build_tree_refusal(what, tree, sure, others, command)
+    except Exception:
+        pass
+    return None
+
+
 def main():
     try:
         input_data = json.load(sys.stdin)
@@ -981,6 +1026,11 @@ def main():
             print(build_commit_granted(command) + note, file=sys.stderr)
             sys.exit(2)
         print(build_block_message(op_name, reason, command, cwd) + note, file=sys.stderr)
+        sys.exit(2)
+
+    refusal = tree_refusal(command, cwd, input_data.get("session_id"))
+    if refusal:
+        print(refusal, file=sys.stderr)
         sys.exit(2)
 
     sys.exit(0)

@@ -52,12 +52,13 @@ The user installed git-guard knowingly. The point of the gate is the **review** 
 |-----------|--------|
 | `git commit` | Modifies history |
 | `git push` | Affects remote |
+| `git stash`, `git reset --hard`, `git checkout -- .`, `git restore .` | Only while another live session works in the same tree — see below |
 
 ### Why only these two
 
 The list is not "dangerous git operations". `git update-ref` moves refs,
-`git reset --hard` and `git branch -D` lose work, `git rebase` rewrites it —
-none of them are here, deliberately.
+`git branch -D` loses work, `git rebase` rewrites it — none of them are here,
+deliberately, and `git reset --hard` is stopped only for a neighbour's sake.
 
 What the list actually covers is **the operation the assistant is already being
 pushed toward by its own instructions.** The `UserPromptSubmit` reminder asks it
@@ -72,6 +73,19 @@ matcher reads a subcommand rather than a string prefix (v2.7.2): `git commit-tre
 writes an object and moves no ref, so it never belonged here, while `update-ref`,
 which does move refs, was never on the list at all. The old `\b` boundary had
 them exactly backwards.
+
+### Another session in the same tree
+
+Several sessions of one project share a checkout, and none sees what the others have not committed. So a command that
+takes **the whole tree** is refused while another live session of this machine stands in it: `git stash` in every form but
+`list`, `show`, `pop` and `apply`, `git reset --hard`, and `git checkout` / `git restore` of `.`, `:/` or the root. Alone in the
+tree, nothing changes: they pass. So does a reset of files by name, and any of them in another worktree or repository.
+
+The refusal names the session and what to do instead: `git show HEAD:<path>` into a scratch file, a copy of your own change
+and `git checkout -- <path>` for files only you changed, or `git worktree add --detach <scratch>/<name> HEAD` for a clean tree.
+A directory the guard cannot read from the command (`cd "$X"`) counts as this session's own: write the path literally. It is
+a net, not a proof that nobody is there: a session on another machine, or one started elsewhere that writes here, is not
+seen. `git-guard.assistant` does not lift it.
 
 ### What this guard is — and is not
 

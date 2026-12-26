@@ -266,32 +266,50 @@ def simple_commands(command):
     return _split(_read(command, ";"))
 
 
-def _split(text):
+def _split(text, scopes=None):
+    """The simple commands of a text _read has gone over. Given a list for `scopes`, it
+    gets for each command the subshells it stands in, outermost first, as numbers: 0 is
+    the call itself, and every `( … )`, `$( … )`, `<( … )` and pair of backquotes has
+    one of its own. A `cd` in it holds to its end."""
     lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>`")
     lex.whitespace_split = True
     lex.commenters = ""
-    cmds, cur = [], []
+    cmds, cur, inside, ticks, count = [], [], [0], set(), 0
     for tok in lex:
         # `sh⏎<<E` and `a;>f` come as one token: a separator, then a redirection
         glued = _GLUED.match(tok)
-        if glued or tok and set(tok) <= _SEPARATORS:
-            if cur:
-                cmds.append(cur)
+        ends = glued or tok and set(tok) <= _SEPARATORS
+        if ends and cur:
+            cmds.append(cur)
+            if scopes is not None:
+                scopes.append(tuple(inside))
+        for c in tok if ends or tok in ("<(", ">(") else "":
+            if c == "(" or c == "`" and inside[-1] not in ticks:
+                count += 1
+                inside.append(count)
+                if c == "`":
+                    ticks.add(count)
+            elif c in ")`" and len(inside) > 1:
+                inside.pop()
+        if ends:
             cur = [glued.group(1)] if glued else []
-            continue
-        cur.append(tok)
+        else:
+            cur.append(tok)
     if cur:
         cmds.append(cur)
+        if scopes is not None:
+            scopes.append(tuple(inside))
     return cmds
 
 
-def read_commands(command):
+def read_commands(command, scopes=None):
     """simple_commands without the redirections, each argv paired with the text
     fed to it: a heredoc body, a here-string, or None. `2>/dev/null` reaches the
     argv as `2`, `>`, `/dev/null`, and none of them is an argument. A target with a
-    substitution in it comes last, as a command of that one word."""
-    bodies, pairs, targets = [], [], []
-    for argv in _split(_read(command, ";", bodies, mark=True)):
+    substitution in it comes last, as a command of that one word. A list given for
+    `scopes` gets the subshells of each pair, as _split has them."""
+    bodies, pairs, targets, inside = [], [], [], []
+    for n, argv in enumerate(_split(_read(command, ";", bodies, mark=True), inside)):
         argv = [_word(w) for w in argv]
         out, fed, i = [], None, 0
         while i < len(argv):
@@ -312,10 +330,14 @@ def read_commands(command):
             i += 2
         if out:
             pairs.append((_split_env(out), fed))
+            if scopes is not None:
+                scopes.append(inside[n])
         elif fed:  # `<<< "$(cmd)"` with no command: expanded all the same
             targets.append(fed)
     # `> "$(cmd)"`: no argument, but the shell runs it.
     pairs += [([t], None) for t in targets if substitutions(t)]
+    if scopes is not None:
+        scopes += [(0,)] * (len(pairs) - len(scopes))
     if any(isinstance(w, _Word) for argv, _ in pairs for w in argv) and not _only_text(pairs, targets):
         pairs = [([str(w) for w in argv], fed) for argv, fed in pairs]
     return pairs

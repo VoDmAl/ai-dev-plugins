@@ -14,8 +14,14 @@ match against `git\\s+commit` triggered on quoted strings, comments, heredoc
 bodies — see PROJECT_CHANGELOG 2026-05-07).
 """
 import importlib.util
+import json
 import os
+import shutil
+import socket
+import subprocess
 import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOK = os.path.join(HERE, "..", "plugins", "vdm-git", "scripts", "git-guard-hook.py")
@@ -350,6 +356,201 @@ PUSH_CASES = [
 ]
 
 
+# What takes the whole working tree while another session of the project lives in it
+# (docs/tasks/git-guard-shared-tree-discards, DL #2, #3). Run through the shell entry
+# with a session directory of the test's own; {r} is the tree the call is made from,
+# {w} a worktree of it, {n} a repository nested in it, {o} another repository, {t} the
+# directory they lie in, no repository itself.
+TREE_CASES = [
+    # (refused while a neighbour lives in {r}, description, command)
+    (True,  "stash",                          "git stash"),
+    (True,  "stash -q",                       "git stash -q"),
+    (True,  "stash push -m",                  "git stash push -m x"),
+    (True,  "stash -u",                       "git stash -u"),
+    (True,  "stash save",                     "git stash save x"),
+    (True,  "stash drop",                     "git stash drop"),
+    (True,  "stash clear",                    "git stash clear"),
+    (True,  "the field case",                 "git stash -q 2>/dev/null; echo 'no stash'"),
+    (True,  "stash, then pop in one call",    "git stash && make test; git stash pop"),
+    (False, "stash list",                     "git stash list"),
+    (False, "stash show",                     "git stash show -p"),
+    (False, "stash pop",                      "git stash pop"),
+    (False, "stash apply",                    "git stash apply stash@{{0}}"),
+    (False, "stash --help",                   "git stash --help"),
+    (True,  "reset --hard",                   "git reset --hard"),
+    (True,  "reset --hard <ref>",             "git reset --hard HEAD~1"),
+    (True,  "reset <ref> --hard",             "git reset HEAD~1 --hard"),
+    (True,  "reset --har, git takes a prefix", "git reset --har"),
+    (False, "reset",                          "git reset"),
+    (False, "reset --soft",                   "git reset --soft HEAD~1"),
+    (True,  "checkout -- .",                  "git checkout -- ."),
+    (True,  "checkout .",                     "git checkout ."),
+    (True,  "checkout HEAD -- .",             "git checkout HEAD -- ."),
+    (True,  "checkout -- :/",                 "git checkout -- :/"),
+    (True,  "checkout -- '*'",                "git checkout -- '*'"),
+    (True,  "checkout -- the tree's own path", "git checkout -- {r}"),
+    (True,  "checkout -- everything but one", "git checkout -- ':!a'"),
+    (True,  "checkout -- .. from a subdirectory", "cd sub && git checkout -- .."),
+    (False, "checkout of a branch",           "git checkout main"),
+    (False, "checkout -b",                    "git checkout -b x"),
+    (False, "checkout by name",               "git checkout -- a sub/b"),
+    (False, "checkout . inside a subdirectory", "cd sub && git checkout -- ."),
+    (True,  "restore .",                      "git restore ."),
+    (True,  "restore :/",                     "git restore :/"),
+    (True,  "restore --staged --worktree .",  "git restore --staged --worktree ."),
+    (True,  "restore -SW .",                  "git restore -SW ."),
+    (True,  "restore --source",               "git restore --source HEAD~1 ."),
+    (False, "restore --staged . touches the index only", "git restore --staged ."),
+    (False, "restore -S .",                   "git restore -S ."),
+    (False, "restore by name",                "git restore a"),
+    # Not decided by the owner: they stay as they were (Sidetrack #2).
+    (False, "clean -fd",                      "git clean -fd"),
+    (False, "checkout -f",                    "git checkout -f"),
+    (False, "switch --discard-changes",       "git switch --discard-changes main"),
+    (False, "reset --merge",                  "git reset --merge"),
+    # Which tree: the one the command acts on.
+    (True,  "from a subdirectory",            "cd sub && git stash"),
+    (True,  "-C the tree, from elsewhere",    "cd {o} && git -C {r} stash"),
+    (True,  "--work-tree",                    "cd {o} && git --git-dir={r}/.git --work-tree {r} reset --hard"),
+    (True,  "cd back into it",                "cd {o}; ls; cd {r}; git stash"),
+    (True,  "a cd in a subshell ends with it", "(cd {o} && ls); git stash"),
+    (True,  "a cd in $( ) ends with it",      "x=$(cd {o} && pwd); git stash"),
+    (True,  "a cd in backquotes ends with it", "x=`cd {o} && pwd`; git stash"),
+    (True,  "bash -c",                        "bash -c 'git stash'"),
+    (True,  "bash -c with a cd",              "cd {o} && bash -c 'cd {r} && git stash'"),
+    (True,  "a heredoc fed to a shell",       "bash <<'E'\ncd {r}\ngit stash\nE"),
+    (True,  "in $( )",                        "echo \"$(git stash)\""),
+    (True,  "sudo, if",                       "if sudo git stash; then ls; fi"),
+    (True,  "a directory in a variable of the call", "D={r}; cd {o}; git -C \"$D\" stash"),
+    (True,  "a directory that cannot be read counts as the session's", "cd \"$SOMEWHERE\" && git stash"),
+    (True,  "a directory in it that is not there", "cd {r}/nowhere; git stash"),
+    (False, "a clone the call itself makes",  "git clone -q {o} {t}/new && cd {t}/new && git reset --hard HEAD~1"),
+    (False, "…in a subshell, by a relative path", "cd {t}; cp -R other copy; (cd copy && git checkout -- .)"),
+    (False, "-C another repository",          "git -C {o} stash"),
+    (False, "cd to another repository",       "cd {o} && git stash"),
+    (False, "cd to it in a subshell",         "(cd {o} && git stash)"),
+    (False, "another repository in a variable", "D={o}; cd \"$D\" && git reset --hard"),
+    (False, "-C a worktree",                  "git -C {w} reset --hard"),
+    (False, "cd to a worktree",               "cd {w} && git checkout -- ."),
+    (False, "a repository nested in the tree", "cd {n} && git stash"),
+    (False, "over ssh",                       "ssh box.example.com 'cd /x && git stash'"),
+    # Text is no command.
+    (False, "grep for the words",             "grep -rn 'git stash' ."),
+    (False, "the words in a letter",          "printf 'run `git stash` later' >> f.md"),
+    (False, "a heredoc cat reads",            "cat > f <<'E'\ngit reset --hard\nE"),
+    (False, "a quote that never closes",      "echo 'git stash"),
+]
+
+
+class Sessions:
+    """A session directory and the trees its sessions stand in."""
+
+    def __init__(self):
+        # /tmp: a socket's path has to fit in 104 bytes on macOS.
+        self.top = os.path.realpath(tempfile.mkdtemp(prefix="ggt", dir="/tmp"))
+        self.at = {k: os.path.join(self.top, d) for k, d in
+                   (("r", "tree"), ("w", "wt"), ("n", "tree/nested"), ("o", "other"))}
+        for d in self.at.values():
+            os.makedirs(d)
+        for k in "rno":
+            os.mkdir(os.path.join(self.at[k], ".git"))
+        with open(os.path.join(self.at["w"], ".git"), "w") as f:
+            f.write("gitdir: %s/.git/worktrees/wt\n" % self.at["r"])
+        os.mkdir(os.path.join(self.at["r"], "sub"))
+        self.at["t"] = self.top
+        self.dir = os.path.join(self.top, "cfg", "sessions")
+        os.makedirs(self.dir)
+        self.sock = os.path.join(self.top, "s")
+        self.server = socket.socket(socket.AF_UNIX)
+        self.server.bind(self.sock)
+        gone = subprocess.Popen(["true"])
+        gone.wait()
+        self.dead = gone.pid
+        self.put("me", self.at["r"], "own")
+
+    def put(self, sid, cwd, name="Correcting the invoices", pid=None, sock=None, file=None):
+        with open(os.path.join(self.dir, file or sid + ".json"), "w") as f:
+            json.dump({"pid": pid or os.getpid(), "sessionId": sid, "cwd": cwd, "name": name,
+                       "messagingSocketPath": sock or self.sock}, f)
+
+    def alone(self):
+        for f in os.listdir(self.dir):
+            if f != "me.json":
+                os.unlink(os.path.join(self.dir, f))
+
+    def run(self, command, cwd=None, path=None, **payload):
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith("GIT_") and k not in ("CLAUDE_CODE_SESSION_ID", "SOMEWHERE")}
+        env["CLAUDE_CONFIG_DIR"] = os.path.dirname(self.dir)
+        if path:
+            env["PATH"] = path
+        body = {"tool_name": "Bash", "tool_input": {"command": command.format(**self.at)},
+                "cwd": cwd or self.at["r"], "session_id": "me", **payload}
+        r = subprocess.run(["bash", HOOK[:-3] + ".sh"], input=json.dumps(body), capture_output=True,
+                           text=True, env=env, cwd=self.top)
+        return r.returncode, r.stderr
+
+    def close(self):
+        self.server.close()
+        shutil.rmtree(self.top)
+
+
+def tree_checks():
+    """(ok, description, what came) for every case and state of the neighbour."""
+    s = Sessions()
+    refused = "where another live session works"
+
+    def check(expected, desc, command, want=(), **how):
+        rc, err = s.run(command, **how)
+        ok = (rc == 2 and refused in err) if expected else (rc == 0 and not err)
+        ok = ok and all(w in err for w in want)
+        return ok, desc, f"rc={rc} {err.strip()[:300]!r}"
+
+    try:
+        # Each case only reads the fixture, so a few go at once.
+        pool = ThreadPoolExecutor(4)
+        yield from pool.map(lambda c: check(False, "alone: " + c[1], c[2]), TREE_CASES)
+        yield check(False, "alone, a subagent: the session is the same", "git stash", agent_id="a1")
+        s.put("them", s.at["r"])
+        yield from pool.map(lambda c: check(c[0], "with a neighbour: " + c[1], c[2]), TREE_CASES)
+        yield check(True, "the refusal names the session, its tree and the ways out", "git stash",
+                    want=("«Correcting the invoices»", s.at["r"], "git show HEAD:", "git worktree add"))
+        yield check(True, "…and an unread directory is said to be one", "cd \"$SOMEWHERE\" && git stash",
+                    want=("write the path",))
+        yield check(True, "Monitor", "git stash", tool_name="Monitor")
+        yield check(True, "the call is made from a subdirectory", "git stash", cwd=s.at["r"] + "/sub")
+        yield check(False, "no session id: nobody can be told from this one", "git stash", session_id="")
+        rc, err = s.run("git stash; git push")
+        yield rc == 2 and "git push" in err and refused not in err, "a push beside it is refused as a push", err[:200]
+        s.alone()
+        s.put("them", s.at["r"] + "/sub")
+        yield check(True, "a neighbour in a subdirectory", "git stash")
+        s.alone()
+        for desc, how in (("with a dead pid", {"pid": s.dead}), ("with no socket", {"sock": s.top + "/none"}),
+                          ("in a worktree", {"cwd": s.at["w"]}), ("in a nested repository", {"cwd": s.at["n"]}),
+                          ("in another repository", {"cwd": s.at["o"]}),
+                          ("that is a sync conflict", {"file": "them.sync-conflict-1.json"})):
+            s.put("them", how.pop("cwd", s.at["r"]), **how)
+            yield check(False, "a neighbour " + desc, "git stash")
+            s.alone()
+        s.put("them", s.at["w"])
+        yield check(True, "a neighbour in the worktree the command names", "git -C {w} reset --hard")
+        yield check(True, "…and in the one it goes to", "cd {w} && git stash")
+        s.alone()
+        for body in ("", "{", "[]", "null", '{"pid": "x", "sessionId": 1, "cwd": 2}'):
+            with open(os.path.join(s.dir, "them.json"), "w") as f:
+                f.write(body)
+            yield check(False, f"a session file that reads {body!r}", "git stash")
+        rc, err = s.run("git commit -m x")
+        yield rc == 2 and "git commit" in err, "…and a commit is refused all the same", err[:200]
+        s.put("zthem", s.at["r"])
+        yield check(True, "…and hides no neighbour beside it", "git stash")
+        shutil.rmtree(s.dir)
+        yield check(False, "no session files at all", "git stash")
+    finally:
+        s.close()
+
+
 def main():
     fails = 0
     for expected, desc, cmd in CASES:
@@ -382,7 +583,14 @@ def main():
         print(f"  {ok} expect={expected!r}  got={sorted(wheres)!r}  ssh: {desc}")
         if ok == "✗":
             print(f"      cmd={cmd!r}")
-    total = len(CASES) + len(PUSH_CASES) + len(SSH_CASES)
+    trees = 0
+    for ok, desc, came in tree_checks():
+        trees += 1
+        fails += not ok
+        print(f"  {'✓' if ok else '✗'} tree: {desc}")
+        if not ok:
+            print(f"      {came}")
+    total = len(CASES) + len(PUSH_CASES) + len(SSH_CASES) + trees
     print()
     if fails:
         print(f"FAIL: {fails}/{total} cases")
