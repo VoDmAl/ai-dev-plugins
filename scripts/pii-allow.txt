@@ -120,9 +120,13 @@ word Соколов
 
 # --- key: shapes of a task key that are no tracker
 key ABC
+key CVE
 key KEY
+key P2P
 key PDF
 key PROJ
+key RTX
+key SHA
 key UTF
 
 # --- login: placeholders inside [~…]

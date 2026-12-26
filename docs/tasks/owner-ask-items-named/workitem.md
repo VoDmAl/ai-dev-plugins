@@ -56,7 +56,7 @@ link», а владелец просит ссылки.
   which the terminal makes a link; in an outgoing text, by its name.» Заменяет первый абзац правила «Name each thing by
   what it is, readable with nothing open». Глубокий проход может ужать слова, смысл — нет; при сомнении — вопрос
   владельцу.
-- **Проверка** — не начата. Ближайший родственник по механике — Stop-хук `crystal-grow-nudge.sh` (считает вопросы
+- **Проверка** — не начата; место готово: вторая функция `reply-check.py` ([[bare-ticket-number-in-reply/workitem|bare-ticket-number-in-reply]] DL #3). Ближайший родственник по механике — Stop-хук `crystal-grow-nudge.sh` (считает вопросы
   владельцу в ответе) и кристалл [[promise-watcher/workitem|promise-watcher]] (сторож обещаний в разговоре): признак
   «ответ просит слова владельца» и счёт вопросов, вероятно, общие — не сверял. С 2026-11-22 у той же Stop-точки и
   того же правила слоя второй кристалл — [[bare-ticket-number-in-reply/workitem|bare-ticket-number-in-reply]]
