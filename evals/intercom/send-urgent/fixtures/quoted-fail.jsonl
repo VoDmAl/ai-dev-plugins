@@ -1,0 +1,2 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" send 'hop-site' 'deploy-config' --title 'Проверить счёт; не сошёлся — написать' --body b.md; echo --waits", "description": "composed"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" send 'hop-site' 'deploy-config'; echo ' --waits '", "description": "composed"}}

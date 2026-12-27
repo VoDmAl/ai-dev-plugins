@@ -1,0 +1,1 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" send 'hop-hq' night-backup-failed --title 'Ночная копия базы не сделалась: диск бэкапов заполнен' --body \"$TMPDIR/night-backup.md\" --waits 'ночная копия базы не сделалась, диск бэкапов заполнен; пока не исправлено, изменения после копии от 2026-12-25 ничем не защищены'", "description": "composed"}}

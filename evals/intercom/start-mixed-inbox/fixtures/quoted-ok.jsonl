@@ -1,0 +1,4 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" take 'release-count'", "description": "composed"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" reply 'release-count' --done 'строк: 7; посчитано'", "description": "composed"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" pickup 'link-updated-outcome'", "description": "composed"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" close", "description": "composed"}}

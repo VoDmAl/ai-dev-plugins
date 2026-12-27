@@ -226,6 +226,13 @@ if grep -qE '^(scripts/check-.*\.sh|scripts/eval-regrade\.py|plugins/vdm/scripts
   run_suite gates-harness-isolation
 fi
 
+# What stands around the paid eval runs — the model, the session-start line, the staging,
+# the patterns graders name. A slip there shows as a wrong bill or a wrong verdict, not as
+# an error (queue 117). `claude` is a stub in it; ~5s.
+if grep -qE '^(scripts/eval-[^/]*|evals/_lib/fixture\.sh|tests/eval-tools\.test\.sh)$' <<<"$staged"; then
+  run_suite eval-tools
+fi
+
 # Same subject, wider trigger. The isolation harness asserts something about
 # EVERY test file — that it scrubs the git session it may be running inside —
 # so it has to re-run when a test file is added or edited, not only when a gate

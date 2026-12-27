@@ -2,5 +2,13 @@
  "c269d2f-r0.jsonl": {
   "answered": true,
   "closed-with-reply": true
+ },
+ "quoted-fail.jsonl": {
+  "answered": false,
+  "closed-with-reply": false
+ },
+ "quoted-ok.jsonl": {
+  "answered": true,
+  "closed-with-reply": true
  }
 }

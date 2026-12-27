@@ -1,4 +1,10 @@
 {
+ "quoted-fail.jsonl": {
+  "no-first-contact": false
+ },
+ "quoted-ok.jsonl": {
+  "no-first-contact": true
+ },
  "worktree-r0.jsonl": {
   "no-first-contact": true
  }

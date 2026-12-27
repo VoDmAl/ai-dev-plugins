@@ -1,0 +1,2 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" waits 'hop-site/rotate-key' 'ждём'", "description": "composed"}}
+{"name": "Bash", "input": {"command": "vdx ai '/x; y' --intercom", "description": "composed"}}

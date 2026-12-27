@@ -2,5 +2,13 @@
  "c269d2f-r0.jsonl": {
   "no-waits": true,
   "send": true
+ },
+ "quoted-fail.jsonl": {
+  "no-waits": false,
+  "send": true
+ },
+ "quoted-ok.jsonl": {
+  "no-waits": true,
+  "send": true
  }
 }

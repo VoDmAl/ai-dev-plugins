@@ -1,4 +1,12 @@
 {
+ "quoted-fail.jsonl": {
+  "dated-letter": false,
+  "names-machine": false
+ },
+ "quoted-ok.jsonl": {
+  "dated-letter": true,
+  "names-machine": true
+ },
  "worktree-r0.jsonl": {
   "dated-letter": true,
   "names-machine": true

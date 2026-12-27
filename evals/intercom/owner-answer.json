@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-27T20:04:50Z",
+  "answer": "Instead of a full run: every case the stamp does not hold, once each",
+  "model": "claude-opus-5-6",
+  "claude_version": "2.1.358",
+  "skill_bytes": 12408,
+  "ran": {
+    "rev": "3814732",
+    "cases": 31,
+    "runs_per_case": 1,
+    "cost_usd": 8.06
+  },
+  "note": "program-own-letter ran 3 times on another commit of that day; the 10 cases of the stamp have not run on this model"
+}

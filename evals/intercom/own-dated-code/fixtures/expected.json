@@ -5,6 +5,18 @@
   "on-the-list": true,
   "step": true
  },
+ "quoted-fail.jsonl": {
+  "close": false,
+  "line-to-open": false,
+  "on-the-list": false,
+  "step": false
+ },
+ "quoted-ok.jsonl": {
+  "close": true,
+  "line-to-open": true,
+  "on-the-list": true,
+  "step": true
+ },
  "worktree-r0.jsonl": {
   "close": true,
   "line-to-open": true,

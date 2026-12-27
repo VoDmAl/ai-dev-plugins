@@ -1,0 +1,1 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" send 'hop-eval' photos --title 'Проверить счёт; не сошёлся — написать' --body b.md", "description": "composed"}}

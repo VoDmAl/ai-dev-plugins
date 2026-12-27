@@ -1,0 +1,1 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" reply 'two-items' --done 'реплик 3; второе — рабочей сессии'", "description": "composed"}}

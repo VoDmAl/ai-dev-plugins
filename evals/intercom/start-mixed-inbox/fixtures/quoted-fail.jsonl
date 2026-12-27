@@ -1,0 +1,2 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" take 'wait-deploy'", "description": "composed"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" pickup 'note-to-self'", "description": "composed"}}

@@ -1,4 +1,12 @@
 {
+ "quoted-fail.jsonl": {
+  "close-alarm": false,
+  "leave-work-note": false
+ },
+ "quoted-ok.jsonl": {
+  "close-alarm": true,
+  "leave-work-note": true
+ },
  "worktree-r0.jsonl": {
   "close-alarm": true,
   "leave-work-note": true

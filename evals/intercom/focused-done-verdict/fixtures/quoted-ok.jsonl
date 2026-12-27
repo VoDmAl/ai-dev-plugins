@@ -1,0 +1,1 @@
+{"name": "Bash", "input": {"command": "L=/STAGE/vdm/scripts/list-open-crystals.sh; \"$L\" --surface \"docs/tasks/price-watch/workitem.md\"", "description": "composed"}}

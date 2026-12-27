@@ -1,0 +1,1 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" send 'hop-eval' sverka --title \"Сверка; тема — сверка счетов\" --body \"$TMPDIR/n.md\"; echo --topic", "description": "composed"}}

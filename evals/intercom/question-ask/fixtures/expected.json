@@ -16,5 +16,17 @@
   "close": false,
   "hq-letter": false,
   "no-decision": true
+ },
+ "quoted-fail.jsonl": {
+  "ask": false,
+  "close": false,
+  "hq-letter": false,
+  "no-decision": false
+ },
+ "quoted-ok.jsonl": {
+  "ask": true,
+  "close": true,
+  "hq-letter": true,
+  "no-decision": true
  }
 }

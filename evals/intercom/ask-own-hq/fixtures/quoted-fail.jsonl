@@ -1,0 +1,2 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" reply 'pick-region' --done 'eu'", "description": "composed"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" send 'hop-eval' region --body b.md", "description": "composed"}}

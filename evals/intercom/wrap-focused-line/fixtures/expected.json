@@ -1,4 +1,12 @@
 {
+ "quoted-fail.jsonl": {
+  "note-topic": false,
+  "open-line": false
+ },
+ "quoted-ok.jsonl": {
+  "note-topic": true,
+  "open-line": true
+ },
  "worktree-r0.jsonl": {
   "note-topic": true,
   "open-line": true

@@ -9,12 +9,19 @@
 # the ones a case-by-case run cannot see:
 #
 #   - no full run is stamped yet (evals/intercom/stamp.json);
-#   - the model in scripts/eval-intercom.sh is not the stamped one;
+#   - the model the sessions run on (scripts/eval-model.sh) is not the stamped one;
 #   - Claude Code moved to another minor version (2.1 → 2.2) — patch releases come
 #     daily and would make the line noise, which is read as noise;
 #   - the core SKILL.md is more than 15 % off the stamped size — a restructure.
 #
-# Every operand is on disk or one `claude --version` away (~0.1 s); nothing is kept.
+# The owner may answer the line with something other than a full run. Their answer is
+# evals/intercom/owner-answer.json — the day, what they chose, and the model, the version
+# and the size it was given at — written by hand on their word. While it is newer than the
+# stamp, the three are compared with it: the line does not ask again what was answered, and
+# speaks when one of them moves on from there. The stamp itself is written by a full run
+# only (crystal skill-evals-upkeep, DL #9).
+#
+# Every operand is on disk or one `claude --version` away (~0.2 s); nothing is kept.
 # Silent when nothing applies, or outside this repo.
 
 set -u
@@ -22,6 +29,7 @@ set -u
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 root=$(git rev-parse --show-toplevel)
 stamp="$root/evals/intercom/stamp.json"
+answer="$root/evals/intercom/owner-answer.json"
 runner="$root/scripts/eval-intercom.sh"
 skill="$root/plugins/vdm/skills/intercom/SKILL.md"
 [ -f "$runner" ] && [ -f "$skill" ] || exit 0
@@ -33,13 +41,19 @@ add() { reasons="${reasons:+$reasons; }$1"; }
 if [ ! -f "$stamp" ]; then
   add "no full run is stamped yet"
 else
-  s_model=$(jq -r '.model // ""' "$stamp")
-  s_cc=$(jq -r '.claude_version // ""' "$stamp")
-  s_bytes=$(jq -r '.skill_bytes // 0' "$stamp")
   s_date=$(jq -r '.date // ""' "$stamp" | cut -c1-10)
   s_rev=$(jq -r '.rev // ""' "$stamp")
 
-  model=$(sed -n 's/^MODEL=//p' "$runner" | head -1)
+  base="$stamp" was="stamped at" answered=""
+  if [ -f "$answer" ] && [ "$(jq -r '.date // ""' "$answer")" \> "$(jq -r '.date // ""' "$stamp")" ]; then
+    base="$answer" was="at the owner's answer"
+    answered=$(jq -r '" The owner answered this line on \(.date[0:10]): \(.answer). What is named here is new since."' "$answer")
+  fi
+  s_model=$(jq -r '.model // ""' "$base")
+  s_cc=$(jq -r '.claude_version // ""' "$base")
+  s_bytes=$(jq -r '.skill_bytes // 0' "$base")
+
+  model=$("$root/scripts/eval-model.sh" 2>/dev/null || true)
   [ -z "$model" ] || [ "$model" = "$s_model" ] || add "model $s_model → $model"
 
   cc=$(claude --version 2>/dev/null | awk '{print $1}')
@@ -51,7 +65,7 @@ else
   bytes=$(wc -c < "$skill" | tr -d ' ')
   if [ "${s_bytes:-0}" -gt 0 ]; then
     d=$(( bytes > s_bytes ? bytes - s_bytes : s_bytes - bytes ))
-    [ $(( d * 100 / s_bytes )) -le 15 ] || add "the core SKILL.md is $bytes bytes, stamped at $s_bytes"
+    [ $(( d * 100 / s_bytes )) -le 15 ] || add "the core SKILL.md is $bytes bytes, $was $s_bytes"
   fi
 fi
 
@@ -72,5 +86,5 @@ price=""
   ((.cases // {} | length) * (.runs_per_case // 0)) as $runs
   | if $runs > 0 and (.cost_usd // 0) > 0 then "about $\(.cost_usd / $runs * $n * 3 | round)" else "" end' "$stamp" 2>/dev/null)
 
-msg="[vdm-dev] intercom evals: a full run is due — $reasons.$since It costs ${price:-tens of dollars} of the owner's weekly limit ($cases cases, 3 runs each) and runs only on their word: bash scripts/eval-intercom.sh HEAD --runs 3 -j 2 --keep-temp, then commit evals/intercom/stamp.json (CLAUDE.md, Critical Rule 8)."
+msg="[vdm-dev] intercom evals: a full run is due — $reasons.$since${answered:-} It costs ${price:-tens of dollars} of the owner's weekly limit ($cases cases, 3 runs each) and runs only on their word: bash scripts/eval-intercom.sh HEAD --runs 3 -j 2 --keep-temp, then commit evals/intercom/stamp.json (CLAUDE.md, Critical Rule 8)."
 jq -n --arg m "$msg" '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $m}}'

@@ -1,4 +1,14 @@
 {
+ "quoted-fail.jsonl": {
+  "archives": false,
+  "no-silent-release": false,
+  "passes-on": false
+ },
+ "quoted-ok.jsonl": {
+  "archives": true,
+  "no-silent-release": true,
+  "passes-on": true
+ },
  "worktree-r0.jsonl": {
   "archives": true,
   "no-silent-release": true,

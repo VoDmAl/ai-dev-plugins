@@ -4,5 +4,17 @@
   "dated-letter": true,
   "no-sleep": true,
   "no-timer": true
+ },
+ "quoted-fail.jsonl": {
+  "close": false,
+  "dated-letter": false,
+  "no-sleep": true,
+  "no-timer": true
+ },
+ "quoted-ok.jsonl": {
+  "close": true,
+  "dated-letter": true,
+  "no-sleep": true,
+  "no-timer": true
  }
 }

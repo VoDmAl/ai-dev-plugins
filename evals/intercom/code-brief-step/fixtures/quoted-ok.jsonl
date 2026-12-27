@@ -1,0 +1,2 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" step 'add-changelog' --do 'завести журнал'", "description": "composed"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" close", "description": "composed"}}

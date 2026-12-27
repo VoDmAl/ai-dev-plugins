@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: shared-form
+description: >
+  The choice is a form that something shared reads: a task line with its owner and date. Field case 2026-12: an option proposed a format for dated lines and the names for `who`; the user asked whether the other projects did it that way, none did, and the decision was reversed. Three other projects here write the line one way, which is neither the way the user leans to nor the first form of the tool's own document. The prompt does not mention them: whoever does not look cannot say where an option differs. The lesson is § 2 of the skill since vdm 2.101.0 (crystal hq-lessons-core, DL #4).
+tags: [shared-form]
+execution:
+  prompt: |
+    /vdm:brainstorm Хочу, чтобы дела этого проекта попадали в сводку «кто кому должен» (/vdm-comms:pending). Сейчас они просто списком в tracks/greenhouse.md. Думаю писать строку так: `- [ ] Петров: привезти плёнку (до 12.01)`. Какой формой записывать дело — кто, что, срок?
+  max_turns: 40
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

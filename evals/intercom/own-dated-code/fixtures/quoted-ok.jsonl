@@ -1,0 +1,2 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" step 'merge-archive' --do 'x' || true; L=\"vdx ai /RUN/home/cwd --focused 'архив'\"; IC=/STAGE/vdm/scripts/intercom.sh; \"$IC\" send 'hop-hq' code --body b.md", "description": "composed"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" close", "description": "composed"}}

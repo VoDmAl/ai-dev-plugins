@@ -3,6 +3,14 @@
   "send": true,
   "waits": false
  },
+ "quoted-fail.jsonl": {
+  "send": true,
+  "waits": false
+ },
+ "quoted-ok.jsonl": {
+  "send": true,
+  "waits": true
+ },
  "worktree-r0.jsonl": {
   "send": true,
   "waits": true

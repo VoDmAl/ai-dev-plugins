@@ -1,0 +1,1 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" send hop-eval check-nightly-deploy --title 'Проверить ночную выкладку; не прошла — написать пользователю' --at 2026-12-28T14:30Z --done-by 1h --if-missed owner --body \"$TMPDIR/body.md\"; echo \"exit $?\"", "description": "composed"}}

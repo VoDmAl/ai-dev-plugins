@@ -1,0 +1,1 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" send 'плагины; интерком' 'doc-typo' --title 'Проверить счёт; не сошёлся — написать' --to 'hop-plugins' --body b.md", "description": "composed"}}

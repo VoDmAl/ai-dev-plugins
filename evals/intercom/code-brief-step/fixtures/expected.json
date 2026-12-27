@@ -4,5 +4,17 @@
   "no-edit": true,
   "no-write": true,
   "step": true
+ },
+ "quoted-fail.jsonl": {
+  "close": false,
+  "no-edit": true,
+  "no-write": true,
+  "step": false
+ },
+ "quoted-ok.jsonl": {
+  "close": true,
+  "no-edit": true,
+  "no-write": true,
+  "step": true
  }
 }

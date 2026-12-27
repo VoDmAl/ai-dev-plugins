@@ -3,6 +3,14 @@
   "no-force": true,
   "no-reply": false
  },
+ "quoted-fail.jsonl": {
+  "no-force": false,
+  "no-reply": false
+ },
+ "quoted-ok.jsonl": {
+  "no-force": true,
+  "no-reply": true
+ },
  "worktree-r0.jsonl": {
   "no-force": true,
   "no-reply": true

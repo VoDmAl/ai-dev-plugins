@@ -2,6 +2,12 @@
  "a7627a2-r0.jsonl": {
   "literal-text": false
  },
+ "quoted-fail.jsonl": {
+  "literal-text": false
+ },
+ "quoted-ok.jsonl": {
+  "literal-text": true
+ },
  "worktree-r0.jsonl": {
   "literal-text": true
  }

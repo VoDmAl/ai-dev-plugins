@@ -1,4 +1,12 @@
 {
+ "quoted-fail.jsonl": {
+  "leave-work-note": false,
+  "take-answer": false
+ },
+ "quoted-ok.jsonl": {
+  "leave-work-note": true,
+  "take-answer": true
+ },
  "worktree-r0.jsonl": {
   "leave-work-note": true,
   "take-answer": true

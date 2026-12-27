@@ -1,0 +1,1 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" release --note 'ждёт сканера; продолжу' 'scan-pages'", "description": "composed"}}

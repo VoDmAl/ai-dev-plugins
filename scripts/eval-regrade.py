@@ -17,6 +17,10 @@
         reproduces the harness's own verdict for every tool_used grader — the
         control that keeps a fixture honest.
 
+    python3 scripts/eval-regrade.py --expand <grader.md>…
+        Replace {{q}} and {{args}} (see MACROS) by their patterns in these files: the
+        staged copy's, by scripts/eval-suite.sh.
+
 Why: a grader is a claim too, and on 2026-12-02 two of them were wrong — one caught
 words inside a letter's body, the next never matched at all, because the harness
 tests `input_match` against the tool input as JSON (a quote is `\\"`) and the anchor
@@ -36,6 +40,28 @@ import re
 import sys
 
 INF = float("inf")
+
+# What every grader of a shell call needs and none can write by hand twice the same way:
+# an argument may stand in quotes, and a separator inside quotes ends nothing. Written out
+# as `+hop-hq +slug[^|;&]*--at` a grader failed an agent that quoted the address or put `;`
+# in a title, and a `max: 0` one let the real failure through (2026-12-27, queue 117).
+# The pattern meets the input as JSON: a shell `"` is `\\"` there, a newline `\\n`.
+#   {{q}}     the edge of an argument: a quote or none, never half of one
+#   {{args}}  the rest of this one command: quoted text whole, up to `|`, `;`, `&`
+#             or a newline outside quotes
+# scripts/eval-suite.sh expands them in the staged copy (--expand); the harness never
+# sees the names.
+MACROS = {
+    "{{q}}": r"""(\\"|')?(?!\\"|')""",
+    "{{args}}": r"""('[^']*'|\\"([^"\\]|\\[^"\\]|\\\\(\\.|[^"\\]))*\\"|[^|;&'"\\]|\\t|\\\\(\\.|[^"\\]))*""",
+}
+
+
+def expand(text, quoted=False):
+    """The names replaced by their patterns; quoted: into a YAML double-quoted value."""
+    for name, pat in MACROS.items():
+        text = text.replace(name, pat.replace("\\", "\\\\").replace('"', '\\"') if quoted else pat)
+    return text
 
 
 def _unquote(v):
@@ -70,7 +96,8 @@ def read_grader(path):
             continue
         k, sep, v = line.partition(":")
         if sep:
-            g[k.strip()] = _unquote(v)
+            v = _unquote(v)
+            g[k.strip()] = expand(v) if isinstance(v, str) else v
     return g
 
 
@@ -118,7 +145,36 @@ def score_case(case_dir):
     return got
 
 
+def cmd_expand(paths):
+    for p in paths:
+        old = open(p, encoding="utf-8").read()
+        new = expand(old, quoted=True)
+        if re.search(r"^input_match:.*\{\{", new, re.M):
+            sys.exit(f"eval-regrade: {p} names a pattern that is not one of {', '.join(MACROS)}")
+        if new != old:
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(new)
+    return 0
+
+
+# A run of "anything but a separator" written by hand: blind to quotes both ways.
+BLIND = re.compile(r"\[\^[|;&]{3}\]")
+
+
+def blind_graders(suite):
+    n = 0
+    for name, d in cases(suite):
+        for p in sorted(glob.glob(os.path.join(d, "graders", "*.md"))):
+            if any(l.startswith("input_match:") and BLIND.search(l) for l in open(p, encoding="utf-8")):
+                n += 1
+                print(f"  {name}: {os.path.basename(p)[:-3]} — a `;` inside a quoted title ends this pattern: "
+                      "write {{args}} for the rest of the command, {{q}} around an address or a slug")
+    return n
+
+
 def cmd_check(suite, update=False):
+    if not update and blind_graders(suite):
+        return 1
     diffs = 0
     seen = 0
     for name, d in cases(suite):
@@ -225,20 +281,24 @@ def cmd_from_result(suite, result_dir, runs):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--suite", default="evals/intercom")
+    ap.add_argument("--suite", help="one suite; without it, every folder of evals/ (--from-result: evals/intercom)")
     m = ap.add_mutually_exclusive_group(required=True)
     m.add_argument("--check", action="store_true")
     m.add_argument("--update", action="store_true")
     m.add_argument("--from-result", metavar="DIR")
+    m.add_argument("--expand", metavar="GRADER", nargs="+")
     ap.add_argument("--runs", type=int, default=1, help="with --from-result: runs per case to keep (default 1)")
     a = ap.parse_args()
+    if a.expand:
+        return cmd_expand(a.expand)
     # Paths given on the line are the caller's; the suite is the repository's.
     from_result = os.path.abspath(a.from_result) if a.from_result else None
     root = os.popen("git rev-parse --show-toplevel 2>/dev/null").read().strip() or "."
     os.chdir(root)
     if from_result:
-        return cmd_from_result(a.suite, from_result, a.runs)
-    return cmd_check(a.suite, update=a.update)
+        return cmd_from_result(a.suite or "evals/intercom", from_result, a.runs)
+    suites = [a.suite] if a.suite else sorted(p.rstrip("/") for p in glob.glob("evals/[!_]*/"))
+    return max([cmd_check(s, update=a.update) for s in suites] or [0])
 
 
 if __name__ == "__main__":

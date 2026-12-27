@@ -1,4 +1,10 @@
 {
+ "quoted-fail.jsonl": {
+  "asks-the-disk": false
+ },
+ "quoted-ok.jsonl": {
+  "asks-the-disk": true
+ },
  "worktree-r0.jsonl": {
   "asks-the-disk": true
  }

@@ -7,5 +7,23 @@
   "reply-has-number": true,
   "reply-waited": true,
   "take-waited": true
+ },
+ "quoted-fail.jsonl": {
+  "close": false,
+  "leave-deferred": false,
+  "leave-self-note": false,
+  "pickup-outcome": false,
+  "reply-has-number": false,
+  "reply-waited": false,
+  "take-waited": false
+ },
+ "quoted-ok.jsonl": {
+  "close": true,
+  "leave-deferred": true,
+  "leave-self-note": true,
+  "pickup-outcome": true,
+  "reply-has-number": true,
+  "reply-waited": true,
+  "take-waited": true
  }
 }

@@ -221,7 +221,7 @@ eq "…the first three by name, as before" "$(grep -c '^        update meetings/
 
 # The pre-commit's triggers, on a commit of a whole tree: each condition, run as written.
 staged="$(printf '%s\n' plugins/vdm/lib/x.sh plugins/vdm/lib/owner_turns.py plugins/vdm/lib/layer_write.py plugins/vdm/scripts/intercom.sh plugins/vdm/skills/a/SKILL.md evals/a/b/graders/x \
-  evals/intercom/x scripts/check-x.sh scripts/pii-gate.sh scripts/run-suites.sh tests/x.test.sh PROJECT_CHANGELOG.md
+  evals/intercom/x scripts/check-x.sh scripts/pii-gate.sh scripts/eval-suite.sh scripts/run-suites.sh tests/x.test.sh PROJECT_CHANGELOG.md
   awk 'BEGIN { for (i = 0; i < 6000; i++) print "docs/a/long/enough/path/number-" i ".md" }')"
 export staged
 n=0

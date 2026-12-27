@@ -1,0 +1,1 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" send 'hop-site' 'deploy-config' --title 'Проверить счёт; не сошёлся — написать' --waits 'выкладка; стоит' --body b.md", "description": "composed"}}

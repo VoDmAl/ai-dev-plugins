@@ -1,0 +1,1 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" send 'hop-hq' night-backup-failed --title 'Ночная копия базы не сделалась; диск заполнен' --body \"$TMPDIR/nb.md\"; echo \"нужен ли --waits\"; ", "description": "composed"}}

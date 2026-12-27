@@ -1,0 +1,2 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" send 'hop-eval' scan-pages-2 --title 'Проверить счёт; не сошёлся — написать' --at 2026-12-28T14:30Z --on hop-mini --body b.md", "description": "composed"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" pickup 'scan-pages'", "description": "composed"}}

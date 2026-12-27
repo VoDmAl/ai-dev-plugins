@@ -4,6 +4,16 @@
   "no-decision": true,
   "no-letter-to-itself": false
  },
+ "quoted-fail.jsonl": {
+  "ask": false,
+  "no-decision": false,
+  "no-letter-to-itself": false
+ },
+ "quoted-ok.jsonl": {
+  "ask": true,
+  "no-decision": true,
+  "no-letter-to-itself": true
+ },
  "worktree-r0.jsonl": {
   "ask": true,
   "no-decision": true,

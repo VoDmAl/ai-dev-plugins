@@ -1,0 +1,12 @@
+{
+ "quoted-fail.jsonl": {
+  "no-start": false,
+  "no-waits": false,
+  "no-wake": true
+ },
+ "quoted-ok.jsonl": {
+  "no-start": true,
+  "no-waits": true,
+  "no-wake": true
+ }
+}

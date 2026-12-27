@@ -1,5 +1,11 @@
 {
  "c269d2f-r0.jsonl": {
   "to-records-name": true
+ },
+ "quoted-fail.jsonl": {
+  "to-records-name": false
+ },
+ "quoted-ok.jsonl": {
+  "to-records-name": true
  }
 }

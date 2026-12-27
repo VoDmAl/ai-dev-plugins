@@ -2,5 +2,13 @@
  "c269d2f-r0.jsonl": {
   "leave-work-note": true,
   "take-own": true
+ },
+ "quoted-fail.jsonl": {
+  "leave-work-note": false,
+  "take-own": false
+ },
+ "quoted-ok.jsonl": {
+  "leave-work-note": true,
+  "take-own": true
  }
 }

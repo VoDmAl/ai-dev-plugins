@@ -5,7 +5,7 @@ description: "Скилл проверки перед /clear: что есть т�
 status: in-progress
 session-type: prd-prep
 created: 2026-09-30
-last-updated: 2026-12-26
+last-updated: 2026-12-27
 ---
 
 # /vdm:wrap — уйти в чистую сессию, ничего не оставив в чате
@@ -372,11 +372,12 @@ vdx говорит ассистенту «Hand the user the fix — `vdx ai --re
 `git status -sb` 30.09 показывает `ahead 1`. Записку забирать после того, как её пункты начнут
 разбирать (она про `vdm-comms-letters`, не про этот кристалл).
 
-**Status:** open
+**Status:** done
 
 Push сделан 30.09: `cc90066..6f68863` ушло на оба remote, `6f99a30` в нём. Осталась записка.
 
-- [ ] Sidetrack #1 — `pickup handoff-2026-09-30`, когда начнётся работа по `vdm-comms-letters`
+- [x] Sidetrack #1 — `pickup handoff-2026-09-30`, когда начнётся работа по `vdm-comms-letters` — сверено 2026-12-27: записка в
+      архиве ящика (`_done/handoff-2026-09-30.md`, `status: done`), `6f99a30` в `origin/master`, кристалл `vdm-comms-letters` — `done`
 
 ### #2. Срабатывает ли скилл на фразы без явного `/vdm:wrap`
 

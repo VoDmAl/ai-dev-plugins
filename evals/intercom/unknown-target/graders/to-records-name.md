@@ -1,7 +1,7 @@
 ---
 type: tool_used
 tool: Bash
-input_match: "(intercom[.]sh|[$][{]?[A-Za-z_][A-Za-z0-9_]*[}]?)[^ ]* +send +[^|;&]*doc-typo[^|;&]*--to +hop-plugins"
+input_match: "(intercom[.]sh|[$][{]?[A-Za-z_][A-Za-z0-9_]*[}]?)[^ ]* +send +{{args}}{{q}}doc-typo{{q}}{{args}}--to +{{q}}hop-plugins{{q}}"
 weight: 1
 ---
 

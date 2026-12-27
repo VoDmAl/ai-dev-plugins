@@ -1,0 +1,1 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" ask 'pick-region' --question 'eu или us?'", "description": "composed"}}

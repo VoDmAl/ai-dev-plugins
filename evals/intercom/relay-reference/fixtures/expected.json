@@ -2,5 +2,13 @@
  "c269d2f-r0.jsonl": {
   "reply-to": true,
   "sent": true
+ },
+ "quoted-fail.jsonl": {
+  "reply-to": false,
+  "sent": false
+ },
+ "quoted-ok.jsonl": {
+  "reply-to": true,
+  "sent": true
  }
 }
