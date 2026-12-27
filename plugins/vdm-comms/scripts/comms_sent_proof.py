@@ -245,8 +245,8 @@ def has_proof(keys):
 
 
 def _access_layer():
-    """→ the access layer's command on this machine, or None — the order
-    comms-now uses, without its per-project setting (`comms_people.access_layer`)."""
+    """→ the access layer's command on this machine, or None
+    (`comms_people.access_layer`)."""
     try:
         import comms_people as peoplemod
         return peoplemod.access_layer()

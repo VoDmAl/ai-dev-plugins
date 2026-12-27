@@ -12,7 +12,7 @@ The field stands in the frontmatter of the outgoing letter. Its absence says
 nothing and is never a finding. Its value is the reason: empty, or a date alone,
 it leaves the owner nothing to decide by, and the linter names it.
 
-One reader for the linter, the summary, now.md and the scaffold (crystal
+One reader for the linter, the summary and the scaffold (crystal
 `comms-initiative-letter`, DL #2) — as `cancelled:` has one."""
 from __future__ import annotations
 

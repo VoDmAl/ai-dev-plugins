@@ -153,24 +153,13 @@ case "$rc" in
          "$(vdm_gate_how_failed "install python3, then re-run the linter, or" 2>/dev/null)" ;;
 esac
 
-# The live now.md, when the project has one: is it behind what was just written?
-# Said, never done — the plugin's hooks write no project files (workitem
-# vdm-comms-live-now, DL #1, #9); the assistant runs the rebuild. A reminder, so
-# it fails open: no builder, no line.
-stale=""
-if [ -n "$file_path" ] && [ -f "$SELF_DIR/comms-now.py" ]; then
-  stale=$(python3 "$SELF_DIR/comms-now.py" --check --file "$file_path" 2>/dev/null)
-fi
-
-context="$stale"
+context=""
 if [ -n "$reminder" ]; then
   context="📤 comms-pending: an item was closed, and it names who else needs the answer:
 $reminder
 Give each of them the outcome in this turn: an agent — /vdm:intercom reply or send; a person — a letter or a message
 draft; the owner — here or in the sheet. Already given — say so on the closed line («отдано <who>, <where>» / \"handed
-over to …\"): the reminder then stays quiet.${stale:+
-
-$stale}"
+over to …\"): the reminder then stays quiet."
 fi
 
 if [ "$rc" -eq 1 ]; then

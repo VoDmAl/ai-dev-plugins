@@ -111,6 +111,7 @@ import comms_initiative as initiativemod  # noqa: E402
 import comms_config as cfgmod  # noqa: E402
 import comms_frontmatter as fm  # noqa: E402
 import comms_unwrap as unwrapmod  # noqa: E402
+from comms_closing import BLOCK_ID_RE  # noqa: E402
 import comms_letter as lettermod  # noqa: E402
 import comms_meeting as meetingmod  # noqa: E402
 import comms_markup as markupmod  # noqa: E402
@@ -1062,7 +1063,7 @@ def _find_block(files, block_id):
         try:
             with open(f, encoding="utf-8") as fh:
                 for line in fh:
-                    m = _pending().BLOCK_ID_RE.search(line.rstrip("\n"))
+                    m = BLOCK_ID_RE.search(line.rstrip("\n"))
                     if m and m.group(1) == block_id:
                         return f, line.rstrip("\n")
         except (OSError, UnicodeDecodeError):

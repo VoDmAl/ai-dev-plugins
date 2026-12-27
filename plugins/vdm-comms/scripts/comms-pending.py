@@ -103,7 +103,7 @@ import comms_initiative as initiativemod  # noqa: E402
 import comms_config as cfgmod  # noqa: E402
 import comms_closing as closing  # noqa: E402
 import comms_frontmatter as fmmod  # noqa: E402
-from comms_closing import BLOCK_ID_RE, FENCE_RE, ITEM_DONE_RE, ITEM_OPEN_RE  # noqa: E402
+from comms_closing import FENCE_RE, ITEM_DONE_RE, ITEM_OPEN_RE  # noqa: E402
 
 SOON_DAYS = 7
 HEAD_CHARS = 160
@@ -222,8 +222,8 @@ def _boundary_find(hay, needle):
 # The harness kills a hook at its timeout without a word, and a check that was
 # killed reads exactly like one that found nothing (vault agent, 2026-10-24:
 # 29.7 s of a 30 s budget over a 22k-note tree). So the hook passes the moment
-# it must be done by — absolute, in epoch seconds, so the two scripts it runs
-# side by side share one budget — and every walk stops there and says so.
+# it must be done by — absolute, in epoch seconds — and every walk stops there
+# and says so.
 
 class OverDeadline(Exception):
     def __init__(self, files):
@@ -612,30 +612,6 @@ def pending_files(root, cfg):
     return out
 
 
-# A block id closes the line — ` ^a3f` (Obsidian). now.md links to an item by it
-# and the owner names an item by it in the chat (workitem vdm-comms-live-now,
-# DL #2, #4). One pattern for the linter and for the builder: BLOCK_ID_RE, in
-# comms_closing, which pairs a closed line with the open one by it.
-
-
-def block_ids(root, cfg):
-    """→ {id: [(file, line_no)]} over every line of the homes — an id is taken
-    wherever it stands, not only on an open item."""
-    ids = {}
-    for path in pending_files(root, cfg):
-        try:
-            with open(path, encoding="utf-8") as fh:
-                lines = fh.read().splitlines()
-        except (OSError, UnicodeDecodeError):
-            continue
-        rel = os.path.relpath(path, root)
-        for lineno, line in enumerate(lines, 1):
-            m = BLOCK_ID_RE.search(line)
-            if m:
-                ids.setdefault(m.group(1), []).append((rel, lineno))
-    return ids
-
-
 def in_scope(root, cfg, path):
     return os.path.abspath(path) in set(pending_files(root, cfg))
 
@@ -833,7 +809,7 @@ def flags_of(fm_text):
     return fmmod.marks_unsent(keys), keys.get("sent") not in (None, "", False)
 
 
-def unsent_drafts(root, cfg, today, min_age=None):
+def unsent_drafts(root, cfg, today):
     """Written and never sent: any `*.md` inside a `comms/` directory whose own
     frontmatter says it has not gone out — `draft: true`, or `sent: false` —
     and carries no `sent:` value (`comms_frontmatter.marks_unsent`).
@@ -849,17 +825,12 @@ def unsent_drafts(root, cfg, today, min_age=None):
     inbound letter carries `sent:` legitimately (the day the other side sent
     it — a quarter of the inbound letters in the repository measured). Here the
     question is the opposite one, and the frontmatter answers it directly."""
-    # `min_age` is for a caller whose question is not "forgotten?" but "waiting
-    # for the owner?" — now.md lists a draft from its first day (0).
-    if min_age is not None:
-        threshold = min_age
-    else:
-        try:
-            threshold = int(cfg.get("pending-draft-days", 3))
-        except (TypeError, ValueError):
-            threshold = 3
-        if threshold <= 0:
-            return []
+    try:
+        threshold = int(cfg.get("pending-draft-days", 3))
+    except (TypeError, ValueError):
+        threshold = 3
+    if threshold <= 0:
+        return []
     out = []
     for dirpath, dirnames, filenames in os.walk(root):
         check_deadline(len(out))
@@ -891,6 +862,13 @@ def proposed_mark(draft):
         return ""
     return " · ↗ not asked for — send or withdraw: %s" % (
         initiativemod.short(draft["initiative"]) or "🔴 no reason given")
+
+
+def retired_line(path):
+    """A project may still carry `comms.now`. Said at session start: a generated
+    file nobody rebuilds reads as current (vdm-comms-live-now, DL #11)."""
+    return ("[comms] `comms.now` is no longer read (vdm-comms 0.80.0): nothing rebuilds %s, so a copy left there "
+            "shows an old state. Answer the replies the owner wrote in it, then remove the file and the key." % path)
 
 
 EDITED_SHOWN = 5
@@ -1937,27 +1915,11 @@ def lint(root, cfg, items, changed_only=False, cap=None, today=None):
                 kept.append(it)
         items = kept
 
-    # A project with now.md needs every item it shows to carry a block id, and
-    # the id to be the only one of its kind — "a3f" in the chat must name one
-    # line. Only there: elsewhere an id is nobody's business.
-    wants_ids = isinstance(cfg.get("now"), dict)
-    ids = block_ids(root, cfg) if wants_ids else {}
     knots = knot_findings(root, cfg, items, today or cfgmod.today())
 
     problems, printed, suppressed = 0, 0, 0
     for it in items:
         warns = []
-        if wants_ids and it["strict"]:
-            m = BLOCK_ID_RE.search(it["line"])
-            if not m:
-                warns.append("no block id (` ^a3f` at the end) — now.md cannot link to it; take one: "
-                             "\"${CLAUDE_PLUGIN_ROOT}/scripts/comms-now.sh\" --new-id")
-            else:
-                elsewhere = ["%s:%d" % loc for loc in ids.get(m.group(1), [])
-                             if loc != (it["file"], it["line_no"])]
-                if elsewhere:
-                    warns.append("block id ^%s is also at %s — an id names one item in the project"
-                                 % (m.group(1), ", ".join(elsewhere)))
         if it["date_kind"] == "broken":
             warns.append("broken date marker — invisible to every detector, so it promises nothing")
         warns.extend(x["text"] for x in knots.get((it["file"], it["line_no"]), []))
@@ -2141,12 +2103,14 @@ def run(args, root, cfg, today):
     # Before the pending-paths gate: letters live in `comms/` whether or not the
     # project keeps pending items.
     edited = edited_records(root) if args.brief else []
+    retired = args.brief and cfg.get("retired-now")
+    if retired:
+        print(retired_line(retired))
     scoped = pending_files(root, cfg)
     if not scoped:
         if edited:
             print(edited_line(edited))
-            return 1
-        return 0
+        return 1 if edited or retired else 0
 
     if args.payload is not None:
         return after_write(args.payload, root, cfg, scoped, today)
@@ -2174,7 +2138,7 @@ def run(args, root, cfg, today):
                          ensure_ascii=False, indent=1))
         return 0
     if args.brief:
-        rc = brief(root, cfg, items, today, edited)
+        rc = 1 if brief(root, cfg, items, today, edited) or retired else 0
         if time.time() - STARTED_AT > SLOW_AFTER:
             print(slow_line())
             rc = 1

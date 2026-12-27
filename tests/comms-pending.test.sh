@@ -861,26 +861,58 @@ OUT=$(cd "$OT" && COMMS_TODAY="$TODAY" COMMS_SLOW_AFTER=0 python3 "$PEND" --brie
 expect_says "RED: a finished but slow check says it was slow" "$OUT" "near the hook's 30 s"
 expect_exit "…and is reported (exit 1)" 1 "$rc"
 
-mkdir -p "$OT/signals"; printf -- '---\nhomes: stale\n---\n' > "$OT/signals/now.md"
-cat > "$OT/.claude/vdm-plugins.json" <<'JSON'
-{ "comms": { "pending-paths": ["ledger.md"],
-             "pending-sections": { "waiting": ["Ожидаем"] },
-             "now": { "owner": ["we"] } } }
-JSON
-NOWPY="$P/scripts/comms-now.py"
-OUT=$(cd "$OT" && COMMS_TODAY="$TODAY" COMMS_DEADLINE_AT=1 python3 "$NOWPY" --check --project-root "$OT" 2>&1); rc=$?
-expect_says "RED: now --check past the deadline says now.md is unknown, not current" "$OUT" "comms-now: NOT CHECKED"
-OUT=$(cd "$OT" && COMMS_TODAY="$TODAY" python3 "$NOWPY" --check --project-root "$OT" 2>&1)
-expect_says "…and without one it compares, as before (control)" "$OUT" "is behind the homes"
-
 OUT=$(CLAUDE_PROJECT_DIR="$OT" COMMS_TODAY="$TODAY" COMMS_HOOK_BUDGET=-5 bash "$CHECKSH" </dev/null 2>&1); rc=$?
 expect_exit "the hook itself never blocks" 0 "$rc"
-expect_says "RED: the hook passes the pending half's NOT CHECKED on" "$OUT" "[comms] pending: NOT CHECKED"
-expect_says "…and the now.md half's" "$OUT" "comms-now: NOT CHECKED"
+expect_says "RED: the hook passes NOT CHECKED on" "$OUT" "[comms] pending: NOT CHECKED"
 expect_not_says "…without pointing at a summary that was not made" "$OUT" "Who owes what"
 OUT=$(CLAUDE_PROJECT_DIR="$OT" COMMS_TODAY="$TODAY" bash "$CHECKSH" </dev/null 2>&1)
-expect_says "with its own budget the hook checks both halves (control)" "$OUT" "is behind the homes"
+expect_says "with its own budget the hook checks (control)" "$OUT" "overdue"
 expect_not_says "…and stops at no deadline" "$OUT" "NOT CHECKED"
+
+printf '\n=== the retired comms.now: one check per hook, and an old key is said once ===\n'
+
+# The live `signals/now.md` is gone (crystal vdm-comms-live-now, DL #10, #11):
+# its builder's `--check` ran on every session start and every write of a home,
+# for a file no project had. The shim logs what each hook hands to python3, so
+# the case counts launches instead of reading the clock.
+mkdir -p "$OT/shim" "$OT/signals"
+REAL_PY="$(type -P python3)"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/calls"\nexec "%s" "$@"\n' "$OT" "$REAL_PY" > "$OT/shim/python3"
+chmod +x "$OT/shim/python3"
+printf -- '---\nhomes: stale\n---\n' > "$OT/signals/now.md"
+OT_WRITE=$(python3 -c 'import json,sys; print(json.dumps({"tool_name": "Edit", "tool_input": {"file_path": sys.argv[1], "old_string": "a", "new_string": "b"}}))' "$OT/ledger.md")
+ot_start() { : > "$OT/calls"; OUT=$(CLAUDE_PROJECT_DIR="$OT" COMMS_TODAY="$TODAY" PATH="$OT/shim:$PATH" bash "$CHECKSH" </dev/null 2>&1); rc=$?; }
+ot_write() { : > "$OT/calls"; OUT=$(cd "$OT" && printf '%s' "$OT_WRITE" | COMMS_TODAY="$TODAY" PATH="$OT/shim:$PATH" bash "$PENDSH" --hook 2>&1); rc=$?; }
+
+ot_start
+expect_says "session start runs the summary (control: the shim logs)" "$(cat "$OT/calls")" "comms-pending.py --brief"
+expect_not_says "RED: …and no builder of now.md beside it" "$(cat "$OT/calls")" "comms-now"
+expect_not_says "GREEN: a project without the old key hears nothing of it" "$OUT" "comms.now"
+ot_write
+expect_says "a write of a home runs the linter (control)" "$(cat "$OT/calls")" "comms-pending.py --hook-payload"
+expect_not_says "RED: …and no builder of now.md after it" "$(cat "$OT/calls")" "comms-now"
+
+# A project of somebody else's may still carry the key. Nothing breaks, and the
+# start says that the file stopped: a now.md nobody rebuilds reads as current.
+ot_key() { printf '{ "comms": { %s "now": %s } }\n' "$1" "$2" > "$OT/.claude/vdm-plugins.json"; }
+ot_key '"pending-paths": ["ledger.md"], "pending-sections": { "waiting": ["Ожидаем"] },' '{ "owner": ["we"] }'
+ot_start
+expect_exit "a project with the old key starts as before" 0 "$rc"
+expect_says "…its summary is there" "$OUT" "overdue"
+expect_says "RED: …and one line says comms.now is no longer read" "$OUT" "\`comms.now\` is no longer read"
+expect_says "…naming the file nobody rebuilds" "$OUT" "signals/now.md"
+ot_write
+expect_says "a write there is still linted (control)" "$OUT" "ledger.md:9"
+expect_not_says "RED: …without being asked for block ids" "$OUT" "block id"
+expect_not_says "…nor told about the key: that is said at the start" "$OUT" "comms.now"
+ot_key '' '{ "owner": ["we"], "path": "state/live.md" }'
+ot_start
+expect_says "RED: the line comes without pending-paths too, with the path the project set" "$OUT" "state/live.md"
+for v in null false '"off"'; do
+  ot_key '"pending-paths": ["ledger.md"],' "$v"
+  ot_start
+  expect_not_says "GREEN: \`now\` as $v never built a file — nothing is said" "$OUT" "no longer read"
+done
 
 printf '\n=== the session-start line says whose the counts are ===\n'
 

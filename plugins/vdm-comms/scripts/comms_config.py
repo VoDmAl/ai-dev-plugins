@@ -42,10 +42,6 @@ Config lives in `.claude/vdm-plugins.json` (or `.qwen/…`) under `comms`:
                       channel is checked for hard-wrapped paragraphs (comms_unwrap.py)
                       and for markup it does not show (comms_markup.py);
                       added to the default     (default ["intercom", "gitlab"])
-    now               the live signals/now.md (comms-now.py): {"owner": [names
-                      that mean the owner], "instructions": path, "path":
-                      output, default "signals/now.md", "echelon": false | path
-                      to its bin/echelon}                 (default: none -> off)
     enabled           false switches the whole plugin off    (default true)
 
 Only what genuinely differed between the three field repositories is
@@ -124,9 +120,6 @@ DEFAULTS = {
     # apply. A letter to someone else carries its own `register:`.
     "register": None,
     "language": None,
-    # The live signals/now.md (comms-now.py, workitem vdm-comms-live-now). Off
-    # until a project says which names in its items mean the owner.
-    "now": None,
 }
 
 REGISTERS = ("volunteer", "executor", "peer", "arbiter")
@@ -168,25 +161,6 @@ LABELS = {
         "letter-cc": "Cc",
         "letter-bcc": "Bcc",
         "letter-rests-on": "Rests on",
-        "now-instructions": "How to work with this file",
-        "now-no-instructions": "No instructions yet — set `comms.now.instructions` to the file that says how to work with now.md.",
-        "now-orphans": "Replies without an item",
-        "now-mine": "Your move",
-        "now-soon": "Today and tomorrow",
-        "now-others": "Led by others",
-        "now-lifted": "overdue since %(due)s · %(owner)s",
-        "now-draft": "draft not sent",
-        "now-initiative": "not asked for — send or withdraw: %(why)s",
-        "now-initiative-no-why": "no reason given",
-        "now-us": "us",
-        "now-no-owner": "no owner",
-        "now-today": "today",
-        "now-tomorrow": "tomorrow",
-        "now-empty": "nothing",
-        "now-echelon-missing": "echelon not reached (%(why)s) — no calendar and no tasks from it in this build",
-        "now-incomplete": "echelon's collection is incomplete: %(errors)s",
-        "now-echelon-others": "echelon: waiting for others",
-        "now-msk": "MSK",
     },
     "ru": {
         "col-date": "Дата",
@@ -212,25 +186,6 @@ LABELS = {
         "letter-cc": "копия",
         "letter-bcc": "скрытая копия",
         "letter-rests-on": "Держится на",
-        "now-instructions": "Как работать с этим файлом",
-        "now-no-instructions": "Инструкции пока нет — задайте `comms.now.instructions`: файл о том, как работать с now.md.",
-        "now-orphans": "Реплики без пункта",
-        "now-mine": "Твой ход",
-        "now-soon": "Сегодня и завтра",
-        "now-others": "Ведут другие",
-        "now-lifted": "срок %(due)s прошёл · %(owner)s",
-        "now-draft": "черновик не отправлен",
-        "now-initiative": "письма не просили — отправить или снять: %(why)s",
-        "now-initiative-no-why": "причина не записана",
-        "now-us": "мы",
-        "now-no-owner": "без владельца",
-        "now-today": "сегодня",
-        "now-tomorrow": "завтра",
-        "now-empty": "пусто",
-        "now-echelon-missing": "echelon недоступен (%(why)s) — календаря и задач от него в этой сборке нет",
-        "now-incomplete": "сбор echelon неполон: %(errors)s",
-        "now-echelon-others": "echelon: ждут других",
-        "now-msk": "МСК",
     },
 }
 
@@ -326,6 +281,9 @@ def load(project_root):
     for key in DEFAULTS:
         if key in section and section[key] is not None:
             cfg[key] = section[key]
+    # Retired in 0.80.0; read only to say so (comms-pending.py → retired_line).
+    if isinstance(section.get("now"), dict):
+        cfg["retired-now"] = str(section["now"].get("path") or "signals/now.md")
     # letter-form is merged key by key: a project that adds `*` keeps the
     # default's `email`, and one that wants no email rule says `"email": []`.
     if isinstance(section.get("letter-form"), dict):

@@ -384,11 +384,10 @@ did not say whose they were.
 
 **It has a deadline, and says when it hits it.** The harness stops a
 session-start hook at its timeout (30 s here) without a word, and a check that
-was stopped reads like one that found nothing. So the hook runs its two reads —
-this summary and the `now.md` check — side by side and gives them 25 s. Past
-it, the line is `[comms] pending: NOT CHECKED — stopped at the session-start
-hook's deadline after N file(s)…`, and `comms-now: NOT CHECKED` for `now.md`. A
-check that finished but took over 10 s says so too. Both mean that
+was stopped reads like one that found nothing. So the hook gives this summary
+25 s. Past it, the line is `[comms] pending: NOT CHECKED — stopped at the
+session-start hook's deadline after N file(s)…`. A check that finished but
+took over 10 s says so too. Both mean that
 `pending-paths` reads more than the hook can: a `**` over an archive is the
 usual cause. The same vault: `wiki/** + archive/** + projects/**` over 22
 thousand notes took 18 s, `wiki/**` with `projects/*/tasks/**` about 3. Point
@@ -421,94 +420,11 @@ or committed. Not seen: a file closed and committed by one command, a file git d
 session. The contract of new lines is still checked after Write and Edit only.
 
 Both hooks stay silent in a project that has not set `pending-paths`, except
-for the line about edited sent letters. The
+for the line about edited sent letters and the one about a leftover `comms.now`:
+that key is no longer read, and nothing rebuilds the `now.md` it named. The
 blocking one fails **closed**: if it could not run, it says `NOT CHECKED` and
 blocks rather than exiting quietly, because "the check failed" and "the check
 did not run" are different events and only the first is what a clean exit means.
-
-## The live `now.md`
-
-A project that declares `comms.now` gets `signals/now.md` — the owner's state,
-rebuilt from the same items this skill reads, so the owner opens one file instead
-of asking what hangs:
-
-```json
-{ "comms": { "now": {
-    "owner": ["владелец"],
-    "instructions": "docs/how-to-work.md",
-    "path": "signals/now.md"
-} } }
-```
-
-`owner` names what the items call the owner — the one thing the order of
-`owners` cannot tell. `instructions` is the file that says how to work with
-`now.md`; it becomes the first line. `path` defaults to `signals/now.md`.
-
-What goes where:
-
-- **Your move** — items owned by the owner; another owner's item whose date has
-  passed, lifted and saying whose it was; every unsent draft, since what goes out
-  in the owner's name waits for the owner; and the collector's tasks on the
-  owner's turn (`echelon mine`: Jira mentions, MRs, chats, letters) — they bypass
-  the homes. A task an owner's item already carries is not shown twice.
-- **Today and tomorrow** — the calendar (`echelon soon`): the machine's time
-  first, Moscow in brackets; the project's meetings in bold, the rest dimmed, a
-  cancelled one struck; then every item due on those two days.
-- **Led by others** — the rest, by owner.
-
-An item shows its start, not its paragraph (owner, 2026-09-30): the first
-sentence, at most about 200 characters, marked «…», its date kept — the full text
-is one click away, in the home. An incomplete collection says so in its block;
-an empty calendar from an incomplete collection is not "no meetings".
-
-echelon is found at `ECHELON_BIN`, else `comms.now.echelon` (a path; `false`
-switches it off for the project), else `$ECHELON_HOME/bin/echelon`, else as the
-agent whose intercom directory entry declares the role `access-layer` —
-`bin/<its identity>` in its checkout on this machine (the vdm plugin's
-`/vdm:intercom role access-layer --path` answers the same). When it cannot be
-reached the build still runs and the file says what is missing.
-
-Build it with `"${CLAUDE_PLUGIN_ROOT}/scripts/comms-now.sh"` (`--stdout` to look
-without writing). It is a command, not a hook — the plugin's hooks write no
-project files: the collector runs it after a pass (`after_pass` of the project),
-and a session runs it when told `now.md` is behind. The frontmatter carries
-`built:` and `your-move:`, which the session-start line reads, and `homes:` — a
-digest of the open items and drafts it was built from. `now.md` is never edited
-by hand: an item's text lives in its home.
-
-**Behind.** After a write that changed the items of a home, the hook says
-`now.md is behind the homes — rebuild it`; session start says the same when the
-homes changed outside a session (a box ticked in Obsidian). Rebuild when told.
-The comparison is by content: touching a file, or editing prose that holds no
-item, is not a change. `comms-now.sh --check` asks the same question by hand.
-
-**Block ids.** An item links to its line when the line ends with a block id —
-`^a3f`: a letter, then two letters or digits, unique in the project, so the
-owner can write "a3f: …" in the chat. When you write or edit an item in a
-project with `comms.now`, end it with one:
-
-```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/comms-now.sh" --new-id        # a free one; --new-id 5 for five
-```
-
-The linter names a new or edited item without an id, and an id used twice in
-the project. An item without an id shows in `now.md` as `file:line`.
-
-The items that are already open are marked once, **on the owner's word** — it
-writes the homes, and the diff shows every line it touched:
-
-```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/comms-now.sh" --assign-ids --dry-run   # how many, where
-"${CLAUDE_PLUGIN_ROOT}/scripts/comms-now.sh" --assign-ids
-```
-
-Only the lines that get an id change; a closed item and a table row are left
-alone.
-
-**Replies.** The owner may answer straight in `now.md`: a line starting `>>@ai`
-under an item. A rebuild keeps it under the item with the same id; when that
-item is gone, it moves to the top, under «replies without an item». Answer it as
-a chat message about that item, then delete the line.
 
 ## What it does not do
 
