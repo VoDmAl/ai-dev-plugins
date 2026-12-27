@@ -2,7 +2,8 @@
 # reply-check-hook.sh — Stop hook: the assistant's final reply, read for what its
 # reader cannot make out with nothing else open. The checks are in reply-check.py:
 #   ticket-keys — a task named by its bare number, its key known;
-#   owner-asks  — a list of what waits for the user's word, its items mere labels.
+#   owner-asks  — a list of what waits for the user's word, its items mere labels;
+#   waiting-question — a question that waits, named by its number or by "above".
 #
 # One hook for every check of the reply's text, so a turn costs one process and the
 # assistant gets one message (docs/tasks/bare-ticket-number-in-reply/workitem.md, DL #3).
@@ -43,6 +44,17 @@ you='(Теб|теб|Тоб|тоб|Тво|тво|Вас|вас|Вам|вам|Ва
 ask="($wait[^.!?:]*$you|$you[^.!?:]*$wait|(З|з)а (тобой|вами)|(Ж|ж)ду (слова|ответ|решени))"
 list='([^.!?:]|[.:][0-9])*(: |:?[*_]*(\\n)+ *([-*]|•|[0-9]))'
 [[ $reply =~ $ask$list ]] && checks+=(owner-asks)
+
+# A question named by a number, or a pointer at an earlier message or a table: the words
+# are those of BY_NUMBER, BY_MESSAGE, BY_PLACE and TEXT_ELSEWHERE. First letters are left
+# out, so a capital needs no alternative. Not in an intercom session: `ask` carries a
+# question from there, and nobody reads the reply.
+number='((опрос|uestion)[^ .]* +(№ *|#)?|[^A-Za-z0-9]Q)[0-9]'
+earlier='(рошл|редыдущ|ерв|черашн|revious|arlier|ast|irst)[^.]{0,30}(ообщени|твет|тч[её]т|essage|eply|nswer)|(ообщени|твет|essage|eply)[^ .]* +(выше|above)'
+place='(опрос|uestion)[^.:]{0,60}(выше|above)|(екст|ормулировк|ояснени|ext|ording)[^.!?]{0,90}(аблиц|аздел|able|ection)'
+if [ "${VDX_INTERCOM:-}" != 1 ] || [ "${VDX_FOCUSED:-}" = 1 ]; then
+  [[ $reply =~ $number || $reply =~ $earlier || $reply =~ $place ]] && checks+=(waiting-question)
+fi
 
 [ "${#checks[@]}" -gt 0 ] || exit 0
 case "${CLAUDE_CODE_ENTRYPOINT:-}" in sdk*) exit 0 ;; esac

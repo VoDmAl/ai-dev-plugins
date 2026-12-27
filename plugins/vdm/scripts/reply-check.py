@@ -10,6 +10,10 @@ it is") has not held on its own: the owner pointed at a bare number three times.
 label coined earlier in the session ("the task for the login service"). It was
 explained once; the user comes back the next day to the label alone.
 
+`waiting-question`: a question still waits for the user, and the reply only points
+at it — by a number ("question 9 waits for your answer"), or at an earlier message,
+where the question or the text to be approved is. The user has to scroll for it.
+
     reply-check.py [ticket-keys …] < <Stop payload>
         prints the text for the assistant, or nothing. The names are the checks
         to run; none named means all of them.
@@ -35,10 +39,18 @@ one whose words the rest of the reply explains; a choice between options. "Commi
 after a change shown is no list and is never looked at. Missed for the same reason:
 a single thing named by a label in running text.
 
+What is quiet in `waiting-question`: a reply that asks the question itself, before or
+after such a line; a line that says what is decided ("question 13: who gets the keys");
+a list under it; code, quotes, a quoted block; someone else's answer awaited. Missed on
+purpose: a line that names the subject alone ("the question about the heading waits") —
+one in four of those was right as it stood — a final question without a mark, and a
+text left in a file, which is where a draft belongs.
+
 Exit 0 always: advice, not a gate.
 
 @see docs/tasks/bare-ticket-number-in-reply/workitem.md
 @see docs/tasks/owner-ask-items-named/workitem.md
+@see docs/tasks/pending-question-marker/workitem.md
 """
 import itertools
 import json
@@ -294,7 +306,89 @@ def owner_asks(text):
     )
 
 
-CHECKS = {"ticket-keys": ticket_keys, "owner-asks": owner_asks}
+# --- waiting-question -------------------------------------------------------
+QUOTES = re.compile(r"«[^«»\n]*»|\"[^\"\n]*\"|“[^”\n]*”")
+QUOTED_LINE = re.compile(r"^[ \t]*>.*$", re.M)
+_QUESTION = r"\b(?:вопрос(?:а|у|ом|е|ы|ов|ам|ами|ах)?|questions?)\b"
+STILL_WAITS = re.compile(
+    r"\b(?:жд[её]т|ждут|жду|жд[её]м|открыт[аоы]?|оста(?:[её]тся|ются|лся|лись)|в силе|вис(?:ит|ят)|"
+    r"waits?|waiting|awaits?|awaiting|awaited|open|remains?|pending)\b", re.I)
+TO_USER = re.compile(_YOU, re.I)
+# "Question 9", "questions 1–5", "Q6b"; "the question of 22.12" is a date.
+BY_NUMBER = re.compile(r"\b(?:вопрос\w*|questions?)\s+(?:№\s*|#)?(?!\d{1,2}\.\d{2}\b)\d{1,3}\w?\b|\bQ\d{1,3}[a-z]?\b", re.I)
+_EARLIER = (
+    r"(?:\b(?:прошл|предыдущ|перв|вчерашн)\w*\s+(?:мо\w+\s+)?(?:сообщени|ответ|отч[её]т)\w*|\b(?:сообщени|ответ)\w*\s+выше\b|"
+    r"\b(?:previous|earlier|last|first)\s+(?:message|reply|answer)|\b(?:message|reply)\s+above\b)")
+BY_MESSAGE = re.compile(_EARLIER, re.I)
+BY_PLACE = re.compile(r"\bвопрос\w*[^.:]{0,25}\sвыше\b|\bquestions?[^.:]{0,25}\sabove\b", re.I)
+# "The texts are in my previous message", "… in the table of goals.md": what a yes is asked
+# for is not here. A file that IS the text, a draft named by its path, is shown as it should be.
+_INSIDE = r"(?:таблиц|раздел|table\b|section\b)"
+TEXT_ELSEWHERE = re.compile(
+    r"\b(?:текст|формулировк|пояснени|text|wording)\w*[^.!?\n]{0,40}?"
+    r"\b(?:в|из|in|from)\s+(?:мо[её]м\s+|моего\s+|my\s+|the\s+|a\s+)?(?:%s|%s)" % (_EARLIER, _INSIDE), re.I)
+INSIDE = re.compile(r"\b" + _INSIDE, re.I)
+# Awaited from someone else: "from the vendor", "his answer".
+FROM_OTHERS = re.compile(r"\bот\s+(?!теб|вас)\w+|\b(?:его|е[её]|их|his|her|their)\s+(?:ответ|answer|repl)|\bне жд|\bfrom (?!you|my|our|the\b)\w+", re.I)
+SAID = re.compile(r"\b(?:ли|whether)\b", re.I)
+SAID_AFTER = re.compile(
+    r"^\s*(?:в |на |о |с )?(?:кто|кого|кому|что|чем|как|как(?:ой|ая|ое|ие|ую|им)|где|куда|откуда|когда|сколько|почему|"
+    r"who|what|which|how|where|when|why)\b|\b\w{2,}(?:[аеиоуыя]ть|[аеиоуыя]ться|[йс]ти)\b", re.I)
+SAID_WORDS = 8
+
+
+def says_question(sentence):
+    """The line itself tells what is decided: "whether", a question word, an action, or enough words."""
+    if SAID.search(sentence):
+        return True
+    tail = re.split(r":\s|\s[—–-]\s", sentence, maxsplit=1)
+    if len(tail) < 2:
+        return False
+    return bool(SAID_AFTER.search(tail[1])) or len([w for w in words(tail[1]) if len(w) > 1]) >= SAID_WORDS
+
+
+def waiting_question(text):
+    body = prose(text)
+    for rx in (QUOTED_LINE, QUOTES):
+        body = blank(rx, body)
+    # The end of the reply is where the user looks for it: the last two paragraphs.
+    starts = [m.start() for m in re.finditer(r"(?:\A|\n[ \t]*\n)(?=\s*[^\s\0])", body)]
+    if not starts:
+        return ""
+    found, at = [], starts[-2:][0]
+    quoted = bool(QUOTED_LINE.search(text))
+    for m in re.finditer(r"[^\n]+?(?:[.!?](?=\s)|(?=\n)|\Z)", body[at:]):
+        said, end = m.group(), at + m.end()
+        if TEXT_ELSEWHERE.search(said) and not quoted and ("?" in body[at:] or "❓" in body[at:]) \
+                and ("\0" not in said or INSIDE.search(said)):
+            found.append((at + m.start(), end))
+            continue
+        if "?" in said or said.rstrip(" *_").endswith(":") or not re.search(_QUESTION + r"|\bQ\d", said, re.I) \
+                or not (STILL_WAITS.search(said) and "?" not in body[end:]) or says_question(said):
+            continue
+        yours = bool(TO_USER.search(said))
+        if not yours and FROM_OTHERS.search(said):
+            continue
+        # By a number, and the question told right after it: found where the user looks.
+        told = len([w for w in words(body[end:]) if len(w) > 1]) >= SAID_WORDS
+        if BY_MESSAGE.search(said) or ("?" not in body[:end] and (
+                (BY_NUMBER.search(said) and not told) or (yours and BY_PLACE.search(said)))):
+            found.append((at + m.start(), end))
+    if not found:
+        return ""
+    places = ["  - «%s»" % " ".join(re.sub(r"[*_]{2,3}", "", text[a:b]).split())[:160] for a, b in found[:SHOWN]]
+    return (
+        "[reply-check] This reply points at what waits for the user instead of saying it:\n"
+        + "\n".join(places)
+        + "\nThe user would have to scroll back and search for it. End with the question itself, in the language of the "
+        "reply, as the last block: its first line starts with ❓ and names the subject; then what is decided and why it "
+        "matters, the options, your recommendation; a text to be approved is quoted there. Add only that block, do not "
+        "repeat the reply. While the question waits, every reply ends with the same block in full, never with its number "
+        "or «above». Already answered, or not the user's to answer: say so in a few words instead."
+    )
+
+
+CHECKS = {"ticket-keys": ticket_keys, "owner-asks": owner_asks, "waiting-question": waiting_question}
 
 
 def main(argv):

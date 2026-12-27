@@ -26,10 +26,20 @@
 #   - both checks at once → one message, each with its own switch;
 #   - every word of WAITING and ADDRESSED passes the shell's sign: the two never part.
 #
+# The third case (a programme's HQ, 2026-11-27, and a month of real replies): a question
+# waited while other work was reported, and each reply ended "question 15 waits for your
+# answer". The user scrolled up to find what it was.
+#   - a waiting question named by its number, by an earlier message, by "above", or the text
+#     to be approved left there or in a table of a file → a message naming the line;
+#   - the question asked in the same reply, or told in the line, or right after it; a quote,
+#     code, someone else's answer, a draft named by its path → silence;
+#   - silent in an intercom session, which asks through `ask`.
+#
 # Run: bash tests/reply-check.test.sh   (exit 0 = all pass)
 #
 # @see docs/tasks/bare-ticket-number-in-reply/workitem.md
 # @see docs/tasks/owner-ask-items-named/workitem.md
+# @see docs/tasks/pending-question-marker/workitem.md
 
 set -u
 
@@ -226,6 +236,77 @@ while IFS= read -r lead; do
 done < "$TMP/words"
 eq "RED: every word passes the sign" "$lost" ""
 
+echo "== a waiting question pointed at, not asked =="
+points() { says "$1" "$(said "$2")" "«$3»"; }
+P=$'Отчёт собран, тесты зелёные.\n\nВопрос 9 ждёт твоего ответа.'
+ctx=$(said "$P")
+says "RED: by its number" "$ctx" "«Вопрос 9 ждёт твоего ответа.»"
+says "…asks for the question itself, as the last block with its mark" "$ctx" "as the last block: its first line starts with ❓"
+says "…in full while it waits" "$ctx" "every reply ends with the same block in full"
+says "…not for the whole reply again" "$ctx" "do not repeat the reply"
+says "…and leaves a way out" "$ctx" "Already answered"
+while IFS= read -r line; do
+  points "RED: $line" "Готово."$'\n\n'"$line" "$line"
+done <<'LINES'
+Жду твоего ответа на вопрос 11 о заметках в календаре.
+Вопрос 2 о письмах ждёт вашего ответа, рекомендую Б.
+Вопрос 6, про сигнал на телефон, ещё открыт.
+Ждёт ответа вопрос 1 из 9: сервис ошибок — а, б или в.
+Твоего ответа ждёт Q6: сообщение врачу.
+Ждут твоего слова вопросы 1–8 из двух прошлых сообщений.
+Вопрос о будке из прошлого ответа ещё открыт.
+Нового нет, три вопроса из предыдущего сообщения в силе.
+По фильмам жду от тебя ответ на четыре вопроса выше.
+Перенос ждёт твоего ответа про ключ стенда — вопрос выше.
+Question 4 is still waiting for your answer.
+Your answer is still awaited on the two questions above.
+The question from my previous message is still open.
+LINES
+points "RED: by an earlier message, other questions asked" $'Заменить файл?\n\nВопросы 1–5 из предыдущего сообщения ждут ответа.' 'Вопросы 1–5 из предыдущего сообщения ждут ответа.'
+points "RED: the text to approve is in an earlier message" $'❓ **Утверждаете три строки?** Тексты — в моём прошлом сообщении.' '❓ Утверждаете три строки? Тексты — в моём прошлом сообщении.'
+points "RED: …or in a table of a file" $'Утверждаете три строки?\nТексты — в таблице «Строки» в `docs/goals.md`.' 'Тексты — в таблице «Строки» в `docs/goals.md`.'
+points "…in English" $'Do you approve the lines?\nThe texts are in the table of `docs/goals.md`.' 'The texts are in the table of `docs/goals.md`.'
+
+echo "== silence: the question is here, or nobody waits for the user =="
+while IFS= read -r line; do
+  quiet "«${line}»" "Готово."$'\n\n'"$line"
+done <<'LINES'
+Вопрос 13 ждёт твоего ответа: кому передать ключи сборки.
+Вопрос 9 ждёт твоего ответа: держать ли запись до сборки листа.
+Вопрос 2 ждёт твоего ответа. Поставщик пишет, наш человек стоит в копии, тема ответа совпала со словом правила.
+Вопрос 3 ждёт твоего ответа. Отправить письмо сейчас?
+Вопрос из прошлого сообщения ещё открыт: убрать ли первую строку комментария.
+Черновик ждёт его ответа на вопрос 7.
+Письмо ещё открыто, вопрос 22.12 задал поставщик.
+Жду от поставщика ответа на вопрос 3.
+Владелец писал: «Вопрос 15 ждёт твоего ответа».
+> Вопрос 15 ждёт твоего ответа.
+Строка `Вопрос 15 ждёт твоего ответа` убрана из шаблона.
+Открытых вопросов нет, ответ на вопрос 3 записан.
+В прошлом сообщении я ошибся: сборка идёт 5 минут.
+Кому это вообще мешало? Поправил.
+Выкладывать сейчас?
+Вопрос о заголовке ещё открыт.
+Question 13 is waiting for your answer: who gets the build keys.
+LINES
+quiet "the question asked above in the same reply" $'Отправить письмо поставщику сейчас или в понедельник?\n\nЖду твоего ответа на вопрос выше.'
+quiet "the full block" $'Готово.\n\n❓ **Ждёт твоего ответа — письмо поставщику.** Отправить сегодня или в понедельник? До праздников он ответит только сегодня. Рекомендую сегодня.'
+quiet "the texts quoted in the block" $'❓ Утверждаете строку? Тексты — в моём прошлом сообщении, вот она:\n> 50 миль за пять дней'
+quiet "a draft named by its path" 'Отправить письмо? Текст был в прошлом сообщении и лежит в `comms/2026-11-16-out.md`.'
+quiet "a line far above the end" $'Вопрос 9 ждёт твоего ответа.\n\nСборка прошла.\n\nВыкладка прошла.'
+quiet "a list under the line" $'Готово.\n\nЕщё жду твоего ответа на вопросы 1 и 2:\n- переводить ли сервис входа на новую сборку\n- отправить письмо поставщику сегодня или в понедельник'
+quiet "…from an earlier message" $'Готово.\n\nОткрыты вопросы из прошлого сообщения:\n- переводить ли сервис входа на новую сборку\n- отправить письмо поставщику сегодня или в понедельник'
+eq "RED: silent in an intercom session" "$(payload "$P" | ( cd "$PROJ" && VDX_INTERCOM=1 bash "$HOOK" ))" ""
+says "…a focused one started with that flag is heard" "$(payload "$P" | ( cd "$PROJ" && VDX_INTERCOM=1 VDX_FOCUSED=1 bash "$HOOK" ))" "additionalContext"
+eq "RED: no second round" "$(raw "$P" true)" ""
+printf '{"reply-check":{"waiting-question":false}}\n' > "$PROJ/.claude/vdm-plugins.json"
+eq "reply-check.waiting-question: false" "$(raw "$P")" ""
+says "…the other checks stay" "$(raw "$R")" "additionalContext"
+rm -f "$PROJ/.claude/vdm-plugins.json"
+# One long reply: the work is bounded by its last two paragraphs, not by its length.
+big=$(printf 'Вопрос 9 из прошлого сообщения ждёт твоего ответа. %.0s' $(seq 1 2000))
+eq "RED: a long reply names five places" "$(said "$big" | grep -c '^  - «')" "5"
+
 echo "== when it does not speak =="
 eq "RED: no second round (stop_hook_active)" "$(raw "$R" true)" ""
 eq "RED: a program's session: its last message is the result" \
@@ -255,6 +336,7 @@ count() { : > "$LAUNCHES"; payload "$1" > "$TMP/p"; ( cd "$PROJ" && PATH="$SH:$P
 eq "RED: a reply with no key starts nothing" "$(count 'Готово: 512 строк, 2025 год, 2026-12-26, abc-123.')" "0"
 eq "RED: nor does one that lists and asks nothing" "$(count $'Готово:\n- задача на сервис входа\n- письмо тебе показано')" "0"
 eq "RED: nor a question with no list" "$(count 'Поправил заголовок. Коммитить?')" "0"
+eq "RED: nor one with the word and no pointer" "$(count 'Вопрос о заголовке закрыт, сборка прошла за 40 с.')" "0"
 count "$A" >/dev/null
 eq "…one that asks: one process for all its items" "$(grep -c python3 "$LAUNCHES")" "1"
 count "$B" >/dev/null
