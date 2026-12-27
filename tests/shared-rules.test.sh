@@ -138,7 +138,7 @@ echo "== past one output, the layer rides as two (owner, 2026-12-17) =="
 # came to 9 957 bytes, past what one output carries; the second output carries
 # the rest (crystal learn-install-and-deep-pass, DL #4, #5).
 {
-  i=1; while [ $i -le 13 ]; do
+  i=1; while [ $i -le 15 ]; do
     printf '## Rule %02d of the long layer\n\n' "$i"
     j=0; while [ $j -lt 13 ]; do printf 'Rule %02d first paragraph, line %02d, ASCII only to fix the size.\n' "$i" "$j"; j=$((j+1)); done
     printf '\nThe body of rule %02d stays in the file.\n\n' "$i"
@@ -147,19 +147,19 @@ echo "== past one output, the layer rides as two (owner, 2026-12-17) =="
 } > "$RULES"
 run "$TMP/project-a" > "$RAW"; run2 "$TMP/project-a" > "$TMP/out2.bin"
 b1="$(wc -c < "$RAW" | tr -d ' ')"; b2="$(wc -c < "$TMP/out2.bin" | tr -d ' ')"
-[ $((b1 + b2)) -gt 9000 ] && [ $((b1 + b2)) -le 12000 ] && ok "fixture lands between one output and the budget ($b1 + $b2 bytes)" \
-  || bad "fixture lands between one output and the budget" "$b1 + $b2 bytes"
+[ $((b1 + b2)) -gt 12000 ] && [ $((b1 + b2)) -le 14000 ] && ok "fixture lands past the former budget and within this one ($b1 + $b2 bytes)" \
+  || bad "fixture lands past the former budget and within this one" "$b1 + $b2 bytes"
 [ "$b1" -le 9000 ] && [ "$b2" -le 9000 ] && [ "$b2" -gt 0 ] && ok "RED: each output stays under the harness threshold, and the second carries some" \
   || bad "RED: each output stays under the harness threshold, and the second carries some" "$b1 and $b2 bytes"
 both="$(cat "$RAW" "$TMP/out2.bin")"
-n=0; once=0; i=1; while [ $i -le 13 ]; do
+n=0; once=0; i=1; while [ $i -le 15 ]; do
   r="Rule $(printf %02d $i) of the long layer"
   c="$(printf '%s\n' "$both" | grep -c "^## $r\$")"
   [ "$c" -ge 1 ] && n=$((n+1)); [ "$c" -eq 1 ] && once=$((once+1))
   i=$((i+1))
 done
-eq "RED: all thirteen rules reach the session" "$n" "13"
-eq "RED: …each in exactly one output" "$once" "13"
+eq "RED: all fifteen rules reach the session" "$n" "15"
+eq "RED: …each in exactly one output" "$once" "15"
 split=""
 for f in "$RAW" "$TMP/out2.bin"; do
   k="$(grep -c '^## ' "$f")"; w="$(grep -c 'first paragraph, line 12' "$f")"
@@ -172,7 +172,7 @@ eq "RED: --layer is both outputs' rules, in order, without headers" "$(bash "$HO
    "$(printf '%s\n' "$both" | grep -v '^\[vdm\] Cross-project rules' | sed '/./,$!d' | cat -s | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')"
 out="$(bash "$HOOK" --measure 2>&1)"; rc=$?
 eq "RED: --measure: it fits the budget ⇒ exit 0" "$rc" "0"
-says "…and counts both outputs" "$out" "carries $((b1 + b2)) of 12000 bytes"
+says "…and counts both outputs" "$out" "carries $((b1 + b2)) of 14000 bytes"
 
 echo "== rules that do not fit are named, never cut in the middle =="
 {
@@ -189,7 +189,7 @@ run2 "$TMP/project-a" > "$TMP/out2.bin"; out="$(cat "$TMP/out2.bin")"
 b2="$(wc -c < "$TMP/out2.bin" | tr -d ' ')"
 [ "$bytes" -le 9000 ] && [ "$b2" -le 9000 ] && ok "over budget, each output still stays under the threshold ($bytes and $b2 bytes)" \
   || bad "over budget, each output still stays under the threshold" "$bytes and $b2 bytes"
-[ $((bytes + b2)) -le 12000 ] && ok "…and the two within the budget ($((bytes + b2)) bytes)" \
+[ $((bytes + b2)) -le 14000 ] && ok "…and the two within the budget ($((bytes + b2)) bytes)" \
   || bad "…and the two within the budget" "$((bytes + b2)) bytes"
 says_not "the notice comes once, at the end of the layer" "$first" "did not fit"
 says "…the rules that did not fit are counted" "$out" "rule(s) did not fit the layer"
@@ -227,7 +227,7 @@ echo "== --measure, for /vdm:learn before it writes a rule =="
 printf '## Короткое правило\n\nОдна фраза.\n\nОбоснование.\n' > "$RULES"
 out="$(bash "$HOOK" --measure 2>&1)"; rc=$?
 eq "a layer that fits ⇒ exit 0" "$rc" "0"
-says "…and says how much it carries" "$out" "of 12000 bytes"
+says "…and says how much it carries" "$out" "of 14000 bytes"
 {
   i=1; while [ $i -le 30 ]; do
     printf '## Длинное правило %02d\n\n' "$i"

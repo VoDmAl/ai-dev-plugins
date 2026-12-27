@@ -81,8 +81,9 @@ PART=1
 LIVE="$HOME/.claude/vdm/rules.md"
 RULES="$LIVE"
 case "$MODE" in --measure|--layer) [ -n "${2:-}" ] && RULES="$2" ;; esac
-# The layer, both outputs and their headers.
-MAX_BYTES=12000
+# The layer, both outputs and their headers. 12 000 until 2026-12-27: the second deep pass
+# found nothing left to fold and ended above its own threshold (same crystal, DL #6, #7).
+MAX_BYTES=14000
 # One output: below the harness's ~10 000-character threshold with room for the header.
 PART_BYTES=9000
 
