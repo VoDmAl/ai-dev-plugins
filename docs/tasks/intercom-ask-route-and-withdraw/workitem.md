@@ -40,9 +40,10 @@ echelon просит три вещи:
   там не больше часа назад. Такой сессии нет — автору. Одна точка на `ask`, `step` и отказ `reply`: `_ic_ask_way` (DL #9).
 - **Чем вопрос кончается.** Ответом (`answer`), снятием (`ask --withdraw` — письмо с `withdraws:`) или пересылкой (`pickup --forwarded` —
   отметка `forwarded:` в самом вопросе). Без одного из трёх `pickup` его не убирает. Состояние читается из писем, отдельно не хранится
-  (`intercom_withdrawn`, `intercom_answered`, DL #10, #11).
+  (`intercom_withdrawn`, `intercom_answered`, DL #10, #11). Поле `withdraws:` само — заявка: снимает только письмо проекта, который спросил
+  (`intercom_withdraws`, vdm 2.133.1, по ревью безопасности).
 - **Где вопрос задан** — говорит он сам: `for-session` или сессия из `taken:`. По этому проходит `answer` и сверяет `check`.
-- **Открыто:** повторяемый `--word` (Sidetrack #4).
+- **Открыто:** повторяемый `--word` (Sidetrack #4, форма — DL #14); вопрос, отнесённый владельцем в третий проект (Sidetrack #8).
 
 Замерено 2026-11-12 по коду `plugins/vdm/scripts/intercom.sh` (vdm 2.79.1) и по письму echelon.
 
@@ -238,6 +239,16 @@ question» уже стоит в общем слое правил.
 HQ-сессии велит писать вопрос в тот же ход, уход из обычной сессии проверяет `/vdm:wrap`.
 **Implication:** Sidetrack #6 закрыт. Не поймано: обычная сессия, оборванная без `wrap`.
 
+### #14 / 2026-12-27 / Несколько слов владельца: форма конверта предложена echelon, код — после ответа
+
+**Source:** assistant
+**Basis:** assumed
+**Basis-detail:** письмо `echelon/answer-many-words-envelope`; `intercom_fm_field` читает первое вхождение ключа.
+**Context:** Sidetrack #4. `access-word` слоя доступа читает `owner-word:` и `owner-session:` и ждёт одно слово.
+**Why:** `owner-word:` остаётся первым словом, следующие — `owner-word-2:`, `owner-word-3:`, а `owner-words: <сколько>` предупреждает того, кто
+их не знает. Повтор одного ключа отдал бы первую часть молча, а вторая бывает оговоркой к ней. Сессия у всех слов одна.
+**Implication:** `access-word` при `owner-words:` больше одного не должен принимать первое за согласие — это просьба письма.
+
 ## Sidetracks
 
 ### #1. Вопрос, архивированный по документированному пути, выглядит закрытым без ответа
@@ -345,6 +356,15 @@ sessions (`ask: owner` — HQ). Пара на диске, по которой м
 **Status:** resolved 2026-12-26 — `QLATER` на два часа вперёд. Секция, вырезанная в копию, прогнана на сдвинутых часах: прежняя
 фикстура за 6 секунд до начала часа — 6 падений из 144, в середине часа — 0; новая — 0 и 0.
 
+### #8. Вопрос, который владелец сам велел отнести другому агенту, не переносится
+
+**Возникло в:** Sidetrack #1 кристалла [[date-check/workitem|date-check]], случай 2026-11-25
+**Описание:** echelon спросил владельца через сессию программного штаба, а владелец велел отнести вопрос сюда, где шла проработка. `answer`
+работает только в проекте, куда вопрос пришёл, поэтому слова ушли обычным письмом и сверялись вручную. С vdm 2.133.0 есть обход: спросивший
+снимает вопрос (`ask --withdraw … --why`). Сверки слова, сказанного в третьем проекте, он не даёт. Ждать второго случая.
+
+**Status:** open
+
 ## Next actions
 
 - [x] (27.12) Пункт 1: замер (DL #8) и маршрут (DL #9) — vdm 2.133.0, `tests/intercom-ask-route.test.sh`
@@ -354,13 +374,14 @@ sessions (`ask: owner` — HQ). Пара на диске, по которой м
       `question-forwarded`
 - [x] (27.12) Sidetrack #2: `answer` и сверка слова у сессии, взявшей вопрос
 - [x] (27.12) Sidetrack #1 кристалла `intercom-hitl-via-initiator`: тот же маршрут; письмо с `waits:` он не меняет (DL #9)
-- [ ] Итоги отправителям, без `--waits`: echelon — `ask-prefers-hq-and-withdraw-outcome-2`, `ask-pickup-archives-unanswered-outcome-2`;
+- [x] (27.12) Итоги отправителям, без `--waits`: echelon — `ask-prefers-hq-and-withdraw-outcome-2`, `ask-pickup-archives-unanswered-outcome-2`;
       штаб направления — на `ask-goes-to-subject-hq`
-- [ ] см. Sidetrack #4 — `answer` с повторяемым `--word` (минимум, отказ на второй, — vdm 2.116.2); форма конверта — письмом echelon
-      до выпуска; итог — `send echelon <slug> --reply-to ai-dev-plugins/answer-many-words-and-topic-detached` (п. 1)
+- [ ] см. Sidetrack #4 — `answer` с повторяемым `--word` (минимум, отказ на второй, — vdm 2.116.2) по форме DL #14 — when: echelon ответил на
+      `answer-many-words-envelope`; check: `/vdm:intercom check`; итог — `send echelon <slug> --reply-to ai-dev-plugins/answer-many-words-and-topic-detached` (п. 1)
 
 - [x] Sidetrack #5: `ask`, `step`, отказ `reply`, `check` и строка прихода — vdm 2.116.0, `tests/intercom-ask-route.test.sh`
 - [x] (26.12) см. Sidetrack #7 — фикстура `QLATER`: прогон через начало часа не краснеет
+- [ ] см. Sidetrack #8 — решить по второму случаю
 - [x] (27.12) см. Sidetrack #6 — решено вместе с `pending-question-marker` и `waiting-question` (DL #13)
 
 ## References

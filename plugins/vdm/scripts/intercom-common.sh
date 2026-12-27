@@ -3944,7 +3944,7 @@ intercom_letter_kind() {
   if [ -n "$(intercom_fm_field "$f" ask)" ]; then
     ! intercom_withdrawn "$f" >/dev/null || { printf 'withdrawn'; return 0; }
   elif [ "$(intercom_fm_field "$f" from)" = "$id" ] && ! intercom_program_letter "$f" \
-       && [ -z "$(intercom_fm_field "$f" owner-word)$(intercom_fm_field "$f" withdraws)" ]; then
+       && [ -z "$(intercom_fm_field "$f" owner-word)" ] && ! intercom_withdraws "$f" >/dev/null; then
     printf 'note'; return 0
   fi
   if [ -n "$(intercom_fm_field "$f" waits)" ]; then printf 'urgent'; else printf 'open'; fi
@@ -4091,6 +4091,23 @@ intercom_withdrawn() {
     [ "$(intercom_fm_field "$f" withdraws)" = "$ref" ] && [ "$(intercom_fm_field "$f" from)" = "$from" ] || continue
     printf '%s' "$f"; return 0
   done < <(_intercom_naming "$(intercom_inbox_dir "${ref%%/*}")" "withdraws: $ref")
+  return 1
+}
+
+# intercom_withdraws <letter> — the question that letter takes back, the same pair read from
+# its other end: in one inbox or archive, a question or a step for the owner, asked by the
+# project that wrote the letter. `withdraws:` alone is a claim any letter can make
+# (security review of vdm 2.133.0), so nobody reads the field without this.
+intercom_withdraws() {
+  local ref own dir f
+  ref="$(intercom_fm_field "$1" withdraws)"; own="$(intercom_letter_ref "$1")"
+  [ -n "$ref" ] && [ -n "$own" ] && [ "${ref%%/*}" = "${own%%/*}" ] && intercom_plain_name "${ref#*/}" || return 1
+  dir="$(intercom_inbox_dir "${own%%/*}")"
+  for f in "$dir/${ref#*/}.md" "$dir/_done/${ref#*/}.md"; do
+    [ -f "$f" ] && [ -n "$(intercom_fm_field "$f" ask)" ] || continue
+    [ "$(intercom_fm_field "$f" from)" = "$(intercom_fm_field "$1" from)" ] || continue
+    printf '%s' "$f"; return 0
+  done
   return 1
 }
 

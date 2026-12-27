@@ -777,8 +777,13 @@ _ic_check_entry() {
     fi
   fi
   back="$(intercom_fm_field "$f" withdraws)"
-  [ -z "$back" ] || printf '    🚫 takes back the question `%s` — %s. Do not put it to the user; already on their screen: one line that it is settled, and how. The pickup below puts both away\n' \
-    "$back" "$(_ic_decided "$f")"
+  if [ -z "$back" ]; then :
+  elif intercom_withdraws "$f" >/dev/null; then
+    printf '    🚫 takes back the question `%s` — %s. Do not put it to the user; already on their screen: one line that it is settled, and how. The pickup below puts both away\n' \
+      "$back" "$(_ic_decided "$f")"
+  else
+    printf '    ⚠ says it takes back `%s`, but `%s` asked no such question here: it closes nothing\n' "$back" "$from"
+  fi
   owner_word="$(intercom_fm_field "$f" owner-word)"
   [ -z "$owner_word" ] || _ic_word_line "$f" "$owner_word"
   if [ -n "$taken" ]; then
@@ -1061,7 +1066,7 @@ _ic_word_line() {
   intercom_word_said "$sid" "$2" "$(intercom_fm_field "$q" created)"; rc=$?
   case "$rc" in
     0) put="$(intercom_mark_sid "$(intercom_fm_field "$q" taken)")"
-       [ "$(intercom_fm_field "$1" withdraws)" != "$ref" ] || put="$(intercom_fm_field "$1" from-session)"
+       [ "$(intercom_fm_field "$1" withdraws)" != "$ref" ] || ! intercom_withdraws "$1" >/dev/null || put="$(intercom_fm_field "$1" from-session)"
        if [ "$sid" = "$forsid" ] || [ "$sid" = "$put" ]; then
          printf '    🗣 the user'"'"'s word «%s» — said in session %s on `%s`; found in what they typed there after the question\n' "$2" "$sid" "$machine"
        else
@@ -3217,27 +3222,20 @@ _ic_archive() {
   printf '%s\n' "$dest"
 }
 
-# _ic_archive_pair <archived letter> <inbox> <identity> — a question taken back and the
+# _ic_archive_pair <archived letter> <identity> — a question taken back and the
 # letter that takes it back are one matter: with one put away, so is the other, unless
 # another session holds it (intercom-ask-route-and-withdraw, DL #10).
 _ic_archive_pair() {
-  local ref f="" other
-  ref="$(intercom_fm_field "$1" withdraws)"
-  if [ -n "$ref" ]; then
-    [ "${ref%%/*}" = "$3" ] && intercom_plain_name "${ref##*/}" || return 0
-    f="$2/${ref##*/}.md"
-    [ "$(intercom_fm_field "$f" from)" = "$(intercom_fm_field "$1" from)" ] || return 0
-  elif [ -n "$(intercom_fm_field "$1" ask)" ]; then
-    f="$(intercom_withdrawn "$1")" || return 0
-    case "$f" in */_done/*) return 0 ;; esac
-  fi
-  [ -n "$f" ] && [ -f "$f" ] || return 0
+  local f="" other
+  if [ -n "$(intercom_fm_field "$1" ask)" ]; then f="$(intercom_withdrawn "$1")" || return 0
+  else f="$(intercom_withdraws "$1")" || return 0; fi
+  case "$f" in */_done/*) return 0 ;; esac
   other="$(basename "$f" .md)"
   if [ -n "$(intercom_taken_elsewhere "$f")" ] && [ "$(intercom_mark_state "$(intercom_taken_elsewhere "$f")")" != gone ]; then
     printf '   `%s` goes with it, and another session holds that one: it puts it away itself.\n' "$other"
     return 0
   fi
-  _ic_mark_before_archive "$f" "$3" "$other"
+  _ic_mark_before_archive "$f" "$2" "$other"
   f="$(_ic_archive "$f")" && printf '✅ intercom: archived with it → %s\n' "$f"
 }
 
@@ -3638,7 +3636,7 @@ cmd_pickup() {
   dest="$(_ic_archive "$msg")" || exit 1
   printf '✅ intercom: archived → %s\n' "$dest"
   [ "$passed_set" -eq 0 ] || printf '   ↪ passed on to %s: chain and check say so to whoever asked.\n' "$passed"
-  _ic_archive_pair "$dest" "$inbox" "$id"
+  _ic_archive_pair "$dest" "$id"
   _ic_continuation_lines "$id" "$slug" "$dest"
 
   # A ball this letter leaves here, written nowhere at home yet, is named at the

@@ -5,7 +5,7 @@ description: "Проектирует публичный слой сверки н
 status: in-progress
 session-type: brainstorm
 created: 2026-11-25
-last-updated: 2026-11-28
+last-updated: 2026-12-27
 relates-to:
   - "[[people-away-format/workitem|people-away-format]]"
 ---
@@ -402,7 +402,7 @@ vdm-comms, § 3: занятость владельца в тексте к люд
 починки — [[intercom-ask-route-and-withdraw/workitem|intercom-ask-route-and-withdraw]]: там
 `ask` уже учится спрашивать, где владелец сидит.
 
-**Status:** open
+**Status:** migrated 2026-12-27 — Sidetrack #8 в [[intercom-ask-route-and-withdraw/workitem|intercom-ask-route-and-withdraw]]
 
 ### #2. Правило DL #8 знает только письма, а к людям уходят и другие тексты
 
@@ -452,7 +452,7 @@ vdm-comms, § 3: занятость владельца в тексте к люд
 - [ ] Пересмотр хука на ответ в чате (DL #3) — when: слой вышел и отработал две недели; check:
       замер по ответам владельцу способом донора — сколько раз дата попала на праздник, а
       праздник в ответе не назван
-- [ ] Sidetrack #1: перенести наблюдение о перенаправленном вопросе владельцу в кристалл
+- [x] (27.12) Sidetrack #1: перенести наблюдение о перенаправленном вопросе владельцу в кристалл
       `intercom-ask-route-and-withdraw` побегом
 - [ ] Разложить стройку и показать список владельцу (обещано ему 2026-11-25): кристаллы здесь
       (узнавание дат в тексте, сверка даты встречи и черновика, строка о ближайших днях, карта
