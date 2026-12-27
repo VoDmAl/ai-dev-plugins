@@ -275,14 +275,16 @@ eq "…an intercom session's" "$(field "$IN/n-mail.md" from-session):$(field "$I
 ( cd "$TMP/own" && VDX_INTERCOM=1 TMUX="$SOCK/t,1,0" TMUX_PANE=%9 CLAUDE_CODE_SESSION_ID=s-st bash "$IC" send own n-stays --topic "$TOPIC" --body "$TMP/body.md" >/dev/null 2>&1 )
 eq "RED: one the user sits at names itself, as to other projects" "$(field "$IN/n-stays.md" from-session):$(field "$IN/n-stays.md" session)" "from-session: s-st:session: mail"
 rm -f "${IN:?}/n-stays.md"
-# refuses <what> <who> <slug> — reply, ask and step, each as before
+# refuses <what> <who> <slug> — nobody behind it: reply has no one to answer, ask and step
+# go the way to the owner's list (exit 3, intercom-own-note-step)
 refuses() {
-  local c a out rc
+  local c a out rc want
   for c in reply ask step; do
     case "$c" in reply) a=("${D[@]}") ;; ask) a=(--question "x?") ;; step) a=(--do "x") ;; esac
     out="$("$2" "$c" "$3" "${a[@]}" --force)"; rc=$?
     case "$out" in *"is a note from yourself"*) out=note ;; esac
-    eq "$1: $c refused" "$rc:$out" "1:note"
+    want=3; [ "$c" != reply ] || want=1
+    eq "$1: $c refused" "$rc:$out" "$want:note"
   done
 }
 for n in n-wrap n-hq n-at n-mail; do refuses "$n" w2 "$n"; done

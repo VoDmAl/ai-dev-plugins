@@ -110,7 +110,9 @@ Every subcommand and flag: `references/commands.md`.
   and for whatever the user asks for at a time ("remind me tonight", "a push to my
   phone at 21:30"), a letter for that time: `send <this project> <slug> --at
   <YYYY-MM-DDTHH:MMZ> --body <file>`. Then the project's intercom session is started and
-  does what the body says — **not this one**: when letters hold all that is left, say so,
+  does what the body says — **not this one**. It writes no code: work in the code gets no
+  promise that it starts by itself, but the line that opens its session, given to the user
+  now: `open-line '<topic>'`. When letters hold all that is left, say so,
   offer `/vdm:wrap` and tell the user this session can be closed. A miss that waiting does not undo (a payment) adds
   `--if-missed owner`: not done by `--done-by <time | 4h>`, the owner is woken. Work only
   one machine can do (its disk, its login, a tool that runs there) adds `--on <machine>`,
@@ -131,7 +133,8 @@ Its first turn is `check`, and the inbox is the work. Its start line says so.
    commit takes them; `close` names them and prints the call.
 5. **A question for the user is not asked in its pane** — nobody reads it:
    `ask <letter> --question '<q>'`. On exit 3 it names the way to the user's list at HQ.
-6. A note the project left itself is not its mail: leave it untaken.
+6. A note the project left itself is not its mail: leave it untaken. One for a time that
+   has come (`⏰ due`) is yours: do what its body says, code and questions by 3 and 5.
 7. Inbox handled: say what was done, then `close`.
 
 Details, the chain limit, stalled and owner-joined sessions: `references/intercom-session.md`.

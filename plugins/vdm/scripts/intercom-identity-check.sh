@@ -274,7 +274,7 @@ if intercom_stays_session; then
   • Here you answer, check and do small things. Work that changes the code is left for the owner's main session as a crystal (/vdm:crystal-grow, or /vdm:crystal-bud on an active one): the two share one working tree. Only the user opens that session: tell them here, or on another agent's letter hand it with /vdm:intercom step <slug> --work '<topic>' — never a bare release --note, which reaches nobody.
   • A question for the user is asked here, in a plain message, options too — the user is at this session. On a letter of another agent's that waits for it, /vdm:intercom ask still sends it to the session that wrote that letter, when it lives.
   • A chain of letters between intercom sessions stops after ${INTERCOM_CHAIN_LIMIT} links in a row; send refuses the next one.
-  • A letter from \`${id}\` itself is a note for the owner's next working session, not mail: leave it untaken.
+  • A letter from \`${id}\` itself is a note for the owner's next working session, not mail: leave it untaken. One for a time that has come (⏰ due) is yours: do what it says; code in it goes to the user, as above.
   • Inbox handled: say what was done, then /vdm:intercom close — the session stays and waits for the next wake; vdx keeps it open."
 elif intercom_mail_session; then
   if [ "$pending" -gt 0 ]; then inbox_now="${pending} letter(s) in the inbox now; check lists first the ones waited on, then the open ones, and counts the rest in one line."; else inbox_now="The inbox is empty now."; fi
@@ -283,7 +283,7 @@ elif intercom_mail_session; then
   • Here you answer, check and do small things. Work that changes the code is left for the owner's main session as a crystal (/vdm:crystal-grow, or /vdm:crystal-bud on an active one): the working tree is shared with it, and an edit here rides into its commit. Only the owner opens that session, so tell them in the same turn: /vdm:intercom step <slug> --work '<topic>' hands them the line that opens it, by the way of ask, and close counts the letter as left for them — never a bare release --note, which reaches nobody.
   • A question for the owner is not asked in this pane — nobody reads it. On a letter: /vdm:intercom ask <slug> --question '<as the owner should read it>' [--option '<option>'] puts it to the session that wrote the letter, and the letter waits with a note. When ask refuses, or the question is on no letter: Put one line on their list at HQ (the access layer's \`hq <project root> --obligations\` names it; the access layer: /vdm:intercom role access-layer). Either way take the next letter; do not wait for the answer.
   • A chain of letters between intercom sessions stops after ${INTERCOM_CHAIN_LIMIT} links in a row; send refuses the next one, and it goes to the owner the same way.
-  • A letter from \`${id}\` itself is a note for the owner's next session, not mail: leave it untaken.
+  • A letter from \`${id}\` itself is a note for the owner's next session, not mail: leave it untaken. One for a time that has come (⏰ due) is yours: do what it says; code in it goes by step, a question by ask.
   • Inbox handled: say what was done, then end this session with /vdm:intercom close — it refuses while a letter nobody took is in the inbox, and runs \`vdx ai --close --waiting <n>\`, n being the letters you took and left for the owner. Your turn ends on its result."
 fi
 

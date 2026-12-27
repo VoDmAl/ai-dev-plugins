@@ -363,6 +363,7 @@ says "RED: …to leave work that changes the code to the main session" "$out" "W
 says "RED: …to send a question for the owner to their list at HQ" "$out" "Put one line on their list at HQ"
 says "RED: …and that a chain stops" "$out" "stops after 3 links in a row"
 says "RED: …to leave a note the project left for itself" "$out" "is a note for the owner's next session, not mail: leave it untaken"
+says "RED: …but to do one whose time has come (intercom-own-note-step)" "$out" "One for a time that has come (⏰ due) is yours: do what it says"
 says "RED: …and to end itself with close once the inbox is handled" "$out" "end this session with /vdm:intercom close"
 says "RED: …and to release with a note a letter that waits" "$out" "waits for something outside the inbox goes back with release --note"
 says_not "…with no 'pending → check' reminder line of its own" "$out" "pending message(s) in your inbox"

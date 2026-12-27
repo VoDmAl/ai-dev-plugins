@@ -193,7 +193,11 @@ start line said nobody sits there.
   to the user, who runs it once and answers the trust prompt. An older vdx answers
   `✓ running`, and the session waits at that prompt with nobody at it. `send` says
   so beside the start.
-- **A note to its own project is not its mail.** A letter from the project to
+- **A note to its own project is not its mail, unless its time has come.** One with
+  `wake-at:` in the past is what this session was started for: do what the body says. The
+  part that is code goes to the user by `step`, a question by `ask`: a note has no session
+  behind it, so both exit 3 and print the line that puts it on the user's list at HQ and
+  then releases the note as theirs. An ordinary letter from the project to
   itself, a note for its next session (`/vdm:wrap`), neither starts nor wakes
   the intercom session. Its start line tells it to leave such a letter untaken: if
   the intercom session archived the note, it would never reach the session it was

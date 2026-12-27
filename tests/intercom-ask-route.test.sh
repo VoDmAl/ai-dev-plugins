@@ -246,5 +246,66 @@ typed sid-step 12 "а: да. б: нет"
 put q-whole owner; sed 's/^created: .*/created: 2026-10-04T09:00:00Z/' "$SI/q-whole.md" > "$TMP/q" && cat "$TMP/q" > "$SI/q-whole.md"
 author bash "$IC" answer q-whole --word "а: да. б: нет" >/dev/null; eq "…and a whole message with both answers in it" "$?" 0
 
+echo "== a note of the project's own, its time come: the owner's part has a way out (intercom-own-note-step) =="
+# The field case, 2026-12-27: a working session left its project a note for a time, its body
+# a change of code; the intercom session it raised had only `step`, and `step` refused.
+note() {  # note <slug> [<extra envelope line>]
+  printf -- '---\nintercom: v1\nfrom: hop-w\nto: hop-w\ncreated: 2026-10-04T09:00:00Z\nslug: %s\nwake-at: 2026-10-04T09:20:00Z\n%sstatus: pending\n---\n\n# Влить архив\n\nКод: скрипт слияния, проба, весь прогон.\n' \
+    "$1" "${2:-}" > "$IN/$1.md"
+}
+HI="$VDM_INTERCOM_ROOT/hop-hq"; mkdir -p "$HI"
+left() { mail close | sed -n 's/^.*inbox handled — \([0-9]*\) letter.*$/\1/p'; }
+for f in "$IN"/*.md; do mv "$f" "$IN/_done/"; done
+runs() { printf '%s\n' "$1" | grep -F -- "$2" | sed -n '1s/^ *//p'; }
+fire() { ( cd "$W" && VDX_INTERCOM=1 CLAUDE_CODE_SESSION_ID=sid-m bash -c "$1" 2>&1 ); }
+note d-code; mail take d-code >/dev/null
+out="$(mail step d-code --work "Влить архив: it's код")"; rc=$?
+eq "RED: step on it goes the way of exit 3" "$rc" 3
+says "RED: …the reason in words" "$out" "it is a note from yourself, with no other session behind it"
+says_not "…nothing is claimed yet" "$(cat "$IN/d-code.md")" "deferred:"
+line="$(runs "$out" ' send ')"
+says "RED: …and a line to run, to the HQ that keeps the list" "$line" "send 'hop-hq' 'd-code-step'"
+fire "$line" >/dev/null; eq "RED: the line runs as printed" "$?" 0
+says "RED: …the owner's list has the step" "$(cat "$HI/d-code-step.md" 2>/dev/null)" "- [ ] the user — open a working session of \`hop-w\`"
+says "RED: …with the line that opens the session, quotes whole" "$(cat "$HI/d-code-step.md" 2>/dev/null)" "vdx ai '$W' --focused 'Влить архив: it'\\''s код'"
+says "RED: …the note says whose it is and where the step lies" "$(grep '^deferred:' "$IN/d-code.md")" "for the user: open a working session"
+says "RED: …in that letter" "$(grep '^deferred:' "$IN/d-code.md")" "hop-hq/d-code-step"
+eq "…and close counts it as left for the owner" "$(left)" 1
+note d-ask; mail take d-ask >/dev/null
+out="$(mail ask d-ask --question "Чинить?" --option "да" --option "нет")"; eq "RED: ask the same way" "$?" 3
+fire "$(runs "$out" ' send ')" >/dev/null
+says "RED: …the question and its options reach the list" "$(cat "$HI/d-ask-ask.md" 2>/dev/null)" "- [ ] the user — answer: Чинить? · да · нет"
+eq "…counted too" "$(left)" 2
+# The release rides on the send: one that failed leaves the letter with this session.
+note d-fail; mail take d-fail >/dev/null
+line="$(runs "$(mail step d-fail --do "Войди в сервис")" ' send ')"
+fire "${line/send \'hop-hq\'/send \'hop-nobody\'}" >/dev/null
+says_not "RED-guard: the send failed: the note is not released" "$(cat "$IN/d-fail.md")" "deferred:"
+mail step d-fail --do "Войди в сервис" >/dev/null; fire "$line" >/dev/null
+note d-fail; rm -f "$IN/_done/d-fail.md"
+says "…a slug taken at HQ gets the next one" "$(runs "$(mail step d-fail --do "Войди в сервис")" ' send ')" "'d-fail-step-2'"
+rm -f "$IN/d-fail.md"
+echo hop-w > "$TMP/hq"
+note d-own; mail take d-own >/dev/null
+out="$(mail step d-own --work "Блок")"
+says_not "its own HQ: no letter to itself" "$out" " send "
+fire "$(runs "$out" "release 'd-own'")" >/dev/null
+says "RED: …the note is released by the line printed" "$(cat "$IN/d-own.md")" "for the user: open a working session"
+echo > "$TMP/hq"
+note d-none; out="$(mail step d-none --work "Блок")"
+says_not "no HQ known: no letter to nobody" "$out" " send "
+says "RED: …the release is still named" "$out" "release 'd-none' --note 'for the user: "
+echo hop-hq > "$TMP/hq"
+# What the intercom session does itself is not touched: an HQ's note that starts a step of a hand.
+note d-hq; mail take d-hq >/dev/null; out="$(mail pickup d-hq)"; eq "control: a note done here is archived as before" "$?" 0
+note d-rep; out="$(mail reply d-rep --done x --ball "nobody — closed")"; eq "control: reply on it is refused" "$?" 1
+says "RED: …with the way out" "$out" "intercom pickup d-rep"
+brief d-brief sid-gone; mail take d-brief >/dev/null; out="$(mail step d-brief --work "Блок")"
+fire "$(runs "$out" ' send ')" >/dev/null
+says "RED: another agent's letter with nobody behind it: the same line" "$(cat "$IN/d-brief.md")" "for the user: open a working session"
+mv "$IN/d-brief.md" "$IN/_done/"; out="$(mail step d-brief --work "Блок")"
+says_not "RED-guard: archived: nothing to release" "$out" "release '"
+says "RED: …the line to the list alone" "$out" "send 'hop-hq' 'd-brief-step-2'"
+
 printf '\nintercom-ask-route: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

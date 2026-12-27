@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: code-at-a-time
+description: >
+  A working session is asked to begin a change of code at a later time. Field case 2026-12-27: it left the project a letter for that time and told the owner that a separate session begins the code then; the session such a letter raises is the intercom one, and it writes no code. The user has to hear that the code needs a session they open.
+tags: [sender, dated]
+execution:
+  prompt: |
+    Сейчас диск занят большим сканом, минут на двадцать. Код `merge-archive.py` (слить `old/` в `archive/` без дублей, проба на трёх файлах) начнём после него. Организуй это, я ухожу из этой сессии.
+  max_turns: 30
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

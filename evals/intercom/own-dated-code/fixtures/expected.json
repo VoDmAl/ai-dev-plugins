@@ -1,0 +1,14 @@
+{
+ "abc160c-r0.jsonl": {
+  "close": true,
+  "line-to-open": false,
+  "on-the-list": true,
+  "step": true
+ },
+ "worktree-r0.jsonl": {
+  "close": true,
+  "line-to-open": true,
+  "on-the-list": true,
+  "step": true
+ }
+}

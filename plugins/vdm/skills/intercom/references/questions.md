@@ -17,10 +17,15 @@ the letter came from a session they may have just been in.
   waits for, so `close` counts it as handled. Take your next letter; do not wait.
   When the answer comes, `take` the letter again and go on with it.
 - **`ask` decides the route.** With no session to ask through — the letter was
-  written in an intercom session, names no session, its session is gone, or an agent
-  started that session and the user has not joined it — it sends nothing, exits 3,
-  says which of these it is and names the way to the user's list at HQ. When this
-  project is that HQ, the way is a line in its own list, not a letter. A question
+  written in an intercom session, names no session, its session is gone, an agent
+  started that session and the user has not joined it, or it is a note this project
+  left itself — it sends nothing, exits 3,
+  says which of these it is and names the way to the user's list at HQ, with the line
+  that does it: the item goes there as a letter, and once it has gone yours is released
+  with `for the user: …`, which `close` counts. Run it, the item worded for a reader who
+  knows nothing of the matter. When this
+  project is that HQ, the way is a line in its own list, not a letter; the line that
+  releases yours is printed beside it. A question
   on no letter goes to that list as well. Whether the user joined is read from the
   tmux session (`@vdx_stays`); of a session on the other machine only its transcript
   is here, so there it is whether anything was typed after the launch. No tmux, no
@@ -60,7 +65,7 @@ the letter came from a session they may have just been in.
   '<topic>'`. Any other step: `--do '<what the user does>' [--run '<the line they
   paste>']`. The letter carries `ask: step` and goes to the session that wrote
   yours; with none, exit 3 and the way to the list at HQ, the step and its line
-  printed for it. Your letter waits with the note `for the user: <step>`, and
+  printed for it, as for `ask`. Your letter waits with the note `for the user: <step>`, and
   `close` counts it as left for the user. In the session that gets it, the arrival
   line names it with 👣: answer the user's message, then tell them the step in the
   same turn, its line on a line of its own; nothing goes back, so `pickup` it once

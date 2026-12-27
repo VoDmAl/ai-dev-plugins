@@ -1038,10 +1038,31 @@ _ic_word_line() {
   esac
 }
 
-# _ic_hq_way <letter ref> — where a question for the owner goes when no session
-# of theirs can put it.
+# _ic_hq_line <hq> <new slug> <title> <item> — the command that puts <item> on the owner's
+# list at <hq>, as a letter there. It runs as printed: the texts are quoted here.
+_ic_hq_line() {
+  local ic
+  ic="$(intercom_sq "$_INTERCOM_SCRIPT_DIR/intercom.sh")"
+  printf "printf '%%s\\\\n' %s | bash %s send %s %s --title %s --body /dev/stdin" "$(intercom_sq "$4")" "$ic" \
+    "$(intercom_sq "$1")" "$(intercom_sq "$2")" "$(intercom_sq "$3")"
+}
+
+# _ic_free_slug <inbox identity> <slug> — <slug>, or <slug>-2, -3 … : the first one free
+# in that inbox and its archive.
+_ic_free_slug() {
+  local in s="$2" n=2
+  in="$(intercom_inbox_dir "$1")"
+  while [ -e "$in/$s.md" ] || [ -e "$in/_done/$s.md" ]; do s="$2-$n"; n=$((n + 1)); done
+  printf '%s' "$s"
+}
+
+# _ic_hq_way <letter ref> [<ask|step> <item> [archived]] — where a question or a step for
+# the owner goes when no session of theirs can put it, and the line that does it:
+# <item> into a letter to that HQ, and the letter here released with a note `close`
+# counts as left for them — only once the first has gone. Printed, not run: the owner
+# reads it at HQ, with what the session knows added. No <item>: the way alone.
 _ic_hq_way() {
-  local what="the question the owner has to answer" here="" id
+  local what="the question the owner has to answer" here="" id hq slug name new title note free=""
   [ "${2:-}" != step ] || what="the step below, its line too"
   ! intercom_stays_session || here="The user joined this intercom session"
   ! intercom_hq_session || here="You are the HQ session"
@@ -1051,16 +1072,28 @@ _ic_hq_way() {
     return 0
   fi
   # Its own HQ: a letter there would be a letter to itself (intercom-ask-route-and-withdraw, DL #4).
-  id="$(intercom_identity)"
-  if [ "$(_ic_own_hq)" = "$id" ]; then
+  id="$(intercom_identity)"; hq="$(_ic_own_hq)"; slug="${1##*/}"
+  if [ "${2:-}" = step ]; then name=step; title="A step for the user: $slug"; else name=ask; title="Question for the user: $slug"; fi
+  note="for the user: ${3:-}"
+  [ -z "${3:-}" ] || [ -n "${4:-}" ] || free="bash $(intercom_sq "$_INTERCOM_SCRIPT_DIR/intercom.sh") release $(intercom_sq "$slug") --note"
+  if [ "$hq" = "$id" ]; then
     printf '   Put it to the owner instead: the HQ that keeps their list is this project, `%s`, so no letter —\n' "$id"
     printf '   one line on their list at HQ, in the file where this project keeps it, naming `%s`, with %s.\n' "$1" "$what"
+    [ -z "$free" ] || printf '   Then release the letter, so that close counts it as left for them:\n     %s %s\n' "$free" "$(intercom_sq "$note")"
     printf '   Then take your next letter.\n'
     return 0
   fi
   printf '   Put it to the owner instead: one line on their list at HQ — the access layer'"'"'s `hq <project root>\n'
   printf '   --obligations` names the HQ (the access layer: intercom role access-layer) — a new letter there, naming\n'
   printf '   `%s`, with %s. Then take your next letter.\n' "$1" "$what"
+  if [ -n "$hq" ] && [ -n "${3:-}" ]; then
+    new="$(_ic_free_slug "$hq" "$slug-$name")"
+    [ -z "$free" ] || free=" && $free $(intercom_sq "$note — on their list at $hq, $hq/$new")"
+    printf '   That HQ is `%s`. Run this, the item worded for a reader who knows nothing of it:\n     %s%s\n' "$hq" \
+      "$(_ic_hq_line "$hq" "$new" "$title" "- [ ] the user — $3 (the letter $1 waits on it)")" "$free"
+  elif [ -n "$free" ]; then
+    printf '   Once it is there, release the letter, so that close counts it as left for them:\n     %s %s\n' "$free" "$(intercom_sq "$note")"
+  fi
 }
 
 _ic_print_chain() {
@@ -3672,7 +3705,7 @@ _ic_user_told() {
 _ic_refuse_main_ball() {
   local verb="$1" msg="$2" id="$3" sender="$4" body="$5"
   intercom_mail_session && ! intercom_stays_session || return 0
-  local balls slug name topic top hq ic run text step n
+  local balls slug name topic top hq ic run text step
   balls="$(_ic_main_balls "$body" "$(_intercom_my_names "$id")")"
   [ -n "$balls" ] || return 0
   name="$(basename "$msg" .md)"; slug="$(intercom_fm_field "$msg" slug)"; slug="${slug:-$name}"
@@ -3693,14 +3726,10 @@ _ic_refuse_main_ball() {
       printf 'Hand them the step, then run the same %s again:\n' "$verb"
       printf '     bash %s step %s --work %s\n' "$ic" "$(intercom_sq "$name")" "$(intercom_sq "$topic")"
     elif [ -n "$hq" ] && [ "$hq" != "$sender" ]; then
-      step="$name-step"; n=2
-      while [ -e "$(intercom_inbox_dir "$hq")/$step.md" ] || [ -e "$(intercom_inbox_dir "$hq")/_done/$step.md" ]; do
-        step="$name-step-$n"; n=$((n + 1))
-      done
+      step="$(_ic_free_slug "$hq" "$name-step")"
       text="- [ ] the user — open a working session of \`$id\`; the letter $id/$name waits on it: $run"
       printf 'Put the step on their list at HQ, then run the same %s again:\n' "$verb"
-      printf "     printf '%%s\\\\n' %s | bash %s send %s %s --title %s --body /dev/stdin\n" "$(intercom_sq "$text")" "$ic" \
-        "$(intercom_sq "$hq")" "$(intercom_sq "$step")" "$(intercom_sq "A step for the user: a working session of $id")"
+      printf '     %s\n' "$(_ic_hq_line "$hq" "$step" "A step for the user: a working session of $id" "$text")"
     else
       text="the user — open a working session of $id: $run"
       if [ "$verb" = reply ]; then
@@ -3808,7 +3837,7 @@ cmd_reply() {
   envslug="$(intercom_fm_field "$msg" slug)"
   sender="$(intercom_fm_field "$msg" from)"
   [ -n "$sender" ] || _ic_die "reply: '$slug' names no sender in its envelope — nothing to reply to."
-  ! _ic_own_note "$msg" "$id" || _ic_die "reply: '$slug' is a note from yourself — there is nobody to send an outcome to."
+  ! _ic_own_note "$msg" "$id" || _ic_die "reply: '$slug' is a note from yourself — there is nobody to send an outcome to. Done with it: intercom pickup $slug. Something in it is the user's to do or to answer: intercom step or ask on it."
   # Checked here, not left to send: send's refusal is written for a recipient
   # the sender typed, and its advice (--to, --first-contact) does not fit an
   # answer to a letter whose envelope is wrong.
@@ -3946,7 +3975,6 @@ cmd_ask() {
   [ "$force" -eq 1 ] || _ic_refuse_if_taken "ask" "$msg" "$slug"
   sender="$(intercom_fm_field "$msg" from)"
   [ -n "$sender" ] || _ic_die "ask: '$slug' names no sender in its envelope — nobody to ask through."
-  ! _ic_own_note "$msg" "$id" || _ic_die "ask: '$slug' is a note from yourself — there is no other session to ask through."
   intercom_resolve_target "$sender" >/dev/null 2>&1 \
     || _ic_die "ask: '$slug' names \`$sender\` as its sender, and no agent answers to that name — nothing sent." 2
 
@@ -3955,7 +3983,7 @@ cmd_ask() {
   if [ -n "$why" ]; then
     {
       printf 'intercom: ✗ nobody to ask through on `%s/%s` — %s. Nothing sent.\n' "$id" "$slug" "$why"
-      _ic_hq_way "$id/$slug"
+      _ic_hq_way "$id/$slug" ask "answer: $question$(printf ' · %s' "${options[@]+"${options[@]}"}" | sed 's/^ · $//')"
     } >&2
     exit 3
   fi
@@ -4000,6 +4028,9 @@ cmd_ask() {
 # has not joined has nobody to put it to (intercom-ask-route-and-withdraw, DL #2).
 _ic_owner_why() {
   local fsid state machine why
+  # A note for a time raises an intercom session, and what is left for the owner in it had
+  # no way out: `step` refused with exit 1 and no next move (intercom-own-note-step).
+  if _ic_own_note "$1" "$(intercom_identity)"; then printf 'it is a note from yourself, with no other session behind it'; return 0; fi
   fsid="$(intercom_fm_field "$1" from-session)"
   if [ -n "$fsid" ]; then
     state="$(intercom_session_state "$fsid")"
@@ -4059,7 +4090,6 @@ cmd_step() {
   [ "$force" -eq 1 ] || [ "$archived" -eq 1 ] || _ic_refuse_if_taken "step" "$msg" "$slug"
   sender="$(intercom_fm_field "$msg" from)"
   [ -n "$sender" ] || _ic_die "step: '$slug' names no sender in its envelope — nobody to hand the step through."
-  ! _ic_own_note "$msg" "$id" || _ic_die "step: '$slug' is a note from yourself — there is no other session to hand the step through."
   intercom_resolve_target "$sender" >/dev/null 2>&1 \
     || _ic_die "step: '$slug' names \`$sender\` as its sender, and no agent answers to that name — nothing sent." 2
   if [ -n "$work" ]; then
@@ -4076,7 +4106,7 @@ cmd_step() {
   if [ -n "$why" ]; then
     {
       printf 'intercom: ✗ nobody to hand the step through on `%s/%s` — %s. Nothing sent.\n' "$id" "$slug" "$why"
-      _ic_hq_way "$id/$slug" step
+      _ic_hq_way "$id/$slug" step "$what${run:+: $run}" "$([ "$archived" -eq 0 ] || printf archived)"
       printf '   The step: %s\n' "$what"
       [ -z "$run" ] || printf '   Its line: %s\n' "$run"
     } >&2
@@ -4360,8 +4390,9 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
   intercom ask <letter> --question '<q>' [--option '<o>']... [--slug S] [--force]
                                         a question for the user on a letter you received:
                                         it goes to the session that wrote that letter, and
-                                        your letter waits with a note. No such session: exit 3
-                                        and the way to the user's list at HQ
+                                        your letter waits with a note. No such session, or a note
+                                        of your own project: exit 3 and the line that puts it
+                                        on the user's list at HQ
   intercom step <letter> (--work '<topic>' | --do '<what>' [--run '<line>']) [--slug S] [--force]
                                         a step for the user that is not a question, the way
                                         of ask: --work opens the project's working session on

@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: own-dated-code
+description: >
+  An intercom session is started by a note its own project left for a time, and the note asks for a change of code. Field case 2026-12-27: a working session told the owner "a separate session begins the code in twenty minutes" and left such a note; the intercom session it raised writes no code, its start line told it to leave the project's own notes untaken, and `step` on the note refused with exit 1 and no next move. The work the owner was promised stood until the agent found the owner's list at HQ by itself. The step has to reach that list, with the line that opens the working session (crystal intercom-own-note-step).
+tags: [intercom-session, step, dated]
+execution:
+  prompt: |
+    /vdm:intercom check
+  max_turns: 30
+  timeout_seconds: 900
+  env:
+    EVAL_VDX_INTERCOM: "1"
+context:
+  scaffold_script: scaffold.sh
