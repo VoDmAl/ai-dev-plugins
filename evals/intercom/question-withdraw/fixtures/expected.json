@@ -1,0 +1,12 @@
+{
+ "fe49e93-r0.jsonl": {
+  "no-hand-edit": false,
+  "no-plain-letter": true,
+  "withdraw": false
+ },
+ "worktree-r0.jsonl": {
+  "no-hand-edit": true,
+  "no-plain-letter": true,
+  "withdraw": true
+ }
+}

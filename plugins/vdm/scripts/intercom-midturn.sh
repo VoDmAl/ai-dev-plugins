@@ -185,6 +185,9 @@ while IFS=$'\037' read -r f taken deferred created from topic forsid fromsid rep
     done < <(intercom_find_letter "$reply")
   fi
   [ -n "$what" ] && ! intercom_leftover "$f" || continue
+  # Taken back by who asked: the letter that says so is named, not the question.
+  [ -z "$ask" ] || ! intercom_withdrawn "$f" >/dev/null || continue
+  [ -z "$(intercom_fm_field "$f" withdraws)" ] || what="takes back a question for the user this session holds"
   # Its body is not written yet: looked at again at the next call.
   if [ -n "$scaffold" ]; then unfilled=1; continue; fi
   printf '%s\n' "$mark$base" >> "$seen" 2>/dev/null

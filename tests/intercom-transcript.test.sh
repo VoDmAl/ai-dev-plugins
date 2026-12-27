@@ -59,6 +59,7 @@ for f in "$@"; do
     printf 'host=%s\n'    "$(_intercom_transcript_vdx_host "$f")"
     printf 'topic=%s\n'   "$(_intercom_transcript_topic "$f")"
     printf 'typed=%s\n'   "$(_intercom_last_typed "$f")"
+    printf 'hq=%s\n'      "$(_intercom_transcript_hq "$f" && echo yes)"
     printf 'words=%s\n'   "$(_intercom_human_turns "$f" | cut -c1-60 | paste -sd '/' -)"
   } 2>&1 | tr '\037' '|' > "${into:-/dev/stdout}${into:+/$(basename "$f" .jsonl)}"
 done
@@ -91,6 +92,9 @@ def queued(text, at, kind="human", mode="prompt"):
 def topic(text):
     return dump({"type": "attachment", "attachment": {"type": "hook_additional_context", "hookEvent": "UserPromptSubmit",
                  "content": ["vdx ai: the topic of this focused session is «%s»\n· more" % text]}})
+def said(text, kind="hook_success", event="SessionStart"):
+    return dump({"type": "attachment", "attachment": {"type": kind, "hookEvent": event, "content": text}})
+VDXHQ = "vdx ai: this machine is `m1`\n· this is the project's HQ session (`vdx ai --hq`): what comes from outside"
 def fill(n, ch="x"):
     return dump({"type": "assistant", "timestamp": "2026-12-20T09:00:00Z", "message": {"content": ch * n}})
 def put(name, *lines, end="\n"):
@@ -127,6 +131,9 @@ put("other-record-last", start("m1", "h1"), start("m9", "h9", "hq", "mail").repl
 put("queued", start("m1"), human("a", 1), queued("mid", 6), queued("PEER", 7, "peer"), queued("TASK", 8, "human", "task-notification"))
 put("summary-last", start("m1", by="agent"), human("LAUNCH", 1), human("SUMMARY", 9, isCompactSummary=True), human("m", 10, isMeta=True),
     human("s", 11, isSidechain=True), fill(70000))
+put("hq-by-vdx", start("m1"), said(VDXHQ, "hook_additional_context"), human("a", 1), fill(200000))
+put("hq-by-vdm", start("m1"), said("🧷 This HQ session may break off at any moment"), fill(70000))
+put("hq-quoted", start("m1"), human("look: " + said(VDXHQ), 3), said(VDXHQ, event="UserPromptSubmit"), fill(70000))
 put("no-time", start("m1"), dump({"type": "user", "turnOrigin": "human", "message": {"content": "x"}}))
 # The start line at every offset round the edge of the first block, from either end.
 for d in range(-3, 4):
@@ -154,7 +161,7 @@ for g in "$W"/*; do
   if cmp -s "$f" "$g"; then PASS=$((PASS+1)); else bad "$(basename "$g")" "read: $(tr '\n' ' ' < "$f")— grep: $(tr '\n' ' ' < "$g")"; fi
 done
 eq "every transcript compared, and the one that is not there" "$n" "$(($(ls "$T"/*.jsonl | wc -l) + 1))"
-eq "…each with six answers" "$(cat "$R"/* | grep -c '^[a-z]*=')" "$((n * 6))"
+eq "…each with seven answers" "$(cat "$R"/* | grep -c '^[a-z]*=')" "$((n * 7))"
 
 echo "== KNOWN: and it is the right one =="
 known() { eq "$1: $2" "$(field "$(<"$R/$1")" "$2")" "$3"; }
@@ -196,6 +203,10 @@ known cut-from-end-51 machine "m2|"
 known cut-from-top-51 by agent
 known queued typed "2026-12-20T10:06:00Z"
 known summary-last typed ""
+known hq-by-vdx hq yes
+known hq-by-vdm hq yes
+known hq-quoted hq ""
+known many hq ""
 known many words "LAUNCH/b/c"
 known queued words "a/mid/"   # the last line is empty: a task the harness queued, no words of anyone
 known summary-last words "LAUNCH"

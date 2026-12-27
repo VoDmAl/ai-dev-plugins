@@ -4,6 +4,7 @@
 #   first-start      the first session-start line of the intercom hook
 #   last-start       the last one
 #   last-start-vdx   the last one that names a vdx host
+#   last-hq          the last hook record of a start that says it is the project's HQ session
 #   last-topic       the last hook record that tells a focused session its topic
 #   last-typed       "<timestamp><US><1: no other before it><US><1: it is /vdm:intercom>" of
 #                    the last turn marked human
@@ -33,6 +34,8 @@ my $is_start_vdx = sub {
     index($_[0], '"type":"hook_success"') >= 0
         && $_[0] =~ /(?:🪪 You are|INCOMPLETE for) `[^`]*` on `[^`]*` \(vdx `/;
 };
+# By this plugin's line or by vdx's: before vdm 2.122.0 only vdx said it of every one.
+my $is_hq = sub { $_[0] =~ /🧷 This HQ session|· this is the project's HQ session/ };
 my $is_topic = sub { $_[0] =~ /the topic of this focused session is «|Focused session on «/ };
 my $is_human = sub {
     for my $not ('"isCompactSummary":true', '"isMeta":true', '"isSidechain":true') {
@@ -48,6 +51,7 @@ my %rule = (
     'first-start'    => [0, 1, $hook, $is_start],
     'last-start'     => [1, 1, $hook, $is_start],
     'last-start-vdx' => [1, 1, $hook, $is_start_vdx],
+    'last-hq'        => [1, 1, $hook, $is_hq],
     'last-topic'     => [1, 1, ['"hook_additional_context"'], $is_topic],
     'last-typed'     => [1, 2, ['"turnOrigin":"human"', '"type":"queued_command"'], $is_human],
     'human'          => [0, 9**9, ['"human"'], sub { 1 }],

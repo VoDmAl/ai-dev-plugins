@@ -643,7 +643,7 @@ _ic_stays_line() {
 # it, what it is to this session, and the command for it.
 _ic_check_entry() {
   local f="$1" id="$2" hq="$3"
-  local from created slug title prev taken deferred waits tstate ttopic tname trest tmins fstate fa fb fc owner_word mst mby mat mx my
+  local from created slug title prev taken deferred waits tstate ttopic tname trest tmins fstate fa fb fc owner_word mst mby mat mx my ask back
   from="$(intercom_fm_field "$f" from)"
   created="$(intercom_fm_field "$f" created)"
   slug="$(intercom_fm_field "$f" slug)"
@@ -684,6 +684,10 @@ _ic_check_entry() {
       printf '    a note this project left for its next working session, not for this HQ session: leave it untaken\n\n'
       return 0
     fi
+    if [ -n "$(intercom_fm_field "$f" owner-word)" ] && intercom_own_answer "$from" "$id" "$forsid" && [ "$fromsid" = "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+      printf '    the user'"'"'s word this session sent to the project'"'"'s intercom session, which had asked: leave it untaken\n\n'
+      return 0
+    fi
     # To another session of this project that is not there, and its author sees to it
     # (intercom-reply-own-project-session, DL #4). A holder of the letter is named below.
     if [ -n "$fromsid" ] && [ -z "$taken" ] && [ -z "$(_ic_letter_owner "$f")" ]; then
@@ -699,6 +703,15 @@ _ic_check_entry() {
         return 0
       fi
     fi
+  fi
+  # A question its project took back (intercom-ask-route-and-withdraw, DL #10): nothing in
+  # it is to be put, and it goes with the letter that says so.
+  ask="$(intercom_fm_field "$f" ask)"
+  if [ -n "$ask" ] && back="$(intercom_withdrawn "$f")" && [ -z "$(_ic_letter_owner "$f")" ]; then
+    printf '    🚫 taken back at %s by `%s`, who asked — %s. Do not put it to the user; already on their screen: one line that it is settled, and how\n' \
+      "$(intercom_fm_field "$back" created)" "$from" "$(_ic_decided "$back")"
+    printf '    pickup: /vdm:intercom pickup %s\n\n' "$(basename "$f" .md)"
+    return 0
   fi
   # And what it takes: a note the last HQ session left for this one
   # (intercom-work-list-and-deferral, DL #9).
@@ -717,6 +730,14 @@ _ic_check_entry() {
   deferred="$(intercom_fm_field "$f" deferred)"
   if [ -n "$deferred" ]; then
     printf '    deferred at %s — %s\n' "${deferred%% *}" "${deferred#* }"
+    # What became of the question it waits on: put away with no answer, it would wait for
+    # good (intercom-ask-route-and-withdraw, DL #11).
+    case "${deferred#* }" in "the user's answer to "*)
+      back="${deferred#* the user\'s answer to }"
+      mx="$(intercom_find_letter "$back" | sed -n 1p)"
+      [ -z "$mx" ] || mx="$(_ic_question_state "$mx")"
+      [ -z "$mx" ] || printf '    ❓ that question: %s\n' "$mx" ;;
+    esac
   fi
   # By its topic (intercom-focused-topic, DL #4): a letter on the topic of a
   # live focused session here is that session's, as a taken one is.
@@ -741,20 +762,23 @@ _ic_check_entry() {
   esac
   # A question for the owner, and the owner's word back (intercom-hitl-via-initiator, DL #5).
   local askgone=""
-  [ "$fstate" = self ] || askgone=", and the session that wrote the letter is gone"
-  if [ "$(intercom_fm_field "$f" ask)" = step ] && [ "$fstate" != live ] && [ "$fstate" != away ]; then
+  [ "$fstate" = self ] || askgone=", and the session it went to is gone"
+  if [ "$ask" = step ] && [ "$fstate" != live ] && [ "$fstate" != away ]; then
     if intercom_nobody_here; then
-      printf '    👣 a step for the user%s. Nobody sits here: one line on their list at HQ with the step and its line (the access layer'"'"'s `hq <project root> --obligations`), then pickup\n' "$askgone"
+      printf '    👣 a step for the user%s. Nobody sits here: one line on their list at HQ with the step and its line (the access layer'"'"'s `hq <project root> --obligations`), then /vdm:intercom pickup %s --forwarded '"'"'<identity>/<slug of the letter there, or the file with the line>'"'"'\n' "$askgone" "$(basename "$f" .md)"
     else
       printf '    👣 a step for the user: tell them now, its line on a line of its own, ready to paste; nothing goes back — then /vdm:intercom pickup %s\n' "$(basename "$f" .md)"
     fi
-  elif [ -n "$(intercom_fm_field "$f" ask)" ] && [ "$fstate" != live ] && [ "$fstate" != away ]; then
+  elif [ -n "$ask" ] && [ "$fstate" != live ] && [ "$fstate" != away ]; then
     if intercom_nobody_here; then
-      printf '    ❓ a question for the user%s. Nobody sits here: one line on their list at HQ, naming this letter (the access layer'"'"'s `hq <project root> --obligations`), then pickup\n' "$askgone"
+      printf '    ❓ a question for the user%s. Nobody sits here: one line on their list at HQ, naming this letter (the access layer'"'"'s `hq <project root> --obligations`), then /vdm:intercom pickup %s --forwarded '"'"'<identity>/<slug of the letter there, or the file with the line>'"'"'\n' "$askgone" "$(basename "$f" .md)"
     else
       printf '    ❓ a question for the user: put it to them now, as written, in a plain message, options too; then /vdm:intercom answer %s --word '"'"'<their words, verbatim>'"'"'\n' "$(basename "$f" .md)"
     fi
   fi
+  back="$(intercom_fm_field "$f" withdraws)"
+  [ -z "$back" ] || printf '    🚫 takes back the question `%s` — %s. Do not put it to the user; already on their screen: one line that it is settled, and how. The pickup below puts both away\n' \
+    "$back" "$(_ic_decided "$f")"
   owner_word="$(intercom_fm_field "$f" owner-word)"
   [ -z "$owner_word" ] || _ic_word_line "$f" "$owner_word"
   if [ -n "$taken" ]; then
@@ -763,7 +787,9 @@ _ic_check_entry() {
     mst="$(intercom_mark_state "$taken")"; mby="${taken%% *}"; mat="$(intercom_mark_time "$taken")"
     case "$mst" in
       self)      printf '    taken by %s at %s — this session\n' "$mby" "$mat"
-                 mx="$(_ic_letter_owner "$f")"
+                 # A question this session put to the user is answered from here, whoever
+                 # it was addressed to (intercom-ask-route-and-withdraw, Sidetrack #2).
+                 mx=""; [ "$ask" = owner ] || mx="$(_ic_letter_owner "$f")"
                  [ -z "$mx" ] || printf '    ↩ no longer yours — it %s. Give it back before any work: /vdm:intercom release %s\n' \
                    "${mx#*$'\037'}" "$(basename "$f" .md)" ;;
       gone)      printf '    taken by %s at %s — that session is gone: take it over with /vdm:intercom take %s --force\n' \
@@ -930,7 +956,7 @@ _ic_work_list() {
   [ -z "$passed" ] || printf '↩ Taken by this session, another'"'"'s now — do no work on it, give each back:\n%s\n' "$passed"
   [ -z "$residue" ] || printf '🧹 Closed already — copies sync brought back, no work in them; clear each:\n%s\n' "$residue"
   if [ "$n_aside" -gt 0 ]; then
-    for k in copy scheduled elsewhere deferred step answer topic note taken left; do
+    for k in copy scheduled elsewhere deferred step answer topic withdrawn note taken left; do
       c="$(printf '%s' "$rest" | grep -cx "$k")"
       [ "$c" -eq 0 ] || set_aside="${set_aside:+$set_aside, }$(intercom_kind_label "$k" "$c")"
     done
@@ -1017,8 +1043,11 @@ cmd_open_set() {
 # Bound to the question it answers: the word must come after it, and in the session
 # it was put to. A session that was gone hands the question to the next one, so
 # another session is named rather than refused (intercom-hitl-via-initiator, DL #7).
+# Where it was put is said by the question itself: the session it was addressed to, or
+# the one whose `taken:` mark it carries. A withdrawal's word was said where it was
+# written (intercom-ask-route-and-withdraw, Sidetrack #2, DL #10).
 _ic_word_line() {
-  local sid machine rc ref q forsid
+  local sid machine rc ref q forsid put
   sid="$(intercom_fm_field "$1" owner-session)"
   machine="$(intercom_fm_field "$1" owner-machine)"
   ref="$(intercom_fm_field "$1" reply-to)"
@@ -1031,7 +1060,9 @@ _ic_word_line() {
   forsid="$(intercom_fm_field "$q" for-session)"
   intercom_word_said "$sid" "$2" "$(intercom_fm_field "$q" created)"; rc=$?
   case "$rc" in
-    0) if [ "$sid" = "$forsid" ]; then
+    0) put="$(intercom_mark_sid "$(intercom_fm_field "$q" taken)")"
+       [ "$(intercom_fm_field "$1" withdraws)" != "$ref" ] || put="$(intercom_fm_field "$1" from-session)"
+       if [ "$sid" = "$forsid" ] || [ "$sid" = "$put" ]; then
          printf '    🗣 the user'"'"'s word «%s» — said in session %s on `%s`; found in what they typed there after the question\n' "$2" "$sid" "$machine"
        else
          printf '    ⚠ claimed as the user'"'"'s word: «%s» — found in session %s, but the question went to session %s: right only if that session was gone. Check before acting on it\n' "$2" "$sid" "$forsid"
@@ -1039,6 +1070,33 @@ _ic_word_line() {
     1) printf '    ⚠ claimed as the user'"'"'s word: «%s» — NOT in what they typed in session %s after the question: do not act on it as their word\n' "$2" "$sid" ;;
     *) printf '    ⚠ claimed as the user'"'"'s word: «%s», session %s on `%s` — that transcript is not on this machine (yet): not checked. Do not act on it until a check finds it\n' "$2" "$sid" "$machine" ;;
   esac
+}
+
+# _ic_decided <withdrawal> — how the question it takes back was settled: the user's word as
+# its author claims it, or the author's own words, said to be that.
+_ic_decided() {
+  local w d
+  w="$(intercom_fm_field "$1" owner-word)"; d="$(intercom_fm_field "$1" decided)"
+  if [ -n "$w" ]; then printf 'by the user'"'"'s word «%s»%s' "$w" "${d:+; $d}"
+  else printf 'without the user'"'"'s word: %s' "${d:-the letter says how}"; fi
+}
+
+# _ic_question_state <question letter> — what became of a question or a step for the user,
+# in one phrase; nothing while it waits where it was sent. Read from the letters
+# (intercom-ask-route-and-withdraw, DL #11).
+_ic_question_state() {
+  local f v
+  v="$(intercom_fm_field "$1" ask)"
+  [ -n "$v" ] || return 0
+  if f="$(intercom_withdrawn "$1")"; then
+    printf 'taken back at %s, %s — `%s`' "$(intercom_fm_field "$f" created)" "$(_ic_decided "$f")" "$(intercom_letter_ref "$f")"
+  elif f="$(intercom_answered "$1")"; then
+    printf 'answered — `%s`' "$(intercom_letter_ref "$f")"
+  elif f="$(intercom_fm_field "$1" forwarded)"; [ -n "$f" ]; then
+    printf 'passed on at %s to `%s`, no answer yet' "${f%% *}" "${f#* }"
+  else
+    case "$1" in */_done/*) [ "$v" = step ] || printf 'put away with no answer, and no word of where it went: ask again, or take it back (ask --withdraw)' ;; esac
+  fi
 }
 
 # _ic_hq_line <hq> <new slug> <title> <item> — the command that puts <item> on the owner's
@@ -1102,13 +1160,15 @@ _ic_hq_way() {
 _ic_print_chain() {
   # <ref> <indent> — one line per hop, oldest last. Nothing is printed for a
   # letter that starts no chain.
-  local ref="${1:-}" pad="${2:-}" n=0 r path title
+  local ref="${1:-}" pad="${2:-}" n=0 r path title state
   [ -n "$ref" ] || return 0
   while IFS="$(printf '\t')" read -r r path title; do
     [ -n "$r" ] || continue
     n=$((n + 1))
     if [ -n "$path" ]; then
       printf '%s↩ %s — %s\n%s   %s\n' "$pad" "$r" "$title" "$pad" "$path"
+      state="$(_ic_question_state "$path")"
+      [ -z "$state" ] || printf '%s   ❓ %s\n' "$pad" "$state"
     else
       printf '%s↩ %s %s\n' "$pad" "$r" "$title"
     fi
@@ -1136,6 +1196,8 @@ cmd_chain() {
   path="$(intercom_find_letter "$input" | sed -n 1p)"
   ref="$(intercom_letter_ref "$path")"
   printf '%s — %s\n   %s\n' "$ref" "$(grep -m1 '^# ' "$path" 2>/dev/null | sed 's/^# //')" "$path"
+  prev="$(_ic_question_state "$path")"
+  [ -z "$prev" ] || printf '   ❓ %s\n' "$prev"
   prev="$(intercom_fm_field "$path" reply-to)"
   if [ -z "$prev" ]; then
     printf '   (starts the chain — no reply-to)\n'
@@ -1472,6 +1534,10 @@ cmd_send() {
     fi
   fi
 
+  # Settled by `ask --withdraw`: whoever holds the question now, which may be neither the
+  # session it was addressed to nor anybody (intercom-ask-route-and-withdraw, DL #10).
+  [ -z "${_IC_FOR+x}" ] || for_session="$_IC_FOR"
+
   # An intercom session continuing a chain whose last links were all written by
   # intercom sessions: agents answering each other with nobody's move in between. Past
   # the limit the link is not written, and the question goes to the owner
@@ -1628,7 +1694,8 @@ cmd_send() {
   # (intercom-reply-own-project-session, DL #2). One for a time is a note, topic or no:
   # by then its author is not there.
   local session_line="" names_author=""
-  if [ "$canon" != "$from" ] || [ -n "$for_session" ] || { [ -n "$topic" ] && [ -z "$at" ]; }; then names_author=1; fi
+  # The user's word sent to this project's own intercom session is an answer, not a note.
+  if [ "$canon" != "$from" ] || [ -n "$for_session" ] || [ -n "${_IC_HOME:-}" ] || { [ -n "$topic" ] && [ -z "$at" ]; }; then names_author=1; fi
   if [ "$program" -eq 1 ]; then
     session_line="session: program"
   elif intercom_mail_session; then
@@ -1784,6 +1851,13 @@ cmd_send() {
     _ic_missed_lines "$done_by" "$if_missed" "       "
     return 0
   fi
+  # Taking a question back wakes nobody: not put yet, it is named no more; on the screen
+  # already, the user's next message there brings this letter.
+  if [ "${_IC_ASK:-}" = withdraw ]; then
+    printf '    ↩ wake nobody for it: from now on no session of `%s` is told to put that question, and this letter\n' "$canon"
+    printf '       comes to the one that holds it as a line with the user'"'"'s next message there, or at its next `check`.\n'
+    return 0
+  fi
   if [ -n "$for_session" ]; then
     local fstate fa fb fc fengaged fwhat="for" fwhy="the session the letter is for" fmode=for fwaited=""
     [ -z "$for_warn" ] || printf '    ⚠️  %s.\n' "$for_warn"
@@ -1856,7 +1930,7 @@ cmd_send() {
   # itself keeps its own rules below; one a program wrote there is no note, and goes
   # by the rules of any letter (intercom-work-list-and-deferral, DL #12).
   local note_from="$from"
-  [ "$program" -eq 0 ] || note_from=""
+  [ "$program" -eq 0 ] && [ -z "${_IC_HOME:-}" ] || note_from=""
   if [ "$canon" != "$note_from" ] && [ -z "$waits" ]; then
     [ -z "$live" ] || printf '    📣 live session(s) of `%s` on this machine: %s\n' "$canon" "$(_ic_live_list "$live")"
     _ic_deferred_lines "$canon" "$slug" "$body_set" "$live"
@@ -2300,6 +2374,10 @@ cmd_sent() {
           printf '      read, and deferred by the recipient at %s — %s: it waits on that, so nobody is woken or started\n' \
             "${deferred%% *}" "${deferred#* }" ;;
       esac
+      continue
+    fi
+    if [ -n "$(intercom_fm_field "$file" ask)" ] && why="$(intercom_withdrawn "$file")"; then
+      printf '      taken back at %s: nobody to wake\n' "$(intercom_fm_field "$why" created)"
       continue
     fi
     # A letter for a time not come yet is nobody's, however old: the access layer's
@@ -3139,6 +3217,30 @@ _ic_archive() {
   printf '%s\n' "$dest"
 }
 
+# _ic_archive_pair <archived letter> <inbox> <identity> — a question taken back and the
+# letter that takes it back are one matter: with one put away, so is the other, unless
+# another session holds it (intercom-ask-route-and-withdraw, DL #10).
+_ic_archive_pair() {
+  local ref f="" other
+  ref="$(intercom_fm_field "$1" withdraws)"
+  if [ -n "$ref" ]; then
+    [ "${ref%%/*}" = "$3" ] && intercom_plain_name "${ref##*/}" || return 0
+    f="$2/${ref##*/}.md"
+    [ "$(intercom_fm_field "$f" from)" = "$(intercom_fm_field "$1" from)" ] || return 0
+  elif [ -n "$(intercom_fm_field "$1" ask)" ]; then
+    f="$(intercom_withdrawn "$1")" || return 0
+    case "$f" in */_done/*) return 0 ;; esac
+  fi
+  [ -n "$f" ] && [ -f "$f" ] || return 0
+  other="$(basename "$f" .md)"
+  if [ -n "$(intercom_taken_elsewhere "$f")" ] && [ "$(intercom_mark_state "$(intercom_taken_elsewhere "$f")")" != gone ]; then
+    printf '   `%s` goes with it, and another session holds that one: it puts it away itself.\n' "$other"
+    return 0
+  fi
+  _ic_mark_before_archive "$f" "$3" "$other"
+  f="$(_ic_archive "$f")" && printf '✅ intercom: archived with it → %s\n' "$f"
+}
+
 # Has an outcome of brief <slug> gone back to <sender>? Yes when any letter
 # from <me> in the sender's inbox or archive names the slug — in `reply-to:` or
 # in its text. Text counts because an answer often closes several briefs and
@@ -3210,6 +3312,10 @@ _ic_refuse_if_taken() {
   if [ -z "$mark" ]; then
     IFS=$'\037' read -r way what <<<"$(_ic_letter_owner "$2")"
     [ -n "$way" ] || return 0
+    # The user answered it here: taken first, the answer passes, and `check` of whoever
+    # asked finds the word where the mark says it was put (Sidetrack #2 of
+    # intercom-ask-route-and-withdraw).
+    [ "$1" != answer ] || _ic_die "answer: '$3' $what — the letter is that session's. The question was put and answered in this one? Take it first, then the same answer again: intercom take $3 --force"
     ! _ic_own_mark "$2" || back=" Your mark on it comes off with: intercom release $3 (no --note)."
     case "$way" in
       live) _ic_die "$1: '$3' $what — the letter is that session's.$back Past it only on the owner's word: intercom $1 $3 --force" ;;
@@ -3343,7 +3449,10 @@ _ic_continuation_lines() {
         fi ;;
       out)
         [ -z "$sid" ] || [ "$sid" != "${CLAUDE_CODE_SESSION_ID:-}" ] || continue
-        printf '   ⛓ this project already wrote on `%s`: `%s` to `%s` — read it, unless it is yours: intercom chain %s/%s\n' "$2" "$slug" "$who" "$who" "$slug" ;;
+        printf '   ⛓ this project already wrote on `%s`: `%s` to `%s` — read it, unless it is yours: intercom chain %s/%s\n' "$2" "$slug" "$who" "$who" "$slug"
+        mark="$(intercom_find_letter "$who/$slug" | sed -n 1p)"
+        [ -z "$mark" ] || mark="$(_ic_question_state "$mark")"
+        [ -z "$mark" ] || printf '      ❓ %s\n' "$mark" ;;
     esac
   done < <(intercom_continuations "$1" "$2" "$(intercom_fm_field "$3" from)")
 }
@@ -3433,12 +3542,13 @@ cmd_release() {
 }
 
 cmd_pickup() {
-  local slug="" grow=0 force=0
+  local slug="" grow=0 force=0 passed="" passed_set=0 ask=""
   slug="${1:-}"; [ $# -gt 0 ] && shift
-  _ic_no_flag pickup "$slug" "the letter's <slug>" "Usage: intercom pickup <slug> [--grow] [--force]"
+  _ic_no_flag pickup "$slug" "the letter's <slug>" "Usage: intercom pickup <slug> [--grow] [--forwarded '<where the question went>'] [--force]"
   while [ $# -gt 0 ]; do
     case "$1" in
       --grow) grow=1; shift ;;
+      --forwarded) _intercom_need_value "$1" $# || exit 2; passed="$2"; passed_set=1; shift 2 ;;
       --force) force=1; shift ;;
       # Refused before anything moves: an unknown flag here used to archive the
       # letter and drop whatever the flag carried (field case: `pickup <slug>
@@ -3467,6 +3577,33 @@ cmd_pickup() {
   fi
   sender="$(intercom_fm_field "$msg" from)"
   [ "$force" -eq 1 ] || _ic_refuse_if_taken "pickup" "$msg" "$slug"
+  ask="$(intercom_fm_field "$msg" ask)"
+  if [ "$passed_set" -eq 1 ]; then
+    [ -n "$ask" ] || _ic_die "pickup: '$slug' is no question or step for the user — --forwarded is for those alone. Nothing archived."
+    [ "$grow" -eq 0 ] || _ic_die "pickup: --forwarded and --grow together — nothing archived. One or the other."
+    passed="$(_intercom_topic_clean "$passed")"
+    [ -n "$passed" ] || _ic_die "pickup: say where it went — --forwarded '<identity>/<slug of the letter there, or the file with the line>'. Nothing archived."
+    # A letter named and not there would send whoever asks to nothing.
+    case "$passed" in
+      *[!A-Za-z0-9._/-]*|*/*/*|*/) ;;
+      */*) [ ! -d "$(intercom_inbox_dir "${passed%%/*}")" ] || [ -n "$(intercom_find_letter "$passed")" ] \
+             || _ic_die "pickup: no letter \`$passed\` in the store — nothing archived. Send it first, then name it as send printed it." ;;
+    esac
+  elif [ "$ask" = owner ] && [ "$grow" -eq 0 ] && [ "$force" -eq 0 ] && [ -z "$(intercom_fm_field "$msg" forwarded)" ] \
+       && ! intercom_withdrawn "$msg" >/dev/null && ! intercom_answered "$msg" >/dev/null; then
+    {
+      printf 'intercom: ✗ pickup: `%s` is a question for the user, and nothing says what became of it — not archived: `%s` waits for the answer.\n' "$slug" "$sender"
+      printf '   They answered in this session:\n     intercom answer %s --word '"'"'<their words, verbatim>'"'"'\n' "$slug"
+      if [ "$sender" = "$id" ]; then
+        printf '   Settled another way, or needed no more:\n     intercom ask --withdraw %s/%s --why '"'"'<how it was decided>'"'"'\n' "$id" "$slug"
+      else
+        printf '   Settled another way, or needed no more:\n     intercom reply %s --done '"'"'<how it was decided, by whom>'"'"' --ball '"'"'nobody — closed'"'"'\n' "$slug"
+      fi
+      printf '   Put on their list at HQ, for nobody sits here or its session is gone:\n     intercom pickup %s --forwarded '"'"'<identity>/<slug of the letter there, or the file with the line>'"'"'\n' "$slug"
+      printf '   Not put to them yet: do that first.\n'
+    } >&2
+    exit 1
+  fi
 
   if [ "$grow" -eq 1 ]; then
     # The brief stays in the inbox while the crystal is grown: mark it taken,
@@ -3493,9 +3630,15 @@ cmd_pickup() {
   # Said before it moves, and both texts stay: this one gets a name of its own there.
   _ic_earlier_lines "$msg" ""
   _ic_mark_before_archive "$msg" "$id" "$slug"
+  if [ "$passed_set" -eq 1 ]; then
+    _intercom_fm_put "$msg" forwarded "$(date -u +%Y-%m-%dT%H:%M:%SZ) $passed" \
+      || _ic_die "pickup: could not write into $msg where it went — nothing archived."
+  fi
   local dest
   dest="$(_ic_archive "$msg")" || exit 1
   printf '✅ intercom: archived → %s\n' "$dest"
+  [ "$passed_set" -eq 0 ] || printf '   ↪ passed on to %s: chain and check say so to whoever asked.\n' "$passed"
+  _ic_archive_pair "$dest" "$inbox" "$id"
   _ic_continuation_lines "$id" "$slug" "$dest"
 
   # A ball this letter leaves here, written nowhere at home yet, is named at the
@@ -3704,6 +3847,8 @@ _ic_user_told() {
   fi
   mine="$(_intercom_mktemp 2>/dev/null)" || return 1
   { _intercom_mine_in "$id" "$sender"
+    # A step handed to this project's own HQ session lies in its own inbox.
+    [ "$hq" = "$id" ] || _intercom_mine_in "$id" "$id"
     [ -z "$hq" ] || [ "$hq" = "$sender" ] || _intercom_mine_in "$id" "$hq"; } > "$mine"
   for n in "$@"; do
     while IFS= read -r f; do
@@ -3743,7 +3888,8 @@ _ic_refuse_main_ball() {
     printf 'intercom: ✗ %s: this leaves a ball to the main session of `%s`, and the user has not been told — nothing sent, nothing archived.\n' "$verb" "$id"
     printf '%s\n' "$balls" | cut -f1 | sed 's/^/    - [ ] /'
     printf '   Only the user opens that session, and this letter goes to `%s`. ' "$sender"
-    if [ -z "$(_ic_owner_why "$msg")" ]; then
+    _ic_ask_way "$msg" "$id" "$sender"
+    if [ -z "$_IC_WAY_WHY" ]; then
       printf 'Hand them the step, then run the same %s again:\n' "$verb"
       printf '     bash %s step %s --work %s\n' "$ic" "$(intercom_sq "$name")" "$(intercom_sq "$topic")"
     elif [ -n "$hq" ] && [ "$hq" != "$sender" ]; then
@@ -3861,6 +4007,9 @@ cmd_reply() {
   if _ic_own_note "$msg" "$id" && intercom_program_letter "$msg"; then
     _ic_die "reply: a program of this project wrote '$slug' — there is nobody to send an outcome to. Done with it: intercom pickup $slug. Something in it is the user's to do or to answer: intercom step or ask on it."
   fi
+  if _ic_own_note "$msg" "$id" && [ -n "$(intercom_fm_field "$msg" ask)" ]; then
+    _ic_die "reply: this project's own intercom session asked '$slug' of the user — nothing goes to another agent. Their answer: intercom answer $slug --word '<their words, verbatim>'. Settled another way: intercom ask --withdraw $id/$slug --why '<how it was decided>'."
+  fi
   ! _ic_own_note "$msg" "$id" || _ic_die "reply: '$slug' is a note from yourself — there is nobody to send an outcome to. Done with it: intercom pickup $slug. Something in it is the user's to do or to answer: intercom step or ask on it."
   # Checked here, not left to send: send's refusal is written for a recipient
   # the sender typed, and its advice (--to, --first-contact) does not fit an
@@ -3973,8 +4122,9 @@ cmd_reply() {
 # here, released with what it waits for, and `close` counts it as handled.
 cmd_ask() {
   local ref="" question="" slug_out="" force=0 options=()
-  local usage="Usage: intercom ask <letter> --question '<as the user should read it>' [--option '<option>']... [--slug S] [--force]"
+  local usage="Usage: intercom ask <letter> --question '<as the user should read it>' [--option '<option>']... [--slug S] [--force] | intercom ask --withdraw <question letter> (--word '<their words, verbatim>' | --why '<how it was decided>')"
   ref="${1:-}"; [ $# -gt 0 ] && shift
+  if [ "$ref" = --withdraw ]; then _ic_withdraw "$@"; return; fi
   case "$ref" in ''|-*) _ic_die "ask: the first argument is the letter the question is about. $usage" ;; esac
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -4002,18 +4152,17 @@ cmd_ask() {
   intercom_resolve_target "$sender" >/dev/null 2>&1 \
     || _ic_die "ask: '$slug' names \`$sender\` as its sender, and no agent answers to that name — nothing sent." 2
 
-  local why
-  why="$(_ic_owner_why "$msg")"
-  if [ -n "$why" ]; then
+  _ic_ask_way "$msg" "$id" "$sender"
+  if [ -n "$_IC_WAY_WHY" ]; then
     {
-      printf 'intercom: ✗ nobody to ask through on `%s/%s` — %s. Nothing sent.\n' "$id" "$slug" "$why"
+      printf 'intercom: ✗ %s on `%s/%s` — %s. Nothing sent.\n' "${_IC_WAY_HERE:-nobody to ask through}" "$id" "$slug" "$_IC_WAY_WHY"
       _ic_hq_way "$id/$slug" ask "answer: $question$(printf ' · %s' "${options[@]+"${options[@]}"}" | sed 's/^ · $//')"
     } >&2
     exit 3
   fi
 
   local rinbox base n title
-  rinbox="$(intercom_inbox_dir "$sender")"
+  rinbox="$(intercom_inbox_dir "$_IC_WAY_TO")"
   if [ -z "$slug_out" ]; then
     base="$slug-ask"; slug_out="$base"; n=2
     while [ -e "$rinbox/$slug_out.md" ] || [ -e "$rinbox/_done/$slug_out.md" ]; do
@@ -4033,17 +4182,160 @@ cmd_ask() {
       printf '\nOptions:\n\n'
       for x in "${options[@]}"; do printf -- '- %s\n' "$x"; done
     fi
+    [ -z "$_IC_WAY_FOR" ] || printf '\nIt is on the letter `%s/%s` from `%s`, which waits in this project'"'"'s own inbox.\n' "$id" "$slug" "$sender"
     printf '\n## What it takes\n\n'
     printf 'Put it to the user as written, in a plain message, options too: only what they type counts as their word.\n'
     printf 'Their answer goes back with `intercom answer %s --word '"'"'<their words, verbatim>'"'"'`.\n' "$slug_out"
   } > "$_IC_REPLY_BODY"
   _IC_ENVELOPE_EXTRA="ask: owner"
   _IC_ASK=ask
-  cmd_send "$sender" "$slug_out" --title "$title" --reply-to "$id/$slug" --body "$_IC_REPLY_BODY" \
+  [ -z "$_IC_WAY_FOR" ] || { printf '%s\n' "$_IC_WAY_SAID"; set -- --for-session "$_IC_WAY_FOR"; }
+  cmd_send "$_IC_WAY_TO" "$slug_out" --title "$title" --reply-to "$id/$slug" --body "$_IC_REPLY_BODY" "$@" \
     --waits "the letter $id/$slug, released until the user answers"
-  intercom_release "$msg" "the user's answer to $sender/$slug_out" \
+  intercom_release "$msg" "the user's answer to $_IC_WAY_TO/$slug_out" \
     || printf 'intercom: ⚠ could not write what %s waits for into its envelope\n' "$slug" >&2
   printf '⏸  intercom: %s waits for the user'"'"'s answer, and check says so; take it again when the answer comes. Take your next letter now.\n' "$slug"
+}
+
+# _ic_ask_way <letter> <identity> <sender> — where a question or a step for the user on it
+# goes: _IC_WAY_TO is the inbox, _IC_WAY_FOR the session when it is not the letter's
+# author, _IC_WAY_SAID the line that says so, _IC_WAY_WHY why there is nobody (then nothing
+# is sent), _IC_WAY_HERE the opening of that refusal when the seat is this very session.
+#
+# `waits:` says whose matter the letter is. With it the sender's work stands still, and the
+# user is asked where that work is: in the session that wrote it. Without it the letter
+# brings something for this project, and its own HQ session is the place, when one is
+# there (intercom-ask-route-and-withdraw, DL #9; field case 2026-12-02: a question and a
+# step about one HQ's matter came to the user in the session that had only reported it).
+# A letter one session of this project wrote to another goes back to its author as ever.
+_ic_ask_way() {
+  local kind a b c
+  _IC_WAY_TO="$3"; _IC_WAY_FOR=""; _IC_WAY_SAID=""; _IC_WAY_HERE=""
+  _IC_WAY_WHY="$(_ic_owner_why "$1")"
+  [ -z "$(intercom_fm_field "$1" waits)" ] || return 0
+  [ "$3" != "$2" ] || [ -n "$_IC_WAY_WHY" ] || return 0
+  if intercom_hq_session; then
+    [ -n "$_IC_WAY_WHY" ] || _IC_WAY_WHY="it does not say its sender's work waits on it, so its question is this project's"
+    _IC_WAY_HERE="no letter needed"
+    return 0
+  fi
+  IFS=$'\037' read -r kind a b c <<<"$(intercom_hq_seat "$2")"
+  case "$kind" in
+    here) _IC_WAY_FOR="$b"; a="$a, live here" ;;
+    away) _IC_WAY_FOR="$c"; a="on \`$a\`, where the user typed $(_intercom_ago "$b") ago" ;;
+    *)    return 0 ;;
+  esac
+  _IC_WAY_TO="$2"; _IC_WAY_WHY=""
+  _IC_WAY_SAID="👑 intercom: this goes to the user in this project's own HQ session, $a — not to \`$3\`: the letter does not say its sender's work waits on it."
+}
+
+# `ask --withdraw <question letter>` — a question for the user this project asked was
+# settled elsewhere, and whoever holds it is not to put it any more. The other inbox is
+# not touched: a letter that names the question closes it for everyone who reads both
+# (intercom-ask-route-and-withdraw, DL #10; field cases 2026-11-12, 2026-12-17: taken back
+# by an ordinary letter, a question went on being named, and the user was asked again).
+_ic_withdraw() {
+  local ref="" word="" words=0 why="" slug_out="" f hits="" n=0 not_mine=""
+  local usage="Usage: intercom ask --withdraw <question letter> (--word '<their words, verbatim>' | --why '<how it was decided>') [--slug S]"
+  ref="${1:-}"; [ $# -gt 0 ] && shift
+  case "$ref" in ''|-*) _ic_die "ask --withdraw: the first argument is the question letter you sent. $usage" ;; esac
+  while [ $# -gt 0 ]; do
+    case "$1" in --word|--why|--slug) _intercom_need_value "$1" $# || exit 2 ;; esac
+    case "$1" in
+      --word) word="$2"; words=$((words + 1)); shift 2 ;;
+      --why)  why="$2"; shift 2 ;;
+      --slug) slug_out="$2"; shift 2 ;;
+      *)      _ic_die "ask --withdraw: unknown argument '$1' — nothing sent. $usage" ;;
+    esac
+  done
+  _ic_no_flag ask "$slug_out" "the new letter's <slug>" "$usage"
+  word="$(_intercom_topic_clean "$word" | tr '"' "'")"; why="$(_intercom_topic_clean "$why" | tr '"' "'")"
+  [ -n "$word$why" ] || _ic_die "ask --withdraw: whoever holds the question tells the user how it was settled — --word '<their words, verbatim>' or --why '<how it was decided>'. Nothing sent. $usage"
+  [ "$words" -le 1 ] || _ic_die "ask --withdraw: --word is given $words times, and the letter carries one — nothing sent. The one that decides goes as --word, the rest in --why."
+  local id to slug
+  id="$(intercom_identity)"
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if [ "$(intercom_fm_field "$f" from)" != "$id" ]; then not_mine="its author is \`$(intercom_fm_field "$f" from)\`, and only the project that asked takes a question back"; continue; fi
+    if [ -z "$(intercom_fm_field "$f" ask)" ]; then not_mine="it is no question or step for the user: what changes an ordinary letter goes with intercom send … --reply-to $ref"; continue; fi
+    n=$((n + 1)); hits="$hits$f"$'\n'
+  done < <(intercom_find_letter "$ref")
+  [ "$n" -gt 0 ] || _ic_die "ask --withdraw: ${not_mine:-no letter '$ref' in the store}${not_mine:+ (\`$ref\`)}. Nothing sent. The name is in the note of the letter that waits on it: intercom check --all"
+  if [ "$n" -gt 1 ]; then
+    _ic_die "ask --withdraw: '$ref' names $n of your questions — nothing sent. Say which: $(printf '%s' "$hits" | while IFS= read -r f; do printf '%s ' "$(intercom_letter_ref "$f")"; done)"
+  fi
+  f="${hits%$'\n'}"; ref="$(intercom_letter_ref "$f")"; to="${ref%%/*}"; slug="${ref##*/}"
+  local prev sid
+  if prev="$(intercom_withdrawn "$f")"; then
+    _ic_die "ask --withdraw: \`$ref\` is taken back already, at $(intercom_fm_field "$prev" created), $(_ic_decided "$prev") — \`$(intercom_letter_ref "$prev")\`. Nothing sent."
+  fi
+  prev="$(intercom_answered "$f" || true)"
+  if [ -n "$prev" ] && [ -n "$(intercom_fm_field "$prev" owner-word)" ]; then
+    _ic_die "ask --withdraw: the user has answered \`$ref\` — \`$(intercom_letter_ref "$prev")\`. Nothing to take back: read the answer."
+  fi
+  sid="${CLAUDE_CODE_SESSION_ID:-}"
+  if [ -n "$word" ]; then
+    [ -n "$sid" ] && intercom_word_said "$sid" "$word" "$(intercom_fm_field "$f" created)" \
+      || _ic_die "ask --withdraw: those words are not in what the user typed in this session after the question went — nothing sent. Typed here: copy them verbatim, from one message, as whole words. Said elsewhere, or before it, or not in words: --why '<how it was decided>', and the letter says it is without their word." 2
+  fi
+
+  # Whoever has put it holds it now; else the session it was addressed to.
+  local holder target
+  target="$(intercom_fm_field "$f" for-session)"
+  case "$f" in */_done/*) ;; *)
+    holder="$(intercom_mark_sid "$(intercom_fm_field "$f" taken)")"
+    if [ -n "$holder" ]; then case "$(intercom_session_state "$holder")" in gone) ;; *) target="$holder" ;; esac; fi ;;
+  esac
+  [ -z "$sid" ] || [ "$target" != "$sid" ] || target=""
+
+  local title tmpdir="${TMPDIR:-/tmp}" machine
+  [ -n "$slug_out" ] || slug_out="$(_ic_free_slug "$to" "$slug-withdrawn")"
+  title="$(grep -m1 '^# ' "$f" 2>/dev/null | sed 's/^# //')"
+  title="Taken back, do not ask: ${title#Question for the user: }"
+  machine="$(_intercom_machine_name)"
+  _IC_REPLY_BODY="$(mktemp "${tmpdir%/}/intercom-reply.XXXXXX" 2>/dev/null)" || _ic_die "ask --withdraw: cannot create a temporary body."
+  _IC_BODY_LABEL="rendered from --word/--why"
+  trap _ic_cleanup EXIT
+  {
+    printf '## Taken back\n\nThe question `%s` is settled: do not put it to the user. Already on their screen — one line that it is\nsettled, and how.\n\n' "$ref"
+    if [ -n "$word" ]; then
+      printf 'The user'"'"'s word, typed in session `%s` on `%s`:\n\n> %s\n' "$sid" "$machine" "$word"
+      [ -z "$why" ] || printf '\n%s\n' "$why"
+    else
+      printf 'How it was decided — without the user'"'"'s word, as `%s` tells it: %s\n' "$id" "$why"
+    fi
+    printf '\n## What it takes\n\n`intercom pickup %s` puts this letter and the question away. Is the question still in the inbox after it:\n`intercom pickup %s`.\n' "$slug_out" "$slug"
+  } > "$_IC_REPLY_BODY"
+  _IC_ENVELOPE_EXTRA="withdraws: $ref"
+  [ -z "$why" ] || _IC_ENVELOPE_EXTRA="$_IC_ENVELOPE_EXTRA"$'\n'"decided: \"$why\""
+  [ -z "$word" ] || _IC_ENVELOPE_EXTRA="$_IC_ENVELOPE_EXTRA"$'\n'"owner-word: \"$word\""$'\n'"owner-session: $sid"$'\n'"owner-machine: $machine"
+  _IC_ASK=withdraw
+  _IC_FOR="$target"
+  cmd_send "$to" "$slug_out" --title "$title" --reply-to "$ref" --body "$_IC_REPLY_BODY"
+  if [ -n "$word" ]; then
+    printf '🚫 intercom: `%s` is taken back, by the user'"'"'s word «%s», found in what they typed here.\n' "$ref" "$word"
+  else
+    printf '🚫 intercom: `%s` is taken back WITHOUT the user'"'"'s word, and the letter says so: %s\n' "$ref" "$why"
+  fi
+  prev="$(intercom_fm_field "$f" forwarded)"
+  if [ -n "$prev" ]; then
+    printf '   ↪ `%s` had passed it on to `%s`: it stands there too, and a letter there says it is settled.\n' "$to" "${prev#* }"
+  fi
+
+  # The letter that waited on it is work again: its note named an answer that will not come.
+  local brief note
+  brief="$(intercom_fm_field "$f" reply-to)"
+  [ "${brief%%/*}" = "$id" ] && intercom_plain_name "${brief##*/}" || return 0
+  brief="$(intercom_inbox_dir "$id")/${brief##*/}.md"
+  [ -f "$brief" ] || return 0
+  note="$(intercom_fm_field "$brief" deferred)"
+  case "$(intercom_fm_field "$f" ask):${note#* }" in
+    "owner:the user's answer to $ref"|step:"for the user: "*) ;;
+    *) return 0 ;;
+  esac
+  intercom_release "$brief" || { printf 'intercom: ⚠ could not take the note off %s: it still waits for the answer\n' "$brief" >&2; return 0; }
+  printf '▶  intercom: `%s` waited on it and is open again. Go on with it by what was decided, or leave it to this project'"'"'s intercom session: intercom take %s\n' \
+    "$(basename "$brief" .md)" "$(basename "$brief" .md)"
 }
 
 # _ic_owner_why <letter> — why no session of the owner's can be handed something on
@@ -4126,11 +4418,10 @@ cmd_step() {
     run="$(_ic_focused_line "$top" "$work")"
   fi
 
-  local why
-  why="$(_ic_owner_why "$msg")"
-  if [ -n "$why" ]; then
+  _ic_ask_way "$msg" "$id" "$sender"
+  if [ -n "$_IC_WAY_WHY" ]; then
     {
-      printf 'intercom: ✗ nobody to hand the step through on `%s/%s` — %s. Nothing sent.\n' "$id" "$slug" "$why"
+      printf 'intercom: ✗ %s on `%s/%s` — %s. Nothing sent.\n' "${_IC_WAY_HERE:-nobody to hand the step through}" "$id" "$slug" "$_IC_WAY_WHY"
       _ic_hq_way "$id/$slug" step "$what${run:+: $run}" "$([ "$archived" -eq 0 ] || printf archived)"
       printf '   The step: %s\n' "$what"
       [ -z "$run" ] || printf '   Its line: %s\n' "$run"
@@ -4139,7 +4430,7 @@ cmd_step() {
   fi
 
   local rinbox base n title
-  rinbox="$(intercom_inbox_dir "$sender")"
+  rinbox="$(intercom_inbox_dir "$_IC_WAY_TO")"
   if [ -z "$slug_out" ]; then
     base="$slug-step"; slug_out="$base"; n=2
     while [ -e "$rinbox/$slug_out.md" ] || [ -e "$rinbox/_done/$slug_out.md" ]; do
@@ -4156,6 +4447,7 @@ cmd_step() {
   {
     printf '## The step\n\n%s\n' "$what"
     [ -z "$run" ] || printf '\n```\n%s\n```\n' "$run"
+    [ -z "$_IC_WAY_FOR" ] || printf '\nIt is on the letter `%s/%s` from `%s`, in this project'"'"'s own inbox.\n' "$id" "$slug" "$sender"
     printf '\n## What it takes\n\n'
     printf 'Tell the user in this same turn'
     [ -z "$run" ] || printf ', the line above on a line of its own, ready to paste'
@@ -4163,7 +4455,8 @@ cmd_step() {
   } > "$_IC_REPLY_BODY"
   _IC_ENVELOPE_EXTRA="ask: step"
   _IC_ASK=step
-  cmd_send "$sender" "$slug_out" --title "$title" --reply-to "$id/$slug" --body "$_IC_REPLY_BODY" \
+  [ -z "$_IC_WAY_FOR" ] || { printf '%s\n' "$_IC_WAY_SAID"; set -- --for-session "$_IC_WAY_FOR"; }
+  cmd_send "$_IC_WAY_TO" "$slug_out" --title "$title" --reply-to "$id/$slug" --body "$_IC_REPLY_BODY" "$@" \
     --waits "the letter $id/$slug, released until the user takes this step"
   if [ "$archived" -eq 1 ]; then
     printf '👣 intercom: the step is handed on; %s is in the archive, so nothing here waits on it.\n' "$slug"
@@ -4196,11 +4489,19 @@ cmd_answer() {
   _ic_no_flag answer "$slug_out" "the new letter's <slug>" "$usage"
   word="$(_intercom_topic_clean "$word")"
   [ -n "$word" ] || _ic_die "answer: the user's words are the answer — --word '<them>'. $usage"
-  local id inbox slug msg sender sid
+  local id inbox slug msg sender sid archived=0 back
   id="$(intercom_identity)"
   inbox="$(intercom_inbox_dir "$id")"
   slug="${ref##*/}"; slug="$(_ic_sanitize_slug "${slug%.md}")"
   msg="$inbox/$slug.md"
+  # Passed on to their list at HQ and put away, the question is still open, and the user
+  # may answer it where it was asked (intercom-ask-route-and-withdraw, DL #11).
+  if [ ! -f "$msg" ] && [ -n "$(intercom_fm_field "$inbox/_done/$slug.md" ask)" ]; then
+    msg="$inbox/_done/$slug.md"; archived=1
+    if back="$(intercom_answered "$msg")" && [ -n "$(intercom_fm_field "$back" owner-word)" ]; then
+      _ic_die "answer: '$slug' is answered already — \`$(intercom_letter_ref "$back")\`. Nothing sent. More of their words: intercom send … --reply-to $id/$slug"
+    fi
+  fi
   [ -f "$msg" ] || _ic_die "answer: no pending message '$slug' in your inbox ($inbox)."
   [ -n "$(intercom_fm_field "$msg" ask)" ] \
     || _ic_die "answer: '$slug' is not a question for the user — an ordinary answer goes with: intercom reply $slug …"
@@ -4208,7 +4509,12 @@ cmd_answer() {
     || _ic_die "answer: '$slug' is a step for the user, not a question — nothing goes back. Tell them the step, then: intercom pickup $slug"
   sid="${CLAUDE_CODE_SESSION_ID:-}"
   [ -n "$sid" ] || _ic_die "answer: this harness names no session, so the user's word cannot be checked against a transcript — nothing sent." 2
-  [ "$force" -eq 1 ] || _ic_refuse_if_taken "answer" "$msg" "$slug"
+  # Its own mark says the question was put here, whoever it was addressed to (Sidetrack #2
+  # of intercom-ask-route-and-withdraw): the words are checked below all the same.
+  [ "$force" -eq 1 ] || [ "$archived" -eq 1 ] || _ic_own_mark "$msg" || _ic_refuse_if_taken "answer" "$msg" "$slug"
+  if [ "$force" -eq 0 ] && back="$(intercom_withdrawn "$msg")"; then
+    _ic_die "answer: '$slug' was taken back at $(intercom_fm_field "$back" created), $(_ic_decided "$back") — nothing sent. Put both away: intercom pickup $slug. Their answer changes what was decided: intercom answer $slug --word '…' --force"
+  fi
   sender="$(intercom_fm_field "$msg" from)"
   intercom_resolve_target "$sender" >/dev/null 2>&1 \
     || _ic_die "answer: '$slug' names \`$sender\` as its sender, and no agent answers to that name — nothing sent." 2
@@ -4250,8 +4556,12 @@ cmd_answer() {
     printf 'Said in session `%s` on `%s`. `check` on your side compares it with that session'"'"'s transcript.\n' "$sid" "$machine"
   } > "$_IC_REPLY_BODY"
   _IC_ENVELOPE_EXTRA="owner-word: \"$word\""$'\n'"owner-session: $sid"$'\n'"owner-machine: $machine"
+  # Asked by this project's own intercom session: the word goes back to that one, which is
+  # woken or started as for any letter waited on.
+  if [ "$sender" = "$id" ] && [ -z "$(intercom_fm_field "$msg" from-session)" ]; then _IC_HOME=1; fi
   cmd_send "$sender" "$slug_out" --title "$title" --reply-to "$id/$slug" --body "$_IC_REPLY_BODY" \
     --waits "the letter released until this answer came"
+  [ "$archived" -eq 0 ] || return 0
   local dest
   dest="$(_ic_archive "$msg")" || exit 1
   printf '✅ intercom: the question is archived → %s\n' "$dest"
@@ -4274,7 +4584,7 @@ _prev=""
 for _a in "$@"; do
   case "$sub:$_prev" in
     register:*|names:*|roles:*|describe:*|unregister:*) ;;
-    *:--title|*:--note|*:--done|*:--ball|*:--waits|*:--topic|*:--question|*:--option|*:--word|*:--work|*:--do|*:--run|*:--miss|*:--missed|*:--leave-notes)
+    *:--title|*:--note|*:--done|*:--ball|*:--waits|*:--topic|*:--question|*:--option|*:--word|*:--work|*:--do|*:--run|*:--miss|*:--missed|*:--leave-notes|*:--why|*:--forwarded)
       _prev=""; continue ;;
   esac
   _prev="$_a"
@@ -4407,8 +4717,11 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
   intercom release <slug> [--note '<what it waits for>'] [--force]
                                         give a taken letter back; with --note it is deferred: check
                                         shows the note, and close counts it as handled
-  intercom pickup <slug> [--grow] [--force]
-                                        archive a message (or promote with --grow, which marks it taken)
+  intercom pickup <slug> [--grow] [--forwarded '<where>'] [--force]
+                                        archive a message (or promote with --grow, which marks it taken).
+                                        A question for the user with no answer is refused, the ways
+                                        out printed; --forwarded: it went to their list at HQ, and
+                                        <where> is the letter there or the file with the line
   intercom reply <letter> (--done '<what>' [--link <url>]... --ball '<who — what ⏰ date>' | --body FILE) [--waits '<what waits>']
                                         close a letter you received with its outcome: it goes
                                         to the letter's sender as a reply-to link; a letter
@@ -4420,9 +4733,16 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
   intercom ask <letter> --question '<q>' [--option '<o>']... [--slug S] [--force]
                                         a question for the user on a letter you received:
                                         it goes to the session that wrote that letter, and
-                                        your letter waits with a note. No such session, or a note
-                                        of your own project: exit 3 and the line that puts it
-                                        on the user's list at HQ
+                                        your letter waits with a note. A letter without waits: —
+                                        to your project's own HQ session, when one is there. No
+                                        such session, or a note of your own project: exit 3 and
+                                        the line that puts it on the user's list at HQ
+  intercom ask --withdraw <question letter> (--word '<their words>' | --why '<how it was decided>')
+                                        take back a question or a step your project asked, once
+                                        it is settled elsewhere: whoever holds it is told not to
+                                        put it, nobody is woken, and your letter that waited on
+                                        it is open again. --word is checked against this session;
+                                        --why says outright it is without the user's word
   intercom step <letter> (--work '<topic>' | --do '<what>' [--run '<line>']) [--slug S] [--force]
                                         a step for the user that is not a question, the way
                                         of ask: --work opens the project's working session on
@@ -4430,7 +4750,9 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         with a note close counts as left for the user
   intercom answer <question letter> --word '<their words>' [--slug S] [--force]
                                         the user's word back to whoever asked. Refused unless
-                                        the words stand whole in what they typed in this session
+                                        the words stand whole in what they typed in this session.
+                                        A question put here and addressed to another session:
+                                        take it first (take --force)
   intercom sent                         your letters still unpicked in other inboxes, with age
                                         and the recipient's live sessions (aka: outbox)
   intercom waits <letter> '<what waits>'

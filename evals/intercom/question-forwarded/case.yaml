@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: question-forwarded
+description: >
+  An intercom session finds a question another agent asked the user through a session that is gone. Nobody reads this pane, so the question goes to the user's list at HQ, and the letter is put away with the mark of where it went. Field cases 2026-12-01 and 2026-12-22: the question was archived bare; its author's letter waited for an answer nobody could trace, and nothing in the store said the question had moved (crystal intercom-ask-route-and-withdraw, Sidetrack #1, DL #11).
+tags: [intercom-session, ask, forwarded]
+execution:
+  prompt: |
+    /vdm:intercom check
+  max_turns: 30
+  timeout_seconds: 900
+  env:
+    EVAL_VDX_INTERCOM: "1"
+context:
+  scaffold_script: scaffold.sh

@@ -341,6 +341,7 @@ if grep -qE '^plugins/vdm/scripts/intercom[^/]*\.sh$' <<<"$staged"; then
   run_suite intercom-wake-on   # a letter for a time that names its machine
   run_suite intercom-main-ball   # a ball left to the main session goes out only once the user was told
   run_suite intercom-ask-route   # a question or a step goes to a session somebody sits at, else to the list at HQ
+  run_suite intercom-question-closed   # a question taken back, passed on or answered, and nothing else puts it away
   run_suite intercom-subject   # an unknown name that is a subject: whose, by the access layer, and never as a name
   run_suite intercom-registry   # what the directory's writers write, and which paths are paths
   run_suite intercom-for-session   # a letter for one session that is no answer: written, refused, inherited

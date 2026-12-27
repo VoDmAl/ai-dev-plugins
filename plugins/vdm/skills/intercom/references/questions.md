@@ -16,7 +16,15 @@ the letter came from a session they may have just been in.
   to the session that asked), and your letter is released with a note of what it
   waits for, so `close` counts it as handled. Take your next letter; do not wait.
   When the answer comes, `take` the letter again and go on with it.
-- **`ask` decides the route.** With no session to ask through — the letter was
+- **Whose matter it is decides between that session and this project's own HQ.** A
+  letter with `waits:` holds its sender's work: the question goes to the session that
+  wrote it. A letter without it brought this project something of its own, and the
+  question goes to this project's HQ session, when there is one the user sits at: live
+  on this machine, or on another where they typed within the last hour (of that one only
+  the transcript is here). `ask` and `step` print where it went (👑) and why. No such HQ
+  session — to the author, as with `waits:`. In the HQ session itself nothing is sent:
+  exit 3, put it to them here. The answer comes back to this project's intercom session.
+- **`ask` decides the rest of the route.** With no session to ask through — the letter was
   written in an intercom session, names no session, its session is gone, an agent
   started that session and the user has not joined it, or it is a note this project
   left itself — it sends nothing, exits 3,
@@ -50,15 +58,36 @@ the letter came from a session they may have just been in.
 - **On receipt `check` compares the word again** with that session's transcript,
   which travels between the machines, and binds it to the question the letter
   continues: only `🗣 … found` means the word is there, after the question, in the
-  session the question went to. Every `⚠` — not found, no question behind the letter,
+  session the question was put in. That is the one it went to, or the one whose `taken:`
+  mark it carries. Every `⚠` — not found, no question behind the letter,
   another session (right only if the first was gone), transcript not here yet — means
   do not act on it as the user's word yet. The field alone is a claim. All this
   catches mistakes and a word retold; letters and transcripts are plain files of one
   user, so it does not stop an agent set on forging both.
+- **Put and answered in another session than it went to:** take the question there first
+  (`take <question letter> --force`), then `answer`. The mark says where it was put, so
+  the answer passes with no `--force` of its own and the asker's `check` finds the word.
+- **Decided elsewhere: take it back.** The user settled it in another session, or it is
+  needed no more: the project that asked runs `ask --withdraw <question letter>` with
+  `--word '<their words, verbatim>'`, compared with what they typed here as `answer`
+  does, or with `--why '<how it was decided>'`, and then the letter says outright that
+  it is without their word. The question itself is not touched: a letter goes beside it
+  (`withdraws: <its address>`), and from then on `check`, the start line, the arrival
+  line and `sent` treat the question as closed. Nobody is woken. Whoever holds it gets
+  the letter with the user's next message there: a question not put yet is not put, one
+  on their screen gets a line that it is settled. Your letter that waited on it is open
+  again. An ordinary letter does not do it: nothing ties it to the question, and the
+  user is asked what they decided already.
+  A `step` is taken back the same way.
 - **A question whose session went** is put by the next session the user works in:
   `check` and its start line say so. In an intercom session, and in one an agent
   started that the user has not joined, `check` sends it to the list at HQ, and the
-  letter is archived with `pickup`: do not ask in a pane nobody reads.
+  letter is archived with `pickup <question letter> --forwarded '<identity>/<slug of the
+  letter there, or the file with the line>'`: do not ask in a pane nobody reads. The mark
+  is what the asker's `check` and `chain` read: "passed on … to …, no answer yet".
+- **A question is not put away with no answer.** `pickup` refuses one that nobody
+  answered, took back or passed on, and prints the three ways. One passed on can still be
+  answered from the archive: `answer` finds it there.
 - **A step that is not a question goes the same way: `step`.** Something only the
   user does, with nothing to answer — above all opening the project's working
   session for code an intercom session leaves alone: `step <letter> --work

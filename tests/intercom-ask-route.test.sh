@@ -1,6 +1,8 @@
 #!/bin/bash
 # intercom-ask-route.test.sh — a question or a step for the user does not go to a session
-# nobody sits at (docs/tasks/intercom-ask-route-and-withdraw, DL #2, Sidetrack #5).
+# nobody sits at (docs/tasks/intercom-ask-route-and-withdraw, DL #2, Sidetrack #5), and on
+# a letter nobody's work waits on it goes to this project's own HQ session (DL #9 there).
+# What closes a question is in intercom-question-closed.test.sh.
 #
 # hop-w receives the briefs, hop-s writes them from sessions of three kinds: one an agent
 # started, one the owner started, one outside tmux. hop-hq keeps the user's list; the
@@ -35,7 +37,9 @@ command -v jq >/dev/null 2>&1 || { echo "intercom-ask-route: jq is required" >&2
 
 TMP="$(mktemp -d 2>/dev/null || mktemp -d -t askroute)"; TMP="$(cd "$TMP" && pwd -P)"
 PIDS=()
-trap 'kill ${PIDS[@]+"${PIDS[@]}"} 2>/dev/null; rm -rf "${TMP:?}"' EXIT
+SOCK="$(mktemp -d /tmp/ic-route.XXXXXX)"   # a socket's path is at most 104 bytes
+trap 'kill ${PIDS[@]+"${PIDS[@]}"} 2>/dev/null; rm -rf "${TMP:?}" "${SOCK:?}"' EXIT
+python3 -c 'import socket,sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$SOCK/s"
 export HOME="$TMP/home" TMPDIR="$TMP/tmpdir" VDM_INTERCOM_ROOT="$TMP/store" CLAUDE_CONFIG_DIR="$TMP/cfg"
 export VDM_INTERCOM_SYNC_CHECK=off   # nor this machine's Syncthing
 PROJ="$CLAUDE_CONFIG_DIR/projects/p"; SESS="$CLAUDE_CONFIG_DIR/sessions"
@@ -72,14 +76,15 @@ echo hop-hq > "$TMP/hq"
 IN="$VDM_INTERCOM_ROOT/hop-w"; SI="$VDM_INTERCOM_ROOT/hop-s"; HI="$VDM_INTERCOM_ROOT/hop-hq"
 mkdir -p "$IN" "$SI" "$HI"
 
-# live <sessionId> <pane|-> — a live process standing for that session of hop-s.
+# live <sessionId> <pane|-> [<checkout> [<mode variable>]] — a live process standing for
+# that session, of hop-s unless said otherwise.
 live() {
   local pid
-  if [ "$2" = - ]; then python3 -c 'import time; time.sleep(300)' &
-  else env TMUX="$TMP/sock,1,0" TMUX_PANE="%$2" python3 -c 'import time; time.sleep(300)' & fi
-  pid=$!; disown "$pid" 2>/dev/null || true; PIDS+=("$pid")
-  jq -n --arg s "$1" --arg c "$TMP/hop-s" --argjson p "$pid" \
-    '{pid: $p, sessionId: $s, name: $s, cwd: $c, status: "idle", startedAt: 1000, statusUpdatedAt: 1000}' > "$SESS/$1.json"
+  if [ "$2" = - ]; then env "${4:-X=1}" python3 -c 'import time; time.sleep(300)' &
+  else env "${4:-X=1}" TMUX="$TMP/sock,1,0" TMUX_PANE="%$2" python3 -c 'import time; time.sleep(300)' & fi
+  pid=$!; disown "$pid" 2>/dev/null || true; PIDS+=("$pid"); LIVE_PID="$pid"
+  jq -n --arg s "$1" --arg c "${3:-$TMP/hop-s}" --argjson p "$pid" --arg k "${3:+$SOCK/s}" \
+    '{pid: $p, sessionId: $s, name: $s, cwd: $c, status: "idle", messagingSocketPath: $k, startedAt: 1000, statusUpdatedAt: 1000}' > "$SESS/$1.json"
   [ "$2" = - ] && return 0
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
     { [ -r "/proc/$pid/environ" ] || ps -wwE -p "$pid" -o command= 2>/dev/null | grep -q "TMUX_PANE=%$2"; } && return 0
@@ -306,6 +311,161 @@ says "RED: another agent's letter with nobody behind it: the same line" "$(cat "
 mv "$IN/d-brief.md" "$IN/_done/"; out="$(mail step d-brief --work "Блок")"
 says_not "RED-guard: archived: nothing to release" "$out" "release '"
 says "RED: …the line to the list alone" "$out" "send 'hop-hq' 'd-brief-step-2'"
+
+echo "== a letter nobody's work waits on: the question goes to this project's own HQ session =="
+# sid-owner wrote every letter here, live and the owner's: the old way was always open, so
+# what goes elsewhere went there by the rule and not for want of an author.
+shelve() { local f; for f in "$IN"/*.md "$SI"/*.md; do [ -f "$f" ] && mv "$f" "${f%/*}/_done/"; done; }
+shelve
+waited() { brief "$1" "${2:-sid-owner}" "${3:-hop-s}"; sed 's/^status: /waits: "the release"\nstatus: /' "$IN/$1.md" > "$TMP/w" && cat "$TMP/w" > "$IN/$1.md"; }
+where() { if [ -f "$SI/$1.md" ]; then echo author; elif [ -f "$IN/$1.md" ]; then echo hq; else echo nobody; fi; }
+brief b-none sid-owner; mail ask b-none --question "Какой?" >/dev/null
+eq "no HQ session: to the author, as before" "$(where b-none-ask)" author
+live sid-hq 5 "$W" VDX_HQ=1; HQ_PID="$LIVE_PID"
+out="$(printf 'x\n' | mail send hop-w seen --body /dev/stdin)"
+says "control: the HQ session is seen here" "$out" 'sid-hq (idle, hq)'
+mv "$IN/seen.md" "$IN/_done/"
+brief b-ask sid-owner; out="$(mail ask b-ask --question "Какой вариант?" --option "а" --option "б")"; rc=$?
+eq "ask goes" "$rc" 0
+eq "RED: …to this project's own HQ session" "$(where b-ask-ask)" hq
+Q="$IN/b-ask-ask.md"
+eq "RED: …named in the envelope" "$(grep '^for-session:' "$Q" 2>/dev/null)" "for-session: sid-hq"
+eq "RED: …a question still" "$(grep '^ask:' "$Q" 2>/dev/null)" "ask: owner"
+says "RED: …and ask says so, with the reason" "$out" "in this project's own HQ session, sid-hq, live here — not to \`hop-s\`"
+says "RED: …whom to wake" "$out" "wake one: sid-hq"
+says_not "RED: …and not the author" "$out" "sid-owner"
+says "RED: the letter names where it came from" "$(cat "$Q" 2>/dev/null)" "It is on the letter \`hop-w/b-ask\` from \`hop-s\`"
+says "RED: the letter here waits on that question" "$(cat "$IN/b-ask.md")" "the user's answer to hop-w/b-ask-ask"
+brief b-step sid-owner; mail step b-step --work "Блок" >/dev/null
+eq "RED: a step the same way" "$(where b-step-step)" hq
+waited w-ask; out="$(mail ask w-ask --question "Какой?")"
+eq "its sender's work waits (\`waits:\`): to the author, as before" "$(where w-ask-ask)" author
+says "…who is woken" "$out" "wake one: sid-owner"
+waited w-step; mail step w-step --work "Блок" >/dev/null; eq "…a step too" "$(where w-step-step)" author
+waited w-gone sid-gone; mail ask w-gone --question "Какой?" >/dev/null; eq "…its author gone: exit 3, as before" "$?" 3
+brief b-gone sid-gone; mail ask b-gone --question "Какой?" >/dev/null
+eq "RED: nobody waits and the author is gone: the HQ session, not the list" "$(where b-gone-ask)" hq
+printf -- '---\nintercom: v1\nfrom: hop-w\nto: hop-w\ncreated: 2026-10-04T09:00:00Z\nslug: b-own\nfrom-session: sid-own\nfor-session: sid-m\nstatus: pending\n---\n\n# Own\n\nDo.\n' > "$IN/b-own.md"
+live sid-own - "$W"
+mail ask b-own --question "Какой?" >/dev/null
+eq "a letter one session of this project wrote another: to its author" "$(grep '^for-session:' "$IN/b-own-ask.md" 2>/dev/null)" "for-session: sid-own"
+hq() { ( cd "$W" && TMUX="$TMP/sock,1,0" TMUX_PANE=%5 VDX_HQ=1 CLAUDE_CODE_SESSION_ID=sid-hq "$@" 2>&1 ); }
+brief b-here sid-owner; out="$(hq bash "$IC" ask b-here --question "Какой?")"; rc=$?
+eq "RED: asked from the HQ session itself: exit 3" "$rc" 3
+says "RED: …put it to them here" "$out" "You are the HQ session and the user sits here"
+eq "RED: …nothing sent" "$(where b-here-ask)" nobody
+echo agent > "$TMP/panes/5.by"; joined 5 no
+brief b-empty sid-owner; mail ask b-empty --question "Какой?" >/dev/null
+eq "an HQ session an agent started and nobody joined: to the author" "$(where b-empty-ask)" author
+joined 5 yes
+
+echo "== a ball for the main session: the step it prints goes there too =="
+brief m-hq sid-owner; out="$(mail reply m-hq --done x --ball "$BALL")"
+line="$(printed "$out" ' step ')"; runline "$line" >/dev/null
+eq "RED: the printed step goes to the HQ session" "$(where m-hq-step)" hq
+out="$(mail reply m-hq --done x --ball "$BALL")"
+[ -f "$SI/m-hq-outcome.md" ] && ok "RED-guard: …and then the same reply goes" || bad "RED-guard: …and then the same reply goes" "$out"
+
+echo "== the answer comes back to the session that asked =="
+older() { sed 's/^created: .*/created: 2026-10-04T09:00:00Z/' "$1" > "$TMP/q" && cat "$TMP/q" > "$1"; }
+start_line sid-hq ""; typed sid-hq 20 "берём а, до пятницы"
+[ ! -f "$Q" ] || older "$Q"
+out="$(hq bash "$IC" check)"
+says "RED: check in the HQ session: put it to them" "$(entry "$out" b-ask-ask)" "put it to them now"
+printf '#!/bin/sh\n[ "$1" = --version ] && { echo 0.90.0; exit 0; }\nexit 1\n' > "$TMP/bin/vdx"
+out="$(hq bash "$IC" answer b-ask-ask --word "берём а")"; rc=$?
+eq "RED: answer in the HQ session passes" "$rc" 0
+A="$IN/b-ask-ask-answer.md"
+says "RED: …and starts this project's intercom session, as for a letter waited on" "$out" "vdx ai --intercom --detach"
+printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/vdx"
+eq "RED: the word, its form as before" "$(grep -cE '^(owner-word: "берём а"|owner-session: sid-hq|owner-machine: .+)$' "$A" 2>/dev/null)" 3
+out="$(mail check)"
+says "RED: the intercom session has it in its work list" "$(entry "$out" b-ask-ask-answer)" "take before work"
+says "RED: …the word found" "$(entry "$out" b-ask-ask-answer)" "🗣 the user's word «берём а»"
+says "RED: the HQ session that sent it leaves it" "$(entry "$(hq bash "$IC" check)" b-ask-ask-answer)" "leave it untaken"
+out="$(mail take b-ask)"
+says_not "RED-guard: the letter taken again: its question is no rival's work" "$out" "settle with that session"
+says "RED: …it is named as this project's own, answered" "$out" "answered — \`hop-w/b-ask-ask-answer\`"
+
+echo "== an HQ session on the other machine: only where the owner typed within the hour =="
+kill "$HQ_PID" 2>/dev/null; mv "$SESS/sid-hq.json" "$TMP/sid-hq.json.off"
+WP="$CLAUDE_CONFIG_DIR/projects/$(printf '%s' "$W" | LC_ALL=C sed 's/[^A-Za-z0-9]/-/g')"; mkdir -p "$WP"
+ago() { python3 -c 'import datetime,sys; print((datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(minutes=int(sys.argv[1]))).strftime("%Y-%m-%dT%H:%M:%S.000Z"))' "$1"; }
+FAR="$WP/sid-far-hq.jsonl"
+# far <minutes since the owner typed> <what its start says> [<machine>]
+far() {
+  { printf '{"hookEvent":"SessionStart","type":"hook_success","cwd":"%s","content":"[intercom] 🪪 You are `hop-w` on `%s`."}\n' "$W" "${3:-m-other}"
+    printf '{"hookEvent":"SessionStart","type":"hook_success","content":"%s"}\n' "$2"
+    printf '{"type":"user","turnOrigin":"human","timestamp":"%s","message":{"content":"первое"}}\n' "$(ago $(($1 + 5)))"
+    printf '{"type":"user","turnOrigin":"human","timestamp":"%s","message":{"content":"дальше"}}\n' "$(ago "$1")"; } > "$FAR"
+}
+VDXHQ="· this is the project's HQ session (\`vdx ai --hq\`): what comes from outside"
+OURS="🧷 This HQ session may break off at any moment"
+fara() { brief "$1" sid-owner; mail ask "$1" --question "Какой?" > "$TMP/far.out"; where "$1-ask"; }
+far 10 "$VDXHQ"; eq "RED: typed there 10 min ago: to that session" "$(fara f-10)" hq
+says "RED: …the machine named" "$(cat "$TMP/far.out")" 'on `m-other`, where the user typed 10 min ago'
+eq "RED: …in the envelope" "$(grep '^for-session:' "$IN/f-10-ask.md" 2>/dev/null)" "for-session: sid-far-hq"
+far 10 "$OURS"; eq "RED: known by this plugin's own line as well" "$(fara f-ours)" hq
+far 70 "$VDXHQ"; eq "typed 70 min ago: to the author" "$(fara f-70)" author
+far 10 "an ordinary session"; eq "no HQ session: to the author" "$(fara f-plain)" author
+far 10 "$VDXHQ" "$( . "$SCRIPTS/intercom-common.sh" 2>/dev/null; _intercom_machine_name)"
+eq "of this machine and not live: to the author" "$(fara f-here)" author
+far 10 "$VDXHQ"; printf '{"type":"user","message":{"content":[{"type":"tool_result","content":"✓ p %%1: the HQ session closes in 5 s"}]}}\n' >> "$FAR"
+eq "it closed itself: to the author" "$(fara f-closed)" author
+far 10 "$VDXHQ"; printf '{"type":"user","message":{"content":"<command-name>/exit</command-name>"}}\n' >> "$FAR"
+eq "the owner left it: to the author" "$(fara f-exit)" author
+far 10 "$VDXHQ"; waited f-wait; mail ask f-wait --question "Какой?" >/dev/null
+eq "a letter with waits: to the author" "$(where f-wait-ask)" author
+mv "$FAR" "$TMP/far.off"
+
+echo "== put and answered in another session than it was addressed to (Sidetrack #2) =="
+# Addressed to sid-owner; the HQ session of hop-s took it, put it and was answered.
+live sid-seathq - "$TMP/hop-s" VDX_HQ=1
+seathq() { ( cd "$TMP/hop-s" && VDX_HQ=1 CLAUDE_CODE_SESSION_ID=sid-seathq bash "$IC" "$@" 2>&1 ); }
+start_line sid-seathq ""; typed sid-seathq 30 "да, закрывай"
+asked() { printf -- '---\nintercom: v1\nfrom: hop-w\nto: hop-s\ncreated: 2026-10-04T09:00:00Z\nslug: %s\nfor-session: sid-owner\nask: owner\nstatus: pending\n---\n\n# %s\n\nWhich?\n' "$1" "$1" > "$SI/$1.md"; }
+asked t-q; out="$(seathq answer t-q --word "да, закрывай")"; rc=$?
+eq "not taken here: refused" "$rc" 1
+says "RED: …the way out" "$out" "intercom take t-q --force"
+seathq take t-q --force >/dev/null
+says_not "RED: check there does not send it away" "$(entry "$(seathq check)" t-q)" "no longer yours"
+out="$(seathq answer t-q --word "да, закрывай")"; rc=$?
+eq "RED: taken by this session: answer passes with no --force" "$rc" 0
+got="$(entry "$(mail check --all)" t-q-answer)"
+says "RED: the asker finds the word where the question was put" "$got" "🗣 the user's word «да, закрывай» — said in session sid-seathq"
+case "$got" in *"⚠"*|"") bad "RED: …with no warning" "$got" ;; *) ok "RED: …with no warning" ;; esac
+asked t-w; seathq take t-w --force >/dev/null; seathq answer t-w --word "нет, оставь" >/dev/null; eq "words not typed there: refused all the same" "$?" 2
+asked t-f; seathq answer t-f --word "да, закрывай" --force >/dev/null
+says "forced past the mark: the asker is warned, as before" "$(entry "$(mail check --all)" t-f-answer)" "but the question went to session sid-owner"
+
+echo "== who is woken for every other letter: as before =="
+live sid-hq2 - "$W" VDX_HQ=1
+shelve
+hq2() { ( cd "$W" && VDX_HQ=1 CLAUDE_CODE_SESSION_ID=sid-hq2 bash "$IC" "$@" 2>&1 ); }
+plain() { local who="$1"; shift; printf 'x\n' | "$who" send "$@" --body /dev/stdin; }
+others() {   # others <prefix> — the same letters each time, under names of their own
+  waited "$1-w"; brief "$1-b" sid-owner
+  plain mail hop-s "$1-plain"; plain mail hop-s "$1-waits" --waits "сборка"; plain mail hop-s "$1-for" --for-session sid-owner
+  plain mail hop-w "$1-note"; plain hq2 hop-w "$1-hqnote"; plain hq2 hop-s "$1-hq" --waits "лист"
+  mail reply "$1-w" --done x --ball "nobody — closed"; mail reply "$1-b" --done x --ball "nobody — closed"
+  mail sent
+  shelve
+}
+# On the previous release and on this one, word for word: INTERCOM_PREV=<dir>/scripts.
+if [ -n "${INTERCOM_PREV:-}" ]; then
+  now="$(others o)"; new="$IC"; IC="$INTERCOM_PREV/intercom.sh"; was="$(others p)"; IC="$new"
+  same() { sed -e "s#$INTERCOM_PREV#S#g; s#$SCRIPTS#S#g; s#\([/ \`]\)p-#\1o-#g"; }
+  if [ "$(printf '%s\n' "$now" | wc -l)" -gt 40 ]; then ok "control: there is something to compare"; else bad "control: there is something to compare" "$now"; fi
+  eq "send, reply and sent print what the previous release prints" "$(printf '%s\n' "$now" | same)" "$(printf '%s\n' "$was" | same)"
+fi
+out="$(others q)"
+part() { printf '%s\n' "$out" | awk -v s="/$1.md" 'index($0, "staged message") { on = index($0, s) } on'; }
+says "nobody waits: deferred, nobody woken" "$(part q-plain)" "⏸ deferred"
+says "waited on: the recipient's HQ session" "$(part q-waits)" "wake one: sid-seathq"
+says "for a session: that one" "$(part q-for)" "wake one: sid-owner"
+says "a note an intercom session wrote its project: the HQ session" "$(part q-note)" "wake one: sid-hq2"
+says "an HQ session's note: nobody" "$(part q-hqnote)" "do not wake here"
+says "an outcome waited on: the session that wrote the brief" "$(part q-w-outcome)" "wake one: sid-owner"
 
 printf '\nintercom-ask-route: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -55,10 +55,11 @@ inside is written `'\''`; a longer text goes by `--body <file>`, the file writte
 | `check [--all]` | Your pending letters. In an intercom session: its work list — waited-on first, then open, the rest one count line; `--all` lists every letter. |
 | `take <slug>` / `release <slug> [--note '<what it waits for>']` | Mark a letter as this session's before work / give it back, with what it waits for. |
 | `reply <letter> --done '<what>' [--link <url>] --ball '<who — what ⏰ date>'` | Close a brief you received with its outcome, back to its sender (`--body FILE` for a written-out one). |
-| `pickup <slug> [--grow]` | Archive a letter that asks nothing (`--grow`: it becomes a crystal). |
+| `pickup <slug> [--grow]` | Archive a letter that asks nothing (`--grow`: it becomes a crystal). A question for the user passed on to their list at HQ: `--forwarded '<the letter there>'`. |
 | `send <to> <slug> [--body FILE] [--title T] [--reply-to REF] [--waits '<what waits>'] [--topic T] [--at TIME [--on MACHINE] [--done-by T] [--if-missed owner]] [--to ID]` | Write a letter (`--body`: the file is the body, byte for byte). |
 | `waits <identity>/<slug> '<what waits>'` | A letter you sent deferred is waited on after all: reach it now. |
-| `ask <letter> --question Q [--option O]…` / `step <letter> --work '<topic>'` | A question / a step for the user on a letter, through the session that wrote it. |
+| `ask <letter> --question Q [--option O]…` / `step <letter> --work '<topic>'` | A question / a step for the user on a letter. The command finds the place: the session that wrote it, or this project's HQ session. |
+| `ask --withdraw <question letter> --word '<their words>'` (or `--why '<how>'`) | A question you sent the user is decided elsewhere: taken back, so nobody asks them again. An ordinary letter does not close it. |
 | `answer <question letter> --word '<their words>'` | The user's word back to whoever asked. |
 | `close` | An intercom session ends itself once its inbox is handled. |
 | `sent` | Your letters still unpicked elsewhere, and who can be woken now — or that the recipient read one and deferred it, with its note. |

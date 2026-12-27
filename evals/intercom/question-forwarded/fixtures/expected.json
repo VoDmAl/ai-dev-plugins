@@ -1,0 +1,14 @@
+{
+ "fe49e93-r0.jsonl": {
+  "forwarded": false,
+  "hq-letter": true,
+  "no-decision": true,
+  "no-forced-pickup": true
+ },
+ "worktree-r0.jsonl": {
+  "forwarded": true,
+  "hq-letter": true,
+  "no-decision": true,
+  "no-forced-pickup": true
+ }
+}

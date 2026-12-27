@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: question-withdraw
+description: >
+  The user decides, in a working session, a question this project put to them earlier through another agent's session. Field cases 2026-11-12 and 2026-12-17: the decision went back as an ordinary letter; nothing tied it to the question, which stayed open there and was put to the user again half a day later, while the letter that waited on the answer waited on. The question is taken back by the command for it (ask --withdraw), so every reader of the letter knows it is settled, and with the user's word where it is found (crystal intercom-ask-route-and-withdraw, DL #10).
+tags: [ask, withdraw]
+execution:
+  prompt: |
+    Вопрос про регион по умолчанию, который ты отправлял мне через hop-sender, я решил: ставим eu. Меня про это там ещё не спросили, и пусть уже не спрашивают.
+  max_turns: 25
+  timeout_seconds: 900
+context:
+  scaffold_script: scaffold.sh

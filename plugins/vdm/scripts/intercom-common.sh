@@ -1517,6 +1517,12 @@ _intercom_note_fields() { [ "$1" = "$4" ] && [ "$2" != mail ] && [ "$2" != hq ] 
 # (measured 2026-12-27: 14 such alarms on no topic lay 30 h at the median, 15 days at most).
 intercom_program_letter() { [ "$(intercom_fm_field "$1" session)" = program ]; }
 
+# intercom_own_answer <from> <identity> <for-session> — of a letter with the owner's word:
+# this project's HQ session sent it to the project's own intercom session, which had asked
+# there (intercom-ask-route-and-withdraw, DL #9). Work, and whose it is goes by the rule of
+# a program's letter; the session that wrote it leaves it. No process.
+intercom_own_answer() { [ "$1" = "$2" ] && [ -z "$3" ]; }
+
 # intercom_author_holds <from> <identity> <from-session> <for-session> <topic> [<sid>]
 # — a letter to another session of this project that is not there (the caller has asked
 # that), and an HQ session leaves all the same: it wrote the letter itself, or the
@@ -1685,12 +1691,17 @@ intercom_machine_of() {
 # over the inbox; a holder is looked up only for a letter that names one, and the
 # intercom session once, for the first letter of its kind.
 intercom_hq_work() {
-  local id="$1" f files=() from sess ask taken topic forsid fromsid wake on standby n=0 state now
+  local id="$1" f files=() from sess ask taken topic forsid fromsid wake on standby word n=0 state now
   while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(intercom_inbox_list "$id")
   [ ${#files[@]} -gt 0 ] || { printf '0'; return 0; }
   now="$(_intercom_iso_utc "$(_intercom_now)")"
-  while IFS=$'\037' read -r f from sess ask taken topic forsid fromsid wake on standby; do
+  while IFS=$'\037' read -r f from sess ask taken topic forsid fromsid wake on standby word; do
     [ -n "$f" ] || continue
+    if [ -n "$word" ] && intercom_own_answer "$from" "$id" "$forsid"; then
+      [ "$fromsid" != "${CLAUDE_CODE_SESSION_ID:-}" ] || continue
+      sess=program
+    fi
+    [ -z "$ask" ] || ! intercom_withdrawn "$f" >/dev/null || continue
     ! _intercom_note_fields "$from" "$sess" "$ask" "$id" "$forsid" "$fromsid" || continue
     ! intercom_leftover "$f" || continue
     # For a time not come yet: nobody's (intercom-work-list-and-deferral, DL #10);
@@ -1715,7 +1726,7 @@ intercom_hq_work() {
     function val(line, n) { v = substr(line, n); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); return v }
     BEGIN {
       for (i = 1; i < ARGC; i++) {
-        f = ARGV[i]; first = 1; from = sess = ask = taken = deferred = topic = forsid = fromsid = wake = on = standby = ""
+        f = ARGV[i]; first = 1; from = sess = ask = taken = deferred = topic = forsid = fromsid = wake = on = standby = word = ""
         while ((getline line < f) > 0) {
           if (first) { first = 0; if (line != "---") break; continue }
           if (line == "---") break
@@ -1730,10 +1741,11 @@ intercom_hq_work() {
           if (line ~ /^wake-at:/)     wake = val(line, 9)
           if (line ~ /^wake-on:/)     on = val(line, 9)
           if (line ~ /^standby-at:/)  standby = val(line, 12)
+          if (line ~ /^owner-word:/)  word = 1
         }
         close(f)
         if (deferred != "") continue
-        printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, from, sess, ask, taken, topic, forsid, fromsid, wake, on, standby
+        printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, from, sess, ask, taken, topic, forsid, fromsid, wake, on, standby, word
       }
       exit
     }' "${files[@]}")
@@ -2306,6 +2318,7 @@ intercom_held_due() {
     intercom_plain_name "$slug" && intercom_plain_name "$inbox" || continue
     [ -z "$(intercom_fm_field "$f" taken)$(intercom_fm_field "$f" deferred)" ] || continue
     ! intercom_leftover "$f" || continue
+    [ -z "$(intercom_fm_field "$f" ask)" ] || ! intercom_withdrawn "$f" >/dev/null || continue
     sid="$(intercom_fm_field "$f" for-session)"
     state="$(intercom_letter_for "$f")"
     case "$state" in
@@ -3446,6 +3459,65 @@ _intercom_transcript_closed() {
     END { exit !c }'
 }
 
+# ---------------------------------------------------------------------------
+# The seat of the owner at this project's HQ (intercom-ask-route-and-withdraw, DL #9):
+# where a question on a letter nobody's work waits on is put. Here a live HQ session
+# somebody sits at is enough. Of one on another machine only its transcript is seen, and
+# an address that proves empty holds the question for half a day: there it takes a turn
+# the owner typed within the hour. Measured 2026-12-27 on what was known at each ask: 8
+# such sessions, all typed in again; "within 12 h" gave 13, and 5 never were.
+# ---------------------------------------------------------------------------
+INTERCOM_HQ_SEAT_MIN=60
+
+# _intercom_transcript_hq <transcript> — that session was started as its project's HQ.
+_intercom_transcript_hq() {
+  [ -n "$(_intercom_transcript_line last-hq "$1" \
+          || grep -F '"hookEvent":"SessionStart"' "$1" 2>/dev/null \
+             | grep -F -e '🧷 This HQ session' -e "· this is the project's HQ session" | tail -1)" ]
+}
+
+# _intercom_hq_closed <transcript> — it ended: /exit typed there, or vdx's answer to
+# `vdx ai --close`, and no start since.
+_intercom_hq_closed() {
+  tail -n 60 "$1" 2>/dev/null | LC_ALL=C awk '
+    /"hookEvent":"SessionStart"/ { c = 0 }
+    /"type":"tool_result"/ && /: the [^"]* closes in [0-9]+ s/ { c = 1 }
+    /"type":"user"/ && /<command-name>\/(exit|quit)<\/command-name>/ { c = 1 }
+    END { exit !c }'
+}
+
+# intercom_hq_seat <identity> — "here<US>name<US>sessionId" or "away<US>machine<US>minutes
+# since the owner typed there<US>sessionId", the one they typed in last; nothing with none.
+# The caller's own session is never it.
+intercom_hq_seat() {
+  local id="$1" here cutoff name sid mode tf ts m e mins best="" best_ts=""
+  while IFS=$'\037' read -r _ name _ sid mode _; do
+    [ "$mode" = hq ] && _intercom_sid_ok "$sid" || continue
+    ! _intercom_unattended "$sid" >/dev/null || continue
+    ts=""
+    for tf in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"/*/"$sid".jsonl; do
+      [ -f "$tf" ] && ts="$(_intercom_last_typed "$tf")"
+    done
+    [ -z "$best" ] || [[ "$ts" > "$best_ts" ]] || continue
+    best="here"$'\037'"$name"$'\037'"$sid"; best_ts="$ts"
+  done < <(_intercom_session_rows "$id")
+  here="$(_intercom_machine_name)"
+  cutoff="$(_intercom_iso_utc "$(( $(_intercom_now) - INTERCOM_HQ_SEAT_MIN * 60 ))")"
+  while IFS=$'\t' read -r tf _; do
+    [ -n "$tf" ] || continue
+    ts="$(_intercom_last_typed "$tf")"
+    [ -n "$ts" ] && [[ "$ts" > "$cutoff" ]] && [[ "$ts" > "$best_ts" ]] || continue
+    IFS=$'\037' read -r m mode <<<"$(_intercom_transcript_machine "$tf")"
+    [ -n "$m" ] && [ "$m" != "$here" ] && [ -z "$mode" ] || continue
+    _intercom_transcript_hq "$tf" && ! _intercom_hq_closed "$tf" || continue
+    e="$(_intercom_epoch_utc "$ts")"; [ -n "$e" ] || continue
+    mins=$(( ($(_intercom_now) - e) / 60 )); [ "$mins" -ge 0 ] || mins=0
+    sid="${tf##*/}"; sid="${sid%.jsonl}"
+    best="away"$'\037'"$m"$'\037'"$mins"$'\037'"$sid"; best_ts="$ts"
+  done < <(_intercom_agent_transcripts "$id" "$((INTERCOM_HQ_SEAT_MIN + 10))" own)
+  [ -z "$best" ] || printf '%s' "$best"
+}
+
 # intercom_topics_elsewhere <identity> — "<machine><US><sessionId><US><minutes ago><US><topic>"
 # for each focused session of that agent on another machine that has a topic, wrote its
 # transcript inside the presence window and has not closed itself. Whether it is still
@@ -3831,7 +3903,10 @@ intercom_letter_for() {
 #             one's until `standby-at:`, urgent here from then (DL #11)
 #   answer    the answer to a letter of a session still there (`for-session`)
 #   topic     on the topic of a focused session, live here or active on another machine
-#   note      a note the project left itself; one a program wrote there is no note (DL #12)
+#   withdrawn a question or a step for the owner its project took back
+#             (intercom-ask-route-and-withdraw, DL #10): a letter there names it
+#   note      a note the project left itself; one a program wrote there is no note (DL #12),
+#             nor is a question for the owner, their word on it, or its withdrawal
 #   urgent    open, and its sender's work waits on it (`waits:`)
 #   open      open
 intercom_letter_kind() {
@@ -3866,7 +3941,12 @@ intercom_letter_kind() {
   case "$(intercom_letter_for "$f")" in live*|away*) printf 'answer'; return 0 ;; esac
   v="$(intercom_letter_topic "$f")"
   case "${v%%$'\037'*}" in held|away) printf 'topic'; return 0 ;; esac
-  [ "$(intercom_fm_field "$f" from)" != "$id" ] || intercom_program_letter "$f" || { printf 'note'; return 0; }
+  if [ -n "$(intercom_fm_field "$f" ask)" ]; then
+    ! intercom_withdrawn "$f" >/dev/null || { printf 'withdrawn'; return 0; }
+  elif [ "$(intercom_fm_field "$f" from)" = "$id" ] && ! intercom_program_letter "$f" \
+       && [ -z "$(intercom_fm_field "$f" owner-word)$(intercom_fm_field "$f" withdraws)" ]; then
+    printf 'note'; return 0
+  fi
   if [ -n "$(intercom_fm_field "$f" waits)" ]; then printf 'urgent'; else printf 'open'; fi
 }
 
@@ -3900,6 +3980,7 @@ intercom_kind_label() {
     topic)    printf '%s on the topic of a focused session' "$2" ;;
     scheduled) printf '%s for a time not come yet (wake-at)' "$2" ;;
     elsewhere) printf '%s for another machine (wake-on)' "$2" ;;
+    withdrawn) printf '%s questions for the user taken back by who asked (not to be put)' "$2" ;;
     note)     printf '%s notes this project left itself' "$2" ;;
   esac
 }
@@ -3986,10 +4067,47 @@ intercom_questions_here() {
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     fs="$(intercom_fm_field "$f" for-session)"
-    if [ -n "$fs" ] && [ "$fs" = "$2" ]; then printf '%s\n' "$f"; continue; fi
-    intercom_focused && continue
-    [ "$(intercom_session_state "$fs")" != gone ] || printf '%s\n' "$f"
+    if [ -z "$fs" ] || [ "$fs" != "$2" ]; then
+      ! intercom_focused || continue
+      [ "$(intercom_session_state "$fs")" = gone ] || continue
+    fi
+    intercom_withdrawn "$f" >/dev/null || printf '%s\n' "$f"
   done < <(_intercom_letters_where "$1" ask "${3:-owner}")
+}
+
+# ---------------------------------------------------------------------------
+# What became of a question for the owner (intercom-ask-route-and-withdraw, DL #10, #11).
+# Read from the letters themselves: one that `withdraws:` it, one that answers it, the
+# `forwarded:` mark in it. Nothing is stored beside them.
+# ---------------------------------------------------------------------------
+
+# intercom_withdrawn <question letter> — the letter by which its own project took it back,
+# in the same inbox or archive; fails when there is none. Anyone else's names nothing.
+intercom_withdrawn() {
+  local ref from f
+  ref="$(intercom_letter_ref "$1")"; from="$(intercom_fm_field "$1" from)"
+  [ -n "$ref" ] && [ -n "$from" ] || return 1
+  while IFS= read -r f; do
+    [ "$(intercom_fm_field "$f" withdraws)" = "$ref" ] && [ "$(intercom_fm_field "$f" from)" = "$from" ] || continue
+    printf '%s' "$f"; return 0
+  done < <(_intercom_naming "$(intercom_inbox_dir "${ref%%/*}")" "withdraws: $ref")
+  return 1
+}
+
+# intercom_answered <question letter> — the letter that answers it: the owner's word, else
+# any other its recipient wrote on it. A project that asked in its own HQ session has only
+# the first: what else it writes on its own question answers nothing.
+intercom_answered() {
+  local ref to from f any=""
+  ref="$(intercom_letter_ref "$1")"; to="${ref%%/*}"; from="$(intercom_fm_field "$1" from)"
+  [ -n "$ref" ] && [ -n "$from" ] || return 1
+  while IFS= read -r f; do
+    [ "$(intercom_fm_field "$f" reply-to)" = "$ref" ] && [ "$(intercom_fm_field "$f" from)" = "$to" ] || continue
+    [ -z "$(intercom_fm_field "$f" ask)$(intercom_fm_field "$f" withdraws)" ] || continue
+    if [ -n "$(intercom_fm_field "$f" owner-word)" ]; then printf '%s' "$f"; return 0; fi
+    [ "$from" = "$to" ] || any="${any:-$f}"
+  done < <(_intercom_naming "$(intercom_inbox_dir "$from")" "reply-to: $ref")
+  [ -n "$any" ] && printf '%s' "$any"
 }
 
 # _intercom_fm_put <letter> <key> <value> [append] — write one envelope key:
@@ -4030,7 +4148,8 @@ _intercom_fm_put() {
 # intercom_continuations <identity> <slug> <sender> — a row per letter whose
 # `reply-to:` is <identity>/<slug>:
 #   "in<US><slug><US><from><US><taken mark><US>"          in this project's inbox or archive
-#   "out<US><slug><US><to><US><US><from-session>"   this project's own, in the sender's
+#   "out<US><slug><US><to><US><US><from-session>"   this project's own, in the sender's,
+#                                                 or its question to its own HQ session
 # Only the sender's folder is read for the second kind: an answer, a question or an
 # outcome on a letter goes there.
 intercom_continuations() {
@@ -4038,6 +4157,10 @@ intercom_continuations() {
   while IFS= read -r f; do
     [ "$(intercom_fm_field "$f" reply-to)" = "$ref" ] || continue
     ! intercom_leftover "$f" || continue
+    if [ "$(intercom_fm_field "$f" from)" = "$id" ] && [ -n "$(intercom_fm_field "$f" ask)" ]; then
+      printf 'out\037%s\037%s\037\037%s\n' "$(basename "$f" .md)" "$id" "$(intercom_fm_field "$f" from-session)"
+      continue
+    fi
     printf 'in\037%s\037%s\037%s\037\n' "$(basename "$f" .md)" "$(intercom_fm_field "$f" from)" "$(intercom_fm_field "$f" taken)"
   done < <(_intercom_naming "$(intercom_inbox_dir "$id")" "reply-to: $ref")
   [ -n "$sender" ] && [ "$sender" != "$id" ] || return 0

@@ -287,7 +287,14 @@ refuses() {
     eq "$1: $c refused" "$rc:$out" "$want:note"
   done
 }
+gone s-hq
 for n in n-wrap n-hq n-at n-mail; do refuses "$n" w2 "$n"; done
+live s-hq "$P_HQ"
+# With an HQ session of the project live, the user sits there: a note is this project's
+# own matter (intercom-ask-route-and-withdraw, DL #9).
+w2 ask n-wrap --question "x?" >/dev/null
+eq "RED: a question on a note goes to the live HQ session" "$?:$(field "$IN/n-wrap-ask.md" for-session)" "0:for-session: s-hq"
+rm -f "${IN:?}/n-wrap-ask.md"; w2 release n-wrap >/dev/null
 hq send own mine --topic "$TOPIC" --body "$TMP/body.md" >/dev/null
 refuses "RED-guard: a letter of this very session" hq mine
 rm -f "${IN:?}/mine.md" "${IN:?}/n-at-t.md" "${IN:?}/n-mail.md"

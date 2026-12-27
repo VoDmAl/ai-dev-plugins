@@ -98,9 +98,9 @@ _ic_arrivals() {
     fresh+=("$f")
   done < <(intercom_inbox_list "$id")
   [ ${#fresh[@]} -gt 0 ] || return 0
-  local taken created from topic forsid fromsid ask sess title wake on standby ts kind now
+  local taken created from topic forsid fromsid ask sess title wake on standby word ts kind now
   now="$(_intercom_iso_utc "$(_intercom_now)")"
-  while IFS=$'\037' read -r f taken created from topic forsid fromsid ask sess title wake on standby; do
+  while IFS=$'\037' read -r f taken created from topic forsid fromsid ask sess title wake on standby word; do
     [ -n "$f" ] || continue
     base="${f##*/}"; base="${base%.md}"
     # A letter for a time arrives at its time (intercom-work-list-and-deferral,
@@ -133,6 +133,17 @@ _ic_arrivals() {
     if intercom_leftover "$f"; then
       printf '%s\n' "$base" >> "$seen" 2>/dev/null
       continue
+    fi
+    # Taken back by who asked: nobody is to put it, and the letter that says so is named
+    # on its own (intercom-ask-route-and-withdraw, DL #10).
+    if [ -n "$ask" ] && intercom_withdrawn "$f" >/dev/null; then
+      printf '%s\n' "$base" >> "$seen" 2>/dev/null
+      continue
+    fi
+    # The owner's word this project's HQ session sent its intercom session (DL #9 there).
+    if [ -n "$word" ] && intercom_own_answer "$from" "$id" "$forsid"; then
+      if [ "$fromsid" = "$sid" ]; then printf '%s\n' "$base" >> "$seen" 2>/dev/null; continue; fi
+      sess=program
     fi
     if [ -n "$hq" ] && _intercom_note_fields "$from" "$sess" "$ask" "$id" "$forsid" "$fromsid"; then
       printf '%s\n' "$base" >> "$seen" 2>/dev/null
@@ -183,7 +194,7 @@ _ic_arrivals() {
     function val(line, n) { v = substr(line, n); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); return v }
     BEGIN {
       for (i = 1; i < ARGC; i++) {
-        f = ARGV[i]; first = 1; infm = 0; taken = created = from = topic = forsid = fromsid = ask = sess = title = wake = on = standby = ""
+        f = ARGV[i]; first = 1; infm = 0; taken = created = from = topic = forsid = fromsid = ask = sess = title = wake = on = standby = word = ""
         while ((getline line < f) > 0) {
           if (first) { first = 0; infm = (line == "---"); if (infm) continue }
           if (infm && line == "---") { infm = 0; continue }
@@ -199,12 +210,13 @@ _ic_arrivals() {
             if (line ~ /^wake-at:/) wake = val(line, 9)
             if (line ~ /^wake-on:/) on = val(line, 9)
             if (line ~ /^standby-at:/) standby = val(line, 12)
+            if (line ~ /^owner-word:/) word = 1
             continue
           }
           if (line ~ /^# /) { title = substr(line, 3); break }
         }
         close(f)
-        if (!first) printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, taken, created, from, topic, forsid, fromsid, ask, sess, title, wake, on, standby
+        if (!first) printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f, taken, created, from, topic, forsid, fromsid, ask, sess, title, wake, on, standby, word
       }
       exit
     }' "${fresh[@]}")

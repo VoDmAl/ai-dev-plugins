@@ -219,7 +219,8 @@ out="$( cd "$TMP/hop-s" && printf '{"session_id":"sid-hop-s-mail"}' | PATH="$TP"
         CLAUDE_CODE_SESSION_ID=sid-hop-s-mail TMPDIR="$TMP/arr-tmp" bash "$REM" 2>&1 )"
 says "RED: a letter that waited for the user reaches them in the arrival line" "$out" "ss-out-ask"
 
-for s in ss-plain ss-mark ss-busy ss-out-ask; do sown 22 bash "$IC" pickup "$s" >/dev/null; done
+for s in ss-plain ss-mark ss-busy; do sown 22 bash "$IC" pickup "$s" >/dev/null; done
+sown 22 bash "$IC" pickup ss-out-ask --forwarded "the fixture's list" >/dev/null   # a question with no answer
 : > "$TMP/vdx.log"
 out="$(sown 22 bash "$IC" close)"; rc=$?
 eq "close in a marked session runs" "$rc" "0"
