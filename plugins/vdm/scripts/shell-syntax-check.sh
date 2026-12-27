@@ -23,7 +23,8 @@
 #
 # Which interpreter. The one the file will meet — not the newest one around,
 # which is exactly the one that accepted the incident:
-#   #!/bin/bash, #!/bin/sh, #!/bin/zsh …   that binary
+#   #!/bin/bash, #!/bin/sh, #!/bin/zsh …   that binary, from a system folder only
+#                                          (resolve() below: the file is not trusted)
 #   #!/usr/bin/env bash                    `bash` as PATH resolves it
 #   no shebang, *.sh or *.bash             `bash` from PATH (a sourced lib)
 #   no shebang, *.zsh                      `zsh` from PATH
@@ -129,11 +130,28 @@ shell_of() {
   esac
 }
 
-# resolve <name-or-path> — the executable it names on this machine, or nothing.
+# resolve <name-or-path> — the executable it names on this machine, or nothing. The file
+# is not trusted to say what to run: a path only from the folders a system or a package
+# manager installs shells into, compared whole, so `/bin/../tmp/bash` is none of them; a
+# name as PATH has it, but never from a relative folder or the working tree. An unpacked
+# archive with its own `bash` beside `x.sh` had that `bash` run (push review, 2026-12-27).
 resolve() {
+  local found root
   case "$1" in
-    */*) if [ -x "$1" ]; then printf '%s\n' "$1"; fi ;;
-    *)   command -v "$1" 2>/dev/null | head -n 1 ;;
+    */*)
+      case "${1%/*}" in
+        /bin|/usr/bin|/usr/local/bin|/opt/homebrew/bin|/opt/local/bin|/home/linuxbrew/.linuxbrew/bin|/run/current-system/sw/bin) ;;
+        *) return 0 ;;
+      esac
+      if [ -x "$1" ]; then printf '%s\n' "$1"; fi ;;
+    *)
+      found=$(command -v "$1" 2>/dev/null | head -n 1)
+      case "$found" in /*) ;; *) return 0 ;; esac
+      for root in "$PWD" "$(pwd -P)" "${CLAUDE_PROJECT_DIR:-}"; do
+        [ -n "$root" ] && [ "$root" != / ] || continue
+        case "$found" in "$root"/*) return 0 ;; esac
+      done
+      printf '%s\n' "$found" ;;
   esac
 }
 

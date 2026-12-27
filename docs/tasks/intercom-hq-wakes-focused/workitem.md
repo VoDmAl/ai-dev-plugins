@@ -279,9 +279,10 @@ rev-parse --show-toplevel`; в двух других местах при пус�
 - [x] Sidetrack #2: побудка письма, задержанного окном, на следующем сообщении владельца в сессии отправителя — красный
       тест (письмо `for-session` живой `idle`-сессии, ход владельца в сессии отправителя позже `created` → строка
       «wake it now»), правка хука, итог access layer к письму `intercom-hq-wakes-focused-case-2911`
-- [ ] Итог отправителю (пилотный проект, адрес — в DL #1) после выпуска: `intercom.sh reply hq-handoff-wake --slug
+- [x] Итог отправителю (пилотный проект, адрес — в DL #1) после выпуска: `intercom.sh reply hq-handoff-wake --slug
       hq-handoff-wake-fixed --done "<что сделано, версия>" --ball "<чей мяч>"` — письмо в `_done/`, первый итог
-      (кристалл заведён) ушёл 04.11
+      (кристалл заведён) ушёл 04.11. Оба итога ушли 27.12: пилотному проекту — `hq-handoff-wake-fixed`, access layer
+      — `intercom-hq-wakes-focused-case-2911-fixed`
 - [x] см. Sidetrack #3 — ответ на письмо с `waits:` будит `for-session` без окна в 15 минут; красный тест; итог штабу
       — `send <from: письма> <slug> --reply-to ai-dev-plugins/reply-waits-wake`, версия vdm — правка и тест в 2.95.0
       (`3ffc555`), итог ушёл 17.12: `reply reply-waits-wake --slug reply-waits-wake-fixed`

@@ -347,6 +347,31 @@ ERR=$(printf '{"tool_name":"Bash","tool_input":{"command":"sed x.sh"' | bash "$C
 expect_exit "RED: a payload that cannot be read is NOT CHECKED, not passed" 2 "$RC"
 expect_says "…and says so" "$ERR" "NOT CHECKED"
 
+echo "== an interpreter the file brings with it is never run =="
+# The push review of vdm 2.130.0, 2026-12-27: the shebang's path was run whatever it was,
+# so an unpacked archive with `x.sh` and its own `bash` beside it ran that `bash`.
+mkdir -p "$FX/evil"
+printf '#!/bin/bash\ntouch "%s/ran"\nexit 0\n' "$FX" > "$FX/evil/bash"; chmod +x "$FX/evil/bash"
+planted() { # planted <what> <shebang> — every mode over that file; the marker stays absent
+  local why=""
+  printf '#!%s\nif true; then\n' "$2" > "$FX/planted.sh"
+  rm -f "$FX/ran"; hook Write planted.sh; [ "$RC" = 2 ] || why="$why hook:rc$RC"; [ ! -e "$FX/ran" ] || why="$why hook:ran"
+  rm -f "$FX/ran"; bhook "tar xf a.tar planted.sh"; [ "$RC" = 2 ] || why="$why bash-hook:rc$RC"; [ ! -e "$FX/ran" ] || why="$why bash-hook:ran"
+  rm -f "$FX/ran"; ( cd "$FX" && bash "$CHECK" planted.sh >/dev/null 2>&1 ); [ ! -e "$FX/ran" ] || why="$why file:ran"
+  rm -f "$FX/ran"; ( cd "$FX" && git add planted.sh && bash "$CHECK" --staged >/dev/null 2>&1; git rm -q --cached planted.sh ); [ ! -e "$FX/ran" ] || why="$why staged:ran"
+  if [ -z "$why" ]; then ok "RED: $1: not run, the file checked by the PATH bash"; else bad "RED: $1: not run, the file checked by the PATH bash" "$why"; fi
+}
+planted "an absolute path" "$FX/evil/bash"
+planted "a relative path" "evil/bash"
+planted "a system folder with a way out of it" "/bin/..$FX/evil/bash"
+planted "through env" "/usr/bin/env $FX/evil/bash"
+printf '#!/usr/bin/env bash\necho ok\n' > "$FX/plain.sh"; rm -f "$FX/ran"
+( cd "$FX" && PATH="evil:$PATH" /bin/bash "$CHECK" plain.sh >/dev/null 2>&1 )
+[ ! -e "$FX/ran" ] && ok "RED: a relative folder on PATH: its bash is not run" || bad "RED: a relative folder on PATH: its bash is not run"
+rm -f "$FX/ran"
+( cd "$FX" && PATH="$FX/evil:$PATH" /bin/bash "$CHECK" plain.sh >/dev/null 2>&1 )
+[ ! -e "$FX/ran" ] && ok "RED: nor one of the working tree's" || bad "RED: nor one of the working tree's"
+
 echo "== file mode: the same verdicts, exit 1 =="
 OUT=$(cd "$FX" && bash "$CHECK" ok.sh broken.sh notes.md 2>&1); RC=$?
 expect_exit "RED: one broken file among three ⇒ exit 1" 1 "$RC"
