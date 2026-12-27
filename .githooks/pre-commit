@@ -362,8 +362,12 @@ fi
 if grep -qE '^plugins/vdm/(lib/owner_turns\.py|skills/(wrap|crystal-bud)/SKILL\.md)$' <<<"$staged"; then
   run_suite owner-remarks
 fi
-if grep -qE '^plugins/vdm/(lib/owner_turns\.py|scripts/intercom-common\.sh)$' <<<"$staged"; then
+if grep -qE '^plugins/vdm/(lib/(owner_turns\.py|transcript-lines\.pl)|scripts/intercom-common\.sh)$' <<<"$staged"; then
   run_suite retro-corpus
+fi
+# What intercom reads of a transcript, from which end, and that the answer is grep's.
+if grep -qE '^plugins/vdm/(lib/transcript-lines\.pl|scripts/intercom-common\.sh)$' <<<"$staged"; then
+  run_suite intercom-transcript
 fi
 
 # What replaces a file every session is given is one module for its two writers

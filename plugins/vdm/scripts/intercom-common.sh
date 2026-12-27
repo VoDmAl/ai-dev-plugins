@@ -2423,26 +2423,37 @@ _intercom_epoch_utc() {
 # lib/owner_turns.py holds the same rule for the readers in Python, for a process per file
 # is too slow there; tests/retro-corpus.test.sh runs both on the same transcripts (DL #4).
 _intercom_typed_turns() {
-  local humans
+  local humans cmd=0
   humans="$(grep -F -e '"turnOrigin":"human"' -e '"type":"queued_command"' "$1" 2>/dev/null | LC_ALL=C awk '
     index($0, "\"isCompactSummary\":true") || index($0, "\"isMeta\":true") || index($0, "\"isSidechain\":true") { next }
     index($0, "\"turnOrigin\":\"human\"") { print; next }
     index($0, "\"origin\":{\"kind\":\"human\"}") && index($0, "\"commandMode\":\"prompt\"")')"
   [ -n "$humans" ] || return 0
-  if [ -n "$(_intercom_transcript_by "$1")" ] \
-     || { printf '%s\n' "$humans" | sed -n 1p | grep -F '<command-name>/vdm:intercom</command-name>' >/dev/null \
-          && [ "$(_intercom_transcript_machine "$1" | cut -d $'\037' -f2)" = mail ]; }; then
-    humans="$(printf '%s\n' "$humans" | sed 1d)"
-  fi
+  ! printf '%s\n' "$humans" | sed -n 1p | grep -F '<command-name>/vdm:intercom</command-name>' >/dev/null || cmd=1
+  if _intercom_launched "$1" "$cmd"; then humans="$(printf '%s\n' "$humans" | sed 1d)"; fi
   [ -z "$humans" ] || printf '%s\n' "$humans"
+}
+
+# _intercom_launched <transcript> <1: its first turn marked human is /vdm:intercom> —
+# that turn is the launch, as above: nobody typed it there.
+_intercom_launched() {
+  [ -z "$(_intercom_transcript_by "$1")" ] || return 0
+  [ "$2" = 1 ] && [ "$(_intercom_transcript_machine "$1" | cut -d $'\037' -f2)" = mail ]
 }
 
 # _intercom_last_typed <transcript> — the time of the last turn the owner typed there,
 # to the second, or nothing: 2026-10-04T09:00:00.123Z → …:00Z.
+# Its last turn and whether that is the launch are enough here, so the transcript is read
+# from the end; _intercom_typed_turns is the rule, and the way when that reading fails.
 _intercom_last_typed() {
-  local ts
-  ts="$(_intercom_typed_turns "$1" | tail -1 \
-        | grep -o '"timestamp":"[^"]*"' | tail -1 | sed 's/^"timestamp":"//; s/"$//')"
+  local ts only cmd
+  if ts="$(_intercom_transcript_line last-typed "$1")"; then
+    IFS=$'\037' read -r ts only cmd <<<"$ts"
+    if [ -n "$ts" ] && [ "$only" = 1 ] && _intercom_launched "$1" "$cmd"; then ts=""; fi
+  else
+    ts="$(_intercom_typed_turns "$1" | tail -1 \
+          | grep -o '"timestamp":"[^"]*"' | tail -1 | sed 's/^"timestamp":"//; s/"$//')"
+  fi
   [ -n "$ts" ] || return 0
   ts="${ts%%.*}"; printf '%s' "${ts%Z}Z"
 }
@@ -2499,6 +2510,21 @@ intercom_owner_turns() {
 # the end — hence "active N min ago on M", never "live on M".
 # ---------------------------------------------------------------------------
 
+# _intercom_transcript_line <what> <transcript> — one record of it, read from the end it
+# lies at (lib/transcript-lines.pl lists <what>). Fails where that cannot be done, no perl
+# here among the causes; the caller then reads the whole transcript with grep. A transcript
+# grows to gigabytes, and grep of macOS takes 10 s of processor time for one: `check` on such
+# a project ran past two minutes (docs/tasks/intercom-transcript-reads, DL #1, #2).
+_intercom_transcript_line() {
+  perl "$_INTERCOM_LIB_DIR/../lib/transcript-lines.pl" "$1" "$2" 2>/dev/null
+}
+
+# _intercom_start_lines <transcript> — every session-start line of this plugin in it.
+_intercom_start_lines() {
+  grep -F '"hookEvent":"SessionStart"' "$1" 2>/dev/null | grep -F '"type":"hook_success"' \
+    | LC_ALL=C grep -E '(🪪 You are|INCOMPLETE for) `[^`]*` on `'
+}
+
 # _intercom_transcript_machine <transcript> — "<machine><US><mode>" from the last
 # session-start line of this plugin in that transcript (mode: `focused`, `mail`
 # or empty); nothing when it holds none. Only a raw hook record counts: a quote of
@@ -2506,8 +2532,8 @@ intercom_owner_turns() {
 # reads \"hookEvent\".
 _intercom_transcript_machine() {
   local line m mode=""
-  line="$(grep -F '"hookEvent":"SessionStart"' "$1" 2>/dev/null | grep -F '"type":"hook_success"' \
-          | LC_ALL=C grep -E '(🪪 You are|INCOMPLETE for) `[^`]*` on `' | tail -1)"
+  line="$(_intercom_transcript_line last-start "$1" \
+          || _intercom_start_lines "$1" | tail -1)"
   [ -n "$line" ] || return 0
   m="$(printf '%s' "$line" | LC_ALL=C sed -nE 's/.*(🪪 You are|INCOMPLETE for) `[^`]*` on `([^`]*)`.*/\2/p')"
   [ -n "$m" ] || return 0
@@ -2525,8 +2551,7 @@ _intercom_transcript_machine() {
 # last: a later start of the same conversation (a restart) sends no prompt, and
 # the first turn is still the one the first start brought.
 _intercom_transcript_by() {
-  grep -F '"hookEvent":"SessionStart"' "$1" 2>/dev/null | grep -F '"type":"hook_success"' \
-    | LC_ALL=C grep -E '(🪪 You are|INCOMPLETE for) `[^`]*` on `' | sed -n 1p \
+  { _intercom_transcript_line first-start "$1" || _intercom_start_lines "$1" | sed -n 1p; } \
     | LC_ALL=C sed -nE 's/.*, started by an agent \(`@vdx_by` ([a-z]+)\).*/\1/p'
 }
 
@@ -2656,8 +2681,8 @@ intercom_vdx_host_mark() {
 # _intercom_transcript_vdx_host <transcript> — the vdx host the last start line of
 # this plugin in that transcript names; nothing when it names none.
 _intercom_transcript_vdx_host() {
-  grep -F '"hookEvent":"SessionStart"' "$1" 2>/dev/null | grep -F '"type":"hook_success"' \
-    | LC_ALL=C grep -E '(🪪 You are|INCOMPLETE for) `[^`]*` on `[^`]*` \(vdx `' | tail -1 \
+  { _intercom_transcript_line last-start-vdx "$1" \
+      || _intercom_start_lines "$1" | LC_ALL=C grep -E '(🪪 You are|INCOMPLETE for) `[^`]*` on `[^`]*` \(vdx `' | tail -1; } \
     | LC_ALL=C sed -nE 's/.*(🪪 You are|INCOMPLETE for) `[^`]*` on `[^`]*` \(vdx `([A-Za-z0-9._-]+)`\).*/\2/p'
 }
 
@@ -3402,8 +3427,9 @@ intercom_topic_holder() {
 # from the hooks' own records: a quote of the line in a conversation is not one.
 _intercom_transcript_topic() {
   local t
-  t="$(grep -F '"hook_additional_context"' "$1" 2>/dev/null \
-    | grep -E 'the topic of this focused session is «|Focused session on «' | tail -1 \
+  t="$({ _intercom_transcript_line last-topic "$1" \
+        || grep -F '"hook_additional_context"' "$1" 2>/dev/null \
+           | grep -E 'the topic of this focused session is «|Focused session on «' | tail -1; } \
     | jq -r '(.attachment | select(.type == "hook_additional_context") | .content)
              | if type == "array" then map(strings) | join("\n") else tostring end' 2>/dev/null \
     | sed -nE -e 's/.*the topic of this focused session is «(.*)».*/\1/p' -e 's/.*Focused session on «(.*)»: mail is not shown here.*/\1/p' \
@@ -3904,10 +3930,10 @@ intercom_kind_label() {
 
 # _intercom_human_turns <transcript> [<after>] — the turns the human typed there,
 # one per line, whitespace collapsed; with <after> (a `created:` time) only those
-# later than it. A line that is not JSON yet (being written) is skipped. The grep
-# decides nothing: it spares jq the rest of a long transcript.
+# later than it. A line that is not JSON yet (being written) is skipped. The first
+# command decides nothing: it spares jq the rest of a long transcript.
 _intercom_human_turns() {
-  grep -F '"human"' "$1" 2>/dev/null | jq -Rr --arg after "${2:-}" '
+  { _intercom_transcript_line human "$1" || grep -F '"human"' "$1" 2>/dev/null; } | jq -Rr --arg after "${2:-}" '
     def text: if type == "string" then .
               elif type == "array" then (map(select(type == "object" and .type == "text") | .text // "") | join(" "))
               else "" end;
