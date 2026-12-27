@@ -371,6 +371,22 @@ printf '#!/usr/bin/env bash\necho ok\n' > "$FX/plain.sh"; rm -f "$FX/ran"
 rm -f "$FX/ran"
 ( cd "$FX" && PATH="$FX/evil:$PATH" /bin/bash "$CHECK" plain.sh >/dev/null 2>&1 )
 [ ! -e "$FX/ran" ] && ok "RED: nor one of the working tree's" || bad "RED: nor one of the working tree's"
+# The review of the fix itself: --staged works from a scratch folder, and a command may run
+# from a sub-folder, so the tree is not where the script stands.
+rm -f "$FX/ran"; mkdir -p "$FX/deep"
+printf '#!/bin/bash\nif true; then\n' > "$FX/system.sh"     # its own bash is fine; the PATH one is asked as well
+OUT=$( cd "$FX" && git add system.sh && PATH="$FX/evil:$PATH" /bin/bash "$CHECK" --staged 2>&1; git rm -q --cached system.sh )
+[ ! -e "$FX/ran" ] && ok "RED: …with --staged" || bad "RED: …with --staged"
+expect_says "…which did check the file" "$OUT" "system.sh does not parse"
+printf '#!/usr/bin/env bash\nif true; then\n' > "$FX/unparsed-env.sh"
+OUT=$( cd "$FX" && PATH="$FX/evil:$PATH" /bin/bash "$CHECK" unparsed-env.sh 2>&1 )
+expect_says "RED: with the PATH one refused the system's checks the file, not nobody" "$OUT" "unparsed-env.sh does not parse under /bin/bash"
+rm -f "$FX/ran"
+( cd "$FX/deep" && PATH="$FX/evil:$PATH" /bin/bash "$CHECK" ../plain.sh >/dev/null 2>&1 )
+[ ! -e "$FX/ran" ] && ok "RED: …from a sub-folder" || bad "RED: …from a sub-folder"
+rm -f "$FX/ran"; ln -s "$FX/evil" "$TMP/link"
+( cd "$FX" && PATH="$TMP/link:$PATH" /bin/bash "$CHECK" plain.sh >/dev/null 2>&1 )
+[ ! -e "$FX/ran" ] && ok "RED: …through a link to it" || bad "RED: …through a link to it"
 
 echo "== file mode: the same verdicts, exit 1 =="
 OUT=$(cd "$FX" && bash "$CHECK" ok.sh broken.sh notes.md 2>&1); RC=$?

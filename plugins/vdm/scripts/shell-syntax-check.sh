@@ -62,6 +62,7 @@ set -u
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SELF="$SELF_DIR/$(basename "${BASH_SOURCE[0]}")"
+STARTED_IN="$PWD"
 
 # Every shell command in every project comes here with --bash-hook, and one that names
 # no shell file is dropped before a library is read.
@@ -136,23 +137,44 @@ shell_of() {
 # name as PATH has it, but never from a relative folder or the working tree. An unpacked
 # archive with its own `bash` beside `x.sh` had that `bash` run (push review, 2026-12-27).
 resolve() {
-  local found root
+  local found
   case "$1" in
-    */*)
-      case "${1%/*}" in
-        /bin|/usr/bin|/usr/local/bin|/opt/homebrew/bin|/opt/local/bin|/home/linuxbrew/.linuxbrew/bin|/run/current-system/sw/bin) ;;
-        *) return 0 ;;
-      esac
-      if [ -x "$1" ]; then printf '%s\n' "$1"; fi ;;
+    */*) if system_folder "${1%/*}" && [ -x "$1" ]; then printf '%s\n' "$1"; fi ;;
     *)
       found=$(command -v "$1" 2>/dev/null | head -n 1)
-      case "$found" in /*) ;; *) return 0 ;; esac
-      for root in "$PWD" "$(pwd -P)" "${CLAUDE_PROJECT_DIR:-}"; do
-        [ -n "$root" ] && [ "$root" != / ] || continue
-        case "$found" in "$root"/*) return 0 ;; esac
-      done
-      printf '%s\n' "$found" ;;
+      [ -n "$found" ] || return 0
+      # Refused, it leaves the file to the system's own, not to nobody.
+      system_folder "${found%/*}" || outside_tree "$found" || found="/bin/$1"
+      if [ -x "$found" ]; then printf '%s\n' "$found"; fi ;;
   esac
+}
+
+# outside_tree <path> — an absolute path, and not in the working tree by any link.
+outside_tree() {
+  local dir root
+  case "$1" in /*) ;; *) return 1 ;; esac
+  dir=$(cd "${1%/*}" 2>/dev/null && pwd -P) || return 1
+  while IFS= read -r root; do
+    [ -n "$root" ] && [ "$root" != / ] || continue
+    case "$dir/" in "$root"/*) return 1 ;; esac
+  done <<<"$(tree_roots)"
+}
+
+system_folder() {
+  case "$1" in
+    /bin|/usr/bin|/usr/local/bin|/opt/homebrew/bin|/opt/local/bin|/home/linuxbrew/.linuxbrew/bin|/run/current-system/sw/bin) ;;
+    *) return 1 ;;
+  esac
+}
+
+# tree_roots — the working tree, physical paths: of the folder this script was STARTED in,
+# for --staged moves to a scratch one. Asked only for a shell outside the system folders.
+tree_roots() {
+  local d
+  for d in "$STARTED_IN" "${CLAUDE_PROJECT_DIR:-}"; do
+    [ -n "$d" ] || continue
+    ( cd "$d" 2>/dev/null && pwd -P && git rev-parse --show-toplevel 2>/dev/null )
+  done
 }
 
 # interpreters_for <path> <first-line> — every interpreter the file will meet
