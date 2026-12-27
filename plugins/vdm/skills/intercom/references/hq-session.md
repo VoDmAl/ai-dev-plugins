@@ -73,13 +73,18 @@ the user's word sends either one to the other's work.
   wherever the user typed last. A letter on a focused session's topic and an answer to
   a letter of a session still there go as before. The live list marks it `(idle, hq)`.
 - **A note to its own project is not its work.** A letter from this project to itself
-  with no `session: mail` and no session named in it was written with the user at the session, for the next such
+  with no `session:` mark and no session named in it was written with the user at the session, for the next such
   session (`/vdm:wrap`). It wakes nobody while an HQ session lives, the HQ session's
   start line does not count it, its arrival line does not name it, and `check` says to
   leave it and offers no `pickup`: archived there, it never reaches the session it was
   written for. A letter an intercom session wrote to its own project carries
   `session: mail`, nobody sat there to ask, so it wakes the HQ session and is its to
   take; so is any letter carrying `ask`.
+- **A letter a program of the project wrote is work.** A cron or launchd pass sends it with
+  `--from-program` and the envelope says `session: program`: an alarm, not a note, though it
+  comes from the project itself. The HQ session counts, names and takes it, unless an intercom
+  session is live here: that one takes it then. Nobody is behind it to answer: `pickup` once it is
+  handled, `step` or `ask` for the user's part (exit 3 and the line for the list at HQ).
 - **A note an HQ session leaves its project is for the next HQ session.** `send` from an
   HQ session to its own project writes `session: hq`, and an HQ session counts, names
   and takes such a note as its own; `check` says so. In an HQ project the next session

@@ -705,6 +705,9 @@ _ic_check_entry() {
   if [ -n "$hq" ] && [ "$from" = "$id" ] && [ "$(intercom_fm_field "$f" session)" = hq ]; then
     printf '    a note the last HQ session of this project left for the next one — yours\n'
   fi
+  if [ "$from" = "$id" ] && intercom_program_letter "$f"; then
+    printf '    a program of this project wrote it, nobody sat at it: work, not a note. No answer goes back — done with it, pickup\n'
+  fi
   local wake_at wkind=""
   wake_at="$(intercom_fm_field "$f" wake-at)"
   if [ -n "$wake_at" ]; then
@@ -1177,8 +1180,8 @@ _ic_splice_body() {
 cmd_send() {
   local to="" slug="" title="" title_given=0 from_agent="" first_contact=0 deliver_to="" reply_to=""
   local body_file="" body_set=0 topic="" topic_set=0 waits="" waits_set=0 at="" at_set=0
-  local done_by="" done_by_set=0 if_missed="" if_missed_set=0 on="" on_set=0 standby="" for_key="" for_set=0
-  local usage="Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic '<topic>'] [--for-session <id>] [--waits '<what of yours waits on it>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]"
+  local done_by="" done_by_set=0 if_missed="" if_missed_set=0 on="" on_set=0 standby="" for_key="" for_set=0 program=0
+  local usage="Usage: intercom send <target> <slug> [--title T] [--from-agent A] [--reply-to <ref>] [--body <file>] [--topic '<topic>'] [--for-session <id>] [--from-program] [--waits '<what of yours waits on it>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to <identity>] [--first-contact]"
   to="${1:-}"; [ $# -gt 0 ] && shift
   slug="${1:-}"; [ $# -gt 0 ] && shift
   # An agent whose name does begin with a dash is addressed by its identity.
@@ -1215,6 +1218,7 @@ cmd_send() {
       --waits)          waits="$2"; waits_set=1; shift 2 ;;
       --waits=*)        waits="${1#--waits=}"; waits_set=1; shift ;;
       --first-contact)  first_contact=1; shift ;;
+      --from-program)   program=1; shift ;;
       # An unknown flag used to be shifted past in silence, so a typo
       # (`--reply-too`) produced a letter with no chain and no complaint —
       # the same shape as every other defect this suite hunts: silence that
@@ -1231,6 +1235,13 @@ cmd_send() {
   [ -n "$slug" ] || _ic_die "send: missing <slug>."
   slug="$(_ic_sanitize_slug "$slug")"
   [ -n "$slug" ] || _ic_die "send: slug is empty after sanitization."
+  # A letter a program wrote, with no agent session behind it
+  # (intercom-work-list-and-deferral, DL #12). An agent's letter may not pass for one:
+  # the chain limit counts what intercom sessions write. Exit 6, as for --for-session:
+  # the key is refused, and a script started from a session sends the letter without it.
+  if [ "$program" -eq 1 ] && { [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] || [ "${!INTERCOM_MAIL_ENV:-}" = 1 ]; }; then
+    _ic_die "send: --from-program is for a program with no agent session behind it, and an agent session runs this (CLAUDE_CODE_SESSION_ID or $INTERCOM_MAIL_ENV is set). Not sending. Your own letter: the same command without --from-program." 6
+  fi
   # The sender judges whether a letter is on a focused session's topic: the
   # letter is at hand here, and its topic is compared whole on the other side
   # (intercom-focused-topic, DL #2).
@@ -1618,7 +1629,9 @@ cmd_send() {
   # by then its author is not there.
   local session_line="" names_author=""
   if [ "$canon" != "$from" ] || [ -n "$for_session" ] || { [ -n "$topic" ] && [ -z "$at" ]; }; then names_author=1; fi
-  if intercom_mail_session; then
+  if [ "$program" -eq 1 ]; then
+    session_line="session: program"
+  elif intercom_mail_session; then
     session_line="session: mail"
     # The owner sits at one they started or joined: an answer or a question finds it
     # while it lives, and the link still counts as one between agents (DL #5).
@@ -1764,7 +1777,7 @@ cmd_send() {
     # session is not what it wakes: two focused sessions gave theirs to such a letter
     # and hung, "the letter will wake me", until the owner noticed (wrap-skill DL #18,
     # 2026-12-18). An intercom session has `close` for its end.
-    if [ "$canon" = "$from" ] && ! intercom_mail_session; then
+    if [ "$canon" = "$from" ] && [ "$program" -eq 0 ] && ! intercom_mail_session; then
       printf '       A crystal item it checks names it: `when: …; check: …; letter: %s`.\n' "$slug"
       printf '    🚪 It starts a new session and never wakes this one. Nothing else left here: offer /vdm:wrap, and tell the user this session can be closed.\n'
     fi
@@ -1840,14 +1853,17 @@ cmd_send() {
   # Nobody waits on it by its envelope: deferred. It wakes nobody and starts no
   # intercom session, and the sender is told so with the one command that changes
   # it (intercom-start-only-for-orchestration, DL #3). A note to the project
-  # itself keeps its own rules below.
-  if [ "$canon" != "$from" ] && [ -z "$waits" ]; then
+  # itself keeps its own rules below; one a program wrote there is no note, and goes
+  # by the rules of any letter (intercom-work-list-and-deferral, DL #12).
+  local note_from="$from"
+  [ "$program" -eq 0 ] || note_from=""
+  if [ "$canon" != "$note_from" ] && [ -z "$waits" ]; then
     [ -z "$live" ] || printf '    📣 live session(s) of `%s` on this machine: %s\n' "$canon" "$(_ic_live_list "$live")"
     _ic_deferred_lines "$canon" "$slug" "$body_set" "$live"
     [ -z "$topic" ] || _ic_open_lines "$canon" "$topic"
     return 0
   fi
-  start="$(intercom_mail_route "$canon" "$live" "$from")"
+  start="$(intercom_mail_route "$canon" "$live" "$note_from")"
   [ -z "$live" ] || printf '    📣 live session(s) of `%s` on this machine: %s\n' "$canon" "$(_ic_live_list "$live")"
   if [ "${start%%$'\037'*}" = elsewhere ]; then
     _ic_elsewhere_lines "$canon" "$start" "$body_set"
@@ -1893,7 +1909,7 @@ cmd_send() {
     # session wrote it: nobody sat there to ask, and the HQ session is where the
     # owner sits, so that one is woken (hq-session-active, DL #1).
     wlive="$live"
-    if [ "$canon" = "$from" ]; then
+    if [ "$canon" = "$note_from" ]; then
       # The answer to a session that is gone is the live HQ session's, as that one is.
       if { intercom_mail_session || [ -n "$for_session" ]; } && printf '%s\n' "$live" | awk -F '\t' '$4 == "hq" { f = 1 } END { exit !f }'; then
         wlive="$(printf '%s\n' "$live" | awk -F '\t' '$4 == "hq"')"
@@ -1923,7 +1939,7 @@ cmd_send() {
     [ -z "$seen" ] || printf '    📣 %s.\n' "$(intercom_elsewhere_line "$canon" "$seen")"
     # Waited on, and nothing to start here: the move if nobody takes it, on the
     # machine where the recipient works (intercom-work-list-and-deferral, DL #6).
-    [ "$canon" = "$from" ] || _ic_remote_start_lines "$canon" 0 "    "
+    [ "$canon" = "$note_from" ] || _ic_remote_start_lines "$canon" 0 "    "
   fi
 }
 
@@ -2742,15 +2758,16 @@ _ic_topic_route() {
       printf '    topic «%s»: no live focused session of `%s` on this machine is on it, and none was active on another in the last %s h — an ordinary letter.\n' \
         "${ts#free$'\037'}" "$id" "$INTERCOM_PRESENCE_WINDOW_H" ;;
   esac
-  local live start choice verdict wname wstatus why wmode wsid
+  local live start choice verdict wname wstatus why wmode wsid note_from="$from"
+  ! intercom_program_letter "$f" || note_from=""
   # An ordinary letter nobody waits on is deferred here as in `send` (DL #3).
-  if [ "$id" != "$from" ] && [ -z "$(intercom_fm_field "$f" waits)" ]; then
+  if [ "$id" != "$note_from" ] && [ -z "$(intercom_fm_field "$f" waits)" ]; then
     _ic_deferred_lines "$id" "$slug" 1
     [ -z "$ts" ] || _ic_open_lines "$id" "${ts#free$'\037'}"
     return 0
   fi
   live="$(intercom_live_sessions "$id")"
-  start="$(intercom_mail_route "$id" "$live" "$from")"
+  start="$(intercom_mail_route "$id" "$live" "$note_from")"
   if [ "${start%%$'\037'*}" = elsewhere ]; then
     _ic_elsewhere_lines "$id" "$start" 1
   elif [ "${start%%$'\037'*}" = start ]; then
@@ -2890,7 +2907,7 @@ cmd_waits() {
   inbox_id="${f%/*}"; inbox_id="${inbox_id##*/}"
   from="$(intercom_fm_field "$f" from)"
   [ "$from" = "$id" ] || _ic_die "waits: '$ref' is not yours — whether a letter is waited on is said by its sender."
-  [ "$inbox_id" != "$id" ] || _ic_die "waits: '$ref' is a note to your own project — it is read by its next session, and nobody is woken for it."
+  [ "$inbox_id" != "$id" ] || intercom_program_letter "$f" || _ic_die "waits: '$ref' is a note to your own project — it is read by its next session, and nobody is woken for it."
   taken="$(intercom_fm_field "$f" taken)"
   [ -z "$taken" ] || _ic_die "waits: '$ref' is taken already (${taken%% *}) — it is in work there."
   # Read and released with a note: routed now, it started an intercom session
@@ -3510,7 +3527,7 @@ cmd_pickup() {
   # 18:38 had items "by 25.10" and "by 26.10"; all were called deferred and the
   # owner was told "nothing today" — one was bound to an event that had happened
   # at 16:35, the others carried `due:` and could be done at once (echelon).
-  if [ -n "$sender" ] && _ic_own_note "$dest" "$id"; then
+  if [ -n "$sender" ] && _ic_own_note "$dest" "$id" && ! intercom_program_letter "$dest"; then
     printf '    🕐 local time: %s — a move this note binds to a later time («с утра», «завтра») is deferred, not proposed;\n' \
       "$(date '+%Y-%m-%d %H:%M %Z')"
     printf '       a due date is a deadline, not a start; a move bound to an event — check whether it has happened.\n'
@@ -3841,6 +3858,9 @@ cmd_reply() {
   envslug="$(intercom_fm_field "$msg" slug)"
   sender="$(intercom_fm_field "$msg" from)"
   [ -n "$sender" ] || _ic_die "reply: '$slug' names no sender in its envelope — nothing to reply to."
+  if _ic_own_note "$msg" "$id" && intercom_program_letter "$msg"; then
+    _ic_die "reply: a program of this project wrote '$slug' — there is nobody to send an outcome to. Done with it: intercom pickup $slug. Something in it is the user's to do or to answer: intercom step or ask on it."
+  fi
   ! _ic_own_note "$msg" "$id" || _ic_die "reply: '$slug' is a note from yourself — there is nobody to send an outcome to. Done with it: intercom pickup $slug. Something in it is the user's to do or to answer: intercom step or ask on it."
   # Checked here, not left to send: send's refusal is written for a recipient
   # the sender typed, and its advice (--to, --first-contact) does not fit an
@@ -4034,6 +4054,7 @@ _ic_owner_why() {
   local fsid state machine why
   # A note for a time raises an intercom session, and what is left for the owner in it had
   # no way out: `step` refused with exit 1 and no next move (intercom-own-note-step).
+  if intercom_program_letter "$1"; then printf 'a program wrote it, with no session behind it'; return 0; fi
   if _ic_own_note "$1" "$(intercom_identity)"; then printf 'it is a note from yourself, with no other session behind it'; return 0; fi
   fsid="$(intercom_fm_field "$1" from-session)"
   if [ -n "$fsid" ]; then
@@ -4342,7 +4363,7 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         with a count of the rest by kind (for code that wakes
                                         an intercom session)
   intercom chain <slug>                 the relay chain behind a letter, and where each link lives
-  intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic '<topic>'] [--for-session <id>] [--waits '<what waits>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to ID] [--first-contact]
+  intercom send <to> <slug> [--title T] [--from-agent A] [--reply-to REF] [--body FILE] [--topic '<topic>'] [--for-session <id>] [--from-program] [--waits '<what waits>'] [--at <YYYY-MM-DDTHH:MMZ> [--on <machine>] [--done-by <time|span>] [--if-missed owner]] [--to ID] [--first-contact]
                                         stage a message addressed to <to> (identity, alias
                                         or name); unknown target = hard stop with next steps.
                                         --to <identity>: deliver there and record <to> as
@@ -4355,6 +4376,11 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         script that knows the id; an answer carries it by
                                         itself. Exit 6, nothing sent: not an id, this session,
                                         another project's, or not the one --reply-to goes to.
+                                        --from-program: a program sends it, a cron or launchd
+                                        pass with no agent session behind it. To its own
+                                        project it is then work and not a note: deferred, or
+                                        with --waits waited on, like any letter. From an agent
+                                        session: exit 6, nothing sent — send without it.
                                         --waits '<what of yours waits on it>': your work stops
                                         until it is answered (it blocks you, or has a hard
                                         deadline) — only then is the recipient woken or its

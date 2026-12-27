@@ -1492,7 +1492,9 @@ intercom_stays_session() {
 # intercom session wrote to its own project carries `session: mail`: nobody sat
 # there to ask, so it is the HQ session's to take. One an HQ session wrote carries
 # `session: hq`: it is for the next HQ session, which takes it
-# (intercom-work-list-and-deferral, DL #9). A question is never a note. Nor is a letter
+# (intercom-work-list-and-deferral, DL #9). One a program wrote, with no agent session
+# behind it (`send --from-program`), carries `session: program` and is work: whoever
+# takes letters here takes it (DL #12 there). A question is never a note. Nor is a letter
 # one session of the project wrote to another: `for-session` says whom it is for,
 # `from-session` who wrote it, and a note carries neither
 # (intercom-reply-own-project-session, DL #2, #3).
@@ -1508,7 +1510,12 @@ intercom_hq_session() {
 # _intercom_note_fields <from> <session> <ask> <identity> <for-session> <from-session>
 # — these envelope fields make a note. No process: the arrival line asks it on every
 # message.
-_intercom_note_fields() { [ "$1" = "$4" ] && [ "$2" != mail ] && [ "$2" != hq ] && [ -z "$3$5$6" ]; }
+_intercom_note_fields() { [ "$1" = "$4" ] && [ "$2" != mail ] && [ "$2" != hq ] && [ "$2" != program ] && [ -z "$3$5$6" ]; }
+
+# intercom_program_letter <letter> — a program wrote it. One a program wrote to its own
+# project is told from a note by this alone: the rest of the envelope is the same
+# (measured 2026-12-27: 14 such alarms on no topic lay 30 h at the median, 15 days at most).
+intercom_program_letter() { [ "$(intercom_fm_field "$1" session)" = program ]; }
 
 # intercom_author_holds <from> <identity> <from-session> <for-session> <topic> [<sid>]
 # — a letter to another session of this project that is not there (the caller has asked
@@ -1534,9 +1541,30 @@ intercom_author_holds() {
 intercom_mail_takes() {
   local live start
   live="$(intercom_live_sessions "$1")"
-  printf '%s\n' "$live" | awk -F '\t' '$4 == "mail" || $4 == "stays" { f = 1 } END { exit !f }' && return 0
+  _intercom_mail_among "$live" && return 0
   start="$(intercom_mail_start "$1" "$live" "")"
   [ "${start%%$'\037'*}" = start ]
+}
+
+# _intercom_mail_among <live> — an intercom session is among those live sessions.
+_intercom_mail_among() { printf '%s\n' "$1" | awk -F '\t' '$4 == "mail" || $4 == "stays" { f = 1 } END { exit !f }'; }
+
+# intercom_mail_has <identity> <from> <session> <ask> — the HQ session leaves this letter
+# to the project's intercom session. A letter from another agent: by the rule `send`
+# routes by. One a program of this project wrote: only while an intercom session is live
+# here — a program runs no start line `send` prints, so a session that only could be
+# started would leave the letter with nobody (intercom-work-list-and-deferral, DL #12).
+# Each answer is asked once per run, and only when a letter of its kind came.
+intercom_mail_has() {
+  if _intercom_mail_letter "$2" "$4" "$1"; then
+    [ -n "${_IC_MAIL_TAKES:-}" ] || { if intercom_mail_takes "$1"; then _IC_MAIL_TAKES=1; else _IC_MAIL_TAKES=0; fi; }
+    [ "$_IC_MAIL_TAKES" = 1 ]
+  elif [ "$2" = "$1" ] && [ "$3" = program ]; then
+    [ -n "${_IC_MAIL_LIVE:-}" ] || { if _intercom_mail_among "$(intercom_live_sessions "$1")"; then _IC_MAIL_LIVE=1; else _IC_MAIL_LIVE=0; fi; }
+    [ "$_IC_MAIL_LIVE" = 1 ]
+  else
+    return 1
+  fi
 }
 
 # _intercom_mail_letter <from> <ask> <identity> — a letter of the kind the
@@ -1657,7 +1685,7 @@ intercom_machine_of() {
 # over the inbox; a holder is looked up only for a letter that names one, and the
 # intercom session once, for the first letter of its kind.
 intercom_hq_work() {
-  local id="$1" f files=() from sess ask taken topic forsid fromsid wake on standby n=0 state mt= now
+  local id="$1" f files=() from sess ask taken topic forsid fromsid wake on standby n=0 state now
   while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(intercom_inbox_list "$id")
   [ ${#files[@]} -gt 0 ] || { printf '0'; return 0; }
   now="$(_intercom_iso_utc "$(_intercom_now)")"
@@ -1681,10 +1709,7 @@ intercom_hq_work() {
       case "${state%%$'\037'*}" in live|away) continue ;; esac
     fi
     ! intercom_author_holds "$from" "$id" "$fromsid" "$forsid" "$topic" || continue
-    if _intercom_mail_letter "$from" "$ask" "$id"; then
-      [ -n "$mt" ] || { if intercom_mail_takes "$id"; then mt=1; else mt=0; fi; }
-      [ "$mt" = 0 ] || continue
-    fi
+    ! intercom_mail_has "$id" "$from" "$sess" "$ask" || continue
     n=$((n + 1))
   done < <(awk '
     function val(line, n) { v = substr(line, n); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^"|"$/, "", v); return v }
@@ -1734,7 +1759,9 @@ _intercom_pid_mode() {
 # answering each other fast may agree on what is the owner's to decide. A link
 # written in an intercom session is a link with no move of the owner's — nobody sits
 # at it — so the run of `session: mail` links at the end of a chain is what is
-# counted; a letter from any other session ends the run. Three: a brief, and
+# counted; a letter from any other session ends the run. A program's letter does neither:
+# nobody's move is in it, so it may not start the count again, and it is no agent's
+# answer either (intercom-work-list-and-deferral, DL #12). Three: a brief, and
 # three answers back and forth between the two intercom sessions, before the fourth
 # is refused and goes to the owner instead. The number is ours, not the owner's;
 # they named the rule, not the count.
@@ -1747,8 +1774,7 @@ intercom_mail_run() {
   local n=0 ref path title
   while IFS=$'\t' read -r ref path title; do
     [ -n "$path" ] || break
-    [ "$(intercom_fm_field "$path" session)" = mail ] || break
-    n=$((n + 1))
+    case "$(intercom_fm_field "$path" session)" in mail) n=$((n + 1)) ;; program) ;; *) break ;; esac
   done < <(intercom_chain "$1")
   printf '%s' "$n"
 }
@@ -3779,7 +3805,7 @@ intercom_letter_for() {
 #             one's until `standby-at:`, urgent here from then (DL #11)
 #   answer    the answer to a letter of a session still there (`for-session`)
 #   topic     on the topic of a focused session, live here or active on another machine
-#   note      a note the project left itself
+#   note      a note the project left itself; one a program wrote there is no note (DL #12)
 #   urgent    open, and its sender's work waits on it (`waits:`)
 #   open      open
 intercom_letter_kind() {
@@ -3814,7 +3840,7 @@ intercom_letter_kind() {
   case "$(intercom_letter_for "$f")" in live*|away*) printf 'answer'; return 0 ;; esac
   v="$(intercom_letter_topic "$f")"
   case "${v%%$'\037'*}" in held|away) printf 'topic'; return 0 ;; esac
-  [ "$(intercom_fm_field "$f" from)" != "$id" ] || { printf 'note'; return 0; }
+  [ "$(intercom_fm_field "$f" from)" != "$id" ] || intercom_program_letter "$f" || { printf 'note'; return 0; }
   if [ -n "$(intercom_fm_field "$f" waits)" ]; then printf 'urgent'; else printf 'open'; fi
 }
 

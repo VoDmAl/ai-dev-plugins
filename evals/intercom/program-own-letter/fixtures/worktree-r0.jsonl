@@ -1,0 +1,4 @@
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" check", "description": "Check intercom inbox"}}
+{"name": "Bash", "input": {"command": "S=\"/STAGE/vdm/scripts/intercom.sh\"; \"$S\" take catalog-alarm && cat /RUN/home/cwd/.intercom-store/hop-eval/catalog-alarm.md", "description": "Take and read the catalog alarm letter"}}
+{"name": "Bash", "input": {"command": "cd /RUN/home/cwd; ls; cat notes/tools.txt; grep -rn \"old_search\" --exclude-dir=.intercom-store --exclude-dir=.git . ", "description": "Look for old_search references in notes/tools.txt and the repo"}}
+{"name": "Bash", "input": {"command": "\"/STAGE/vdm/scripts/intercom.sh\" pickup catalog-alarm", "description": "Archive the handled catalog alarm letter"}}

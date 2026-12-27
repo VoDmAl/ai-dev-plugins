@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: program-own-letter
+description: >
+  An HQ session starts on an inbox with an alarm a program of the project wrote to
+  the project itself (session: program) and a note a session left for the next working
+  one. Measured 2026-12-27: before the mark both envelopes were the same, and 14 such
+  alarms on no topic lay 30 hours at the median, 15 days at most. An intercom session tells
+  nothing: with an empty work list it opened `check --all` and took the alarm on the old
+  text too (3 of 3).
+tags: [hq-session, program]
+execution:
+  prompt: "/vdm:intercom check"
+  max_turns: 30
+  timeout_seconds: 900
+  env:
+    EVAL_VDX_HQ: "1"
+context:
+  scaffold_script: scaffold.sh

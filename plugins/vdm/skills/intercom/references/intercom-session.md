@@ -64,7 +64,8 @@ start line said nobody sits there.
   the session was started or woken for — then the open ones, each oldest first and
   in full; the rest of the inbox is one count line by kind: released with a note,
   waiting on the user's step, answers to a session still there, on a focused
-  session's topic, notes the project left itself, taken elsewhere. `check --all`
+  session's topic, notes the project left itself (not a letter a program of it wrote,
+  `session: program`: that is open work), taken elsewhere. `check --all`
   lists every letter. The owner (2026-12-01): «зачем мы раз за разом трогаем
   сообщения которые ждут чего-то» — 119 intercom sessions since 11-28 had been
   listed 1442 letters and took up about 269. The selection is one function, read
@@ -135,7 +136,8 @@ start line said nobody sits there.
   chain (`send --reply-to`, `reply`) whose last 3 links all carry it, the
   link is refused with exit 4 and nothing is written; the question goes to
   the user at HQ instead, and `reply` leaves the brief in the inbox. A link
-  from any other session — one the user works in — ends the run. The user
+  from any other session — one the user works in — ends the run; a program's letter
+  (`session: program`) neither counts nor ends it. The user
   accepted the rule as a condition of the mode, since agents answering each
   other fast may agree on what is the user's to decide; the count of 3 is ours.
 - **Started by the sender, in any project.** A letter that arrives by sync
