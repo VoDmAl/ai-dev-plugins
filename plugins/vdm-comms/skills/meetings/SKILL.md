@@ -109,6 +109,15 @@ status — is first measured with your own tools (`/vdm-comms:letters` § 7): th
 agenda carries the fact, and the ask is for what only they have. The same holds
 for "most" and "only": from a source that counts everyone.
 
+**A series' agenda also names what was settled by letter since the last meeting.**
+The queue holds only what is open, so a question closed in between leaves it and
+nobody at the meeting sees it done. Gathering the agenda, read the letters of the
+series' tracks since the previous meeting: a significant question closed with these
+people goes into a block of its own, one line and the letter, no ask, as a result
+both sides share. Nothing of the kind, or no letters: no block. The day before, look
+at the tracks again and bring in what moved. The owner, 2026-12-22: it sets a
+positive tone.
+
 **The pitch is the file that can be shown; the agenda and the prep never are.**
 The owner shares the whole editor window with the pitch open (2026-10-29): its
 properties are on the screen and every link in it opens there. So the pitch
