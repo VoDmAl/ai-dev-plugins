@@ -745,7 +745,7 @@ session proposes it, and the owner decides whether it goes at all, not only when
   linter, in drafts only. No field is never a finding.
 - It says how the letter began, so it stays as written once the owner agrees and after the send.
   Like `drafted-by:`, it is not part of the text that goes out.
-- `pending` and `now.md` show such a draft apart, with the reason: "send or withdraw".
+- `pending` shows such a draft apart, with the reason: "send or withdraw".
 
 The empty `goal:` is deliberate: the goal is the one thing a scaffold cannot
 know, and in a project that switched on the `goal` element the linter reminds
