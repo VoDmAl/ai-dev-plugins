@@ -82,6 +82,9 @@ only when the project names them — `comms.meeting-rules`:
     unclear           {heading, since}
                                a question in the record's section is a checkbox;
                                the pending summary lists the open ones (warnings)
+    outside-speaker   true     a record names as the source of words someone who is
+                               not in `people:`, with no timecode, date or link in
+                               the line (warning; Russian only)
 
 A file carrying `migrated_from` is a record imported as it was: the authoring
 rules (topic-owner, max-must, topic-track-line, topic-lines) skip it, and the reference
@@ -112,6 +115,7 @@ import comms_letter as lettermod  # noqa: E402
 import comms_meeting as meetingmod  # noqa: E402
 import comms_markup as markupmod  # noqa: E402
 import comms_sides as sidesmod  # noqa: E402
+import comms_speaker as speakermod  # noqa: E402
 
 DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-([^/]+)$")
 ROLE_RE = meetingmod.ROLE_RE
@@ -835,6 +839,7 @@ def _lint_meeting(rep, data, body, path, rel, kind, dir_name, leaf, cfg, project
     _lint_hidden_promises(rep, data, path, cfg, project_root)
     _lint_promise_section(rep, data, body, path, leaf, dir_date, cfg, project_root, cancelled)
     _lint_unclear_section(rep, data, body, path, leaf, dir_date, cfg)
+    _lint_outside_speaker(rep, data, body, path, leaf, cfg, project_root)
 
     # A pitch's headings are the topics as the counterpart knows them, not their
     # names: demanding `## Topic N. <name>` there would put the internal anchor
@@ -1206,6 +1211,33 @@ def _lint_unclear_section(rep, data, body, path, leaf, dir_date, cfg):
             rep.warn("line %d: a question in «%s» that is not a checkbox — the session-start "
                      "summary lists the open `- [ ]` items there and nothing else; write it as "
                      "`- [ ] …`, and an answered one as `[x]` with the answer" % (n + before, heading))
+
+
+def _lint_outside_speaker(rep, data, body, path, leaf, cfg, project_root):
+    """`comms.meeting-rules.outside-speaker`: whose words the record repeats when
+    they were not there — see `comms_speaker`. Warnings only; an imported record
+    is not looked at."""
+    if rules_of(cfg).get("outside-speaker") is not True or leaf != "index.md" or data.get("migrated_from"):
+        return
+    people = data.get("people")
+    people = [people] if isinstance(people, str) else people
+    slugs = [str(p).strip() for p in people if p] if isinstance(people, list) else []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            before = fh.read().count("\n") - body.count("\n")
+    except (OSError, UnicodeDecodeError):
+        before = 0
+    text = body.split("\n")
+    lines = [(n + before + 1, line) for n, line in _uncommented(text, 0, len(text))]
+    pdir = str(cfg.get("people-dir") or "people").strip("/")
+    found, blind = speakermod.outside_speakers(lines, slugs, os.path.join(project_root, pdir))
+    if blind:
+        rep.warn("comms.meeting-rules.outside-speaker has nothing to read: no profile in %s/ has a "
+                 "Cyrillic name in its heading" % pdir)
+    for n, who in found:
+        rep.warn("line %d: «%s» is named as the source of words but is not in `people:` — a retelling, or a "
+                 "recognition error: check it against the transcript and put the timecode beside it; said "
+                 "elsewhere — the date or a link; was there — add them to `people:`" % (n, who))
 
 
 def _topic_names(data):
@@ -1726,6 +1758,9 @@ def print_contract():
           "`since`, without one of these lines or with a template's `<…>` for its text; a warning at `prepared: skeleton`")
     print("rule\tunclear {heading, since}\twarning: index.md of a meeting held on or after `since` with a list "
           "line under `heading` that is not a checkbox — the pending summary lists the open ones at session start")
+    print("rule\toutside-speaker true\twarning: a line of index.md where someone with a profile, not in `people:`, "
+          "«сказал / говорит / сообщил» or is the one of «по словам / со слов», with no timecode, date or link in it; "
+          "silent when any participant's surname cannot be read from their profile")
     print("rule\tunique-topics true\twarning: a topic name that repeats")
     print("rule\trequired-keys [keys]\terror: a key absent from a meeting file (null and [] allowed); never asked of a pitch")
     print("rule\tspeech-markers [marks]\terror: a line of agenda.md holding one — speech lives in pitch.md")

@@ -348,6 +348,7 @@ floor, because none of them was shared by all three field repositories.
 | `promises` | `{"heading": "Promises", "since": "YYYY-MM-DD", "none": "No promises"}` | the record lists the promises made at the meeting, each linked to its track item — see *The promises of a meeting* below. Warnings only |
 | `deferrals` | `{"column": "Put off", "limit": 3}` | the queue in a series file counts how many times a topic was put off, in the column of that heading; the pending summary lists the topics at the limit, and the linter warns of a counter that opens with no number — see *A topic put off too many times* below |
 | `unclear` | `{"heading": "Unclear", "since": "YYYY-MM-DD"}` | a question the meeting left for the owner is a checkbox in that section of a record held on or after `since`; the session-start summary lists the records with open ones — see *Parsing a meeting*. Warnings only |
+| `outside-speaker` | `true` | a line of a record that gives words to someone who was not there — see *Whose words, when they were not there* below. Warnings only; Russian only |
 
 A file carrying `migrated_from` was imported as it was: the authoring rules
 (`topic-owner`, `max-must`, `topic-track-line`, `topic-lines`, the two marker lists, the
@@ -404,6 +405,34 @@ Two rows are not named, since they were acted on: a topic struck out
 (`~~…~~`), and one whose counter cell links the outgoing letter
 (`3 — [[../projects/x/comms/2026-12-04-petrov-out|letter 04.12]]`).
 
+### Whose words, when they were not there
+
+Recognition turns a word into a surname, the record says «Петров сказал», and
+the next session takes it for a fact. Field case (an HQ, 2026-11-05): a place
+name became a person who was not at the meeting, and a conclusion for the owner
+was built on that line.
+
+With `outside-speaker` named, the linter warns of a line in `index.md` where
+«X сказал / говорил / говорит / сообщил / сообщает» or «по словам X», «со слов X»
+names a surname from `<people-dir>/` that is not in the meeting's `people:`. What
+to do: check the place in the transcript and put the timecode in the line. Said
+elsewhere — the date or a link does; was there — add them to `people:`.
+
+It is silent when:
+
+- the line carries a timecode, a date (`DD.MM`, `YYYY-MM-DD`) or a link, other than
+  the link to that person's own card;
+- the surname is a participant's, in any case and with any ending;
+- a participant's surname cannot be read — no profile, no Cyrillic name in its
+  first heading, a first name alone: the whole record is passed over, since the
+  person not found may be that participant;
+- the surname has no profile, or a first name stands alone. An invented name
+  nobody carries is therefore **not caught**: checking names against `people:` is
+  the parse's (step 2 below).
+
+Measured on 443 versions of the records of two HQs (2026-12-27): one warning, the
+field case itself.
+
 ## Parsing a meeting
 
 A held meeting is parsed by the session itself, as soon as its material arrives
@@ -429,6 +458,9 @@ one block at the end. The steps, in order — the parse's checklist:
      "recognised"; attributes a line by the speaker markup, never by its
      meaning — with no speaker markup, an attribution is a hypothesis and says
      so;
+   - takes a name the transcript gives and `people:` does not for a hypothesis:
+     recognition makes surnames out of other words. It is written with its
+     timecode and `❓`, never as a person who spoke;
    - writes "decided" only where someone explicitly agreed;
    - writes no dated promise into the record — it returns them as a list;
    - returns a route ready to apply: topic → track → conclusion with its quote;

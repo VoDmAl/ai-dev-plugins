@@ -29,6 +29,8 @@ language>.
    series, before the transcript. They set the frame of each subject; the transcript adds facts to it.
 2. **Quotes carry a timecode.** From a machine transcript, mark a quote "recognised". Attribute a line by the
    speaker markup only, never by its meaning; with no speaker markup, write the attribution as a hypothesis.
+   A name that is in the transcript and not in `people:` is a hypothesis too — recognition makes surnames out of
+   other words: write it with its timecode and `❓`, not as a person who spoke.
 3. **"Decided" only where someone explicitly agreed.** Otherwise it is "discussed", with the positions as
    quotes.
 4. **Doubtful — marked where it stands.** A place you cannot settle from the material keeps `❓` (or

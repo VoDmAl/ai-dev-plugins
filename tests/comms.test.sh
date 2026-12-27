@@ -2191,6 +2191,93 @@ expect_says "RED: so does the track's pointer" "$OUT" "# The read — read, not 
 expect_says "RED: …and questions.md is one of its materials" "$OUT" "[questions]("
 expect_says "RED: a meeting ahead with questions and a prep points at the questions" "$(cat "$PQ/gaps/alpha/comms/$FUTURE-ask-meeting.md")" "[questions.md]("
 
+echo "== who is named as the source of words: comms.meeting-rules.outside-speaker =="
+
+# Field case (an HQ, 2026-11-05): the recogniser turned a place name into a
+# surname, the record said "<surname> said", the person was never there, and the
+# next session built a conclusion on it. Not knowing a participant must read as
+# silence: a false "was not there" about someone who was is worse than a miss.
+SPK="$TMP/spk"
+mkdir -p "$SPK/people" "$SPK/meetings/$PAST-talk"
+spk_on()  { printf '{ "comms": { "meeting-rules": { "outside-speaker": %s } } }\n' "${1:-true}" > "$SPK/.claude/vdm-plugins.json"; }
+mkdir -p "$SPK/.claude"; spk_on
+spk_card() { printf -- '---\ntrust: peer\n---\n\n# %s\n' "$2" > "$SPK/people/$1.md"; }
+spk_card ivan-petrov "Петров Иван"
+spk_card maria-sidorova "Сидорова Мария"
+# spk <people> <line> [<leaf> [<extra key>]] — the linter's answer on a record of this one line.
+spk() {
+    local leaf="${3:-index.md}"
+    { printf -- '---\ntype: meeting\ndate: %s\npeople: [%s]\ntracks: []\n' "$PAST" "$1"
+      [ -z "${4:-}" ] || printf '%s\n' "$4"
+      printf -- '---\n\n# Созвон\n\n%s\n' "$2"; } > "$SPK/meetings/$PAST-talk/$leaf"
+    OUT=$(python3 "$LINT" --quiet --project-root "$SPK" "$SPK/meetings/$PAST-talk/$leaf" 2>&1); rc=$?
+}
+spk_red()    { spk "$2" "$3"; expect_says "RED: $1" "$OUT" "«$4» is named as the source of words"; }
+spk_silent() { spk "$2" "$3" "${4:-}" "${5:-}"; expect_silent "GREEN: $1" "$OUT"; }
+
+FIELD="- Готово. Сидорова — Петров сказал, что контакты могут различаться."
+spk_red "someone who was not there «сказал», no timecode" maria-sidorova "$FIELD" "Петров"
+expect_exit "…a warning, not an error" 0 "$rc"
+expect_says "…with its line in the file" "$OUT" "line 10:"
+expect_says "…and what to do: the transcript, the timecode" "$OUT" "put the timecode beside it"
+expect_says "…or name a participant left out of people:" "$OUT" "add them to \`people:\`"
+spk_red "«по словам Петрова»" maria-sidorova "По словам Петрова, всё готово." "Петрова"
+spk_red "a full name" maria-sidorova "Со слов Ивана Петрова: всё готово." "Ивана Петрова"
+spk_red "a bold name" maria-sidorova "**Петров** сообщил, что готово." "Петров"
+spk_red "a link to the person's own card is not where the words come from" maria-sidorova "[[../../people/ivan-petrov|Петров]] говорит: готово." "Петров"
+spk_card ivan-petrov "Иван Петров"
+spk_red "a card headed «Name Surname»: the surname is found by the slug" maria-sidorova "$FIELD" "Петров"
+spk_silent "…and its first name is not taken for a surname" maria-sidorova "Иван сказал, что готово."
+spk_card ivan-petrov "Петров Иван"
+
+spk_silent "a timecode in the line" maria-sidorova "Петров сказал, что готово (00:41:36)."
+spk_silent "a short timecode" maria-sidorova "Петров сказал, что готово, 41:36."
+spk_silent "a date: when it was said" maria-sidorova "Готово со слов Петрова 02.10."
+spk_silent "a link: where it was said" maria-sidorova "По словам Петрова, готово ([[../../tracks/a/notes|заметки]])."
+spk_silent "a web address" maria-sidorova "Петров сказал, что готово: https://example.com/t/1"
+spk_silent "a participant" "maria-sidorova, ivan-petrov" "$FIELD"
+spk_silent "a participant in an oblique case" maria-sidorova "По словам Сидоровой, готово."
+spk_silent "a participant by first name alone" maria-sidorova "Мария сказала, что готово. Со слов Марии — завтра."
+spk_silent "someone told, not telling" maria-sidorova "Петрову сказал владелец. Со слов Марии Петрову — готово."
+spk_silent "a surname with no card: it may be any word" maria-sidorova "Файл говорит, что готово. Котов сказал, что нет."
+spk_silent "a comment" maria-sidorova "<!-- Петров сказал -->"
+
+# Every way not to know a participant.
+spk_card petya-petrov "Петров Петя"
+spk_silent "a participant with the same surname as someone absent" "maria-sidorova, petya-petrov" "$FIELD"
+spk_card masha-petrova "Петрова Маша"
+spk_silent "a participant whose surname differs by its ending" "maria-sidorova, masha-petrova" "По словам Петрова, готово."
+spk_card ivan-petrov "Ivan Petrov"
+rm -f "$SPK/people/masha-petrova.md"
+spk_silent "a participant's card with no Cyrillic heading" "maria-sidorova, ivan-petrov" "$FIELD"
+spk_card ivan-petrov "Иван"
+spk_silent "a participant's card with a first name alone" "maria-sidorova, ivan-petrov" "$FIELD"
+rm -f "$SPK/people/ivan-petrov.md"
+spk_silent "a participant with no card" "maria-sidorova, ivan-petrov" "$FIELD"
+spk_silent "no people: at all" "" "$FIELD"
+rm -f "$SPK/people/petya-petrov.md"
+printf -- '---\n# Сидорова Мария: как обращаться\ntrust: peer\n---\n\n# Петров Иван\n' > "$SPK/people/ivan-petrov.md"
+spk_red "a comment in a card's frontmatter is not its heading" maria-sidorova "$FIELD" "Петров"
+spk_card ivan-pletnec "Плетнец Иван"; spk_card petya-pletnec "Плетнец Петя"
+spk_silent "a fleeting vowel" ivan-pletnec "По словам Плетнца, готово."
+rm -f "$SPK/people/petya-pletnec.md"
+spk_red "…while someone absent is known by it" maria-sidorova "По словам Плетнца, готово." "Плетнца"
+spk_card ivan-zaitsev "Зайцёв Иван"
+spk_red "ё and е are one letter" maria-sidorova "Зайцев сказал, что готово." "Зайцев"
+
+# Where the rule does not look.
+spk_silent "an imported record" maria-sidorova "$FIELD" index.md "migrated_from: old/notes.md"
+spk_silent "an agenda" maria-sidorova "$FIELD" agenda.md
+rm -f "$SPK/meetings/$PAST-talk/agenda.md"
+spk_on false; spk_silent "the rule switched off" maria-sidorova "$FIELD"
+rm -f "$SPK/.claude/vdm-plugins.json"; spk_silent "the rule not named" maria-sidorova "$FIELD"
+spk_on; rm -f "$SPK"/people/*.md
+spk maria-sidorova "$FIELD"
+expect_says "RED: with no readable card the rule says it has nothing to read" "$OUT" "outside-speaker has nothing to read"
+expect_says "--print-contract names the rule" "$(python3 "$LINT" --print-contract --project-root "$SPK" 2>&1)" "outside-speaker true"
+rm -rf "$SPK"
+
+echo ""
 echo "== a series names its next meeting =="
 printf -- '---\ntype: meeting-series\nnext: soon\n---\n\n# s\n' > "$FX/meetings/nxbad.md"
 run_lint "$FX/meetings/nxbad.md"; rc=$?

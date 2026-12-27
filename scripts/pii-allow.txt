@@ -114,6 +114,7 @@ word Маша
 word Морозов
 word Петров
 word Петя
+word Плетнец
 word Рябинкин
 word Сидоров
 word Соколов
