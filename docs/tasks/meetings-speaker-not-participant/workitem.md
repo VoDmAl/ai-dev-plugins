@@ -2,7 +2,7 @@
 title: "Линтер встреч: источник высказывания в протоколе не из `people:` встречи"
 slug: meetings-speaker-not-participant
 description: "Предупреждать, когда протокол приписывает слова тому, кого не было на встрече, без таймкода"
-status: ready
+status: done
 session-type: short-bug
 created: 2026-11-06
 last-updated: 2026-12-27
@@ -141,10 +141,7 @@ frontmatter встречи из брифа, ключи frontmatter всех 125 
 - [x] Sidetrack #2: строка про имя из распознавания — в промпте разбора и в навыке
 - [x] Sidetrack #3: пересказ вне `index.md` — за рамками
 - [x] SKILL.md `vdm-comms:meetings` («Whose words, when they were not there»), версия 0.79.0, `marketplace.json`, `PROJECT_CHANGELOG.md`
-- [ ] Outcome to штаб: intercom reply meeting-lint-speaker-not-participant --slug
-      meeting-lint-speaker-not-participant-outcome-2 --done "<что сделано, с версией vdm-comms>" --ball "<штаб —
-      включить правило у себя, если оно по имени>" — when: правка вышла; check: `plugin.json` vdm-comms несёт версию
-      с правкой
+- [x] Outcome to штаб — 27.12, `meeting-lint-speaker-not-participant-outcome-2`: ключ, когда звучит и когда молчит
 
 ## References
 
