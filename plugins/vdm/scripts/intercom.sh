@@ -1786,8 +1786,8 @@ cmd_send() {
         printf '    ↩ %s the session %s of `%s` — the letter is that session'"'"'s alone.\n' "$fwhat" "$fa" "$canon"
         # The letter answered waits on this one, or nobody sits at that session: the
         # quiet window does not hold it (intercom-hq-wakes-focused, DL #2).
-        if fengaged="$(_intercom_hold "$fb" "$fc" "$for_session" "$fwaited")"; then
-          _ic_held_line "$fa" "$fengaged"
+        if fengaged="$(_intercom_hold "$fb" "$fc" "$for_session" "$fwaited" "$canon")"; then
+          _ic_held_line "$fa" "$fengaged" "$outfile"
         else
           _ic_wake_lines "$(_ic_addr "$fa" "$for_session")" "$fwhy${fengaged:+ — $fengaged}" "$slug" "$from" "$title" "${_IC_ASK:-$fmode}" "$body_set"
         fi
@@ -1812,8 +1812,8 @@ cmd_send() {
     if [ -n "$holder" ]; then
       IFS=$'\037' read -r hname hstatus hsid hupd <<<"$holder"
       printf '    🎯 on the topic of the focused session %s of `%s`, «%s» — the letter is that session'"'"'s alone.\n' "$hname" "$canon" "$topic"
-      if engaged="$(_intercom_hold "$hstatus" "$hupd" "$hsid")"; then
-        _ic_held_line "$hname" "$engaged"
+      if engaged="$(_intercom_hold "$hstatus" "$hupd" "$hsid" "" "$canon")"; then
+        _ic_held_line "$hname" "$engaged" "$outfile"
       else
         _ic_wake_lines "$(_ic_addr "$hname" "$hsid")" "the focused session on «${topic}»${engaged:+ — $engaged}" "$slug" "$from" "$title" topic "$body_set" "$topic"
       fi
@@ -2089,18 +2089,20 @@ _ic_topic_away_lines() {
   printf '       it cannot be woken from here: the letter reaches it as one line with the next message there, or at its next `check`.\n'
 }
 
-# _ic_held_line <session> <reason> — why the one session a letter is for is not
+# _ic_held_line <session> <reason> <letter> — why the one session a letter is for is not
 # woken, and how the letter reaches it all the same (_intercom_hold, which words the
 # reason). With the owner there: their next message. In a session nobody sits at that
 # message never comes, and the line used to promise it (intercom-hq-wakes-focused,
-# Sidetrack #6): there it is the turn already running.
+# Sidetrack #6): there it is the turn already running. A letter the window holds is
+# noted, and the owner's next message here has this session wake that one (DL #5).
 _ic_held_line() {
   case "$2" in
     midturn*)
       printf '       → no wake needed: %s is %s — nobody types there. The letter reaches it in that turn, after a tool call, as one line with its take.\n' "$1" "${2#midturn$'\037'}"
       printf '         Should it end first, the letter stays untaken in the inbox: intercom sent shows it.\n' ;;
     *)
-      printf '       → do not wake here: %s is %s — you are likely at it; the letter reaches it as one line with your next message there.\n' "$1" "$2" ;;
+      printf '       → do not wake here: %s is %s — you are likely at it; the letter reaches it as one line with your next message there.\n' "$1" "$2"
+      ! intercom_held_note "$3" || printf '         Should the user'"'"'s next message here come first, a line with it tells you to wake that session then.\n' ;;
   esac
 }
 _ic_held_short() {
@@ -2326,7 +2328,8 @@ cmd_sent() {
         local fref="" fwaited=""
         [ "$fmode" != reply ] || fref="$(intercom_fm_field "$file" reply-to)"
         [ -z "$fref" ] || fwaited="$(intercom_fm_field "$(intercom_find_letter "$fref" | sed -n 1p)" waits)"
-        if engaged="$(_intercom_hold "$fb" "$fc" "$(intercom_fm_field "$file" for-session)" "$fwaited")"; then
+        if engaged="$(_intercom_hold "$fb" "$fc" "$(intercom_fm_field "$file" for-session)" "$fwaited" "$inbox")"; then
+          case "$engaged" in midturn*) ;; *) intercom_held_note "$file" ;; esac
           printf '      %s the session %s — %s\n' "$fwhat" "$fa" "$(_ic_held_short "$engaged")"
         else
           case "$(intercom_fm_field "$file" ask)" in
@@ -2348,7 +2351,8 @@ cmd_sent() {
     case "${ts%%$'\037'*}" in
       held)
         IFS=$'\037' read -r tstate ttopic hname hstatus hsid hupd <<<"$ts"
-        if engaged="$(_intercom_hold "$hstatus" "$hupd" "$hsid")"; then
+        if engaged="$(_intercom_hold "$hstatus" "$hupd" "$hsid" "" "$inbox")"; then
+          case "$engaged" in midturn*) ;; *) intercom_held_note "$file" ;; esac
           printf '      on the topic «%s» of the focused session %s — %s\n' "$ttopic" "$hname" "$(_ic_held_short "$engaged")"
         else
           printf '      on the topic «%s» of the focused session %s%s → wake it with SendMessage: %s\n' \
@@ -2723,8 +2727,8 @@ _ic_topic_route() {
     held)
       IFS=$'\037' read -r tstate ttopic hname hstatus hsid hupd <<<"$ts"
       printf '    🎯 the focused session %s of `%s` is on «%s» — the letter is that session'"'"'s alone.\n' "$hname" "$id" "$ttopic"
-      if engaged="$(_intercom_hold "$hstatus" "$hupd" "$hsid")"; then
-        _ic_held_line "$hname" "$engaged"
+      if engaged="$(_intercom_hold "$hstatus" "$hupd" "$hsid" "" "$id")"; then
+        _ic_held_line "$hname" "$engaged" "$f"
       else
         _ic_wake_lines "$(_ic_addr "$hname" "$hsid")" "the focused session on «${ttopic}»${engaged:+ — $engaged}" "$slug" "$from" "$title" topic 1 "$ttopic"
       fi

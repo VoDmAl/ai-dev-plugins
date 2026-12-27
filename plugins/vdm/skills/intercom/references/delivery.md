@@ -44,14 +44,21 @@ So three things happen on top of the inbox, and none of them replaces it:
   half came within 3.3 minutes of the turn before them, 78% within 15. A letter
   that waits reaches that session as **one line with the user's next message**
   there (below) — no turn of its own. A session file without a status, or idle
-  with no time stamp, gives no verdict and is woken as before. Two exceptions,
-  both for the one session a letter is for — the one whose letter it answers, or
+  with no time stamp, gives no verdict and is woken as before. Three exceptions,
+  all for the one session a letter is for — the one whose letter it answers, or
   the focused one on its topic: an answer to a letter with `waits:` (that session
-  ended its turn on the wait), and a session an agent started that the user has
-  not joined (`@vdx_by` on its pane, no `@vdx_stays`). Idle or `shell`, either is
+  ended its turn on the wait), a session an agent started that the user has
+  not joined (`@vdx_by` on its pane, no `@vdx_stays`), and one the user has left —
+  they typed, after its turn ended, in the session that sends the letter or in
+  another session of its project. Idle or `shell`, each is
   woken at once, and the wake line says why. Busy, the second kind hears of the
   letter in its running turn (`references/sessions.md` § Heard mid-turn), and the
   line says that instead of "your next message there", which nobody would write.
+- **A letter the window held, at the user's next message to you.** `send`, `sent` and
+  `topic` note a letter they print `→ do not wake here` for. When the user writes in
+  your session next, they are not in that one: a line `⏰ A letter sent from here waits`
+  names it once, unless it was taken, closed or heard of there meanwhile. In that same
+  turn run `sent` and wake the session its line names; nothing in it is the user's to do.
 - **One session, where the user typed last.** A project may have sessions on
   two of the user's machines, and a cross-session message reaches only this
   one. The harness marks every turn the user typed (`"turnOrigin":"human"` in

@@ -1578,10 +1578,25 @@ intercom_wake_here() {
   fi
   _IC_ELSEWHERE=1
   # A time it cannot read would be a letter no other machine ever takes.
-  case "$3" in
-    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) _IC_WAKE_HERE="$3" ;;
-    *) _IC_WAKE_HERE="$(intercom_standby_at "$1" "")"; [ -n "$_IC_WAKE_HERE" ] || _IC_WAKE_HERE="$1" ;;
+  if _intercom_calendar_time "$3"; then _IC_WAKE_HERE="$3"; return 0; fi
+  _IC_WAKE_HERE="$(intercom_standby_at "$1" "")"; [ -n "$_IC_WAKE_HERE" ] || _IC_WAKE_HERE="$1"
+}
+
+# _intercom_calendar_time <text> — YYYY-MM-DDTHH:MM:SSZ, and a time that exists: digits of
+# the right shape alone let 9999-99-99 through (echelon, 2026-12-24). No process: it is
+# asked per letter.
+_intercom_calendar_time() {
+  case "$1" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;;
+    *) return 1 ;;
   esac
+  local y=$((10#${1:0:4})) m=$((10#${1:5:2})) d=$((10#${1:8:2})) last=31
+  case "$m" in
+    4|6|9|11) last=30 ;;
+    2) last=28; if [ $((y % 4)) -eq 0 ] && { [ $((y % 100)) -ne 0 ] || [ $((y % 400)) -eq 0 ]; }; then last=29; fi ;;
+  esac
+  [ "$m" -ge 1 ] && [ "$m" -le 12 ] && [ "$d" -ge 1 ] && [ "$d" -le "$last" ] \
+    && [ "${1:11:2}" -le 23 ] && [ "${1:14:2}" -le 59 ] && [ "${1:17:2}" -le 59 ]
 }
 
 # intercom_standby_at <wake-at> <done-by> — the hour after its time, or half the way
@@ -2127,19 +2142,21 @@ intercom_nobody_here() {
   [ "${stays//[[:space:]]/}" != 1 ]
 }
 
-# _intercom_hold <status> <statusUpdatedAt ms> [<sessionId>] [<waited>] — whether
+# _intercom_hold <status> <statusUpdatedAt ms> [<sessionId>] [<waited>] [<identity>] — whether
 # the quiet window holds back the wake of that one session, the one a letter is
 # for: the session that wrote the letter it answers, or the focused session on its
 # topic. Held: prints why, as _intercom_engaged does, and succeeds. Not held:
 # prints why the window does not hold it, or nothing, and fails.
-# Two things lift the window from an idle or shell session (intercom-hq-wakes-focused,
-# DL #2). <waited> is the `waits:` of the letter this one answers: that session
+# Three things lift the window from an idle or shell session (intercom-hq-wakes-focused,
+# DL #1, #2). <waited> is the `waits:` of the letter this one answers: that session
 # ended its turn on the wait, so the next move is its own, not the owner's (field
 # case 2026-12-04: two answers lay 56 and 15 min with the session idle 4 min when
 # they came). And nobody sits at it: an agent started it and the owner has not
 # joined (field case 2026-11-22: a focused session started with --detach, pushed
 # with tmux send-keys; the steps of a queue an HQ runs start that way since
-# 2026-12-17). Waiting holds as before: a question is on the screen.
+# 2026-12-17). And the owner left it: they typed in another session since
+# (_intercom_owner_left; asked last, for it reads transcripts). Waiting holds as
+# before: a question is on the screen.
 # Busy holds a session the owner may sit at. In one nobody sits at, "your next
 # message there" never comes (field case 2026-12-21: a letter to a step an HQ had
 # started lay unread for the 53 min the step still worked, and the step closed;
@@ -2167,9 +2184,118 @@ _intercom_hold() {
       if [ -n "${3:-}" ] && why="$(_intercom_unattended "$3")"; then
         printf '%s — nobody sits at it, so the quiet window does not hold it' "$why"
         return 1
+      fi
+      if [ -n "${3:-}" ] && why="$(_intercom_owner_left "${5:-}" "$3" "$2")"; then
+        printf '%s, so the quiet window does not hold it' "$why"
+        return 1
       fi ;;
   esac
   printf '%s' "$engaged"
+}
+
+# _intercom_owner_left <identity> <sessionId> <statusUpdatedAt ms> — the owner typed in
+# another session after that one ended its turn: prints where and succeeds. The window
+# guards a screen they may be looking at, and whoever types elsewhere is not looking at
+# it (intercom-hq-wakes-focused, DL #1; field cases 2026-11-04, a project's HQ session
+# handing work to its focused one, and 2026-11-29, an answer that lay 4.5 h while the
+# owner typed to the session that had sent it). Two times on disk, nothing stored.
+# Another session: the one that runs this command, of whatever project, asked first,
+# for it is one file; then those of the agent <identity>. Not every session of the
+# machine: nobody has shown that a turn in a third project says the same.
+# Only transcripts written since the window opened can hold such a turn.
+_intercom_owner_left() {
+  local id="$1" sid="$2" upd="$3" own="${CLAUDE_CODE_SESSION_ID:-}" projects since owners f base cwd ts
+  case "$upd" in ''|*[!0-9]*) return 1 ;; esac
+  projects="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
+  [ -d "$projects" ] || return 1
+  since="$(_intercom_iso_utc "$((upd / 1000))")"
+  [ -n "$since" ] || return 1
+  if [ "$own" != "$sid" ] && _intercom_sid_ok "$own"; then
+    for f in "$projects"/*/"$own".jsonl; do
+      [ -f "$f" ] || continue
+      ts="$(_intercom_last_typed "$f")"
+      if [ "$ts" \> "$since" ]; then
+        printf 'the owner typed in the session that sends this after its turn ended'
+        return 0
+      fi
+    done
+  fi
+  [ -n "$id" ] || return 1
+  owners="$(_intercom_owners)"
+  [ -n "$owners" ] || return 1
+  while IFS= read -r f; do
+    base="${f##*/}"; base="${base%.jsonl}"
+    case "$base" in "$sid"|"$own"|*.sync-conflict-*) continue ;; esac
+    cwd="$(_intercom_transcript_cwd "$f")"
+    [ -n "$cwd" ] || continue
+    [ "$(_intercom_owner_of "$(_intercom_realpath "$cwd")" "$owners")" = "$id" ] || continue
+    ts="$(_intercom_last_typed "$f")"
+    if [ "$ts" \> "$since" ]; then
+      printf 'the owner typed in another session of `%s` after its turn ended' "$id"
+      return 0
+    fi
+  done < <(find -H "$projects" -mindepth 2 -maxdepth 2 -name '*.jsonl' -mmin "-$((INTERCOM_WAKE_QUIET_MIN + 1))" 2>/dev/null)
+  return 1
+}
+
+# ---------------------------------------------------------------------------
+# A letter the window held, at the owner's next message (intercom-hq-wakes-focused,
+# DL #5). The window is asked once, when the letter goes; past it nobody woke that
+# session. The moment that comes by itself is the owner's next message in the session
+# that sent the letter: they type here, so they are not there. `send`, `sent` and
+# `topic` note the letters they held back, and the arrival hook reads the note. A note,
+# not a search of the store: the hook runs on every message of every session, and with
+# no note it costs a file test. The note says only what to look at; whether the letter
+# still waits is read from the letter and that session's own files.
+# ---------------------------------------------------------------------------
+
+# intercom_held_file <sessionId> — the letters held back in that session, one path a line.
+# The folder's name is written out in intercom-reminder.sh too, for its early test.
+intercom_held_file() { printf '%s/vdm-intercom-held-%s/%s' "${TMPDIR:-/tmp}" "$UID" "$1"; }
+
+# intercom_held_note <letter> — remember it for this session; fails where nothing can be
+# kept, or where no message of the owner's will come.
+intercom_held_note() {
+  local f sid="${CLAUDE_CODE_SESSION_ID:-}"
+  _intercom_sid_ok "$sid" && [ -f "$1" ] || return 1
+  ! intercom_nobody_here || return 1
+  f="$(intercom_held_file "$sid")"
+  intercom_private_dir "${f%/*}" || return 1
+  if [ -f "$f" ]; then case $'\n'"$(<"$f")"$'\n' in *$'\n'"$1"$'\n'*) return 0 ;; esac; fi
+  printf '%s\n' "$1" >> "$f" 2>/dev/null
+}
+
+# intercom_held_due <sessionId> — "<inbox>/<slug>" of each letter noted there whose
+# session may be woken now. Named once, and dropped with those that need no wake: taken,
+# released, closed, heard of there already (its arrival hook ran, on the owner's message
+# or on a wake), or no longer one session's. One at work or with a question on its
+# screen stays noted.
+intercom_held_due() {
+  local held f slug inbox sid state status rest="" x
+  held="$(intercom_held_file "$1")"
+  [ -f "$held" ] && [ -O "$held" ] || return 0
+  while IFS= read -r f; do
+    [ -f "$f" ] || continue
+    slug="${f##*/}"; slug="${slug%.md}"; inbox="${f%/*}"; inbox="${inbox##*/}"
+    intercom_plain_name "$slug" && intercom_plain_name "$inbox" || continue
+    [ -z "$(intercom_fm_field "$f" taken)$(intercom_fm_field "$f" deferred)" ] || continue
+    ! intercom_leftover "$f" || continue
+    sid="$(intercom_fm_field "$f" for-session)"
+    state="$(intercom_letter_for "$f")"
+    case "$state" in
+      live*) IFS=$'\037' read -r x x status x <<<"$state" ;;
+      *)
+        state="$(intercom_letter_topic "$f")"
+        case "$state" in held*) ;; *) continue ;; esac
+        IFS=$'\037' read -r x x x status sid x <<<"$state" ;;
+    esac
+    if grep -qxF -- "$slug" "$(intercom_arrivals_seen "$sid")" 2>/dev/null; then continue; fi
+    case "$status" in
+      idle|shell|''|'?') printf '%s/%s\n' "$inbox" "$slug" ;;
+      *) rest="$rest$f"$'\n' ;;
+    esac
+  done < "$held"
+  if [ -n "$rest" ]; then printf '%s' "$rest" > "$held" 2>/dev/null; else rm -f "$held"; fi
 }
 
 # intercom_midturn_stamp <sessionId> — the file intercom-midturn.sh keeps for a
@@ -2285,13 +2411,28 @@ _intercom_typed_turns() {
   [ -z "$humans" ] || printf '%s\n' "$humans"
 }
 
+# _intercom_last_typed <transcript> — the time of the last turn the owner typed there,
+# to the second, or nothing: 2026-10-04T09:00:00.123Z → …:00Z.
+_intercom_last_typed() {
+  local ts
+  ts="$(_intercom_typed_turns "$1" | tail -1 \
+        | grep -o '"timestamp":"[^"]*"' | tail -1 | sed 's/^"timestamp":"//; s/"$//')"
+  [ -n "$ts" ] || return 0
+  ts="${ts%%.*}"; printf '%s' "${ts%Z}Z"
+}
+
+# _intercom_transcript_cwd <transcript> — the folder that session was started in.
+_intercom_transcript_cwd() {
+  grep -m1 -o '"cwd":"[^"]*"' "$1" 2>/dev/null | head -1 | sed 's/^"cwd":"//; s/"$//'
+}
+
 # intercom_owner_turns <identity> — "<timestamp><TAB><sessionId>" for every
 # transcript of that agent whose last owner-typed turn is inside the window,
 # newest first. A transcript belongs to the agent `_intercom_owner_of` names
 # for its `cwd` — read from the transcript, because the directory name the
 # harness derives from a path is lossy (`a-b` and `a/b` look the same).
 intercom_owner_turns() {
-  local id="$1" projects owners cutoff f cwd ts humans
+  local id="$1" projects owners cutoff f cwd ts
   projects="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
   [ -d "$projects" ] || return 0
   owners="$(_intercom_owners)"
@@ -2308,14 +2449,11 @@ intercom_owner_turns() {
         # the losing side beside it — not a session, and its turns are not
         # where the owner is now.
         case "${f##*/}" in *.sync-conflict-*) continue ;; esac
-        cwd="$(grep -m1 -o '"cwd":"[^"]*"' "$f" 2>/dev/null | head -1 | sed 's/^"cwd":"//; s/"$//')"
+        cwd="$(_intercom_transcript_cwd "$f")"
         [ -n "$cwd" ] || continue
         [ "$(_intercom_owner_of "$(_intercom_realpath "$cwd")" "$owners")" = "$id" ] || continue
-        humans="$(_intercom_typed_turns "$f")"
-        ts="$(printf '%s\n' "$humans" | tail -1 \
-              | grep -o '"timestamp":"[^"]*"' | tail -1 | sed 's/^"timestamp":"//; s/"$//')"
+        ts="$(_intercom_last_typed "$f")"
         [ -n "$ts" ] || continue
-        ts="${ts%%.*}"; ts="${ts%Z}Z"          # 2026-10-04T09:00:00.123Z → …:00Z
         [ "$ts" \< "$cutoff" ] && continue
         f="${f##*/}"; printf '%s\t%s\n' "$ts" "${f%.jsonl}"
       done | sort -r

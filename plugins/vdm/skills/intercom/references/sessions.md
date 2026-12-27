@@ -81,8 +81,10 @@ option: a focused session with no topic, deaf as above.
   busy, waiting, or idle under 15 minutes — then the letter reaches it as one line
   with the user's next message there. The 15 minutes do not hold an idle session
   an agent started that the user has not joined (vdx's `@vdx_by` on its pane, no
-  `@vdx_stays`): nobody sits there, and the wake line says so. A **busy** one of that
-  kind hears of the letter in the turn it is in (§ Heard mid-turn): `send` says
+  `@vdx_stays`): nobody sits there, and the wake line says so — nor one the user has
+  left, typing after its turn ended in another session of that project or in the one
+  that sends the letter. A **busy** one an agent started
+  hears of the letter in the turn it is in (§ Heard mid-turn): `send` says
   `no wake needed`, or prints the wake line when that session shows no sign of the
   hook — do what the line says. No intercom session is started or woken for it. The topic changes or the session ends, and the
   letter is ordinary again.
@@ -159,7 +161,8 @@ there.
   the user's next message there. The 15 minutes do not hold it when the letter
   answered carries `waits:` — that session ended its turn on the wait, and the
   next move is its own — nor when an agent started it and the user has not joined
-  it; busy, such a session hears of it mid-turn, as with a topic. The wake line names
+  it (busy, such a session hears of it mid-turn, as with a topic), nor when the user
+  has left it, as with a topic. The wake line names
   which. No intercom session is started or woken for it.
 - **On the user's other machine** the same holds while its transcript was written
   inside the last 12 hours: it cannot be woken from here, and `check` and the

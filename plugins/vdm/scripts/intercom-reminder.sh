@@ -310,9 +310,29 @@ if [ "$arrival_on" = "true" ] && { ! intercom_mail_session || intercom_stays_ses
     stale_msg="[intercom] 🗣 Your last answer named a letter another session has taken since, and it may stand on the user's screen as an open question:\n$(_vdm_json_escape "$(printf '%s\n' "$stale" | sed 's/^/- /')")\nAnswer the user's message, then say in one line that it is no longer theirs. If your answer did not leave it open for them, say nothing."
   fi
 fi
+stale_short="🗣 intercom: a letter your last answer named has been taken by another session"
+
+# A letter of this session's that the quiet window held back: the owner types here, so
+# they are not in the session it is for (intercom-common.sh → "A letter the window held").
+# Theirs alone: a message another session sent, a channel's or a background task's
+# notice runs this hook too (measured 2026-12-27) and says nothing of where they are.
+# The path is intercom_held_file's, written out: with nothing held this costs no process.
+held_file="${TMPDIR:-/tmp}/vdm-intercom-held-$UID/${CLAUDE_CODE_SESSION_ID:-none}"
+if [ "$arrival_on" = "true" ] && [ -s "$held_file" ]; then
+  case "$(printf '%s' "$payload" | jq -r '.prompt // empty' 2>/dev/null)" in
+    ''|'Another Claude session'*|'<cross-session-message'*|'<teammate-message'*|'<channel '*|'<task-notification>'*) ;;
+    *)
+      held=""
+      intercom_nobody_here || held="$(intercom_held_due "$CLAUDE_CODE_SESSION_ID")"
+      if [ -n "$held" ]; then
+        stale_msg="${stale_msg:+${stale_msg}\n}[intercom] ⏰ A letter sent from here waits in a session the user has left — they are typing here, and nobody has woken that one:\n$(_vdm_json_escape "$(printf '%s\n' "$held" | sed 's/^/- `/; s/$/`/')")\nIn this same turn run /vdm:intercom sent and wake the session its line names for each. The user has nothing to do for it."
+        stale_short="⏰ intercom: a letter you sent waits in a session the user has left → /vdm:intercom sent"
+      fi ;;
+  esac
+fi
 _ic_emit_stale() {
   [ -n "$stale_msg" ] || return 0
-  _vdm_reminder_emit intercom 1 "🗣 intercom: a letter your last answer named has been taken by another session" "$stale_msg"
+  _vdm_reminder_emit intercom 1 "$stale_short" "$stale_msg"
 }
 
 # Receiver-side condition: only ever fire when the inbox is non-empty.

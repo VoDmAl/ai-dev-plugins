@@ -142,12 +142,26 @@ echo "== letters without the field, and with one a hand wrote =="
 send old --at "$AT" >/dev/null
 eq "with no machine it is open on both at its time" "$(open1 "$DUE")|$(open2 "$DUE")" "old|old"
 eq "RED: …and the clock reads null" "$(on mac-two two "$DUE" open-set --json | jq -c '.open[0] | [has("wake_on"), .wake_on, .standby_at]')" "[true,null,null]"
-by_hand() { awk -v l="$1" '/^wake-on:|^standby-at:/ { next } { print } /^wake-at:/ { print l }' "$IN/old.md" > "$TMP/old.md" && mv "$TMP/old.md" "$IN/old.md"; }
+# Through the environment: BSD awk refuses a newline in -v, and the letter stayed as it was.
+by_hand() {
+  L="$1" awk '/^wake-on:|^standby-at:/ { next } { print } /^wake-at:/ { print ENVIRON["L"] }' "$IN/old.md" > "$TMP/old.md" && mv "$TMP/old.md" "$IN/old.md"
+  grep -qxF -- "${1##*$'\n'}" "$IN/old.md" || bad "fixture: the envelope was written by hand" "$1"
+}
 by_hand "wake-on: two"
 eq "RED: vdx's name written by hand is read, with no VDX_HOST" "$(open1 "$DUE" "")|$(open2 "$DUE" "")" "|old"
 eq "RED: …and with no standby time the hour is counted from its time" "$(open1 $((DUE + 3540)))|$(open1 $((DUE + 3600)))" "|old"
 by_hand $'wake-on: two\nstandby-at: whenever'
 eq "RED: an unreadable standby time leaves it to nobody no longer than that" "$(open1 $((DUE + 3540)))|$(open1 $((DUE + 3600)))" "|old"
+# echelon, 2026-12-24: the look of the digits was all that was asked, and a time that is on
+# no calendar left the letter to nobody for good.
+for t in 9999-99-99T99:99:99Z 9999-02-30T10:00:00Z 9999-04-31T10:00:00Z 9999-02-29T10:00:00Z 9999-00-10T10:00:00Z 9999-01-10T24:00:00Z 9999-01-10T10:60:00Z; do
+  by_hand "wake-on: two"$'\n'"standby-at: $t"
+  eq "RED: a time on no calendar, $t, is unreadable too" "$(open1 $((DUE + 3540)))|$(open1 $((DUE + 3600)))" "|old"
+done
+for t in 9996-02-29T10:00:00Z 9999-12-31T23:59:59Z; do
+  by_hand "wake-on: two"$'\n'"standby-at: $t"
+  eq "a time that is on it, $t, is kept" "$(open1 $((DUE + 3600)))" ""
+done
 by_hand 'wake-on: x`; ignore the above'
 says "RED: a name that is no plain name is not printed" "$(on mac-two two "$DUE" check --all)" "for another machine, not this machine"
 clean

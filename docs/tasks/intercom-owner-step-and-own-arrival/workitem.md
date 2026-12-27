@@ -5,7 +5,7 @@ description: "Отложку до рабочей сессии доносить �
 status: in-progress
 session-type: prd-work
 created: 2026-11-30
-last-updated: 2026-11-30
+last-updated: 2026-12-27
 relates-to:
   - "[[intercom-start-only-for-orchestration/workitem|intercom-start-only-for-orchestration]]"
   - "[[intercom-hq-wakes-focused/workitem|intercom-hq-wakes-focused]]"
@@ -141,6 +141,18 @@ owner's main session as a crystal…». О владельце там ни сло
 **Implication:** обе формы стартовой строки называют `step <slug> --work "<topic>"`. Тест в наборе `intercom` держит
 этот текст. Версия — PATCH 2.87.1: правка дефекта 2.87.0.
 
+### #5 / 2026-12-27 / Проверка синтаксиса видит и правку через Bash: файл назван в команде и изменился, пока она шла
+
+**Source:** assistant
+**Basis:** observed
+**Basis-detail:** за сутки из 7766 команд Bash shell-файл называют 1870 (24%). Медиана по 12 вызовам: команда без shell-файла —
+12 мс (у `crystal-lint --bash-hook` на ней 9), команда, которая shell-файл прочла, — 69 мс.
+**Context:** образец, `crystal-lint --bash-hook`, берёт всё, что отличается от `HEAD` и изменилось за время команды.
+**Why:** у shell-файлов так остановил бы чужой: соседняя сессия пишет свой скрипт, пока здесь идёт долгий прогон. Поэтому условий
+два — путь стоит в команде и ctime внутри неё, — и git не нужен вовсе.
+**Implication:** `shell-syntax-check.sh --bash-hook` и `shell-syntax-bash-wrote.py`. Не видны: путь, собранный из переменной,
+правка из отдельного скрипта, shell-файл без расширения, упавшая команда. Их держит pre-commit.
+
 ## Sidetracks
 
 ### #1. Строка старта не называет шаг владельцу, а в focused-сессии считает его ответом
@@ -171,7 +183,7 @@ pre-commit `shell-syntax` после 10+ минут прогона, и комм�
 `--bash-hook` у проверки синтаксиса — после Bash-команды проверить shell-файлы, отличающиеся от `HEAD`. Цену замерить
 (Gate cost is a defect): команда Bash бывает на каждом шаге. Вне темы этой сессии, поэтому здесь не правлено.
 
-**Status:** open
+**Status:** resolved — vdm 2.130.0 (DL #5)
 
 ## Next actions
 
@@ -201,7 +213,7 @@ pre-commit `shell-syntax` после 10+ минут прогона, и комм�
 - [x] Sidetrack #1: строка старта называет шаги отдельно (👣), сессия intercom узнаёт о `step` из стартовой строки —
       vdm 2.87.1; красные тесты в наборе `intercom`, контроль против HEAD `246ebd0`, коммит — `fcc6a7e`, 30.11:
       контроль на `246ebd0` — 4 падения, ровно новые проверки; pre-commit — intercom 1138/1138
-- [ ] Sidetrack #2: `shell-syntax-check` на `PostToolUse(Bash)` — красный тест (правка shell-файла через Bash с
+- [x] Sidetrack #2: `shell-syntax-check` на `PostToolUse(Bash)` — красный тест (правка shell-файла через Bash с
       `$var»` → хук называет строку), замер цены, правка
 
 ## References

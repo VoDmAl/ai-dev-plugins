@@ -15,6 +15,9 @@
 #   shell-syntax-check.sh <file>...   check the named files (exit 1 on a failure)
 #   shell-syntax-check.sh --hook      PostToolUse payload on stdin (exit 2 on a
 #                                     failure — stderr goes back to the assistant)
+#   shell-syntax-check.sh --bash-hook PostToolUse(Bash) payload on stdin: the shell
+#                                     files the command names that changed while it
+#                                     ran (shell-syntax-bash-wrote.py); exit 2 too
 #   shell-syntax-check.sh --staged    the STAGED blob of every staged shell file,
 #                                     for a pre-commit hook (exit 1 on a failure)
 #
@@ -59,6 +62,14 @@ set -u
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SELF="$SELF_DIR/$(basename "${BASH_SOURCE[0]}")"
 
+# Every shell command in every project comes here with --bash-hook, and one that names
+# no shell file is dropped before a library is read.
+payload=""
+if [ "${1:-}" = "--bash-hook" ]; then
+  payload=$(cat 2>/dev/null || true)
+  case "$payload" in *.sh*|*.bash*|*.zsh*) ;; *) exit 0 ;; esac
+fi
+
 # shellcheck disable=SC1091
 . "$SELF_DIR/../lib/config-read.sh" 2>/dev/null || true
 # shellcheck disable=SC1091
@@ -73,6 +84,7 @@ files=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --hook)   mode="hook" ;;
+    --bash-hook) mode="bash-hook" ;;
     --staged) mode="staged" ;;
     --)       ;;
     *)        files+=("$1") ;;
@@ -367,6 +379,30 @@ it before this turn ends. Re-check by hand with:
   "${CLAUDE_PLUGIN_ROOT}/scripts/shell-syntax-check.sh" <file>
 EOF
   } >&2
+  exit 2
+fi
+
+# --- --bash-hook: files a shell command wrote -----------------------------------
+# Write, Edit and MultiEdit are not the only way a file is written: field case in this
+# repo, 2026-11-30 — edits through python in a Bash call, one of them "«$work»", found by
+# the pre-commit ten minutes later (intercom-owner-step-and-own-arrival, Sidetrack #2).
+if [ "$mode" = "bash-hook" ]; then
+  # Without python3 nothing can be told, and a line after every command that names a
+  # shell file would be noise: the staged surface still checks what is committed.
+  command -v python3 >/dev/null 2>&1 || exit 0
+  if ! wrote=$(printf '%s' "$payload" | python3 "$SELF_DIR/shell-syntax-bash-wrote.py" 2>&1); then
+    printf '\n[shell-syntax] NOT CHECKED — could not tell which shell files the command wrote: %s\n\n' "${wrote##*$'\n'}" >&2
+    exit 2
+  fi
+  [ -n "$wrote" ] || exit 0
+  report=""
+  while IFS= read -r f; do
+    diag=$(file_check "$f" "$f") || report="${report}${diag}"$'\n'
+  done <<<"$wrote"
+  [ -n "$report" ] || exit 0
+  printf '\n[shell-syntax] A shell file changed while this command ran, and fails the check:\n%s\n' "$report" >&2
+  printf 'Fix it before this turn ends: such a file fails, or substitutes nothing, on every run —\n' >&2
+  printf 'inside a hook without a word. Not yours, but another session'"'"'s at work on it? Leave it.\n' >&2
   exit 2
 fi
 

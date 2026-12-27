@@ -302,6 +302,51 @@ expect_exit "RED: the staged blob ⇒ exit 1" 1 "$RC"
 expect_says "…naming the file" "$OUT" "na-quote.sh:3"
 ( cd "$FX" && git rm -q --cached na-quote.sh na-ok.sh )
 
+echo "== --bash-hook: a file a shell command wrote =="
+# Field case (this repo, 2026-11-30): the edits went through python in a Bash call, one put
+# `$work` against `»`, and the parse check of Write and Edit never ran; the pre-commit found
+# it ten minutes later (intercom-owner-step-and-own-arrival, Sidetrack #2).
+# bhook <command> [<duration ms>] — the hook after that command; run first, so its files are fresh.
+bhook() {
+  ERR=$(jq -nc --arg c "$1" --arg d "$FX" --argjson ms "${2:-50}" \
+    '{hook_event_name:"PostToolUse",tool_name:"Bash",tool_input:{command:$c},tool_response:{stdout:"see ok.sh"},session_id:"t",cwd:$d,duration_ms:$ms}' \
+    | ( cd "$FX" && bash "$CHECK" --bash-hook 2>&1 >/dev/null )); RC=$?
+}
+old() { python3 -c 'import os,sys,time; time.sleep(float(sys.argv[1]))' "$1"; }
+bcmd="python3 - <<'E'
+open('sub/by-python.sh','w').write('#!/bin/bash\necho \"«\$t»\"\n')
+E"
+mkdir -p "$FX/sub"; ( cd "$FX" && bash -c "$bcmd" )
+bhook "$bcmd"
+expect_exit "RED: python in a Bash call wrote «\$t» ⇒ exit 2" 2 "$RC"
+expect_says "RED: …naming the file and the line" "$ERR" "sub/by-python.sh:2"
+expect_says "RED: …and what is known: the time, not the author" "$ERR" "changed while this command ran"
+bhook "sed -i '' s/a/b/ $FX/sub/by-python.sh"
+expect_exit "RED: an absolute path ⇒ exit 2" 2 "$RC"
+bhook "cd sub && sed -i '' s/a/b/ by-python.sh"
+expect_exit "RED: a path from the folder it went into ⇒ exit 2" 2 "$RC"
+put sub/unparsed.sh '#!/bin/bash\nif true; then\n'
+bhook "F=sub/unparsed.sh; printf x >> \"\$F\""
+expect_exit "RED: a file that does not parse, named in an assignment ⇒ exit 2" 2 "$RC"
+bhook "python3 fix_everything.py"
+expect_exit "a command that names no shell file is not asked, whatever its output says" 0 "$RC"
+expect_silent "…silently" "$ERR"
+put sub/good.sh '#!/bin/bash\necho ok\n'
+bhook "chmod +x sub/good.sh"
+expect_exit "GREEN: a file it wrote that parses ⇒ exit 0" 0 "$RC"
+expect_silent "…silently" "$ERR"
+bhook "bash sub/good.sh"
+expect_silent "a neighbour's broken file, not named by this command, does not stop it" "$ERR"
+old 6.5
+bhook "cat sub/by-python.sh"
+expect_exit "a broken file that did not change while the command ran ⇒ exit 0" 0 "$RC"
+expect_silent "…silently" "$ERR"
+bhook "sleep 9; cat sub/by-python.sh" 9000
+expect_exit "RED: …one that did, in a longer command ⇒ exit 2" 2 "$RC"
+ERR=$(printf '{"tool_name":"Bash","tool_input":{"command":"sed x.sh"' | bash "$CHECK" --bash-hook 2>&1); RC=$?
+expect_exit "RED: a payload that cannot be read is NOT CHECKED, not passed" 2 "$RC"
+expect_says "…and says so" "$ERR" "NOT CHECKED"
+
 echo "== file mode: the same verdicts, exit 1 =="
 OUT=$(cd "$FX" && bash "$CHECK" ok.sh broken.sh notes.md 2>&1); RC=$?
 expect_exit "RED: one broken file among three ⇒ exit 1" 1 "$RC"

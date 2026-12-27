@@ -212,6 +212,10 @@ limit.
   the user's and not the sender's. Field case (2026-11-30): a sender asked the owner
   exactly that, and the owner answered that waking is the access layer's job, not the
   sender's and not his.
+- **The same line for a letter one session is for:** which session has it, and that it was
+  woken or waits — «handed to the session on the menu; it takes it at your next message
+  there or here». The owner (2026-11-04) of a session that handed work on in silence:
+  «явно мне пиши что ты передал».
 - **Waited on by construction, no flag needed:** the answer to a session that asked
   (`for-session`, § An answer goes to the session that asked), a letter sent to one
   session by its id (`--for-session`, the same section), a question for the user
