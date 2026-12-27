@@ -2,7 +2,7 @@
 # eval-stamp-check.sh — SessionStart (dev, this repo only): say when the last full
 # run of the intercom evals no longer describes what the agents would meet.
 #
-# A full run costs ~$8 of the owner's weekly limit, so it is never started here: the
+# A full run costs the owner's weekly limit tens of dollars, so it is never started here: the
 # line names the reason and the command, and the run is the owner's word (crystal
 # skill-evals-upkeep, DL #2). Day-to-day edits of the skill are not a reason — gate 14
 # (scripts/check-eval-coupling.sh) ties each of them to its own case. The reasons are
@@ -63,5 +63,14 @@ if [ -f "$stamp" ] && git cat-file -e "${s_rev}^{commit}" 2>/dev/null; then
   since=" Last full run: $s_date, $n commit(s) to the skill or intercom.sh since."
 fi
 
-msg="[vdm-dev] intercom evals: a full run is due — $reasons.$since It costs ~\$8 of the owner's weekly limit and runs only on their word: bash scripts/eval-intercom.sh HEAD --runs 3 -j 2 --keep-temp, then commit evals/intercom/stamp.json (CLAUDE.md, Critical Rule 8)."
+# The price follows the suite: the stamped cost of one run times the cases there are now.
+# A number written by hand said $8 for ten cases while there were 42 (2026-12-27).
+cases=0
+for f in "$root"/evals/intercom/*/case.yaml; do [ ! -f "$f" ] || cases=$((cases + 1)); done
+price=""
+[ ! -f "$stamp" ] || price=$(jq -r --argjson n "$cases" '
+  ((.cases // {} | length) * (.runs_per_case // 0)) as $runs
+  | if $runs > 0 and (.cost_usd // 0) > 0 then "about $\(.cost_usd / $runs * $n * 3 | round)" else "" end' "$stamp" 2>/dev/null)
+
+msg="[vdm-dev] intercom evals: a full run is due — $reasons.$since It costs ${price:-tens of dollars} of the owner's weekly limit ($cases cases, 3 runs each) and runs only on their word: bash scripts/eval-intercom.sh HEAD --runs 3 -j 2 --keep-temp, then commit evals/intercom/stamp.json (CLAUDE.md, Critical Rule 8)."
 jq -n --arg m "$msg" '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $m}}'
