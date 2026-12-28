@@ -81,6 +81,14 @@ echo "-- the receipt"
 out="$( cd "$TMP/hop-b" && bash "$IC" pickup body-live 2>&1 )"
 says "pickup offers a receipt to the sender's live session" "$out" "hop-a-33"
 says "…with a text that names the letter and who took it" "$out" '✅ intercom: `body-live` picked up by `hop-b`'
+# A receipt starts a turn in the sender's session. Measured 2026-12-27 over 23 days of
+# transcripts: 35 of the 43 sent told it of a letter nobody's work waited on
+# (intercom-wake-bypasses-send, DL #3). The sender sees the outcome in `sent`.
+( cd "$TMP/hop-a" && bash "$IC" send hop-b quiet-one --body "$B/live.md" >/dev/null 2>&1 )
+out="$( cd "$TMP/hop-b" && bash "$IC" pickup quiet-one 2>&1 )"
+says "control: a letter nobody waits on is archived" "$out" "archived"
+says_not "RED: …and offers no receipt" "$out" "receipt"
+says_not "RED: …nor names a session of the sender to write to" "$out" "hop-a-33"
 ( cd "$TMP/hop-c" && bash "$IC" send hop-b from-c --waits "the fixture waits" --body "$B/live.md" >/dev/null 2>&1 )
 out="$( cd "$TMP/hop-b" && bash "$IC" pickup from-c 2>&1 )"
 says_not "a sender with no live session gets no receipt line" "$out" "SendMessage"

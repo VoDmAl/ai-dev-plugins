@@ -56,7 +56,7 @@ WI="$VDM_INTERCOM_ROOT/hop-w"; SI="$VDM_INTERCOM_ROOT/hop-s"; HI="$VDM_INTERCOM_
 mkdir -p "$WI/_done" "$SI/_done" "$HI/_done"
 
 live() {   # live <sessionId> <project>
-  python3 -c 'import time; time.sleep(300)' & local pid=$!
+  python3 -c 'import time; time.sleep(1800)' & local pid=$!
   disown "$pid" 2>/dev/null || true; PIDS+=("$pid")
   jq -n --arg s "$1" --arg c "$TMP/$2" --argjson p "$pid" --arg k "$SOCK/s" --argjson t "$(python3 -c 'import time; print(int((time.time()-3600)*1000))')" \
     '{pid: $p, sessionId: $s, name: $s, cwd: $c, status: "idle", messagingSocketPath: $k, startedAt: $t, statusUpdatedAt: 1000}' > "$SESS/$1.json"

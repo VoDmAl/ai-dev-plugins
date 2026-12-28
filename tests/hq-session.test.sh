@@ -47,7 +47,7 @@ SESS="$HOME/.claude/sessions"
 # sleeper [VAR=1]… — a process with that environment, in SLEEPER; python, because
 # macOS hides a platform binary's environment (`sleep`). Waits until it has exec'd.
 sleeper() {
-  env "$@" python3 -c 'import time; time.sleep(300)' & SLEEPER=$!
+  env "$@" python3 -c 'import time; time.sleep(1800)' & SLEEPER=$!
   disown "$SLEEPER" 2>/dev/null || true
   PIDS="$PIDS $SLEEPER"
   local i

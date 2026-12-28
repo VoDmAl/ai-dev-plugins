@@ -1628,7 +1628,7 @@ echo "== an ordinary session with a live HQ session of the project hears neither
 # suite's HOME is the real one, so the session files live in a directory of their own.
 HQCFG="$TMP/hqcfg"; mkdir -p "$HQCFG/sessions"
 HQSOCKS="$(mktemp -d /tmp/hqsock.XXXXXX)"
-env VDX_HQ=1 python3 -c 'import time; time.sleep(300)' & HQ_PID=$!; disown "$HQ_PID" 2>/dev/null || true
+env VDX_HQ=1 python3 -c 'import time; time.sleep(1800)' & HQ_PID=$!; disown "$HQ_PID" 2>/dev/null || true
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   { [ -r "/proc/$HQ_PID/environ" ] || ps -wwE -p "$HQ_PID" -o command= 2>/dev/null | grep -q 'VDX_HQ=1'; } && break
   python3 -c 'import time; time.sleep(0.2)'

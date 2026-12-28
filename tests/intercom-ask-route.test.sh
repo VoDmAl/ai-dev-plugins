@@ -80,8 +80,8 @@ mkdir -p "$IN" "$SI" "$HI"
 # that session, of hop-s unless said otherwise.
 live() {
   local pid
-  if [ "$2" = - ]; then env "${4:-X=1}" python3 -c 'import time; time.sleep(300)' &
-  else env "${4:-X=1}" TMUX="$TMP/sock,1,0" TMUX_PANE="%$2" python3 -c 'import time; time.sleep(300)' & fi
+  if [ "$2" = - ]; then env "${4:-X=1}" python3 -c 'import time; time.sleep(1800)' &
+  else env "${4:-X=1}" TMUX="$TMP/sock,1,0" TMUX_PANE="%$2" python3 -c 'import time; time.sleep(1800)' & fi
   pid=$!; disown "$pid" 2>/dev/null || true; PIDS+=("$pid"); LIVE_PID="$pid"
   jq -n --arg s "$1" --arg c "${3:-$TMP/hop-s}" --argjson p "$pid" --arg k "${3:+$SOCK/s}" \
     '{pid: $p, sessionId: $s, name: $s, cwd: $c, status: "idle", messagingSocketPath: $k, startedAt: 1000, statusUpdatedAt: 1000}' > "$SESS/$1.json"

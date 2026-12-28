@@ -3688,10 +3688,13 @@ cmd_pickup() {
     printf '       a due date is a deadline, not a start; a move bound to an event — check whether it has happened.\n'
   fi
 
-  # The receipt: the sender otherwise learns "received" only by auditing the
-  # store by hand. Offered only while the sender has a live session to tell.
+  # The receipt: a letter its sender's work waits on (`waits:`) was read. It starts a
+  # turn in the sender's session, so for any other letter nothing is offered, the
+  # sender's sessions included — a name printed here is written to. The outcome comes
+  # as a letter, and `sent` shows the rest (docs/tasks/intercom-wake-bypasses-send, DL #3).
+  # Offered only while the sender has a live session to tell.
   local live choice verdict wname wstatus why wmode wsid
-  if [ -n "$sender" ] && [ "$sender" != "$id" ]; then
+  if [ -n "$sender" ] && [ "$sender" != "$id" ] && [ -n "$(intercom_fm_field "$dest" waits)" ]; then
     live="$(intercom_live_sessions "$sender")"
     if [ -n "$live" ]; then
       printf '    📣 the sender `%s` has live session(s) on this machine: %s\n' "$sender" "$(_ic_live_list "$live")"

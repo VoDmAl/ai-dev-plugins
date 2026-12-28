@@ -224,7 +224,7 @@ if [ -z "$eq_silent" ]; then ok "silence"; else bad "silence" "${eq_silent:0:200
 echo "== a live HQ session of the project: the waits go there, the list stays (hq-session-quiet, DL #2) =="
 # A python sleeper: macOS hides a platform binary's environment (`sleep`).
 SOCKS="$(mktemp -d /tmp/hqsock.XXXXXX)"
-env VDX_HQ=1 python3 -c 'import time; time.sleep(300)' & HQ_PID=$!; disown "$HQ_PID" 2>/dev/null || true
+env VDX_HQ=1 python3 -c 'import time; time.sleep(1800)' & HQ_PID=$!; disown "$HQ_PID" 2>/dev/null || true
 trap 'kill "$HQ_PID" 2>/dev/null; rm -rf "$TMP" "$SOCKS"' EXIT
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   { [ -r "/proc/$HQ_PID/environ" ] || ps -wwE -p "$HQ_PID" -o command= 2>/dev/null | grep -q 'VDX_HQ=1'; } && break

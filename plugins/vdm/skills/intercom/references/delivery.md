@@ -88,10 +88,11 @@ So three things happen on top of the inbox, and none of them replaces it:
   the end for other mail, the same turn for this session's own letters, questions
   and steps, each in a block of its own. Off per project
   with `intercom.arrival-line: false`.
-- **`pickup` offers a receipt**: when the sender has a live session, it prints
-  `→ send a receipt to one: <session>` and the text
+- **`pickup` offers a receipt for a letter with `waits:`**: when the sender has a
+  live session, it prints `→ send a receipt to one: <session>` and the text
   `✅ intercom: <slug> picked up by <you>` — send it the same way, by the same
-  rule.
+  rule. For any other letter it offers none, and you send none: a receipt starts
+  a turn there, and nobody's work waits on it.
 - **`sent` shows your side**: every letter you wrote that is still unpicked,
   its age, and who can be woken right now. The session-start line adds
   `📤 N of your letters lie unpicked for 3+ days` when there are any. A

@@ -253,7 +253,7 @@ says "RED: the brief archived already: still its own" "$(ctx "$(mail m1)")" '`br
 else
 echo "== what send says of a busy step =="
 rm -f "$IN"/*.md
-env VDX_FOCUSED=1 TMUX=/s,1,0 TMUX_PANE=%9 python3 -c 'import time; time.sleep(300)' & SP=$!; PIDS+=("$SP"); disown "$SP" 2>/dev/null
+env VDX_FOCUSED=1 TMUX=/s,1,0 TMUX_PANE=%9 python3 -c 'import time; time.sleep(1800)' & SP=$!; PIDS+=("$SP"); disown "$SP" 2>/dev/null
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   { [ -r "/proc/$SP/environ" ] || ps -wwE -p "$SP" -o command= 2>/dev/null | grep -q 'TMUX_PANE=%9'; } && break
   python3 -c 'import time; time.sleep(0.2)'
