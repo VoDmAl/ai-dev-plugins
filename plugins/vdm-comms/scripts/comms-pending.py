@@ -130,12 +130,22 @@ EMOJI_RE = re.compile(r"[\U0001F100-\U0001F2FF\U0001F300-\U0001FAFF☀-➿️⬀
 # many times we reminded, where the matter lives. One project wrote exactly this
 # on 380 of its 381 open lines before the plugin read it; the old form below is
 # read during the transition and gives an item with no state.
-FIELD_RE = re.compile(r"\[(who|state|due|nudges|track|at|plan)::\s*([^\]]*?)\s*\]")
+# A value may hold Obsidian links, whose own `]]` does not close the field; with
+# the field's bracket forgotten after one, the value ends where it did before —
+# at the first `]` — and the next field stays a field.
+FIELD_RE = re.compile(r"\[(who|state|due|nudges|track|at|plan)::\s*"
+                      r"((?:[^\[\]]*\[\[[^\[\]]*\]\])+[^\[\]]*?|[^\]]*?)\s*\]")
 # Dataview also takes a field in round brackets, `(due:: 2026-10-31)`, and
 # Obsidian Tasks may leave one when the line is edited there. It is the same
 # field, not the crystal's `(due: …)` with a stray colon, which read it as a
 # broken date (vault agent, 2026-10-24).
 DUE_FIELD_RE = re.compile(r"\[due::\s*([^\]]*?)\s*\]|\(due::\s*([^)]*?)\s*\)")
+# Code is where the form is talked about: `[at::]` in backquotes standing before
+# the real `[at:: …]` was read as the empty first field, and the knot was lost
+# (echelon, 2026-12-06). A run of backquotes closes with a run of the same length;
+# a lone or an escaped one opens nothing.
+CODE_SPAN_RE = re.compile(r"(?<![`\\])(`+)(?!`)(.+?)(?<!`)\1(?!`)|<code\b[^<>]*>.*?</code\s*>", re.I)
+CODE_FORM_RE = re.compile(r"\[(?:who|state|due|nudges|track|at|plan)::|\(due:|⏰")
 STATES = ("ask", "sent", "ack")
 DUE_ISO_RE = re.compile(r"\(due:\s*(\d{4})-(\d{2})-(\d{2})\s*\)")
 DUE_ANY_RE = re.compile(r"\(due:\s*([^)]*)\)")
@@ -269,8 +279,20 @@ def _mkdate(y, m, d):
         return None
 
 
+def outside_code(text):
+    """`text` with every code span that holds a field or a date marker blanked,
+    at the same length: what is found here stands at the same place in `text`.
+    A span that holds neither is left alone — it is somebody's name, or a value
+    (`[track:: `tracks/a`]`)."""
+    if not CODE_FORM_RE.search(text):
+        return text
+    return CODE_SPAN_RE.sub(
+        lambda m: "\0" * len(m.group(0)) if CODE_FORM_RE.search(m.group(0)) else m.group(0), text)
+
+
 def parse_date(line, today):
     """→ (date | None, kind) with kind ∈ iso | dmy | loose | event | broken | none."""
+    line = outside_code(line)
     m = DUE_FIELD_RE.search(line)
     if m:
         value = m.group(1) if m.group(1) is not None else m.group(2)
@@ -333,8 +355,17 @@ KNOT_DATE_RE = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?!\d)")
 KNOT_FIELDS = ("at", "plan")
 
 
-def _knot_date(value):
+def link_path(value):
+    """The path of a value written as an Obsidian link, `[[path|alias]]`; any
+    other value as it is."""
     value = (value or "").strip()
+    if not value.startswith("[["):
+        return value
+    return value[2:].split("]]", 1)[0].split("|", 1)[0].rstrip("\\").strip()
+
+
+def _knot_date(value):
+    value = link_path(value)
     m = KNOT_DATE_RE.match(value)
     if not m:
         names = [n for n in value.split("#", 1)[0].strip().rstrip("/").split("/") if n]
@@ -361,11 +392,37 @@ def knot_of(fields):
 
 def line_fields(body):
     """The full form's inline fields on one line, `{name: value}`; the first of
-    each name wins."""
+    each name wins, and one written in code is none."""
     out = {}
-    for name, value in FIELD_RE.findall(body):
-        out.setdefault(name, value.strip())
+    for m in FIELD_RE.finditer(outside_code(body)):
+        out.setdefault(m.group(1), body[m.start(2):m.end(2)].strip())
     return out
+
+
+def without_fields(body):
+    """The line's words: the fields cut out, a code span kept as written."""
+    out, pos = [], 0
+    for m in FIELD_RE.finditer(outside_code(body)):
+        out.append(body[pos:m.start()])
+        pos = m.end()
+    return "".join(out) + body[pos:]
+
+
+def repeated_fields(body):
+    """→ [(name, value read, [values not read])] for a name written twice with
+    different values. A line moved to a new date by adding a second set of
+    fields kept its old one: the first is read, and nothing said so (two agents,
+    2026-12-07). Reading the last would be a guess of the same kind. The same
+    value twice loses nothing, and the edit that parts the two is a changed
+    line, which the hook reads."""
+    masked = outside_code(body)
+    found = [(m.start(), m.group(1), body[m.start(2):m.end(2)].strip()) for m in FIELD_RE.finditer(masked)]
+    found += [(m.start(), "due", m.group(2).strip()) for m in DUE_FIELD_RE.finditer(masked) if m.group(2) is not None]
+    values = {}
+    for _, name, value in sorted(found):
+        values.setdefault(name, []).append(value)
+    return [(name, got[0], list(dict.fromkeys(v for v in got if v != got[0])))
+            for name, got in values.items() if len(set(got)) > 1]
 
 
 def people_re(cfg):
@@ -646,7 +703,7 @@ def table_item(line):
     if "⏰" not in line and "(due:" not in line:
         return None
     cells = table_cells(line)
-    marker = next((c for c in cells if "⏰" in c or "(due:" in c), None)
+    marker = next((c for c in cells if any(x in outside_code(c) for x in ("⏰", "(due:"))), None)
     if not marker or marker.startswith("~~"):
         return None
     words = [clean(c).replace("\\|", "|").strip() for c in cells]
@@ -742,8 +799,9 @@ def scan_file(path, root, cfg, sides, today, prx):
         # once named, applied to the line instead of the heading.
         full = "who" in fields
         strict = strict or full
-        marked = (dkind != "none" or "⏰" in body or "(due:" in body
-                  or "[due::" in body or full)
+        read = outside_code(body)
+        marked = (dkind != "none" or "⏰" in read or "(due:" in read
+                  or "[due::" in read or full)
         if not marked and not (checkbox and strict):
             continue
 
@@ -765,7 +823,7 @@ def scan_file(path, root, cfg, sides, today, prx):
             "at": fields.get("at"),
             "plan": fields.get("plan"),
             "knot": knot_of(fields),
-            "text": re.sub(r"\s{2,}", " ", re.sub(r"\*\*", "", clean(FIELD_RE.sub("", body)))).strip().rstrip(" —–"),
+            "text": re.sub(r"\s{2,}", " ", re.sub(r"\*\*", "", clean(without_fields(body)))).strip().rstrip(" —–"),
             "line": line,
         })
     return items
@@ -1223,9 +1281,14 @@ def knot_meetings(root, cfg, value):
     meetings_dir = str(cfg.get("meetings-dir") or "meetings").strip("/")
     out = []
     for part in str(value or "").split(","):
-        path, _, anchor = part.strip().partition("#")
+        link = part.strip().startswith("[[")
+        path, _, anchor = link_path(part).partition("#")
         path = path.strip().strip("/")
-        anchor = anchor.strip() or None
+        # `#^<id>` is how Obsidian links to a block; the id is what follows.
+        anchor = anchor.strip().lstrip("^") or None
+        # Obsidian's shortest path leaves the meetings directory out.
+        if link and MEETING_DIR_RE.match(path) and not DATE_ONLY_RE.match(path):
+            path = meetings_dir + "/" + path
         if DATE_ONLY_RE.match(path):
             hits = [d for d in glob.glob(os.path.join(root, meetings_dir, path + "-*"))
                     if os.path.isdir(d)]
@@ -1259,6 +1322,7 @@ EVENT_STOP_RE = re.compile(r"\s(?:—|–|→|↪|·|\|)\s|[.;]\s|\[(?:who|state
 def event_meetings(root, cfg, line):
     """→ [meeting dir relative to root] whose record — or which itself — the
     line's `⏰ after:` event waits for, named by the directory."""
+    line = outside_code(line)
     m = EVENT_RE.search(line)
     if not m:
         return []
@@ -1922,6 +1986,12 @@ def lint(root, cfg, items, changed_only=False, cap=None, today=None):
         warns = []
         if it["date_kind"] == "broken":
             warns.append("broken date marker — invisible to every detector, so it promises nothing")
+        for name, read, others in [] if it["line"].startswith("|") else repeated_fields(it["line"]):
+            warns.append("more than one `[%s::]` — the first is read, %s, not %s; leave the one that holds now, an old one goes "
+                         "into the words of the line%s"
+                         % (name, "`%s`" % read if read else "and it is empty",
+                            ", ".join("`%s`" % v if v else "an empty one" for v in others),
+                            " (several meetings go into one field, separated by commas)" if name in KNOT_FIELDS else ""))
         warns.extend(x["text"] for x in knots.get((it["file"], it["line_no"]), []))
         if it.get("full"):
             state = (it.get("state") or "").lower()
@@ -2025,6 +2095,11 @@ def print_contract():
     print("error\tno owner (declared section only)")
     print("error\tno date (declared section only)")
     print("error\tdate not in ISO form (declared section only)")
+    print("error\ttwo fields of one name with different values — the first is read; leave the one that holds now. "
+          "The same value twice is no error")
+    print("form\ta field or a marker written in code (`…`, ``…``, <code>) is not read: there the form is talked about; "
+          "a value written in code is a value")
+    print("form\ta knot may be an Obsidian link: [at:: [[2026-11-20-sync/agenda|the sync]]] — the path before | is read")
     print("error\tfull form: no [state::], or a state other than ask, sent, ack")
     print("error\tfull form: [nudges::] that is not a number")
 

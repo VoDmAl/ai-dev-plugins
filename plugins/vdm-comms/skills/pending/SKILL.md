@@ -42,6 +42,12 @@ can query them:
   checked it, 2026-10-24), so after `due::` come only Tasks' own —
   `completion::`, `cancelled::`. This tool reads the fields in any order.
   Dataview's round brackets, `(due:: 2026-09-26)`, are the same field.
+- **One field of a name on a line.** A new review date replaces the old one; the
+  old one goes into the words of the line. Two of a name with different values
+  — a second set of fields added at the end — is a violation: the first is read,
+  so the line keeps firing on the old date. The same value twice is not one:
+  nothing is lost until one of them is edited, and then the line is a changed
+  one.
 - **`nudges::`** — how many times we reminded; the report shows it from 1 up.
 - **`track::`** — where the matter lives, when the line is not in that track's
   own file (a central ledger).
@@ -54,8 +60,9 @@ can query them:
   before `due::`. The date is read from the start of the value, or else from the
   name of the last folder in the path before `#`; `meetings/2026-11-20-sync/agenda.md`
   counts, its last name being a file in that folder. The meeting's file is not
-  opened. A knot does not make a line an item by itself: a section or `who::`
-  does.
+  opened. An Obsidian link is read by its path, the shortest one too:
+  `[at:: [[2026-11-20-sync/agenda|the sync]]]`. A knot does not make a line an
+  item by itself: a section or `who::` does.
   **When the knot is the other side's deadline, `due::` leaves reserve before
   it**: count the chain back from the knot and give each link room for a miss.
   The last regular occasion before the deadline is the reserve, never the plan.
@@ -63,6 +70,11 @@ can query them:
 - **Not in a table, not nested, not in a callout.** A cell is neither a
   checkbox nor a queryable field, and the summary reads only lines that start
   the line: an indented line or one inside `> ` is never an item.
+
+**Code is where the form is talked about.** A field, `⏰` or `(due: …)` written
+in `` `…` ``, ``` ``…`` ``` or `<code>` is not read: it gives no value, it is no
+second field, and it does not make the line an item. A value in backquotes is a
+value: ``[track:: `tracks/x`]``.
 
 A line that writes `[who::]` is under the full contract wherever it stands —
 who, state and a date are required, or the event that stands in for the date —
@@ -347,7 +359,7 @@ included, carries the same keys, `null` where the line has none: `file`,
 `line`. `due` is the review date; `date_kind` is the form it was written in
 (`iso`, `dmy`, `loose`, `event`, `broken`, `none`), not whether it is a
 deadline — that is `knot`, the knot's date in ISO, or `null`. `at` and `plan`
-are the values as written. A series meeting ahead carries `series`, `date`,
+are the values as written, a link whole. A series meeting ahead carries `series`, `date`,
 `days`, `passed`, `prepared` — the path of its agenda, `questions.md` or prep — `stage`
 — its agenda's `prepared:` —, `cancelled` — why that meeting did not take place, or `null` —, `presence` and `file`. A meeting ahead (`meetings_upcoming`)
 carries `meeting`, `date`, `series`, `workdays`, `stage`, `owed`, `behind`,

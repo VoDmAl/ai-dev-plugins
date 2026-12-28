@@ -1574,6 +1574,129 @@ touch "$CB/$A"; readonly_bash "$CB"
 expect_says "…and one that does write it is told again, until it is answered or committed" "$OUT" "Petrov — the total"
 
 echo ""
+echo "== one field, one value: a second field of a name, a field in code, a knot written as a link =="
+# Crystal `comms-thread-contract`, Sidetrack #2: a line was moved to a new review
+# date by adding a second set of fields; the old date was read, and nothing said
+# so. The same reading took an empty field out of a code span standing before the
+# real one, and lost the date of a knot written as an Obsidian link.
+RF="$TMP/one-field"; mkdir -p "$RF/.claude" "$RF/meetings/2026-11-20-sync" "$RF/meetings/2026-11-23-board"
+( cd "$RF" && git init -q . ) >/dev/null 2>&1
+cat > "$RF/.claude/vdm-plugins.json" <<'JSON'
+{ "comms": { "pending-paths": ["ledger.md"], "pending-sections": { "waiting": ["Ожидаем"] },
+             "owners": ["legal", "product"] } }
+JSON
+printf -- '---\ntype: meeting\ndate: 2026-11-20\ncancelled: 2026-09-21 — the board is away\n---\n\n# m\n' \
+  > "$RF/meetings/2026-11-20-sync/agenda.md"
+printf -- '---\ntype: meeting\ndate: 2026-11-23\ntracks: [tracks/a]\n---\n\n# m\n\nthe item ^p1\n' > "$RF/meetings/2026-11-23-board/agenda.md"
+cat > "$RF/ledger.md" <<'MD'
+# Ledger
+
+- [ ] **Two dues** — asked [who:: we] [state:: ask] [due:: 2026-11-24] moved [state:: sent] [due:: 2026-12-09]
+- [ ] **Same twice** — x [who:: we] [state:: ask] [due:: 2026-11-24] y [who:: we] [state:: ask] [due:: 2026-11-24]
+- [ ] **Round and square** — x [who:: we] [state:: ask] [due:: 2026-11-24] (due:: 2026-12-10)
+- [ ] **Round, the same** — x [who:: we] [state:: ask] [due:: 2026-11-24] (due:: 2026-11-24)
+- [ ] **Empty first** — x [who:: we] [state:: ask] [at::] [at:: 2026-12-21] [due:: 2026-11-24]
+- [ ] **Code first** — the field `[at::]` names it [who:: we] [state:: ask] [at:: 2026-12-21] [due:: 2026-11-24]
+- [ ] **Double ticks** — ``a ` [due:: 2020-01-01] [who:: legal]`` [who:: we] [state:: ask] [due:: 2026-11-24]
+- [ ] **Html code** — <code>[who:: legal] [due:: 2020-01-01]</code> [who:: product] [state:: ask] [due:: 2026-11-24]
+- [ ] **Code last** — x [who:: we] [state:: ask] [due:: 2026-11-24] and `[due:: 2026-12-09]` was the old one
+- [ ] **Value in code** — x [who:: we] [state:: ask] [track:: `tracks/a`] [due:: 2026-11-24]
+- [ ] **Lone tick** — a ` alone [who:: we] [state:: ask] [due:: 2026-11-24]
+- [ ] **Escaped tick** — an escaped \` one [who:: we] [state:: ask] [due:: 2026-11-24] and a ` alone
+- [ ] **Date in code** — ours, ⏰ `2026-11-27`, not `⏰ 2020-01-05`
+- [ ] **Link knot** — x [who:: we] [state:: ask] [at:: [[2026-11-20-sync/agenda]]] [due:: 2026-11-24]
+- [ ] **Link alias** — x [who:: we] [state:: ask] [track:: tracks/b] [at:: [[meetings/2026-11-23-board/agenda|the board / main]]] [due:: 2026-11-24]
+- [ ] **Link date** — x [who:: we] [state:: ask] [plan:: [[2026-11-25|the day]]] [due:: 2026-11-24]
+- [ ] The form `[who:: x] [due:: 2020-01-01]` is only talked about here
+- [ ] **Old marker** — `(due: 2020-01-01)` and `⏰ 2020-01-02` are spoken of (due: 2026-11-24)
+- [ ] **Link unclosed** — x [who:: we] [at:: [[2026-11-25|the day]] [state:: sent] [due:: 2026-11-24]
+- [ ] **Link plan** — x [who:: we] [state:: ask] [plan:: [[meetings/2026-11-23-board/agenda#^p1]]] [due:: 2026-11-24]
+- [ ] **Event in code** — `⏰ after: the transcript of meetings/2026-11-20-sync` is the form (due: 2026-11-24)
+
+| # | Topic | Marker |
+|---|---|---|
+| 1 | the marker is written `⏰ 2020-01-03` | — |
+| 2 | written `⏰ 2020-01-04` | ours, ⏰ 2026-11-26 |
+| 3 | asked [due:: 2026-11-28] | ours [due:: 2026-11-27] ⏰ |
+
+## Ожидаем
+
+- [ ] **legal** — nothing but the form: `[due:: 2020-01-01]`
+MD
+rf() { OUT=$(cd "$RF" && COMMS_TODAY="$TODAY" python3 "$PEND" "$@" --project-root "$RF" 2>&1); }
+rf --json
+kn "the first of two differing fields is still the one read" \
+  "(by['Two dues']['due'], by['Two dues']['state']) == ('2026-11-24', 'ask')"
+kn "RED: an empty field in a code span does not stand for the real one after it" \
+  "(by['Code first']['at'], by['Code first']['knot']) == ('2026-12-21', '2026-12-21')"
+kn "RED: …nor a filled one in double backquotes" \
+  "(by['Double ticks']['due'], by['Double ticks']['owner_kind']) == ('2026-11-24', 'us')"
+kn "RED: …nor one in <code>" \
+  "(by['Html code']['due'], by['Html code']['owner']) == ('2026-11-24', 'product')"
+kn "GREEN: a value written in backquotes is a value, as before" \
+  "by['Value in code']['track'] == '\`tracks/a\`'"
+kn "GREEN: a lone backquote and an escaped one hide nothing" \
+  "[(by[k]['due'], by[k]['state']) for k in ('Lone tick', 'Escaped tick')] == [('2026-11-24', 'ask')] * 2"
+kn "GREEN: a date in backquotes after a clock that is not in code is read, as before" \
+  "by['Date in code']['due'] == '2026-11-27'"
+kn "RED: a line that only talks about the form is no item" \
+  "not [i for i in doc['items'] if 'talked about' in i['line']]"
+kn "RED: …and in a declared section the date in code is no date" \
+  "[(i['due'], i['date_kind']) for i in doc['items'] if 'nothing but the form' in i['line']] == [(None, 'none')]"
+kn "RED: the old markers in code are not read either" \
+  "(by['Old marker']['due'], by['Old marker']['date_kind']) == ('2026-11-24', 'iso')"
+kn "RED: the text keeps the code span whole and drops the real fields" \
+  "by['Code first']['text'] == 'Code first — the field \`[at::]\` names it'"
+kn "RED: a knot written as the shortest Obsidian link has its date" \
+  "by['Link knot']['knot'] == '2026-11-20'"
+kn "RED: …with an alias that holds a slash" \
+  "by['Link alias']['knot'] == '2026-11-23'"
+kn "RED: …and a link to a daily note" \
+  "by['Link date']['knot'] == '2026-11-25'"
+kn "RED: the value is the whole link, and nothing of it is left in the text" \
+  "by['Link knot']['at'] == '[[2026-11-20-sync/agenda]]' and by['Link knot']['text'] == 'Link knot — x'"
+kn "GREEN: a link left unclosed does not swallow the field after it" \
+  "(by['Link unclosed']['state'], by['Link unclosed']['knot']) == ('sent', '2026-11-25')"
+kn "RED: a table row whose only marker is in code is no item, and the real cell is the one read" \
+  "[i['due'] for i in doc['items'] if i['line'].startswith('|')] == ['2026-11-26', '2026-11-27']"
+rf --lint
+of() { printf '%s\n' "$OUT" | grep -B1 "^    $1" | head -1; }
+expect_says "RED: two dues — an error that names the one read" "$(of 'Two dues')" "more than one \`[due::]\` — the first is read, \`2026-11-24\`, not \`2026-12-09\`"
+expect_says "RED: …and what to leave" "$(of 'Two dues')" "leave the one that holds now"
+expect_says "RED: …the state beside it too" "$(of 'Two dues')" "more than one \`[state::]\` — the first is read, \`ask\`, not \`sent\`"
+expect_says "RED: Dataview's round brackets are the same field" "$(of 'Round and square')" "\`2026-11-24\`, not \`2026-12-10\`"
+expect_says "RED: an empty one outside code — said to be empty" "$(of 'Empty first')" "more than one \`[at::]\` — the first is read, and it is empty, not \`2026-12-21\`"
+expect_says "RED: …several knots go into one field" "$(of 'Empty first')" "separated by commas"
+expect_silent "GREEN: the same value twice loses nothing" "$(of 'Same twice')"
+expect_silent "GREEN: …in either bracket" "$(of 'Round, the same')"
+for l in 'Code first' 'Code last' 'Double ticks' 'Html code' 'Value in code' 'Lone tick' 'Escaped tick'; do
+  expect_silent "GREEN: $l — a field in code is no second field" "$(of "$l")"
+done
+expect_says "RED: a cancelled meeting is found behind the link" "$(of 'Link knot')" "waits on meetings/2026-11-20-sync, and that meeting did not take place"
+expect_says "RED: …and an agenda off the thread's track" "$(of 'Link alias')" "knotted on meetings/2026-11-23-board, and its agenda is not on this thread's track"
+expect_silent "GREEN: two cells of a table are two places — the marker's own cell is read" "$(of '3 · asked')"
+expect_silent "GREEN: a plan item named by a block link is declared in the meeting's file" "$(of 'Link plan')"
+expect_silent "RED: an event written in code waits for nothing" "$(of 'Event in code')"
+
+# The hook: only the lines this session wrote. An old line with two dues stays as
+# it was; the same line touched is named.
+( cd "$RF" && git add -A && git -c user.email=t@example.invalid -c user.name=t commit -q -m fixture ) >/dev/null 2>&1
+rfhook() { OUT=$(cd "$RF" && python3 -c 'import json, sys
+print(json.dumps({"tool_name": "Edit", "tool_input": {"file_path": sys.argv[1], "old_string": "", "new_string": "x"}, "cwd": sys.argv[2]}))' \
+  "$RF/ledger.md" "$RF" | CLAUDE_PROJECT_DIR="$RF" COMMS_TODAY="$TODAY" bash "$PENDSH" --hook 2>&1); }
+printf -- '- [ ] **New and whole** — x [who:: we] [state:: ask] [due:: 2026-11-24] like `[due:: 2026-12-09]`\n' >> "$RF/ledger.md"
+rc=0; rfhook || rc=$?
+expect_exit "GREEN: an old line with two dues, not touched — the hook is silent" 0 "$rc"
+expect_silent "…with no word" "$OUT"
+sed -i.bak 's/ moved \[state:: sent\]/ moved again [state:: sent]/' "$RF/ledger.md" && rm "$RF/ledger.md.bak"
+rc=0; rfhook || rc=$?
+expect_exit "RED: the same line touched — the hook refuses" 2 "$rc"
+expect_says "RED: …and names both dates" "$OUT" "\`2026-11-24\`, not \`2026-12-09\`"
+OUT=$(python3 "$PEND" --print-contract)
+expect_says "RED: the contract says so" "$OUT" "two fields of one name with different values"
+expect_says "RED: …and that code is not read" "$OUT" "a field or a marker written in code"
+
+echo ""
 echo "== the other side's deadline leaves reserve before it =="
 # Crystal `pending-reserve-before-knot`: a collection was set for the last meeting
 # before somebody else's deadline, and one absent person made it late. The skill
