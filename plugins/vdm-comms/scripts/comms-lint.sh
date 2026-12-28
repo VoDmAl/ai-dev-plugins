@@ -4,6 +4,7 @@
 #   comms-lint.sh --hook          read a hook payload on stdin (PostToolUse)
 #   comms-lint.sh <file>...       lint the named files
 #   comms-lint.sh --all           lint the whole meetings tree
+#   comms-lint.sh --dates <file>...  and ask what falls on the days they name
 #   comms-lint.sh --print-contract  print the floor this linter enforces
 #
 # Exit: 0 clean / 1 violations (CLI) / 2 violations or NOT CHECKED (hook — the
@@ -121,7 +122,9 @@ esac
 command -v python3 >/dev/null 2>&1 || lint_unverified "python3 is not on PATH"
 [ -f "$LINTER" ] || lint_unverified "linter not found at $LINTER" "reinstall the plugin, or"
 
-out=$(python3 "$LINTER" --quiet "$file_path" 2>&1)
+# The payload goes along: which dates of the file are new is told from what it was
+# before this write (comms_day.py).
+out=$(python3 "$LINTER" --quiet --written "$file_path" 2>&1 <<<"$payload")
 rc=$?
 
 case "$rc" in

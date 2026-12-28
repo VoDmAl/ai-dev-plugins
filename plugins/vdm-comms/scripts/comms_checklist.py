@@ -2,14 +2,20 @@
 # -*- coding: utf-8 -*-
 """comms_checklist — the checks an outgoing draft goes through before it is shown.
 
-One text, two deliveries, because a draft is born two ways:
+One text, because a draft is born two ways:
 
   * `comms-new.py` (the scaffold, run through Bash — no Write hook fires) prints
     it after the path;
-  * `comms-draft-guard.sh` (PreToolUse on the Write that creates
-    `*/comms/*-out.md`) hands it over as additionalContext:
+  * two PreToolUse hooks on the Write that creates `*/comms/*-out.md` hand it
+    over as additionalContext, a part each:
 
-      python3 comms_checklist.py --hook --file <path>   < content
+      comms-draft-guard.sh      →  --hook --file <path>  < content
+      comms-draft-checklist.sh  →  --rest                < the hook's payload
+
+    Two, because the harness puts one output past about 10 000 characters into a
+    file and shows its first two thousand. At 9 958 characters, with no register
+    and no language, one more line would have cost every draft the list
+    (2026-12-27, a live run). Each part stays under 9 500, held by tests/comms.test.sh.
 
 The skill is `/vdm-comms:letters`; this is its short form at the moment of
 writing. The owner, 2026-09-13: «Скил не лечит — его тоже надо не забыть
@@ -29,6 +35,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import comms_config as cfgmod  # noqa: E402
 import comms_frontmatter as fmmod  # noqa: E402
+import comms_letter as lettermod  # noqa: E402
 
 CHECKS = (
     "Whose subject it is — asked of the access layer (`hq --topic \"<subject>\"`, § 5) unless this project's notes name it as its own: another HQ keeps it → no letter from here, the facts go to that HQ by intercom.",
@@ -49,6 +56,7 @@ CHECKS = (
     "Not cut: the limit of what was checked (\"X works, Y not tried yet\" — only a date or a promise goes from it), and every point the owner dictated for the text — its substance and its link, found one by one; a point changed, or one with a risk, is a line above the text, never a silent swap.",
     "Questions only for the gap: a \"What we know\" line above the separator, with sources; not found = \"not seen in our sources\". A question about the state of their system — a version, a config, a count, a status, \"does it work\" — is first measured with your own tools: the fact goes in, and the question asks for what only they have (plans, complaints, decisions).",
     "Every fact about their system or a person has a source; \"always\" / \"any\" holds in every case; \"most\", \"almost all\", \"only\" come from a source that counts everyone, not from a stream of errors or complaints; a ticket goes by its full key, never a bare number — under the ticket itself, \"this task\". People's words go as a quote — who, when, a link; a condition stays a condition, the owner's \"but\" stays in; our conclusion on its own line.",
+    "Every date named in the text is checked: what falls on it — a holiday, the owner's absence, the reader's — comes back right after the write, and a hit opens the answer to the owner; the date moves, or `date_ok:` in the frontmatter says why it stands. \"Not checked\" and a date in Russian words (the check does not read those yet) — asked of the access layer, `day <date>`.",
     "Their field is not explained to them; nothing is prescribed inside their zone.",
     "Recipients' profiles read and applied, and their `trust` lets this project write: a hand writes to team and peer only — careful, exec and anyone not in people/ go through the HQ. No reproach for a past silence; after an unanswered letter this is a follow-up — say so to the owner, keep the external deadline and the route promised in the thread. Praise in public, the awkward in private.",
     "Tone: polite and warm with everyone, those who report to the sender too — a request carries \"please\", a bare imperative is an order, help is thanked for. A disagreement is soft in its verbs («скорее не соглашусь», not «не соглашаюсь»), and what is not accepted is still named. A date for their answer or work only with what breaks without it, in the same sentence; our own review date lives in the waiting item, not in the text.",
@@ -63,6 +71,10 @@ CHECKS = (
     "After sending: \"sent\" closes the wording — what follows is the consequences; which version left is read, not guessed. Who has the ball, and where the waiting item with a review date lives; To is whoever the text asks, the greeting names the same people; whoever only needs to know, or waits on this subject, is in copy — not us in the middle; whoever saw the subject earlier and needs no part in what follows (a copy of the letter we answer, someone the document was shared with) gets a blind copy of this first answer — they see it is not dropped, and reply-all leaves them out.",
 )
 
+# The last checks go with the second hook: how the draft goes on from here. The
+# register and the language stay with the first — they are about the text.
+REST = 4
+
 REGISTER_LINES = {
     "volunteer": "ask, don't assign — what, and what counts as done; a date only with what breaks without it, and then what we take off them if it is tight",
     "executor": "direct, no hedging about our own actions — the need and the outcome; where and how is theirs; never an order to the person",
@@ -71,10 +83,19 @@ REGISTER_LINES = {
 }
 
 
-def render(cfg, register=None):
+def render(cfg, register=None, part=None):
+    """The list — whole, for one who prints it, or the part 1 or 2 of a hook."""
+    checks = ["%d. %s" % (i, text) for i, text in enumerate(CHECKS, 1)]
+    cut = len(checks) - REST
+    if part == 2:
+        return "\n".join(["Before showing this draft, %d–%d of %d:" % (cut + 1, len(checks), len(checks))]
+                         + checks[cut:])
     reg = register if register in cfgmod.REGISTERS else cfg.get("register")
-    lines = ["Before showing this draft (skill /vdm-comms:letters):"]
-    lines += ["%d. %s" % (i, text) for i, text in enumerate(CHECKS, 1)]
+    if part == 1:
+        lines = ["Before showing this draft (skill /vdm-comms:letters), 1–%d of %d, the rest comes beside this:"
+                 % (cut, len(checks))] + checks[:cut]
+    else:
+        lines = ["Before showing this draft (skill /vdm-comms:letters):"] + checks
     if reg in REGISTER_LINES:
         lines.append("Register: %s — %s." % (reg, REGISTER_LINES[reg]))
     lang = cfg.get("language")
@@ -92,26 +113,33 @@ def _register_of(content):
     return str(value) if value not in (None, "") else None
 
 
+def _context(text):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                             "additionalContext": text}}, ensure_ascii=False))
+
+
 def main(argv):
     ap = argparse.ArgumentParser(prog="comms_checklist", add_help=True)
+    ap.add_argument("--rest", action="store_true")
     ap.add_argument("--hook", action="store_true")
     ap.add_argument("--file", default=None)
     ap.add_argument("--project-root", default=None)
     args = ap.parse_args(argv)
 
-    anchor = args.file or os.getcwd()
+    new = lettermod.new_draft(sys.stdin.read()) if args.rest else None
+    if args.rest and new is None:
+        return 0
+    anchor = args.file or (new[0] if new else os.getcwd())
     root = os.path.abspath(args.project_root or cfgmod.project_root_of(anchor))
     cfg, cfg_err = cfgmod.load(root)
     if cfg_err or cfg.get("enabled") is False:
         return 0
-    register = _register_of(sys.stdin.read()) if args.hook else None
-    text = render(cfg, register)
-    if args.hook:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
-                                                 "additionalContext": text}},
-                         ensure_ascii=False))
+    if args.rest:
+        _context(render(cfg, part=2))
+    elif args.hook:
+        _context(render(cfg, _register_of(sys.stdin.read()), part=1))
     else:
-        print(text)
+        print(render(cfg))
     return 0
 
 

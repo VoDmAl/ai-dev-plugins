@@ -109,6 +109,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import comms_cancelled as cancelledmod  # noqa: E402
 import comms_initiative as initiativemod  # noqa: E402
 import comms_config as cfgmod  # noqa: E402
+import comms_dates as datesmod  # noqa: E402
 import comms_frontmatter as fm  # noqa: E402
 import comms_unwrap as unwrapmod  # noqa: E402
 from comms_closing import BLOCK_ID_RE  # noqa: E402
@@ -607,6 +608,17 @@ def _lint_initiative(rep, fm_text):
     return True
 
 
+def _lint_date_ok(rep, fm_text):
+    """`date_ok:` — why a date that falls on a holiday stands (`comms_dates.cleared`).
+    One that names no reason clears nothing, and its writer thinks it does: the date
+    was said once, at the write that named it, and the next write is silent. Returns
+    whether the key is there."""
+    spans, problems = datesmod.cleared(fm_text)
+    for msg in problems:
+        rep.error(msg)
+    return bool(spans or problems)
+
+
 def _lint_letter(rep, path, cfg, outside=False, project_root=None):
     """An outgoing letter that attaches files lists them where the person who
     sends it will look: a `📎` section in the body, one `- [ ]` per file, each a
@@ -658,6 +670,7 @@ def _lint_letter(rep, path, cfg, outside=False, project_root=None):
         checked = _lint_markup(rep, text, body, keys, cfg) or checked
         checked = _lint_sides(rep, text, body, keys, fm_text) or checked
         checked = _lint_initiative(rep, fm_text) or checked
+        checked = _lint_date_ok(rep, fm_text) or checked
     if outside:
         if not is_draft:
             rep.skip("declares a channel but is not a draft — nothing to check")
@@ -915,6 +928,8 @@ def _lint_cancelled(rep, data, mdir, cancelled):
     believes the signal is off."""
     if cancelledmod.MISSPELT in data and cancelledmod.KEY not in data:
         rep.error("`canceled:` is read by nothing — the key is %s" % cancelledmod.FORM)
+    for msg in datesmod.read_value(data.get(datesmod.KEY))[1]:
+        rep.error(msg)
     if cancelledmod.KEY in data:
         _, problem = cancelledmod.read_value(data[cancelledmod.KEY], today())
         if problem:
@@ -1731,6 +1746,13 @@ def print_contract():
     print("error\tseries file slug disagrees with its file name")
     print("warning\tunknown type")
     print("warning\tseries file missing")
+    print("key\tdate_ok: [\"<YYYY-MM-DD>[..<YYYY-MM-DD>] — <why>\"] in a role file, a letter or any file of the project "
+          "outside comms/ — the date stands although a holiday or an absence falls on it: in a letter for that letter, "
+          "elsewhere for every letter of the project")
+    print("error\t`date_ok:` with no date or no reason — and it clears nothing")
+    print("write\ta meeting put on a day, or a draft that names one: the public holiday, the observance, the owner's "
+          "absence and the people's on it, from the access layer's `day` — new dates only, never holds the write; what "
+          "could not be asked is said as \"not checked\" (comms.date-check, comms.holiday-countries)")
     print("warning\ttopic without track and without tail")
     print("error\t`prepared:` in agenda.md, when present, is not skeleton | draft | approved")
     print("error\ta pitch of a meeting not yet held with a `tracks:` value, or a link into the project (an embedded image, an outside URL and an anchor are fine)")
@@ -1812,12 +1834,47 @@ def print_contract():
     print("never\ta letter already sent (`sent:`) — history is not refitted")
 
 
+def _payload():
+    try:
+        data = json.loads(sys.stdin.read())
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _named_days(path, cfg, root, payload):
+    """What falls on the days this write names (comms_day.py): the day of a meeting
+    ahead, the dates in the text a draft sends. `payload` — the hook's; empty, every
+    date counts as new. A letter to an agent names dates as facts, not as offers."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+    except (OSError, UnicodeDecodeError):
+        return []
+    kind, _, leaf = _classify(os.path.relpath(os.path.abspath(path), root), cfg["meetings-dir"])
+    if kind == "in-meeting-dir" and ROLE_RE.match(leaf):
+        what = "meeting"
+    else:
+        declared = _declared_letter(path)
+        if declared is None or not declared[1] or declared[0] == "intercom":
+            return []
+        what = "letter"
+    import comms_day  # noqa: E402 — same directory; asked only where a day can be named
+    was = comms_day.before(payload, text) if payload else ""
+    return comms_day.findings(path, what, text, was, cfg, root)
+
+
 def main(argv):
     ap = argparse.ArgumentParser(add_help=False)
     ap.add_argument("files", nargs="*")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--print-contract", action="store_true")
+    # The two ways to have the days a file names checked (comms_day.py): the hook, with
+    # its payload on stdin, asks about the new ones; by hand, about every one. Without
+    # them nothing is asked: the tree is linted as a whole, a call a file.
+    ap.add_argument("--written", action="store_true")
+    ap.add_argument("--dates", action="store_true")
     ap.add_argument("--project-root", default=None)
     args = ap.parse_args(argv)
 
@@ -1844,6 +1901,7 @@ def main(argv):
     if not targets:
         return 0
 
+    payload = _payload() if args.written else {}
     failures = 0
     for path in targets:
         if not os.path.isfile(path):
@@ -1857,13 +1915,16 @@ def main(argv):
                 print("%s: skipped (not under the meetings contract — outside %s/ and "
                       "not an outgoing letter)" % (rel, cfg["meetings-dir"]))
             continue
+        named = _named_days(path, cfg, root, payload) if args.written or args.dates else []
+        for msg in named:       # first: a date on a holiday is the one line not to be missed
+            print("⚠ %s: %s" % (rel, msg))
         for msg in rep.errors:
             print("✖ %s: %s" % (rel, msg))
         for msg in rep.warnings:
             print("⚠ %s: %s" % (rel, msg))
         if rep.errors:
             failures += 1
-        elif not rep.warnings and not args.quiet:
+        elif not rep.warnings and not named and not args.quiet:
             if rep.skipped:
                 print("%s: skipped (%s)" % (rel, rep.skipped))
             else:

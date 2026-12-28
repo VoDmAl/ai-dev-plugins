@@ -543,6 +543,8 @@ X" — both are the access layer's.
 | `link-style`, `registry-columns`, `series-columns`, `generate` | how the generated layer writes links, which columns it writes, and which of its three artefacts are this plugin's at all — see `/vdm-comms:index`. |
 | `letter-form` | what an outgoing **draft** must carry, per channel — see *The form of a draft* below. Merged over the default key by key. Default `{"email": ["subject"]}`. |
 | `markdown-channels` | channels whose receiver renders Markdown, so a line break inside a paragraph is joined there; a draft on any other channel is checked for hard-wrapped paragraphs and for markup it does not show — see *One paragraph, one line* and *Markup the channel does not show* below. Added to the default. Default `["intercom", "gitlab"]`. |
+| `date-check` | `false` — a meeting or a draft that names a day is not checked against holidays and absences, see *What falls on the day* below. Default `true`. |
+| `holiday-countries` | the countries whose holidays concern this project, as the check names them: `["United States", "Russia"]`. Default: all of them, each with its country. |
 | `register`, `language` | who the project usually writes to (`volunteer` \| `executor` \| `peer` \| `arbiter`) and in what language — see `/vdm-comms:letters`. A letter's own `register:` wins over the project's. |
 | `enabled` | `false` switches the whole plugin off. |
 
@@ -552,6 +554,34 @@ lists exist precisely because no two of the field repositories agreed on them.
 
 Only what genuinely differed between the three repositories is configurable.
 Everything else is the floor, in code, identical everywhere.
+
+## What falls on the day
+
+A meeting put on a day, and a draft that names one, hear in the same turn what falls on it: a public holiday or an
+observance with its country, the owner's absence, the absence of someone with a profile (`away:`). It comes from the
+access layer (`day`), after the write and never instead of it:
+
+```
+⚠ meetings/2026-11-26-sync/agenda.md: 2026-11-26 (Thu): Thanksgiving Day (United States, public holiday)
+```
+
+- **Asked once, about new dates.** The day of a meeting ahead when its first file is written or its `date:` changes; in a
+  draft — the dates of the text it sends that the file did not have before. A write with no new date asks nothing.
+- **Not checked is said.** No access layer, no answer in ten seconds, a date past the calendars' end, a holiday calendar or
+  a profile that could not be read — a line with the reason. A failure of any other calendar is not mentioned.
+- **The date stands** → say why, in the frontmatter:
+
+  ```yaml
+  date_ok: ["2026-11-26 — both sides work that day, agreed 2026-11-19"]
+  ```
+
+  A date or a range `A..B`, in quotes, with the reason; without one it is an error and clears nothing. In a meeting's role
+  file or a track's own file it is a word about the event, and every letter of the project that names the date is silent;
+  in a letter — about that letter alone.
+- **Which countries** — `comms.holiday-countries`. Until it is named every country speaks: about 84 days of a year, 29 of
+  them of the United States (2027).
+
+By hand, about every date of a file: `"${CLAUDE_PLUGIN_ROOT}/scripts/comms-lint.sh" --dates <file.md>`.
 
 ## Outgoing letters
 

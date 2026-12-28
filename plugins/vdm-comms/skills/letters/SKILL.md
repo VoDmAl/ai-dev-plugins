@@ -454,6 +454,14 @@ attachment or a sheet someone else will hold is outgoing too.
 - **A term the reader may take for its neighbour carries half a phrase that tells them apart**: a PIN is not the code
   from an SMS, signing in is not prolonging a session. For a reader who works with the term daily it is not needed (§ 5).
 - **Dates from the moment of reading**: "tonight", "on Monday" — not from the moment of writing.
+- **A date named is a date checked.** What falls on it — a holiday with its country, the owner's absence, the absence of
+  someone with a profile — comes back right after the write of a draft, once per new date. A hit is the first line to the
+  owner, before the text: they decide whether the date moves. It stands → `date_ok: ["<date> — <why>"]`: in the letter for
+  this letter; in the file where the date was decided — the event's track, the meeting's file — for every letter that
+  names it, so the second letter about the same trip is not asked again. A holiday is a reason to ask, never a conclusion
+  that somebody is off. "Not checked" says the date is unknown, not free: ask the access layer (`day <date>`). Read are
+  `2027-05-07` and English forms ("May 7–9", "5/7", "Saturday the 8th"); a date in Russian words, and a day of the week
+  alone, you check the same way by hand.
 - **The owner's word about access** (personal, with a token, public) is not swapped for a synonym; every link in the
   letter says who it is for and what may be done with it.
 - **A ticket by its full key** — `PROJ-663`, never `663`, in any channel. Inside the ticket itself: "this task", not its

@@ -265,9 +265,27 @@ expect_exit "GREEN: a real draft passes" 0 "$rc"
 # The checklist arrives at the moment the draft is created (executor brief §1; owner
 # 13.09: «Скил не лечит — его тоже надо не забыть вызвать»). It rides on the
 # guard's own event, as additionalContext — never a block.
-OUT=$(payload Write "$FX/gaps/alpha/comms/2026-09-21-y-out.md" "$DRAFT" | bash "$GUARD" 2>/dev/null)
-ctx=$(printf '%s' "$OUT" | python3 -c 'import json,sys; d=json.load(sys.stdin)["hookSpecificOutput"]; print(d["hookEventName"]); print(d["additionalContext"])' 2>/dev/null)
+# In two outputs since 2026-12-27: the harness puts a hook's output past about 10 000
+# characters into a file, and one more line would have cost every draft the whole list.
+CHECK2="$P/scripts/comms-draft-checklist.sh"
+said() { python3 -c 'import json,sys; d=json.load(sys.stdin)["hookSpecificOutput"]; print(d["hookEventName"]); print(d["additionalContext"])' 2>/dev/null; }
+handed() { local p; p="$(payload Write "$FX/gaps/alpha/comms/2026-09-21-y-out.md" "$1")"; bash "$GUARD" <<<"$p" 2>/dev/null | said; bash "$CHECK2" <<<"$p" 2>/dev/null | said; }
+ctx="$(handed "$DRAFT")"
 expect_says "RED: creating a draft brings the checklist, as PreToolUse context" "$ctx" "PreToolUse"
+printf '{\n  "comms": {\n    "language": "Brazilian Portuguese"\n  }\n}\n' > "$FX/.claude/vdm-plugins.json"
+LONG=$'---\ndraft: true\nregister: arbiter\n---\n\nHi.\n'
+sizes="$(for h in "$GUARD" "$CHECK2"; do payload Write "$FX/gaps/alpha/comms/2026-09-21-y-out.md" "$LONG" | bash "$h" 2>/dev/null | said | tail -n +2 | python3 -c 'import sys; print(len(sys.stdin.read()))'; done | tr '\n' ' ')"
+fits=1; for n in $sizes; do [ "$n" -gt 200 ] && [ "$n" -lt 9500 ] || fits=0; done
+[ "$fits" = 1 ] && [ "$(wc -w <<<"$sizes" | tr -d ' ')" = 2 ] \
+  && ok "RED: each output of the checklist fits what the harness hands over whole, the longest register and a language in it" \
+  || bad "RED: each output of the checklist fits what the harness hands over whole, the longest register and a language in it" "characters: $sizes"
+both="$(handed "$LONG" | grep -E '^([0-9]+\. |Register|Language)' | sort)"
+whole="$(cd "$P/scripts" && python3 -B -c 'import comms_checklist as c; print(c.render({"language": "Brazilian Portuguese"}, "arbiter"))' | grep -E '^([0-9]+\. |Register|Language)')"
+[ -n "$whole" ] && [ "$both" = "$(sort <<<"$whole")" ] && ok "RED: …and the two hold every line of it once" \
+  || bad "RED: …and the two hold every line of it once" "$(diff <(echo "$both") <(sort <<<"$whole") | head -5 | cut -c1-160)"
+rm -f "$FX/.claude/vdm-plugins.json"
+expect_silent "…the second one is silent on a letter written as sent" "$(payload Write "$FX/gaps/alpha/comms/2026-09-21-y-out.md" $'---\nsent: 2026-09-21\nsent-proof: owner\n---\n\nHi.\n' | bash "$CHECK2" 2>&1)"
+expect_silent "…and on a note that is no letter" "$(payload Write "$FX/gaps/alpha/notes.md" "$DRAFT" | bash "$CHECK2" 2>&1)"
 expect_says "…the checklist itself" "$ctx" "Before showing this draft"
 expect_says "…with the decision-not-backstory line" "$ctx" "not the reader's own decisions retold"
 # hq, 2026-09-29: «посмотрели… мы бы закрыли» — the owner's agent did it and
@@ -327,7 +345,7 @@ expect_says "RED: the letter's own register wins" "$OUT" "Register: volunteer"
 # HQ, 2026-10-07 (parse-practice-home): letters to whoever decides between the
 # sides by regulation had their `register:` taken off — the linter knew no word
 # for that reader. The owner's three corrections to such a report are its line.
-OUT=$(payload Write "$FX/gaps/alpha/comms/2026-09-21-y-out.md" $'---\ndraft: true\nregister: arbiter\n---\n\nHi.\n' | bash "$GUARD" 2>/dev/null)
+OUT="$(handed "$LONG")"
 expect_says "RED: an arbiter gets its own register line" "$OUT" "Register: arbiter"
 expect_says "…positions without owners" "$OUT" "no mine / theirs"
 # Another project's HQ, 2026-10-08 (letters-recipient-actor-signature): a request

@@ -42,6 +42,10 @@ Config lives in `.claude/vdm-plugins.json` (or `.qwen/…`) under `comms`:
                       channel is checked for hard-wrapped paragraphs (comms_unwrap.py)
                       and for markup it does not show (comms_markup.py);
                       added to the default     (default ["intercom", "gitlab"])
+    date-check        false: a meeting or a draft that names a day is not checked
+                      against holidays and absences (comms_day.py)  (default true)
+    holiday-countries the countries whose holidays concern this project, as the check
+                      names them: ["United States", "Russia"]       (default: all)
     enabled           false switches the whole plugin off    (default true)
 
 Only what genuinely differed between the three field repositories is
@@ -120,6 +124,12 @@ DEFAULTS = {
     # apply. A letter to someone else carries its own `register:`.
     "register": None,
     "language": None,
+    # What falls on a day a meeting or a draft names (crystal `date-check-at-write`).
+    # On by default: it asks the access layer about new dates only, and a project
+    # that has nobody to ask is told so together with this switch.
+    "date-check": True,
+    # All, with the country named: which of them concern the project is its own to say.
+    "holiday-countries": [],
 }
 
 REGISTERS = ("volunteer", "executor", "peer", "arbiter")

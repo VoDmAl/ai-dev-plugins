@@ -274,7 +274,7 @@ fi
 # hooks of its own, the gate went on passing without covering any of them — and
 # that silence is indistinguishable from a clean run. Breadth costs a few
 # seconds on a plugin edit; the enumeration cost coverage without saying so.
-if grep -qE '^(plugins/[^/]+/(scripts|lib|hooks)/|tests/(hook-fail-closed|symlink-scope|comms|comms-pending|reminder-throttle|reminders-dispatch|shared-rules|hook-commands|hook-index-writes|broken-pipe|crystal-lint|crystal-lint-bash|shell-syntax-check|crystal-capture-reminder|crystal-stop-reminder)\.test\.sh$)' <<<"$staged"; then
+if grep -qE '^(plugins/[^/]+/(scripts|lib|hooks)/|tests/(hook-fail-closed|symlink-scope|comms|comms-dates|comms-pending|reminder-throttle|reminders-dispatch|shared-rules|hook-commands|hook-index-writes|broken-pipe|crystal-lint|crystal-lint-bash|shell-syntax-check|crystal-capture-reminder|crystal-stop-reminder)\.test\.sh$)' <<<"$staged"; then
   echo "gates: a plugin hook changed — re-running the shipped hooks' red tests (~40s)…"
   run_suite hook-fail-closed
   # Same subject, second question: a hook that CAN run still has to agree with
@@ -284,6 +284,7 @@ if grep -qE '^(plugins/[^/]+/(scripts|lib|hooks)/|tests/(hook-fail-closed|symlin
   # vdm-comms keeps its fail-closed cases inside its own suites, next to the
   # contract tests they share a fixture with.
   run_suite comms
+  run_suite comms-dates   # the holiday and the absence on a day a file names, `day` a stub
   run_suite comms-pending
   # The reminder hooks are shipped hooks too. They do not block, so they are not
   # in the fail-closed suites above — but their window is the mechanism that

@@ -22,6 +22,7 @@
 #                                      EVEN with GIT_OPTIONAL_LOCKS=0 (2026-10-07)
 #   git diff-index <rev>, git diff <rev> <rev>, git diff --cached, diff-files,
 #   ls-files, rev-parse, log, show     no write
+#   git grep [--untracked]             no write (git 2.56.0, 2026-12-27)
 #
 # So the guard is `export GIT_OPTIONAL_LOCKS=0` in each script that reads git
 # (for python, in the env handed to the subprocess) — and it does NOT cover

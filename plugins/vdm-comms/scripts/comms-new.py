@@ -380,7 +380,8 @@ def main(argv):
         # verdict comes with the path, in this call.
         import subprocess
         lint = os.path.join(os.path.dirname(os.path.abspath(__file__)), "comms-lint.py")
-        run = subprocess.run([sys.executable, lint, "--project-root", root, path],
+        # `--dates`: the days the text names are checked here too (comms_day.py).
+        run = subprocess.run([sys.executable, lint, "--dates", "--project-root", root, path],
                              capture_output=True, text=True)
         print((run.stdout + run.stderr).rstrip("\n"))
         verdict = 3 if run.returncode else 0

@@ -327,15 +327,11 @@ def block(root, cfg, written):
 def main():
     """The hook: a Write that creates an outgoing letter which is not sent."""
     try:
-        payload = json.loads(sys.stdin.read())
-        given = payload.get("tool_input") or {}
-        path, content = str(given.get("file_path") or ""), str(given.get("content") or "")
-        if (payload.get("tool_name") != "Write" or not re.search(r"/comms/[^/]*-out\.md$", path)
-                or os.path.exists(path)):
+        new = comms_letter.new_draft(sys.stdin.read())
+        if new is None:
             return 0
+        path, content = new
         fm_text, _ = fmmod.split_frontmatter(content)
-        if fmmod.scalar_keys(fm_text).get("sent"):
-            return 0
         root = cfgmod.project_root_of(path)
         cfg, err = cfgmod.load(root)
         if err or cfg.get("enabled") is False:

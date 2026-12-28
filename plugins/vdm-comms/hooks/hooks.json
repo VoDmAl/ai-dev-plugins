@@ -39,6 +39,11 @@
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/comms-draft-lessons.sh\"",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/comms-draft-checklist.sh\"",
+            "timeout": 60
           }
         ]
       },

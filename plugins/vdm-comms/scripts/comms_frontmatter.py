@@ -106,11 +106,16 @@ def _value(raw):
     return _scalar(s)
 
 
+_FLOW_ITEM_RE = re.compile(r"""(?:(?<=,)|^)\s*(?:"[^"]*"\s*(?=,|$)|'[^']*'\s*(?=,|$)|[^,]*)""")
+
+
 def _flow_seq(raw):
     inner = raw.strip()[1:-1].strip()
     if not inner:
         return []
-    return [_scalar(part) for part in inner.split(",")]
+    # A quoted item keeps its commas: `["2027-01-01 — agreed, twice"]` is one item.
+    # A quote opens at the start of an item only — `it's` holds an apostrophe.
+    return [_scalar(m.group(0)) for m in _FLOW_ITEM_RE.finditer(inner) if m.group(0) or m.end() < len(inner)]
 
 
 def _indent_of(line):

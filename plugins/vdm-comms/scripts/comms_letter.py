@@ -69,6 +69,7 @@ Stdlib only, like the rest of the plugin.
 from __future__ import annotations
 
 import email.utils
+import json
 import os
 import re
 import sys
@@ -428,6 +429,21 @@ def separator_inside(body):
         return None
     shown = visible(lines)[sep]
     return "code" if shown is None else "comment" if shown != lines[sep] else None
+
+
+def new_draft(payload):
+    """The hook payload of a Write that creates an outgoing letter not marked sent →
+    (path, content); None for anything else, a payload that cannot be read too."""
+    try:
+        data = json.loads(payload)
+        given = data.get("tool_input") or {}
+        path, content = str(given.get("file_path") or ""), str(given.get("content") or "")
+        if (data.get("tool_name") != "Write" or not re.search(r"/comms/[^/]*-out\.md$", path)
+                or os.path.exists(path) or fm.scalar_keys(fm.split_frontmatter(content)[0]).get("sent")):
+            return None
+    except (ValueError, AttributeError, fm.FrontmatterError):
+        return None
+    return path, content
 
 
 def _values(value):
