@@ -1,7 +1,8 @@
 #!/bin/bash
 # comms-dates.test.sh — RED TESTS for the date check of vdm-comms: a meeting or a
 # draft names a day, and the hook names the holiday and the absence on it
-# (crystal `date-check-at-write`).
+# (crystal `date-check-at-write`); and the agenda's ladder leaves the public
+# holidays out of its working days (crystal `agenda-ladder-holidays`).
 #
 # The access layer's `day` is a stub that answers in the shape of the live one
 # (2026-12-27): its `complete` is false over calendars that have nothing to do
@@ -32,6 +33,7 @@ bad() { FAIL=$((FAIL+1)); printf '  ✗ %s\n' "$1"; [ -n "${2:-}" ] && printf ' 
 expect_exit() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected exit $2, got $3"; fi; }
 expect_says() { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1" "output did not mention: $3 — got: ${2:0:400}" ;; esac; }
 expect_not_says() { [ -n "$2" ] || { bad "$1" "output is empty — absence proves nothing there; assert silence instead"; return; }; case "$2" in *"$3"*) bad "$1" "output should NOT mention: $3" ;; *) ok "$1" ;; esac; }
+expect_same() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected $2, got $3"; fi; }
 expect_silent() { if [ -z "$2" ]; then ok "$1"; else bad "$1" "expected no output, got: ${2:0:400}"; fi; }
 
 TMP=$(mktemp -d 2>/dev/null || mktemp -d -t commsdates)
@@ -72,7 +74,7 @@ if first > end:
     print("day: на %s среза нет: календари владельца — с %s по %s. Спроси на даты внутри окна" % (first, today, end)); sys.exit(1)
 US, RU, BY, CN = "United States", "Russia", "Belarus", "China"
 H = [("2026-11-26", "Thanksgiving Day", US, "public"), ("2026-12-25", "Christmas Day", US, "public"),
-     ("2026-12-31", "New Year's Eve", US, "observance"),
+     ("2026-12-31", "New Year's Eve", US, "observance"), ("2026-12-31", "Substitute Holiday", RU, "public"),
      ("2027-01-01", "New Year's Day", US, "public"), ("2027-01-01", "New Year's Day", RU, "public"),
      ("2027-01-01", "New Year’s Day", BY, "public"), ("2027-01-01", "New Year's Day", CN, "public"),
      ("2027-01-02", "New Year Holiday", RU, "public"), ("2027-01-03", "New Year Holiday", RU, "public"),
@@ -90,6 +92,8 @@ cal = {"collected_at": "x", "complete": False,
        "window": {"from": "%sT00:00:00-05:00" % today, "to": "%sT00:00:00-05:00" % (end + dt.timedelta(days=1))},
        "clusters": ["info", "personal"],
        "not_filled": [{"title": "Work Feed", "cluster": "work", "until": "2026-11-30"},
+                      # the last holiday of a whole calendar reads the same as its end
+                      {"title": "Holidays in China", "cluster": "info", "until": "2027-10-07"},
                       {"title": "Orthodox Holidays", "cluster": "info", "until": "2027-05-03"}],
        "subscriptions": [{"title": "Work Feed", "cluster": "work", "key": "ic-1", "error": True, "late": True}],
        "failing": []}
@@ -362,6 +366,99 @@ rm -f "$L"
 : > "$DAY_LOG"
 OUT=$(cd "$FX" && python3 "$P/scripts/comms-new.py" --channel sms --to doe --track t/trip --text 'The ship: May 9?' 2>&1)
 expect_says "RED: a letter written by comms-new meets no Write hook — it checks the date itself" "$OUT" "Mother's Day"
+
+echo "== the agenda's ladder leaves the holidays out =="
+PENDSH="$P/scripts/comms-pending-check.sh"; PEND="$P/scripts/comms-pending.py"
+export COMMS_HOLIDAYS_FILE="$TMP/cache/holidays.json"
+fresh; unset DAY_MODE
+mkdir -p "$FX/meetings/2027-01-14-sync"
+printf -- '---\ntype: meeting\ndate: 2027-01-14\ntopics:\n  - name: "One"\n---\n\n# Sync\n' > "$FX/meetings/2027-01-14-sync/prep.md"
+printf -- '- [ ] **Doe** — a thing (due: 2027-06-01)\n' > "$FX/list.md"
+forget() { rm -rf "${TMP:?}/cache"; : > "$DAY_LOG"; }
+ladder() { # ladder <today> <python expression over `m` (the meeting) and `h` (holidays)> — --json
+  COMMS_TODAY="$1" python3 "$PEND" --json --project-root "$FX" 2>&1 | python3 -c '
+import json, sys
+doc = json.load(sys.stdin); m = doc["meetings_upcoming"][0]; h = doc["holidays"]
+print(eval(sys.argv[1]))' "$2" 2>&1
+}
+summary() { OUT=$(COMMS_TODAY="$1" python3 "$PEND" --project-root "$FX" 2>&1); }
+start() { OUT=$(COMMS_TODAY="$1" CLAUDE_PROJECT_DIR="$FX" bash "$PENDSH" </dev/null 2>&1); }
+# The days below jump back and forth over one copy: the hour in which nobody asks again
+# keeps a background question from replacing it under the test.
+hold() { : > "$COMMS_HOLIDAYS_FILE.asked"; : > "$DAY_LOG"; }
+settled() { local i; for i in $(seq 1 60); do [ -f "$COMMS_HOLIDAYS_FILE" ] && return 0; sleep 0.1; done; return 1; }
+
+config '{"comms": {"pending-paths": ["list.md"], "holiday-countries": ["Russia"]}}'
+forget; summary 2026-12-24
+expect_says "GREEN: the day before nothing is owed yet" "$(ladder 2026-12-24 '(m["workdays"], m["owed"])')" "(8, None)"
+forget; summary 2026-12-25
+expect_says "RED: 14 January: the skeleton is owed on 25 December" "$OUT" "2027-01-14 · 2027-01-14-sync · 7 working day(s)"
+expect_says "RED: …and the summary says whose holidays are out" "$OUT" "public holidays of Russia left out, as of 2026-12-25"
+expect_same "RED: …the year ahead in four questions" 4 "$(grep -c . "$DAY_LOG")"
+expect_same "GREEN: …with nothing of the owner's calendars kept" 0 "$(grep -c 'private event\|observance\|Mother' "$COMMS_HOLIDAYS_FILE")"
+hold
+expect_says "RED: 5 January, inside the holidays: the three days off after it are not counted" "$(ladder 2027-01-05 'm["workdays"], m["owed"]')" "(4, 'skeleton')"
+expect_says "RED: --json says the holidays are counted" "$(ladder 2026-12-25 'h["counted"], h["countries"], h["note"]')" "(True, ['Russia'], None)"
+config '{"comms": {"pending-paths": ["list.md"], "holiday-countries": ["United States"]}}'
+expect_says "RED: New Year's Eve is an observance, a working day; the New Year is not" "$(ladder 2026-12-30 'm["workdays"]')" "10"
+config '{"comms": {"pending-paths": ["list.md"], "holiday-countries": ["China"]}}'
+expect_says "RED: the last holiday of a whole calendar, ten months away, is no gap" "$(ladder 2026-12-25 'h["counted"], h["note"]')" "(True, None)"
+config '{"comms": {"pending-paths": ["list.md"], "holiday-countries": ["Russia"]}}'
+expect_silent "GREEN: a copy in hand ⇒ nothing is asked" "$(cat "$DAY_LOG")"
+mkdir -p "$FX/meetings/2027-01-11-first"; cp "$FX/meetings/2027-01-14-sync/prep.md" "$FX/meetings/2027-01-11-first/prep.md"; sed -i.bak 's/2027-01-14/2027-01-11/' "$FX/meetings/2027-01-11-first/prep.md"; rm -f "$FX/meetings/2027-01-11-first/"*.bak
+expect_says "RED: a meeting on the first working day after them is one working day away on the 30th" "$(ladder 2026-12-30 'm["date"], m["workdays"], m["owed"]')" "('2027-01-11', 1, 'draft')"
+printf -- '---\ntype: meeting\ndate: 2027-01-11\nprepared: skeleton\n---\n\n# First\n' > "$FX/meetings/2027-01-11-first/agenda.md"
+start 2026-12-29
+expect_says "RED: …and session start names its agenda before the holidays, not after" "$OUT" "agenda not ready, 2 working days or less: 2027-01-11-first (skeleton)"
+rm -rf "${FX:?}/meetings/2027-01-11-first"
+
+echo "== session start does not wait =="
+forget
+s0=$(python3 -c 'import time; print(time.time())')
+DAY_MODE=slow COMMS_DAY_TIMEOUT=6 start 2026-12-25
+took=$(python3 -c 'import sys, time; print(int((time.time() - float(sys.argv[1])) * 10))' "$s0")
+[ "$took" -lt 50 ] && ok "RED: an access layer that answers in 30 s holds nobody at session start" || bad "RED: an access layer that answers in 30 s holds nobody at session start" "$took tenths of a second"
+expect_says "RED: …which says the holidays are not counted yet" "$OUT" "holidays not counted: not asked yet"
+for i in $(seq 1 80); do [ "$(grep -c . "$DAY_LOG")" -ge 4 ] && break; sleep 0.1; done
+expect_same "…it is asked beside it" 4 "$(grep -c . "$DAY_LOG")"
+for i in $(seq 1 120); do pgrep -f "$TMP/stub/bin/echelon" >/dev/null || break; sleep 0.1; done
+expect_silent "RED: …and the question asked beside it ends by itself" "$(pgrep -f "$TMP/stub/bin/echelon")"
+forget; expect_says "RED: --json does not wait: it says what is not counted" "$(DAY_MODE=slow COMMS_DAY_TIMEOUT=6 ladder 2026-12-25 'm["workdays"], h["counted"], h["note"][:13]')" "(14, False, 'not asked yet')"
+for i in $(seq 1 80); do [ -f "$COMMS_HOLIDAYS_FILE" ] && break; sleep 0.1; done
+forget; start 2026-12-25; settled
+expect_says "RED: the copy is there for the next one" "$(cat "$COMMS_HOLIDAYS_FILE" 2>&1)" "2027-01-08"
+start 2026-12-25
+expect_not_says "GREEN: …which has nothing to say about it" "x$OUT" "not counted"
+sleep 0.5; : > "$DAY_LOG"
+expect_says "GREEN: …and --json counts by the copy" "$(ladder 2027-01-05 'm["workdays"]')" "4"
+expect_silent "GREEN: …and within the hour nobody asks again" "$(cat "$DAY_LOG")"
+rm -f "$COMMS_HOLIDAYS_FILE.asked"
+expect_says "RED: a copy a week old is still counted by" "$(ladder 2027-01-04 'm["workdays"], h["as_of"]')" "(4, '2026-12-25')"
+for i in $(seq 1 80); do [ "$(grep -c . "$DAY_LOG")" -ge 4 ] && break; sleep 0.1; done
+expect_same "RED: …while a new one is asked for" 4 "$(grep -c . "$DAY_LOG")"
+
+echo "== what is not counted is said =="
+forget; config '{"comms": {"pending-paths": ["list.md"]}}'
+summary 2027-01-05
+expect_says "RED: no countries named ⇒ Monday to Friday as before" "$OUT" "2027-01-14-sync · 7 working day(s)"
+expect_says "RED: …and the summary says so, with the key" "$OUT" "holidays not counted: no country is named in \`comms.holiday-countries\`"
+expect_silent "GREEN: …nothing is asked" "$(cat "$DAY_LOG")"
+start 2027-01-05
+expect_not_says "GREEN: …and session start keeps quiet about it" "x$OUT" "not counted"
+config '{"comms": {"pending-paths": ["list.md"], "holiday-countries": ["Russia"]}}'
+forget; OUT=$(unset ECHELON_BIN; COMMS_TODAY=2027-01-05 python3 "$PEND" --project-root "$FX" 2>&1)
+expect_says "RED: no access layer ⇒ the count as before" "$OUT" "2027-01-14-sync · 7 working day(s)"
+expect_says "RED: …and it is said" "$OUT" "holidays not counted: no access layer on this machine"
+config '{"comms": {"pending-paths": ["list.md"], "holiday-countries": ["Russia", "Rusia"]}}'
+forget; summary 2026-12-25
+expect_says "RED: a country nobody knows is named, with the ones that are known" "$OUT" "no public holiday of «Rusia» in the year ahead — the countries known are Belarus, China, Russia, United States"
+expect_says "GREEN: …the other one is counted" "$OUT" "2027-01-14-sync · 7 working day(s)"
+write "$L" "$(letter 'The ship: May 9?')"
+expect_says "RED: …and the check of a draft says it too" "$OUT" "no public holiday of «Rusia»"
+config '{"comms": {"pending-paths": ["list.md"], "holiday-countries": ["Russia"]}}'
+forget; DAY_MODE=holidays-short summary 2026-12-25
+expect_says "RED: a holiday calendar that ends within the count is named" "$OUT" "Holidays in Russia is known up to 2027-01-10"
+config '{"comms": {}}'
 
 echo "== the rule stands where the text is written =="
 OUT=$(python3 "$P/scripts/comms_checklist.py" --project-root "$FX" 2>&1)

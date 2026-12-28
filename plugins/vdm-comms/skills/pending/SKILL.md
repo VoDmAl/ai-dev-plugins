@@ -228,9 +228,19 @@ with no agenda, no prep and no `questions.md` is behind once a skeleton is owed.
 agenda. One with `questions.md` and no word on whether the owner goes is listed with "our
 questions" and is not behind. Once held, either waits for its record like any other.
 
-**Working days are Monday to Friday.** Holidays are not known here yet, so after a long break
-the count says more days than there are, and the signal comes late — before a meeting on
-9 January it fires on the 7th, not on 30 December. Holidays come with the shared date layer.
+**Working days are Monday to Friday, without the public holidays of the countries the project
+names** in `comms.holiday-countries` (`["Russia"]`). By weekdays alone the skeleton for
+Thursday 14 January 2027 is owed on the 5th, inside the New Year holidays; with them left out,
+on 25 December. Several countries: a day off in any of them is off. With no country named the
+count is by weekdays, and the summary says so — whose holidays matter is the project's to say.
+
+The holidays come from the access layer, a year ahead, and are kept on the machine
+(`~/.cache/vdm-comms/holidays.json`: dates by country, nothing of the owner's calendars).
+**Session start never waits for them**: a copy older than a week is asked for again in the
+background, and the first start with no copy says the holidays are not counted yet. The full
+summary waits, once, when there is no copy. What could not be counted — nobody to ask, a
+country nobody knows, a calendar that ends too soon — stands beside the count with the reason;
+in `--json` it is the key `holidays` (`counted`, `countries`, `as_of`, `note`).
 
 The session-start line names a meeting **two working days or less** ahead whose agenda is
 behind, or that has a spoken topic (`pitch: true`) and no `pitch*.md` beside it:

@@ -103,6 +103,7 @@ import comms_initiative as initiativemod  # noqa: E402
 import comms_config as cfgmod  # noqa: E402
 import comms_closing as closing  # noqa: E402
 import comms_frontmatter as fmmod  # noqa: E402
+import comms_workdays as workdaysmod  # noqa: E402
 from comms_closing import FENCE_RE, ITEM_DONE_RE, ITEM_OPEN_RE  # noqa: E402
 
 SOON_DAYS = 7
@@ -1204,19 +1205,6 @@ LADDER = ((2, "draft"), (7, "skeleton"))
 READY_WORKDAYS = 2
 
 
-def workdays_until(today, day):
-    """Working days after today up to and including `day` — the eve of a
-    meeting is 1, its own day 0. Monday to Friday: holidays are not known here,
-    so after a long break the count says more days than there are (DL #3; the
-    holidays come with crystal `date-check`)."""
-    n, d = 0, today
-    while d < day:
-        d += datetime.timedelta(days=1)
-        if d.weekday() < 5:
-            n += 1
-    return n
-
-
 def owed_stage(workdays):
     """The stage the ladder owes this many working days before the meeting."""
     for limit, stage in LADDER:
@@ -1422,14 +1410,15 @@ def knot_findings(root, cfg, items, today):
     return out
 
 
-def meetings_upcoming(root, cfg, today, items=()):
+def meetings_upcoming(root, cfg, today, items=(), off=frozenset()):
     """Every meeting directory dated today or later, not yet held (no
     `index.md`) and not cancelled: its date, working days to it, the agenda's stage against the
     one the ladder owes, the pitch, and the open threads knotted on it that its
     agenda does not cover. A meeting with an agenda that names no stage is not
     behind: the field is soft until the agenda writes it. One with no agenda, no
     prep and no questions of ours is behind once a skeleton is owed. A meeting
-    the owner only reads owes nothing: no stage, no pitch."""
+    the owner only reads owes nothing: no stage, no pitch. `off` — the holidays
+    the working days leave out (`comms_workdays.known`)."""
     base = os.path.join(root, str(cfg.get("meetings-dir") or "meetings"))
     if not os.path.isdir(base):
         return []
@@ -1453,7 +1442,7 @@ def meetings_upcoming(root, cfg, today, items=()):
         if prep["held"] or cancelledmod.cancellation(mdir, today):
             continue
         rel = os.path.relpath(mdir, root)
-        workdays = workdays_until(today, day)
+        workdays = workdaysmod.until(today, day, off)
         reads = prep["presence"] == meetingmod.READ
         owed = None if reads else owed_stage(workdays)
         if owed is None:
@@ -1478,6 +1467,25 @@ def meetings_upcoming(root, cfg, today, items=()):
             "not_in_agenda": missing.get(rel, []),
         })
     return out
+
+
+def meeting_ahead(root, cfg, today):
+    """Whether any meeting directory is dated today or later: only then does the
+    count of days to one, and whose holidays are in it, matter."""
+    try:
+        names = os.listdir(os.path.join(root, str(cfg.get("meetings-dir") or "meetings")))
+    except OSError:
+        return False
+    days = [_mkdate(*m.groups()) for m in map(MEETING_DIR_RE.match, names) if m]
+    return any(d is not None and d >= today for d in days)
+
+
+def holidays_line(known):
+    """What the days to a meeting leave out, and what they do not."""
+    if known.as_of is None:
+        return "holidays not counted: %s" % known.note
+    return "public holidays of %s left out, as of %s%s" % (
+        ", ".join(known.countries), known.as_of, "; " + known.note if known.note else "")
 
 
 def series_upcoming(root, cfg, today):
@@ -1802,9 +1810,12 @@ def report(root, cfg, items, today, by_owner=False, show_all=False):
             print("  %s · %s · %s · %s" % (u["date"], u["series"], when, prep))
         print()
     knots = knot_findings(root, cfg, items, today)
-    ladder = [u for u in meetings_upcoming(root, cfg, today, items) if u["owed"]]
+    # Asked by a person: the one reader that waits for the holidays, and only for the first copy.
+    known = workdaysmod.known(root, cfg, today, wait=True) if meeting_ahead(root, cfg, today) else workdaysmod.NONE
+    ladder = [u for u in meetings_upcoming(root, cfg, today, items, known.off) if u["owed"]]
     if ladder:
         print("## 📋 Meetings ahead — the agenda by the ladder (%d)" % len(ladder))
+        print("  working days: Monday to Friday, %s" % holidays_line(known))
         for u in ladder:
             stage = u["stage"] or ("no stage" if u["agenda"] else "our questions" if u["questions"] else "no agenda")
             flags = [("🔴 behind: %s owed" % u["owed"]) if u["behind"] else None,
@@ -1888,7 +1899,8 @@ def brief(root, cfg, items, today, edited=()):
     passed = [u for u in upcoming if u["passed"]]
     named = {(u["date"], u["series"]) for u in unprepared}
     not_ready = []
-    for u in meetings_upcoming(root, cfg, today):
+    known = workdaysmod.known(root, cfg, today) if meeting_ahead(root, cfg, today) else workdaysmod.NONE
+    for u in meetings_upcoming(root, cfg, today, off=known.off):
         if u["workdays"] > READY_WORKDAYS or (u["date"], u["series"]) in named:
             continue
         why = ([u["stage"] or "no agenda"] if u["behind"] else []) + \
@@ -1938,6 +1950,10 @@ def brief(root, cfg, items, today, edited=()):
         # spoken topic with no pitch, is the meeting arriving unprepared.
         parts.append("agenda not ready, %d working days or less: %s"
                      % (READY_WORKDAYS, ", ".join(not_ready[:3])))
+    if known.countries and known.as_of is None and cfg.get("date-check") is not False:
+        # The project named whose holidays count, and they are not in the count: the
+        # line above may be missing for that alone.
+        parts.append("days to a meeting: %s" % holidays_line(known))
     if off_agenda:
         parts.append("%d thread(s) knotted on a meeting ahead miss its agenda or plan (--lint names them)"
                      % len(off_agenda))
@@ -2061,9 +2077,12 @@ def print_contract():
           "7 days; not a struck-out topic, not one whose counter cell links an outgoing letter (default: off)")
     print("json\tseries_upcoming.cancelled: why the meeting `next:` names did not take place, null otherwise")
     print("json\tmeetings_upcoming: every meeting directory dated today or later with no index.md and not cancelled — date, workdays "
-          "(Monday to Friday, holidays not known), stage (agenda's prepared:), owed (the ladder: skeleton at 7, draft at 2), "
+          "(Monday to Friday; the public holidays of comms.holiday-countries left out, `holidays` says whether), stage (agenda's prepared:), owed (the ladder: skeleton at 7, draft at 2), "
           "behind, agenda, pitch, pitch_owed, questions (questions.md), presence (attend | read, null — not known; "
           "read owes nothing: owed null, behind and pitch_owed false), not_in_agenda")
+    print("json\tholidays: whether the working days of meetings_upcoming leave the public holidays out — counted, countries "
+          "(comms.holiday-countries as written), as_of (the day they were asked; null — not counted), note (what is not "
+          "counted and why, null otherwise)")
     print("json\tseries_upcoming.presence: the same word for the meeting `next:` names")
     print("ladder\tagenda.md prepared: skeleton | draft | approved; an agenda without it is never behind; no agenda, "
           "no questions.md and no prep is behind once a skeleton is owed; approved is never owed")
@@ -2199,6 +2218,7 @@ def run(args, root, cfg, today):
         targets = scoped
 
     items = collect(root, cfg, today, files=targets)
+    known = workdaysmod.known(root, cfg, today) if args.json else None
 
     if args.lint:
         return lint(root, cfg, items, changed_only=args.changed, cap=args.cap, today=today)
@@ -2209,7 +2229,9 @@ def run(args, root, cfg, today):
                               meetings_without_transcript(root, cfg, today),
                           "meetings_unclear": meetings_unclear(root, cfg, today),
                           "series_upcoming": series_upcoming(root, cfg, today),
-                          "meetings_upcoming": meetings_upcoming(root, cfg, today, items)},
+                          "meetings_upcoming": meetings_upcoming(root, cfg, today, items, known.off),
+                          "holidays": {"counted": known.as_of is not None, "countries": known.countries,
+                                       "as_of": known.as_of, "note": known.note}},
                          ensure_ascii=False, indent=1))
         return 0
     if args.brief:

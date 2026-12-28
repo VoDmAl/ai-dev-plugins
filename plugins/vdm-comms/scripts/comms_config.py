@@ -45,7 +45,9 @@ Config lives in `.claude/vdm-plugins.json` (or `.qwen/…`) under `comms`:
     date-check        false: a meeting or a draft that names a day is not checked
                       against holidays and absences (comms_day.py)  (default true)
     holiday-countries the countries whose holidays concern this project, as the check
-                      names them: ["United States", "Russia"]       (default: all)
+                      names them: ["United States", "Russia"]       (default: all);
+                      named, their public holidays also leave the working days to a
+                      meeting (comms_workdays.py)
     enabled           false switches the whole plugin off    (default true)
 
 Only what genuinely differed between the three field repositories is

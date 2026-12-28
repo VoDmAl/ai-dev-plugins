@@ -200,6 +200,17 @@ def on(answer, day, countries):
     return _away(answer, day) + _titles(answer, day, countries)
 
 
+def short_calendars(answer):
+    """The holiday calendars that are not whole → [(title, country, the day it is known
+    up to, or None for one that does not refresh)]."""
+    cal = (answer.get("sources") or {}).get("calendar") or {}
+    found = [(c, str(c.get("until"))) for c in cal.get("not_filled") or []]
+    found += [(c, None) for c in (cal.get("subscriptions") or []) + (cal.get("failing") or [])
+              if c.get("error") or c.get("code") or "refreshed" in c and not c["refreshed"]]
+    named = [(c, HOLIDAY_CALENDAR.match(str(c.get("title") or "")), until) for c, until in found]
+    return [(c["title"], m.group(1), until) for c, m, until in named if m]
+
+
 def gaps(answer, dates, countries):
     """Why the facts read here are not known for these dates → [reason]."""
     out = []
@@ -214,15 +225,13 @@ def gaps(answer, dates, countries):
             out.append("holidays not checked for %s: the calendars end at %s"
                        % (", ".join(map(str, late[:4])), dt.date.fromisoformat(end) - datesmod.ONE_DAY))
 
-        def ours(c):
-            m = HOLIDAY_CALENDAR.match(str(c.get("title") or ""))
-            return bool(m) and (countries is None or m.group(1).lower() in countries)
-        for c in cal.get("not_filled") or []:
-            if ours(c) and any(d.isoformat() > str(c.get("until")) for d in dates):
-                out.append("not checked past it: %s is known up to %s" % (c["title"], c.get("until")))
-        for c in (cal.get("subscriptions") or []) + (cal.get("failing") or []):
-            if ours(c) and (c.get("error") or c.get("code") or "refreshed" in c and not c["refreshed"]):
-                out.append("not checked in full: %s does not refresh, what changed in it is not seen" % c["title"])
+        for title, country, until in short_calendars(answer):
+            if countries is not None and country.lower() not in countries:
+                continue
+            if until is None:
+                out.append("not checked in full: %s does not refresh, what changed in it is not seen" % title)
+            elif any(d.isoformat() > until for d in dates):
+                out.append("not checked past it: %s is known up to %s" % (title, until))
     owner = answer.get("owner_away") or {}
     for key, what in (("error", "the owner's absence"), ("hours_error", "the owner's hours")):
         if owner.get(key) and not (key == "hours_error" and owner.get("error")):
@@ -411,6 +420,9 @@ def findings(path, kind, text, was, cfg, project_root):
     countries, problem = countries_of(cfg)
     if problem:
         out.append(problem)
+    if countries:
+        import comms_workdays  # noqa: E402 — it imports this module
+        out += comms_workdays.unknown(cfg["holiday-countries"])
     hits, reasons = {}, []
     try:
         answers = ask(project_root, labels)

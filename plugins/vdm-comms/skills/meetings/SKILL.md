@@ -544,7 +544,7 @@ X" — both are the access layer's.
 | `letter-form` | what an outgoing **draft** must carry, per channel — see *The form of a draft* below. Merged over the default key by key. Default `{"email": ["subject"]}`. |
 | `markdown-channels` | channels whose receiver renders Markdown, so a line break inside a paragraph is joined there; a draft on any other channel is checked for hard-wrapped paragraphs and for markup it does not show — see *One paragraph, one line* and *Markup the channel does not show* below. Added to the default. Default `["intercom", "gitlab"]`. |
 | `date-check` | `false` — a meeting or a draft that names a day is not checked against holidays and absences, see *What falls on the day* below. Default `true`. |
-| `holiday-countries` | the countries whose holidays concern this project, as the check names them: `["United States", "Russia"]`. Default: all of them, each with its country. |
+| `holiday-countries` | the countries whose holidays concern this project, as the check names them: `["United States", "Russia"]`. Default: all of them, each with its country. Once named, their public holidays also leave the working days the agenda's ladder counts (`/vdm-comms:pending`). |
 | `register`, `language` | who the project usually writes to (`volunteer` \| `executor` \| `peer` \| `arbiter`) and in what language — see `/vdm-comms:letters`. A letter's own `register:` wins over the project's. |
 | `enabled` | `false` switches the whole plugin off. |
 

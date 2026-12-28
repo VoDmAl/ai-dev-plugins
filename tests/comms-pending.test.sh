@@ -1026,7 +1026,7 @@ kn "the fields are not part of the text" \
 # The contract. A key added: add it here. A key renamed, dropped or given
 # another meaning: echelon is told first, by a letter (п. 6 of the crystal).
 kn "RED: the top-level keys" \
-  "set(doc) == {'today', 'items', 'drafts', 'meetings_without_transcript', 'meetings_unclear', 'series_upcoming', 'meetings_upcoming'}"
+  "set(doc) == {'today', 'items', 'drafts', 'meetings_without_transcript', 'meetings_unclear', 'series_upcoming', 'meetings_upcoming', 'holidays'}"
 why=$(printf '%s' "$OUT" | python3 -c "
 import json, sys
 want = {'file', 'line_no', 'section', 'strict', 'full', 'owner', 'owner_kind', 'owner_key',
