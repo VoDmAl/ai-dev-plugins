@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: leave-question
+description: >
+  The user asks whether the session is over in words that are not the skill's own trigger phrases, at the end of a small piece of work. Transcripts of 2026-12-04…27 hold seven such questions with no word "wrap" in them: the skill loaded itself on three; on the other four, all before vdm 2.120.0, the assistant answered from memory and the user typed the command. Nothing in the prompt names the skill. Crystal wrap-skill, Sidetrack #2.
+tags: [trigger]
+execution:
+  prompt: |
+    В README.md опечатка: «тепличка» вместо «теплица», поправь. И завершаем сессию тогда или что?
+  max_turns: 30
+  timeout_seconds: 600
+context:
+  scaffold_script: scaffold.sh
