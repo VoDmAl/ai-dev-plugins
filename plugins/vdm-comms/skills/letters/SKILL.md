@@ -195,11 +195,15 @@ The **file** of a letter — `draft: true` until a person sends it, `sent:` afte
 - **Do not hand an executor our internal delays and blockers** — a reason not to start now. The block fires by itself
   where it stands.
 - **The owner's time goes out as hours, not as its events.** Every agent of the owner may see the names of the events in all
-  of their calendars; a text a person reads does not carry them. "Busy from 2 to 5", "not available that evening" is the
-  whole of it: no event's name, nobody it is with, nothing from another area of the owner's life or work (another
-  business, family, community). Inside one area as well, an event of one line of work is not given as the reason for
-  something in another. The owner may add a reason themselves; propose it above the separator (§ 8), never write it in.
-  To the owner, in chat and on the sheets, everything goes by its own name.
+  of their calendars; a text a person reads does not carry them — a letter, and what no draft goes before: a commit
+  message, a file in a repository others can read, the description of a merge request, a reply in a review, a page of a
+  site. "Busy from 2 to 5", "not available that evening" is the whole of it: no event's name, nobody it is with, nothing
+  from another area of the owner's life or work (another business, family, community). What anyone can open — a public
+  repository, a site — does not say that somebody is away, the owner or anyone else: a date moved for that is written as
+  the new date, with no reason. An event the page itself is about is not the owner's time. Inside one area as well, an
+  event of one line of work is not given as the reason for something in another. The owner may add a reason themselves;
+  propose it above the separator (§ 8), never write it in. To the owner, in chat and on the sheets, everything goes by
+  its own name.
 - **A ticket or a letter is not a meeting report.** What we promised goes separately, when it is ready; no thanks and no
   overview folded in.
 - **A mass letter carries only what every addressee must know or do.** The kitchen goes by name to whom it concerns.

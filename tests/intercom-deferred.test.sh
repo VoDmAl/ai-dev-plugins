@@ -341,7 +341,7 @@ eq "RED: from its time close refuses while it is untaken" "$rc" "1"
 rm -f "$DI"/dd-*.md
 
 echo "== a letter for a time says what its deed is owed: done-by, if-missed (intercom-dated-letter-if-missed) =="
-# The owner, 2026-12-04, before ten days away: whether they are woken when the deed
+# The owner, 2026-12-04: whether they are woken when the deed
 # of a letter for a time is not done, and by when it is to be done, the author of
 # the letter decides — a week's wait harms 142 notes, not a payment. The access
 # layer's clock reads both from open-set; a typo is refused, never read as "no".

@@ -3240,6 +3240,12 @@ rm -f "$HQ/crew/knows-x.md"
 KNS="$(awk '/^- \*\*Do not explain to the reader/{p=1; print; next} /^- /{p=0} p' "$P/skills/letters/SKILL.md" | tr -s ' \n' '  ')"
 expect_says "RED: § 5 says what to do with \`knows:\`" "$KNS" "name the goal and ask for their choice: no reasons, minimums or how-to"
 expect_says "RED: …and what its absence means" "$KNS" 'No field means "not recorded", not "a beginner"'
+# What agents of the owner see in the calendars reaches people by texts no draft goes before
+# (docs/tasks/date-check, DL #13): the rule names them, or it reads as one about letters.
+HRS="$(awk '/^- \*\*The owner.s time goes out as hours/{p=1; print; next} /^- /{p=0} p' "$P/skills/letters/SKILL.md" | tr -s ' \n' '  ')"
+expect_says "RED: § 3 names the texts that are not letters" "$HRS" "a commit message, a file in a repository others can read, the description of a merge request, a reply in a review, a page of a site"
+expect_says "RED: …keeps anyone's absence out of a public one" "$HRS" "does not say that somebody is away, the owner or anyone else"
+expect_says "RED: …and lets a page name the events it is about" "$HRS" "is not the owner's time"
 RVW="$(tr -s ' \n' '  ' < "$P/templates/prompts/letter-review.md")"
 expect_says "RED: the second reader reads the field" "$RVW" "\`knows\` (areas they know better than we do)"
 expect_says "RED: …and keeps to it in its own replacements" "$RVW" "none in your own replacements either"
