@@ -2,7 +2,7 @@
 title: "learn и retro видят, на какой модели и с каким effort случилась ошибка"
 slug: learn-retro-see-effort
 description: "Корпус ретроспективы и шаг причины в learn называют модель и effort ответа, который не удался"
-status: in-progress
+status: done
 session-type: other
 created: 2026-12-27
 last-updated: 2026-12-27
@@ -29,7 +29,7 @@ relates-to:
 
 **С чего браться (2026-12-27):**
 
-1. Ответить vdx на письмо: версия и что сделано. Остальное вышло в vdm 2.137.0; ретроспектива 25.01 читает таблицу уже по уровням.
+1. Ничего: вышло в vdm 2.137.0, vdx отвечено. Ретроспектива 25.01 читает таблицу уже по уровням.
 
 - **Правило** — `plugins/vdm/lib/reply_level.py`, `request_level`: последняя запись `api-request` основной нити перед репликой (DL #1).
 - **Корпус** — `retro-corpus.py`: `· <модель> <effort>` в заголовке записи, счёт реплик по уровням, `sessions/turns` на уровень у каждого правила.
@@ -90,7 +90,7 @@ relates-to:
 - [x] (2026-12-27) `session-level.py` и `lib/reply_level.py`
 - [x] (2026-12-27) `learn`, шаг причины и свёртка; `retro`, шаги 1, 3, 4, 5
 - [x] (2026-12-27) Первый прогон с 22.12: сумма по уровням 1065 — столько же, сколько у прежней версии, id те же
-- [ ] Outcome to vdx: `reply learn-retro-see-effort` — сразу после выпуска
+- [x] (2026-12-27) Outcome to vdx: `reply learn-retro-see-effort`
 
 ## References
 

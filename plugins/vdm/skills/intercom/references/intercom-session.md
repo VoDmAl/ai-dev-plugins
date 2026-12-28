@@ -227,7 +227,9 @@ start line said nobody sits there.
   them to nobody (the machines agent, 2026-12-17: 142 lines in two crystals, up to 20
   days, nine of the ten sessions intercom ones). `close` names the files and the call:
   `git add -- <paths> && git-guard-prepare '<subject>' -- <paths>` — the helper
-  commits these paths alone. A file another session changed is not named. A check or
+  commits these paths alone. Run it as printed: where the helper is not on PATH the
+  call names it by its path. A file another session changed is not named. A check or
   a hook refuses the commit and the cause cannot be fixed here: `close --leave-notes
-  '<why>'` closes and names them. Where commit is not granted, `close` says nothing of
+  '<why>'` closes and names them. vdm-git is installed and its helper is nowhere: the
+  session closes, and one line names the notes that stay. Where commit is not granted, `close` says nothing of
   notes: the session start names notes a day old to whoever opens the project next.

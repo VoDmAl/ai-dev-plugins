@@ -2600,6 +2600,47 @@ _ic_own_notes() {
   printf '%s' "$own"
 }
 
+# _ic_commit_helper — how this session calls git-guard-prepare: by name where PATH has it,
+# else by its path. PATH is built once a session, and a build cut short leaves plugins'
+# bin/ out (git-guard-helper-path-unmounted, sidetrack #1), so «not on PATH» is not «no
+# vdm-git»: 3 of the 439 sessions that ran close in December 2026. Which version: the one
+# this session loaded — the harness marks its folder with .in_use/<pid of the session> —
+# and only without a mark the installed one, which may be newer than the session's hooks
+# (DL #1 there). Exit 1: vdm-git is not installed. Exit 2: it is, and the helper is not there.
+_ic_commit_helper() {
+  local plugins="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins" pid="${CLAUDE_PID:-}" root known=""
+  if command -v git-guard-prepare >/dev/null 2>&1; then printf 'git-guard-prepare\n'; return 0; fi
+  case "$pid" in *[!0-9]*) pid="" ;; esac
+  while IFS= read -r root; do
+    [ -n "$root" ] || continue
+    known=1
+    [ -f "$root/bin/git-guard-prepare" ] && [ -x "$root/bin/git-guard-prepare" ] || continue
+    printf '%s\n' "$root/bin/git-guard-prepare"; return 0
+  done < <(
+    [ -z "$pid" ] || for root in "$plugins"/cache/*/vdm-git/*/.in_use/"$pid"; do
+      [ -e "$root" ] && printf '%s\n' "${root%/.in_use/*}"
+    done
+    jq -r '.plugins | to_entries[] | select(.key | startswith("vdm-git@")) | .value[]?.installPath // empty' \
+      "$plugins/installed_plugins.json" 2>/dev/null
+  )
+  [ -z "$known" ] || return 2
+  return 1
+}
+
+# _ic_config_grant — «commit» when the committed config of this project names it under
+# git-guard.assistant. The grant has one reader, the helper (git-commit-privilege, DL #2);
+# this one is asked only when there is no helper to ask, and it lets nobody commit: it
+# decides whether a line is said.
+_ic_config_grant() {
+  local top cfg
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || return 0
+  cfg="$(. "$_INTERCOM_LIB_DIR/../lib/config-path.sh" 2>/dev/null && resolve_config_path)"
+  [ "${cfg#"$top"/}" != "$cfg" ] || return 0
+  git -C "$top" show "HEAD:${cfg#"$top"/}" 2>/dev/null \
+    | jq -r '.["git-guard"].assistant | if type == "array" then .[] else . end | select(. == "commit")' 2>/dev/null
+  return 0
+}
+
 # _ic_close_notes <why> — where the project lets the assistant commit, the notes
 # this session wrote are committed before it ends (notes-ride-unnamed-commit,
 # DL #3). Field case (the machines agent, 2026-12-17): 142 lines in two crystals
@@ -2609,10 +2650,13 @@ _ic_own_notes() {
 # letter nobody took: a call printed as the session ends is a call nobody runs.
 # <why> non-empty (--leave-notes): the session closes and the notes are named with
 # it. No grant: nothing here — the session start names notes a day old.
+# vdm-git installed and its helper nowhere: there is nothing to commit with, so the
+# session closes, and one line names the notes.
 _ic_close_notes() {
-  local leave="$1" grant top own rc paths="" cdp="" p
-  command -v git-guard-prepare >/dev/null 2>&1 || return 0
-  grant="$(git-guard-prepare --grant 2>/dev/null)"
+  local leave="$1" helper call grant top own rc paths="" cdp="" p
+  helper="$(_ic_commit_helper)"; rc=$?
+  [ "$rc" -ne 1 ] || return 0
+  if [ -n "$helper" ]; then grant="$("$helper" --grant 2>/dev/null)"; else grant="$(_ic_config_grant)"; fi
   case $'\n'"$grant"$'\n' in *$'\n'commit$'\n'*) ;; *) return 0 ;; esac
   top="$(git rev-parse --show-toplevel 2>/dev/null)" || return 0
   own="$(_ic_own_notes "$top")"; rc=$?
@@ -2626,15 +2670,22 @@ _ic_close_notes() {
     printf '%s\n' "$own" | sed 's/^/     • /'
     return 0
   fi
+  if [ -z "$helper" ]; then
+    printf 'intercom: ⚠ notes this session wrote stay without a commit: the project lets the assistant commit, vdm-git is installed, and its git-guard-prepare was not found — %s\n' \
+      "$(printf '%s\n' "$own" | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')" >&2
+    return 0
+  fi
+  call="$helper"
+  case "$call" in *[!A-Za-z0-9/._-]*) call="$(intercom_sq "$call")" ;; esac
   while IFS= read -r p; do
-    [ -n "$p" ] && paths="$paths '${p//\'/\'\\\'\'}'"
+    [ -n "$p" ] && paths="$paths $(intercom_sq "$p")"
   done <<<"$own"
-  [ "$(pwd -P)" = "$(cd "$top" && pwd -P)" ] || cdp="cd '${top//\'/\'\\\'\'}' && "
+  [ "$(pwd -P)" = "$(cd "$top" && pwd -P)" ] || cdp="cd $(intercom_sq "$top") && "
   {
     printf 'intercom: ✗ not closing — notes this session wrote have no commit, and this project lets the assistant commit:\n'
     printf '%s\n' "$own" | sed 's/^/     • /'
     printf '   No later commit takes them: each names its own paths. Commit these now, on their own:\n'
-    printf '     %sgit add --%s && git-guard-prepare '"'<subject in the commit format of the project>'"' --%s\n' "$cdp" "$paths" "$paths"
+    printf '     %sgit add --%s && %s '"'<subject in the commit format of the project>'"' --%s\n' "$cdp" "$paths" "$call" "$paths"
     printf '   then close again. If a check or a hook refuses and you cannot fix it: close --leave-notes '"'"'<why>'"'"'.\n'
   } >&2
   return 1

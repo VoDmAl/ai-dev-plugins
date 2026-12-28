@@ -245,6 +245,75 @@ says "…saying the notes were not checked" "$out" "no transcript of this sessio
 rm -f "$MN/docs/tasks/demo/workitem.md" "$MN/.claude/memory/lesson.md"
 out="$(GP_SHIM_GRANT=commit nclose)"; rc=$?
 eq "its notes gone from the changes (committed) ⇒ close goes through, another session's left alone" "$rc" "0"
+
+echo "-- the helper is not on PATH (git-guard-helper-path-unmounted, sidetrack #3)"
+# The harness builds the PATH of a session once, and a build cut short leaves plugins' bin/
+# out of it: 3 of the 439 sessions that closed in December. close took that for a project
+# with no vdm-git, and the notes stayed without a commit unsaid.
+printf 'x\n' > "$MN/docs/tasks/demo/workitem.md"; printf 'x\n' > "$MN/.claude/memory/lesson.md"
+mkdir -p "$MN/docs/tasks/that's it"; printf 'x\n' > "$MN/docs/tasks/that's it/workitem.md"
+PCFG="$TMP/the owner's cfg"; mkdir -p "$PCFG"; cp -R "$NCFG/projects" "$PCFG/"
+jq -cn --arg f "$MN/docs/tasks/that's it/workitem.md" '{type:"assistant", message:{content:[{type:"tool_use", name:"Write", input:{file_path:$f, content:"x"}}]}}' >> "$PCFG/projects/mail-n/sid-mail-n.jsonl"
+VG="$PCFG/plugins/cache/a market/vdm-git"
+GG=git-guard-prepare   # stubs: written out after bin/, the name would make this suite run on every change of the helper
+for v in 2.0.0 3.0.0; do
+  mkdir -p "$VG/$v/bin" "$VG/$v/.in_use"
+  printf '#!/bin/sh\n[ "$1" = --grant ] && { [ -n "${GP_SHIM_GRANT-}" ] && echo "$GP_SHIM_GRANT"; exit 0; }\nprintf "%%s\\n" "$0" "$@" > "$GP_LOG"\n' > "$VG/$v/bin/$GG"
+  chmod +x "$VG/$v/bin/$GG"
+done
+: > "$VG/2.0.0/.in_use/4242"
+jq -n --arg r "$VG/3.0.0" '{version: 2, plugins: {"other@a market": [{installPath: "/nowhere"}], "vdm-git@a market": [{scope: "user", installPath: $r}]}}' > "$PCFG/plugins/installed_plugins.json"
+# The PATH of such a session: everything but a directory that holds the helper.
+NOGP="$(printf '%s\n' "$PATH" | tr ':' '\n' | while IFS= read -r d; do [ -x "$d/git-guard-prepare" ] || printf '%s:' "$d"; done)"; NOGP="${NOGP%:}"
+eq "fixture: no helper on that PATH" "$(PATH="$NOGP" bash -c 'command -v git-guard-prepare')" ""
+pclose() { ( cd "$MN" && PATH="$VX:$NOGP" CLAUDE_CONFIG_DIR="$PCFG" CLAUDE_PID="${harness_pid-4242}" CLAUDE_CODE_SESSION_ID=sid-mail-n VDX_INTERCOM=1 bash "$IC" close "$@" 2>&1 ); }
+: > "$TMP/vdx.log"
+out="$(GP_SHIM_GRANT=commit pclose)"; rc=$?
+eq "RED: not on PATH, but loaded: commit granted ⇒ the session stays open, as on PATH" "$rc" "1"
+says "RED: …the notes are named" "$out" "• docs/tasks/demo/workitem.md"
+says "RED: …and the helper of the version this session loaded, by its path" "$out" "/vdm-git/2.0.0/bin/$GG"
+says_not "…not the one installed since" "$out" "3.0.0"
+[ ! -s "$TMP/vdx.log" ] && ok "…and vdx is not called" || bad "close called vdx with notes uncommitted" "$(cat "$TMP/vdx.log")"
+line="$(printf '%s\n' "$out" | grep 'git add --')"
+for sh in bash zsh; do
+  command -v "$sh" >/dev/null 2>&1 || continue
+  rm -f "$TMP/gp.log"; ( cd "$MN" && PATH="$NOGP" GP_LOG="$TMP/gp.log" "$sh" -c "$line" ) >/dev/null 2>&1
+  eq "RED: …the printed line runs in $sh, a space and an apostrophe in the helper's path and a note's" "$(sed '2,3d' "$TMP/gp.log" 2>/dev/null)" "$VG/2.0.0/bin/$GG
+.claude/memory/lesson.md
+docs/tasks/demo/workitem.md
+docs/tasks/that's it/workitem.md"
+done
+eq "RED: …and stages those notes alone" "$(git -C "$MN" diff --cached --name-only | grep -c .)" "3"
+git -C "$MN" rm -rq --cached . >/dev/null 2>&1
+out="$(harness_pid="" GP_SHIM_GRANT=commit pclose)"; rc=$?
+eq "RED: the harness names no process ⇒ the installed version" "$rc" "1"
+says "…by its path" "$out" "/vdm-git/3.0.0/bin/$GG"
+out="$(GP_SHIM_GRANT="" pclose)"; rc=$?
+eq "found by its path, no grant ⇒ close goes through" "$rc" "0"
+says_not "…and says nothing of notes" "$out" "docs/tasks/demo"
+# Installed, and its files are gone: nothing to commit with, so nothing to refuse for.
+mkdir -p "$TMP/gone"; mv "$VG" "$TMP/gone/"
+: > "$TMP/vdx.log"
+out="$(GP_SHIM_GRANT=commit pclose)"; rc=$?
+eq "RED: installed, the helper nowhere, and the project's committed config names no grant ⇒ closes" "$rc" "0"
+says_not "…in silence" "$out" "without a commit"
+mkdir -p "$MN/.claude"; printf '{"git-guard": {"assistant": ["commit"]}}\n' > "$MN/.claude/vdm-plugins.json"
+out="$(pclose)"
+says_not "a grant nobody committed is not the project's word" "$out" "without a commit"
+( cd "$MN" && git add -f .claude/vdm-plugins.json && git update-ref HEAD "$(git commit-tree -m config "$(git write-tree)")" ) >/dev/null 2>&1
+eq "fixture: the grant is in the commit" "$(git -C "$MN" show HEAD:.claude/vdm-plugins.json | jq -r '."git-guard".assistant[0]')" "commit"
+: > "$TMP/vdx.log"
+out="$(pclose)"; rc=$?
+eq "RED: …the committed config grants commit ⇒ still closes: there is nothing to commit with" "$rc" "0"
+says "RED: …and says which notes stay, in one line" "$(printf '%s\n' "$out" | grep 'without a commit')" ".claude/memory/lesson.md, docs/tasks/demo/workitem.md, docs/tasks/that's it/workitem.md"
+says "…and why" "$out" "git-guard-prepare was not found"
+eq "…through vdx" "$(cat "$TMP/vdx.log")" "ai --close --waiting 0"
+out="$(pclose --leave-notes "the user takes them")"
+says "…with --leave-notes, by the reason given" "$out" "stay without a commit — the user takes them"
+rm -f "$PCFG/plugins/installed_plugins.json"
+out="$(pclose)"; rc=$?
+eq "RED: vdm-git not installed ⇒ close goes through" "$rc" "0"
+says_not "…and says nothing: this project has nothing to commit with" "$out" "without a commit"
 rm -rf "$VDM_INTERCOM_ROOT/mail-n" "$TMP/vdx.log"
 
 echo "-- the owner may be at it: the wake waits (intercom-wake-timing DL #3)"
