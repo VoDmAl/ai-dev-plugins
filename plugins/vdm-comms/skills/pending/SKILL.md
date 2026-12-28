@@ -239,7 +239,8 @@ The holidays come from the access layer, a year ahead, and are kept on the machi
 **Session start never waits for them**: a copy older than a week is asked for again in the
 background, and the first start with no copy says the holidays are not counted yet. The full
 summary waits, once, when there is no copy. What could not be counted — nobody to ask, a
-country nobody knows, a calendar that ends too soon — stands beside the count with the reason;
+country nobody knows, a calendar that ends too soon — stands beside the count with the reason,
+and when nothing is owed by weekdays the summary still says the holidays are not in it;
 in `--json` it is the key `holidays` (`counted`, `countries`, `as_of`, `note`).
 
 The session-start line names a meeting **two working days or less** ahead whose agenda is

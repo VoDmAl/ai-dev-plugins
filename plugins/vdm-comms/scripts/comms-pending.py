@@ -1203,6 +1203,9 @@ LADDER = ((2, "draft"), (7, "skeleton"))
 # 2026-12-02: "a series meeting in two working days, and the agenda is a
 # skeleton or there is no pitch").
 READY_WORKDAYS = 2
+# This many weekdays before a meeting a break can hide a stage already owed: the longest
+# one known, the New Year holidays in Russia, takes seven of them.
+HOLIDAYS_REACH = 2 * LADDER[-1][0]
 
 
 def owed_stage(workdays):
@@ -1812,7 +1815,13 @@ def report(root, cfg, items, today, by_owner=False, show_all=False):
     knots = knot_findings(root, cfg, items, today)
     # Asked by a person: the one reader that waits for the holidays, and only for the first copy.
     known = workdaysmod.known(root, cfg, today, wait=True) if meeting_ahead(root, cfg, today) else workdaysmod.NONE
-    ladder = [u for u in meetings_upcoming(root, cfg, today, items, known.off) if u["owed"]]
+    ahead = meetings_upcoming(root, cfg, today, items, known.off)
+    ladder = [u for u in ahead if u["owed"]]
+    if known.as_of is None and not ladder and any(
+            u["workdays"] <= HOLIDAYS_REACH and u["presence"] != meetingmod.READ for u in ahead):
+        # The case the holidays are counted for: by weekdays nothing is owed, and it may be.
+        print("📋 Meetings ahead: nothing owed yet — working days: Monday to Friday, %s" % holidays_line(known))
+        print()
     if ladder:
         print("## 📋 Meetings ahead — the agenda by the ladder (%d)" % len(ladder))
         print("  working days: Monday to Friday, %s" % holidays_line(known))

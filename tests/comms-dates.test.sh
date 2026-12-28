@@ -443,12 +443,18 @@ summary 2027-01-05
 expect_says "RED: no countries named ⇒ Monday to Friday as before" "$OUT" "2027-01-14-sync · 7 working day(s)"
 expect_says "RED: …and the summary says so, with the key" "$OUT" "holidays not counted: no country is named in \`comms.holiday-countries\`"
 expect_silent "GREEN: …nothing is asked" "$(cat "$DAY_LOG")"
+summary 2026-12-25
+expect_says "RED: nothing owed by weekdays ⇒ it is said all the same: with the holidays out it might be" "$OUT" "Meetings ahead: nothing owed yet — working days: Monday to Friday, holidays not counted: no country is named"
 start 2027-01-05
 expect_not_says "GREEN: …and session start keeps quiet about it" "x$OUT" "not counted"
 config '{"comms": {"pending-paths": ["list.md"], "holiday-countries": ["Russia"]}}'
 forget; OUT=$(unset ECHELON_BIN; COMMS_TODAY=2027-01-05 python3 "$PEND" --project-root "$FX" 2>&1)
 expect_says "RED: no access layer ⇒ the count as before" "$OUT" "2027-01-14-sync · 7 working day(s)"
 expect_says "RED: …and it is said" "$OUT" "holidays not counted: no access layer on this machine"
+forget; OUT=$(unset ECHELON_BIN; COMMS_TODAY=2026-12-25 python3 "$PEND" --project-root "$FX" 2>&1)
+expect_says "RED: …on 25 December too, when by weekdays nothing is owed" "$OUT" "nothing owed yet — working days: Monday to Friday, holidays not counted: no access layer on this machine"
+forget; summary 2026-12-24
+expect_not_says "GREEN: the holidays are counted and nothing is owed ⇒ no line" "x$OUT" "Meetings ahead"
 config '{"comms": {"pending-paths": ["list.md"], "holiday-countries": ["Russia", "Rusia"]}}'
 forget; summary 2026-12-25
 expect_says "RED: a country nobody knows is named, with the ones that are known" "$OUT" "no public holiday of «Rusia» in the year ahead — the countries known are Belarus, China, Russia, United States"
