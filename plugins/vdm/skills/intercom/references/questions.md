@@ -17,14 +17,20 @@ the letter came from a session they may have just been in.
   waits for, so `close` counts it as handled. Take your next letter; do not wait.
   When the answer comes, `take` the letter again and go on with it.
 - **Whose matter it is decides between that session and this project's own HQ.** A
-  letter with `waits:` holds its sender's work: the question goes to the session that
-  wrote it. A letter without it brought this project something of its own, and the
-  question goes to this project's HQ session, when there is one the user sits at: live
-  on this machine, or on another where they typed within the last hour (of that one only
-  the transcript is here). `ask` and `step` print where it went (👑) and why. No such HQ
-  session — to the author, as with `waits:`. In the HQ session itself nothing is sent:
-  exit 3, put it to them here. The answer comes back to this project's intercom session.
-- **`ask` decides the rest of the route.** With no session to ask through — the letter was
+  letter without `waits:` brought this project something of its own: the question goes to
+  this project's HQ session, when there is one the user sits at — live on this machine, or
+  on another where they typed within the last hour (of that one only the transcript is
+  here). No such HQ session — to the author. A letter with `waits:` holds its sender's
+  work: the question goes to the session that wrote it, unless the user has left that one
+  for this HQ session. Left means: nothing typed there for an hour, or nobody can be asked
+  through it (it is gone, an agent started it); and typed within the last hour in the HQ
+  session, on either machine — one merely open does not count. No transcript of the author
+  here says nothing of the user: to the author.
+- **`ask` and `step` print where it went and why** (👑). In the HQ session itself nothing
+  is sent: exit 3, put it to them here. From there the answer comes back to this project's
+  intercom session, which takes the letter again and closes it with `reply`: that is how
+  an author whose work stood hears of it.
+- **`ask` decides the rest of the route.** With no HQ session to take it and no session to ask through — the letter was
   written in an intercom session, names no session, its session is gone, an agent
   started that session and the user has not joined it, or it is a note this project
   left itself — it sends nothing, exits 3,

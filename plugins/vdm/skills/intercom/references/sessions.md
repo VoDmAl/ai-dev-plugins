@@ -126,7 +126,9 @@ there.
 - **A letter to another session of your own project is a letter, not a note** (vdm
   2.114.0). `send <this project>` with `--topic`, with `--for-session`, or with
   `--reply-to` on a letter another session here wrote carries `from-session`, and
-  `reply`, `ask` and `step` on it go back to that session, an HQ session included. A
+  `reply`, `ask` and `step` on it go back to that session, an HQ session included — `ask`
+  and `step` unless nobody sits there and the user is at the HQ session (§ A question for
+  the user goes through the session that asked). A
   note — none of the three, or a letter for a time (`--at`) with only a topic — names
   no author, and those three refuse it, as they refuse a letter this very session
   wrote. A topic named afterwards (`intercom topic`) in the session that wrote the note

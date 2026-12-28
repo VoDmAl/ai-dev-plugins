@@ -1524,6 +1524,9 @@ cmd_send() {
     esac
     [ "$for_key" != "${CLAUDE_CODE_SESSION_ID:-}" ] \
       || _ic_die "send: --for-session $for_key is this very session — a letter to yourself in the same conversation. Not sending." 6
+    # `ask` and `step` settled whose it is by where the user sits (_ic_ask_way): inside one
+    # project the letter answered names its author, and that is who they are not put to.
+    case "${_IC_ASK:-}" in ask|step) for_session="" ;; esac
     if [ -n "$for_session" ] && [ "$for_key" != "$for_session" ]; then
       _ic_die "send: --for-session $for_key, but --reply-to $reply_ref takes the letter to the session $for_session. Leave --for-session out, or send it without --reply-to. Not sending." 6
     fi
@@ -4201,16 +4204,21 @@ cmd_ask() {
 # is sent), _IC_WAY_HERE the opening of that refusal when the seat is this very session.
 #
 # `waits:` says whose matter the letter is. With it the sender's work stands still, and the
-# user is asked where that work is: in the session that wrote it. Without it the letter
+# user is asked where that work is: in the session that wrote it, unless they left it for
+# this project's HQ session (_ic_ask_way_waits). Without it the letter
 # brings something for this project, and its own HQ session is the place, when one is
 # there (intercom-ask-route-and-withdraw, DL #9; field case 2026-12-02: a question and a
 # step about one HQ's matter came to the user in the session that had only reported it).
 # A letter one session of this project wrote to another goes back to its author as ever.
 _ic_ask_way() {
-  local kind a b c
+  local kind a b c away
   _IC_WAY_TO="$3"; _IC_WAY_FOR=""; _IC_WAY_SAID=""; _IC_WAY_HERE=""
   _IC_WAY_WHY="$(_ic_owner_why "$1")"
-  [ -z "$(intercom_fm_field "$1" waits)" ] || return 0
+  if [ -n "$(intercom_fm_field "$1" waits)" ]; then
+    away="$(_ic_author_silent "$1")" || return 0
+    _ic_ask_way_waits "$2" "$3" "$away"
+    return 0
+  fi
   [ "$3" != "$2" ] || [ -n "$_IC_WAY_WHY" ] || return 0
   if intercom_hq_session; then
     [ -n "$_IC_WAY_WHY" ] || _IC_WAY_WHY="it does not say its sender's work waits on it, so its question is this project's"
@@ -4225,6 +4233,41 @@ _ic_ask_way() {
   esac
   _IC_WAY_TO="$2"; _IC_WAY_WHY=""
   _IC_WAY_SAID="👑 intercom: this goes to the user in this project's own HQ session, $a — not to \`$3\`: the letter does not say its sender's work waits on it."
+}
+
+# _ic_author_silent <letter> — the owner is not at the session that wrote it: why, in
+# words. 1 when they typed there within the hour, or no transcript here says.
+_ic_author_silent() {
+  local ago
+  if [ -n "$_IC_WAY_WHY" ]; then printf '%s' "$_IC_WAY_WHY"; return 0; fi
+  ago="$(intercom_typed_ago "$(intercom_fm_field "$1" from-session)")" || return 1
+  if [ "$ago" = never ]; then printf 'the user never typed in the session that wrote it'; return 0; fi
+  [ "$ago" -ge "$INTERCOM_HQ_SEAT_MIN" ] || return 1
+  printf 'the user last typed in the session that wrote it %s ago' "$(_intercom_ago "$ago")"
+}
+
+# _ic_ask_way_waits <identity> <sender> <why the owner is not at the author> — a letter its
+# sender's work waits on, and nobody to ask at its author: to this project's HQ session, if
+# the owner typed there within the hour (DL #15). The work stands either way, and the
+# answer comes back to the letter here; `reply` closes it to the author as ever. No such
+# session — nothing changes: the author, or the refusal _IC_WAY_WHY already holds.
+_ic_ask_way_waits() {
+  local kind a b c ago
+  if intercom_hq_session; then
+    [ -z "$_IC_WAY_WHY" ] || return 0   # refused already, and _ic_hq_way says: put it to them here
+    ago="$(intercom_typed_ago "${CLAUDE_CODE_SESSION_ID:-}")" && [ "$ago" != never ] \
+      && [ "$ago" -lt "$INTERCOM_HQ_SEAT_MIN" ] || return 0
+    _IC_WAY_WHY="$3, and types here"; _IC_WAY_HERE="no letter needed"
+    return 0
+  fi
+  IFS=$'\037' read -r kind a b c <<<"$(intercom_hq_seat "$1" recent)"
+  case "$kind" in
+    here) _IC_WAY_FOR="$b"; a="$a, live here, where the user typed $(_intercom_ago "$c") ago" ;;
+    away) _IC_WAY_FOR="$c"; a="on \`$a\`, where the user typed $(_intercom_ago "$b") ago" ;;
+    *)    return 0 ;;
+  esac
+  _IC_WAY_TO="$1"; _IC_WAY_WHY=""
+  _IC_WAY_SAID="👑 intercom: this goes to the user in this project's own HQ session, $a. The work of \`$2\` waits on the letter, but $3."
 }
 
 # `ask --withdraw <question letter>` — a question for the user this project asked was
@@ -4732,9 +4775,11 @@ intercom — central cross-agent/cross-session mailbox (/vdm:intercom)
                                         a question for the user on a letter you received:
                                         it goes to the session that wrote that letter, and
                                         your letter waits with a note. A letter without waits: —
-                                        to your project's own HQ session, when one is there. No
-                                        such session, or a note of your own project: exit 3 and
-                                        the line that puts it on the user's list at HQ
+                                        to your project's own HQ session, when one is there; one
+                                        with it — there too, when the user typed there within
+                                        the hour and not at the author's. No such session, or a
+                                        note of your own project: exit 3 and the line that puts
+                                        it on the user's list at HQ
   intercom ask --withdraw <question letter> (--word '<their words>' | --why '<how it was decided>')
                                         take back a question or a step your project asked, once
                                         it is settled elsewhere: whoever holds it is told not to

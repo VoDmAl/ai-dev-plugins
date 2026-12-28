@@ -387,10 +387,97 @@ out="$(mail take b-ask)"
 says_not "RED-guard: the letter taken again: its question is no rival's work" "$out" "settle with that session"
 says "RED: …it is named as this project's own, answered" "$out" "answered — \`hop-w/b-ask-ask-answer\`"
 
+echo "== a letter its sender's work waits on: to the HQ session when the owner types there and not at the author =="
+# DL #15. The hour is asked of both: silent for an hour at the author, typed within one in
+# the HQ session — here too, where for any other letter an open session is enough.
+shelve
+ago() { python3 -c 'import datetime,sys; print((datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(minutes=int(sys.argv[1]))).strftime("%Y-%m-%dT%H:%M:%S.000Z"))' "$1"; }
+# sat <sessionId> <minutes since the owner typed there | never> [<text>] — its transcript.
+sat() {
+  start_line "$1" ""
+  [ "$2" = never ] || printf '{"type":"user","turnOrigin":"human","timestamp":"%s","message":{"content":"%s"}}\n' "$(ago "$2")" "${3:-дальше}" >> "$PROJ/$1.jsonl"
+}
+wask() { waited "$1" "${2:-sid-owner}" "${3:-hop-s}"; mail ask "$1" --question "Какой?" > "$TMP/w.out"; W_RC=$?; W_TO="$(where "$1-ask")"; W_SAYS="$(cat "$TMP/w.out")"; }
+sat sid-owner 90; sat sid-hq 5
+wask x-ask
+eq "RED: silent at the author for 90 min, typed at the HQ session 5 min ago: there" "$W_TO" hq
+eq "RED: …in the envelope" "$(grep '^for-session:' "$IN/x-ask-ask.md" 2>/dev/null)" "for-session: sid-hq"
+says "RED: …the line names the seat" "$W_SAYS" "in this project's own HQ session, sid-hq, live here, where the user typed 5 min ago"
+says "RED: …and why not the author" "$W_SAYS" "The work of \`hop-s\` waits on the letter, but the user last typed in the session that wrote it 90 min ago"
+says "RED: …whom to wake" "$W_SAYS" "wake one: sid-hq"
+says "RED: the letter here waits on that question" "$(cat "$IN/x-ask.md")" "the user's answer to hop-w/x-ask-ask"
+waited x-step; mail step x-step --work "Блок" >/dev/null; eq "RED: a step the same way" "$(where x-step-step)" hq
+sat sid-owner 58; wask x-58; eq "typed at the author 58 min ago: to the author" "$W_TO" author
+says_not "…with no line of another seat" "$W_SAYS" "👑"
+sat sid-owner 62; wask x-62; eq "RED: 62 min ago: to the HQ session" "$W_TO" hq
+sat sid-owner 1; sat sid-hq 0; wask x-both; eq "typed at both: to the author, whose work waits" "$W_TO" author
+sat sid-owner 90
+sat sid-hq 70; wask x-hq70; eq "RED-guard: the HQ session open, typed there 70 min ago: to the author" "$W_TO" author
+sat sid-hq never; wask x-hq0; eq "RED-guard: …open and never typed in: to the author" "$W_TO" author
+brief x-plain sid-owner; mail ask x-plain --question "Какой?" >/dev/null
+eq "…where a letter without waits goes to it as before" "$(where x-plain-ask)" hq
+sat sid-hq 5
+rm "$PROJ/sid-owner.jsonl"; wask x-unknown; eq "no transcript of the author: not known, to the author" "$W_TO" author
+sat sid-owner 90; mkdir -p "$CLAUDE_CONFIG_DIR/projects/a"; sat sid-hq2 5; mv "$PROJ/sid-hq2.jsonl" "$CLAUDE_CONFIG_DIR/projects/a/sid-owner.jsonl"
+wask x-two; eq "a session gone on from another directory has two transcripts: the later turn counts" "$W_TO" author
+rm "$CLAUDE_CONFIG_DIR/projects/a/sid-owner.jsonl"
+sat sid-owner never; wask x-never; eq "RED: the owner never typed at the author" "$W_TO" hq
+says "RED: …said so" "$W_SAYS" "but the user never typed in the session that wrote it"
+joined 1 no; wask x-agent sid-step; eq "RED: an agent started the author and the owner has not joined: the HQ session, not the list" "$W_TO" hq
+says "RED: …the reason in words" "$W_SAYS" "but nobody sits at the session that wrote it: an agent started it"
+wask x-gone sid-gone; eq "RED: the author gone: the HQ session" "$W_TO" hq
+sat sid-hq 70; wask x-agent2 sid-step; eq "…the owner not at the HQ session either: exit 3 and the list, as before" "$W_RC:$W_TO" 3:nobody
+wask x-gone2 sid-gone; eq "…the author gone the same" "$W_RC:$W_TO" 3:nobody
+sat sid-hq 5; sat sid-owner 90; joined 1 yes; joined 5 no
+wask x-empty; eq "an HQ session an agent started and nobody joined: to the author" "$W_TO" author
+joined 5 yes
+live sid-own2 6 "$W"; echo agent > "$TMP/panes/6.by"; joined 6 no
+brief x-self sid-own2 hop-w; out="$(mail ask x-self --question "Какой?")"
+eq "RED: a letter of this project's own, nobody at its author, nobody's work waits: the HQ session" "$(grep '^for-session:' "$IN/x-self-ask.md" 2>/dev/null)" "for-session: sid-hq"
+brief x-self2 sid-own2 hop-w; mail step x-self2 --work "Блок" >/dev/null
+eq "RED: …a step too" "$(grep '^for-session:' "$IN/x-self2-step.md" 2>/dev/null)" "for-session: sid-hq"
+sat sid-own 90; waited x-own sid-own hop-w; mail ask x-own --question "Какой?" >/dev/null
+eq "RED: a session of this project waits, the owner is not at it: the HQ session" "$(grep '^for-session:' "$IN/x-own-ask.md" 2>/dev/null)" "for-session: sid-hq"
+sat sid-own 5; waited x-own2 sid-own hop-w; mail ask x-own2 --question "Какой?" >/dev/null
+eq "…the owner at it: to it" "$(grep '^for-session:' "$IN/x-own2-ask.md" 2>/dev/null)" "for-session: sid-own"
+waited x-here; out="$(hq bash "$IC" ask x-here --question "Какой?")"; rc=$?
+eq "RED: asked from the HQ session itself: exit 3, nothing sent" "$rc:$(where x-here-ask)" 3:nobody
+says "RED: …the reason" "$out" "the user last typed in the session that wrote it 90 min ago, and types here"
+says "RED: …put it to them here" "$out" "You are the HQ session and the user sits here"
+sat sid-hq 70; waited x-here2; hq bash "$IC" ask x-here2 --question "Какой?" >/dev/null
+eq "…not typed here for an hour: to the author" "$(where x-here2-ask)" author
+sat sid-hq 5; sat sid-owner 5; waited x-here3; hq bash "$IC" ask x-here3 --question "Какой?" >/dev/null
+eq "…the owner at the author: to the author" "$(where x-here3-ask)" author
+sat sid-owner 90
+waited x-ball; out="$(mail reply x-ball --done x --ball "$BALL")"; runline "$(printed "$out" ' step ')" >/dev/null
+eq "RED: the step a held outcome prints goes to the HQ session" "$(where x-ball-step)" hq
+mail reply x-ball --done x --ball "$BALL" >/dev/null
+[ -f "$SI/x-ball-outcome.md" ] && ok "RED-guard: …and then the same reply goes" || bad "RED-guard: …and then the same reply goes"
+
+echo "== …and the road back, to its end: the word, the brief, the outcome to the author =="
+# Its sender's work stands: an answer lost on the way costs more here than anywhere.
+shelve
+wask z-1; older "$IN/z-1-ask.md"
+says "RED: the HQ session puts it to the owner" "$(entry "$(hq bash "$IC" check)" z-1-ask)" "put it to them now"
+says_not "the brief is nobody's open work until then" "$(mail close)" "z-1"
+sat sid-hq 0 "второй вариант"
+hq bash "$IC" answer z-1-ask --word "второй вариант" >/dev/null; eq "RED: the answer goes" "$?" 0
+out="$(mail close)"
+says "RED: the intercom session cannot close past the answer" "$out" "z-1-ask-answer"
+says "RED: …the brief says its question is answered" "$(mail check --all)" '❓ that question: answered — `hop-w/z-1-ask-answer`'
+says "RED: …the word found where it was put" "$(entry "$(mail check --all)" z-1-ask-answer)" "🗣 the user's word «второй вариант»"
+mail take z-1-ask-answer >/dev/null; mail take z-1 >/dev/null; eq "RED: the released brief is taken again" "$?" 0
+says_not "RED-guard: …and waits on nothing" "$(cat "$IN/z-1.md")" "deferred:"
+mail pickup z-1-ask-answer >/dev/null
+out="$(mail reply z-1 --done "взят второй вариант" --ball "nobody — closed")"; eq "RED-guard: an ordinary reply closes it" "$?" 0
+eq "RED-guard: …to the session that wrote the brief" "$(grep '^for-session:' "$SI/z-1-outcome.md" 2>/dev/null)" "for-session: sid-owner"
+says "…which is the one to wake" "$out" "sid-owner"
+[ -z "$(ls "$IN"/z-1*.md 2>/dev/null)" ] && ok "RED-guard: …and nothing of it is left in the inbox" || bad "RED-guard: …and nothing of it is left in the inbox" "$(ls "$IN")"
+rm -f "$PROJ/sid-owner.jsonl" "$PROJ/sid-own.jsonl" "$PROJ/sid-hq.jsonl" "$SESS/sid-own2.json"
+
 echo "== an HQ session on the other machine: only where the owner typed within the hour =="
 kill "$HQ_PID" 2>/dev/null; mv "$SESS/sid-hq.json" "$TMP/sid-hq.json.off"
 WP="$CLAUDE_CONFIG_DIR/projects/$(printf '%s' "$W" | LC_ALL=C sed 's/[^A-Za-z0-9]/-/g')"; mkdir -p "$WP"
-ago() { python3 -c 'import datetime,sys; print((datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(minutes=int(sys.argv[1]))).strftime("%Y-%m-%dT%H:%M:%S.000Z"))' "$1"; }
 FAR="$WP/sid-far-hq.jsonl"
 # far <minutes since the owner typed> <what its start says> [<machine>]
 far() {
@@ -414,8 +501,13 @@ far 10 "$VDXHQ"; printf '{"type":"user","message":{"content":[{"type":"tool_resu
 eq "it closed itself: to the author" "$(fara f-closed)" author
 far 10 "$VDXHQ"; printf '{"type":"user","message":{"content":"<command-name>/exit</command-name>"}}\n' >> "$FAR"
 eq "the owner left it: to the author" "$(fara f-exit)" author
-far 10 "$VDXHQ"; waited f-wait; mail ask f-wait --question "Какой?" >/dev/null
-eq "a letter with waits: to the author" "$(where f-wait-ask)" author
+far 10 "$VDXHQ"; sat sid-owner 5; wask f-wait
+eq "a letter with waits, the owner at the author: to the author" "$W_TO" author
+sat sid-owner 90; wask f-wait2; eq "RED: …silent there for 90 min: to the HQ session on the other machine" "$W_TO" hq
+says "RED: …the machine named" "$W_SAYS" 'on `m-other`, where the user typed 10 min ago'
+says "RED: …and the author's silence" "$W_SAYS" "but the user last typed in the session that wrote it 90 min ago"
+far 70 "$VDXHQ"; wask f-wait3; eq "…typed there 70 min ago: to the author" "$W_TO" author
+rm -f "$PROJ/sid-owner.jsonl"
 mv "$FAR" "$TMP/far.off"
 
 echo "== put and answered in another session than it was addressed to (Sidetrack #2) =="
@@ -451,12 +543,30 @@ others() {   # others <prefix> — the same letters each time, under names of th
   mail sent
   shelve
 }
+# putall <prefix> — a question and a step on every letter DL #15 leaves where it went:
+# nobody's work waits; it waits and the owner is at the author, or was at neither for an
+# hour, or nothing here says; its author is gone.
+putall() {
+  local k v
+  sat sid-owner 5; sat sid-step 90; sat sid-hq2 70; joined 1 yes
+  brief "$1-none" sid-owner; brief "$1-ngone" sid-gone; waited "$1-near"; waited "$1-far" sid-step; waited "$1-bare" sid-bare; waited "$1-gone" sid-gone
+  for k in none ngone near far bare gone; do
+    mail ask "$1-$k" --question "Какой?" --option "а"; echo "rc=$?"; mail release "$1-$k" >/dev/null
+    mail step "$1-$k" --work "Блок"; echo "rc=$?"
+  done
+  grep -h '^for-session:' "$IN/$1-"*-ask.md "$SI/$1-"*-ask.md "$IN/$1-"*-step.md "$SI/$1-"*-step.md
+  rm -f "$PROJ/sid-owner.jsonl" "$PROJ/sid-hq2.jsonl"
+  shelve
+}
 # On the previous release and on this one, word for word: INTERCOM_PREV=<dir>/scripts.
 if [ -n "${INTERCOM_PREV:-}" ]; then
-  now="$(others o)"; new="$IC"; IC="$INTERCOM_PREV/intercom.sh"; was="$(others p)"; IC="$new"
-  same() { sed -e "s#$INTERCOM_PREV#S#g; s#$SCRIPTS#S#g; s#\([/ \`]\)p-#\1o-#g"; }
+  now="$(others o)"; put="$(putall o)"; new="$IC"; IC="$INTERCOM_PREV/intercom.sh"; was="$(others p)"; putwas="$(putall p)"; IC="$new"
+  same() { sed -e "s#$INTERCOM_PREV#S#g; s#$SCRIPTS#S#g; s#\([/ \`']\)p-#\1o-#g"; }
   if [ "$(printf '%s\n' "$now" | wc -l)" -gt 40 ]; then ok "control: there is something to compare"; else bad "control: there is something to compare" "$now"; fi
   eq "send, reply and sent print what the previous release prints" "$(printf '%s\n' "$now" | same)" "$(printf '%s\n' "$was" | same)"
+  if [ "$(printf '%s\n' "$put" | grep -c '^rc=0')" -eq 10 ] && [ "$(printf '%s\n' "$put" | grep -c '^rc=3')" -eq 2 ]; then ok "control: ten questions and steps went, two were refused"; else bad "control: ten questions and steps went, two were refused" "$put"; fi
+  says "control: …some of them to the HQ session" "$put" "👑"
+  eq "ask and step print and address what the previous release does" "$(printf '%s\n' "$put" | same)" "$(printf '%s\n' "$putwas" | same)"
 fi
 out="$(others q)"
 part() { printf '%s\n' "$out" | awk -v s="/$1.md" 'index($0, "staged message") { on = index($0, s) } on'; }

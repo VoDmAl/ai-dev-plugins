@@ -3466,8 +3466,33 @@ _intercom_transcript_closed() {
 # an address that proves empty holds the question for half a day: there it takes a turn
 # the owner typed within the hour. Measured 2026-12-27 on what was known at each ask: 8
 # such sessions, all typed in again; "within 12 h" gave 13, and 5 never were.
+# A letter its sender's work waits on leaves its author only for a seat the owner typed
+# at within the hour, on this machine too, and only when the author has not had a turn of
+# theirs for as long (DL #15): an open tab is not the owner.
 # ---------------------------------------------------------------------------
 INTERCOM_HQ_SEAT_MIN=60
+
+# _intercom_mins_since <UTC time> — whole minutes from then to now, never below 0.
+_intercom_mins_since() {
+  local e mins
+  e="$(_intercom_epoch_utc "$1")"; [ -n "$e" ] || return 1
+  mins=$(( ($(_intercom_now) - e) / 60 )); [ "$mins" -ge 0 ] || mins=0
+  printf '%s' "$mins"
+}
+
+# intercom_typed_ago <sessionId> — minutes since the owner typed in that session, `never`
+# when its transcript holds no turn of theirs; 1 when there is no transcript to say.
+intercom_typed_ago() {
+  local tf ts last="" seen=1
+  _intercom_sid_ok "$1" || return 1
+  for tf in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"/*/"$1".jsonl; do
+    [ -f "$tf" ] || continue
+    seen=0; ts="$(_intercom_last_typed "$tf")"
+    [[ "$ts" > "$last" ]] && last="$ts"
+  done
+  [ "$seen" -eq 0 ] || return 1
+  if [ -z "$last" ]; then printf 'never'; else _intercom_mins_since "$last"; fi
+}
 
 # _intercom_transcript_hq <transcript> — that session was started as its project's HQ.
 _intercom_transcript_hq() {
@@ -3486,11 +3511,13 @@ _intercom_hq_closed() {
     END { exit !c }'
 }
 
-# intercom_hq_seat <identity> — "here<US>name<US>sessionId" or "away<US>machine<US>minutes
-# since the owner typed there<US>sessionId", the one they typed in last; nothing with none.
-# The caller's own session is never it.
+# intercom_hq_seat <identity> [recent] — "here<US>name<US>sessionId" or
+# "away<US>machine<US>minutes since the owner typed there<US>sessionId", the one they typed
+# in last; nothing with none. The caller's own session is never it. With `recent` a session
+# of this machine needs a turn of theirs within the hour too, and its minutes come last.
 intercom_hq_seat() {
-  local id="$1" here cutoff name sid mode tf ts m e mins best="" best_ts=""
+  local id="$1" need="${2:-}" here cutoff name sid mode tf ts m mins best="" best_ts=""
+  cutoff="$(_intercom_iso_utc "$(( $(_intercom_now) - INTERCOM_HQ_SEAT_MIN * 60 ))")"
   while IFS=$'\037' read -r _ name _ sid mode _; do
     [ "$mode" = hq ] && _intercom_sid_ok "$sid" || continue
     ! _intercom_unattended "$sid" >/dev/null || continue
@@ -3499,10 +3526,13 @@ intercom_hq_seat() {
       [ -f "$tf" ] && ts="$(_intercom_last_typed "$tf")"
     done
     [ -z "$best" ] || [[ "$ts" > "$best_ts" ]] || continue
-    best="here"$'\037'"$name"$'\037'"$sid"; best_ts="$ts"
+    mins=""
+    if [ "$need" = recent ]; then
+      [[ "$ts" > "$cutoff" ]] && mins="$(_intercom_mins_since "$ts")" || continue
+    fi
+    best="here"$'\037'"$name"$'\037'"$sid${mins:+$'\037'$mins}"; best_ts="$ts"
   done < <(_intercom_session_rows "$id")
   here="$(_intercom_machine_name)"
-  cutoff="$(_intercom_iso_utc "$(( $(_intercom_now) - INTERCOM_HQ_SEAT_MIN * 60 ))")"
   while IFS=$'\t' read -r tf _; do
     [ -n "$tf" ] || continue
     ts="$(_intercom_last_typed "$tf")"
@@ -3510,8 +3540,7 @@ intercom_hq_seat() {
     IFS=$'\037' read -r m mode <<<"$(_intercom_transcript_machine "$tf")"
     [ -n "$m" ] && [ "$m" != "$here" ] && [ -z "$mode" ] || continue
     _intercom_transcript_hq "$tf" && ! _intercom_hq_closed "$tf" || continue
-    e="$(_intercom_epoch_utc "$ts")"; [ -n "$e" ] || continue
-    mins=$(( ($(_intercom_now) - e) / 60 )); [ "$mins" -ge 0 ] || mins=0
+    mins="$(_intercom_mins_since "$ts")" || continue
     sid="${tf##*/}"; sid="${sid%.jsonl}"
     best="away"$'\037'"$m"$'\037'"$mins"$'\037'"$sid"; best_ts="$ts"
   done < <(_intercom_agent_transcripts "$id" "$((INTERCOM_HQ_SEAT_MIN + 10))" own)
