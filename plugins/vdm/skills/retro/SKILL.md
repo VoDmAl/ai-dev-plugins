@@ -41,13 +41,16 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/retro-corpus.py" --assistant-cap 0
 ```
 
 It prints where it wrote and a table: for each rule heading, how many sessions
-received it and how many of the owner's turns those sessions hold. `passed over`
+received it and how many of the owner's turns those sessions hold — in all, then
+as `sessions/turns` in a column per effort level. A turn's level is that of the
+reply it answers: the last request before it. `unknown` is mostly the first turn
+of a session, which answers nothing yet. `passed over`
 counts the launches left out: the prompt an agent or vdx started a session with is
 marked as typed, and nobody typed it. Keep that
 table. It is the denominator every count below is read against. The output
 directory holds `layers.md` (each distinct set of delivered rules, `L1`, `L2`, …;
 `L0` is "no layer") and `chunk-NNN.md` files. Each entry in a chunk is headed
-`### <id> · <project> · <date> · <layer>`.
+`### <id> · <project> · <date> · <layer> · <model> <effort>`.
 
 **The chunks hold people's names and other projects' words.** They stay in the
 temp directory the script chose. Never copy one into a repository, and delete
@@ -87,7 +90,8 @@ For each pick, decide:
   few words;
 - **whether that rule was delivered** to the session: the entry's layer id
   against `layers.md`;
-- **the project and the date**, from the entry header.
+- **the project, the date, and the model and effort** of the reply it corrects,
+  from the entry header.
 
 The `?` picks are settled here, with the context, or dropped.
 
@@ -102,6 +106,13 @@ projects. Every number carries its scope: "in N of the owner's turns from
 2. **Per rule.** Sessions it reached (from Step 1). Corrections in those
    sessions, with their projects. Corrections in sessions it did not reach,
    counted apart: they show the pattern existed, not that the rule failed.
+   Then the same by level: corrections at each level against the turns at that
+   level, the rule's row of the table. The level sessions are meant to run at
+   is the one `"${CLAUDE_PLUGIN_ROOT}/scripts/session-level.py"` prints as
+   `asked for`; with no such line, compare the levels with each other. A rule that
+   failed only below it has not been shown to fail where it is meant to work: the
+   report says that, and the low level is the finding. A rule that failed at it as
+   well does not work, whatever the lower levels add.
 3. **Failures with no rule**, clustered by theme. For each cluster: the entries,
    the number of distinct projects, and a candidate rule in one sentence. A
    cluster in two or more projects meets `learn`'s criterion.
@@ -121,6 +132,7 @@ owner's. For each finding give the fold its evidence from the report:
 | a cluster in two or more projects | a behaviour with no rule: widen one that is close, or add one |
 | two rules catch one failure | say it once |
 | a rule with no corrections | nothing; say so in the report |
+| a rule whose failures all came below the level asked for | nothing: it is neither dropped nor weakened for that. The level aggravates a failure and does not explain it; the report names the level |
 
 The deep pass runs in the repository that ships vdm. From any other project,
 brief that agent with the report's numbers (no names):

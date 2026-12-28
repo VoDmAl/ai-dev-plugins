@@ -148,7 +148,7 @@ for w in "SDK PROMPT" "PEER MESSAGE" "TOOL OUTPUT" "META LINE" "git push" "SIDEC
 done
 expect_says "RED: a slash command's arguments are the owner's words" "$C1" "OWNER: /vdm:learn stop handing me the commit line"
 expect_says "…with the answer before them" "$C1" "ASSISTANT: Here is the commit line again."
-expect_says "…and a compaction summary takes no number" "$C1" $'### cccccccc.2 · beta · 2026-10-05 · L0\nASSISTANT: Here is the commit line again.'
+expect_says "…and a compaction summary takes no number" "$C1" $'### cccccccc.2 · beta · 2026-10-05 · L0 · level unknown\nASSISTANT: Here is the commit line again.'
 
 echo "== what it answered =="
 expect_says "RED: a turn carries the assistant's words before it" "$C1" "ASSISTANT: Checked one file of five; nothing there."
@@ -169,8 +169,8 @@ expect_says "RED: a preview delivered only the headings inside it, and says so" 
 expect_says "RED: a session with no layer is L0" "$C1" "### cccccccc.1 · beta · 2026-10-05 · L0"
 # Rule one reached alpha (three turns) and beta's preview (one); the third
 # session had no layer.
-expect_says "RED: the denominator counts each session once per rule" "$OUT" "$(printf '\t2\t4\tRule one')"
-expect_says "…and a rule that reached one session only" "$OUT" "$(printf '\t1\t1\tRule three')"
+expect_says "RED: the denominator counts each session once per rule" "$OUT" "$(printf '\t2\t4\t2/4\tRule one')"
+expect_says "…and a rule that reached one session only" "$OUT" "$(printf '\t1\t1\t1/1\tRule three')"
 expect_says "…and names the turns that had no layer" "$OUT" "(no rules layer in the session)"
 
 echo "== two passes =="
@@ -183,7 +183,7 @@ run --out "$TMP/o3" --only "$TMP/ids"
 C3=$(all "$TMP/o3")
 expect_says "RED: --only keeps the named turns" "$C3" "### cccccccc.1"
 expect_not_says "RED: …and only them" "$C3" "aaaaaaaa.1 "
-expect_says "RED: the denominator is still the whole corpus" "$OUT" "$(printf '\t2\t4\tRule one')"
+expect_says "RED: the denominator is still the whole corpus" "$OUT" "$(printf '\t2\t4\t2/4\tRule one')"
 expect_says "…and the pick is counted" "$OUT" "kept: 2 of 2 id(s)"
 run --out "$TMP/o4" --since 2026-10-02
 C4=$(all "$TMP/o4")
@@ -326,6 +326,66 @@ run --projects-dir "$Q" --out "$TMP/q1"
 CQ=$(all "$TMP/q1")
 expect_says "RED: they are the owner's, with the answer before them" "$CQ" $'ASSISTANT: Working on it.\nOWNER: by the way, not that one'
 expect_not_says "RED: another session's, a task's and the harness's are not" "$CQ" "QUEUED"
+
+echo "== which model and effort the reply ran on =="
+# From 2026-12-22 to 12-27 sessions ran at medium instead of xhigh and nobody saw it: the
+# failures of those days were read as failures of rules (learn-retro-see-effort, DL #1).
+V="$TMP/levels"; mkdir -p "$V/p"
+python3 - "$V/p" <<'PY'
+import json, os, sys
+def req(model, effort, source="repl_main_thread", **kw):
+    return dict({"type": "api-request", "querySource": source,
+                 "params": {"model": model, "output_config": {"effort": effort} if effort else {}}}, **kw)
+def layer(*heads):
+    return {"type": "attachment", "attachment": {"type": "hook_success", "hookEvent": "SessionStart",
+            "content": "[vdm] Cross-project rules\n\n" + "".join("## %s\nThe rule.\n\n" % h for h in heads),
+            "command": "shared-rules.sh"}}
+def a(text):
+    return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
+def h(text):
+    return {"type": "user", "timestamp": "2026-12-24T10:00:00Z", "turnOrigin": "human", "message": {"content": text}}
+def q(text):
+    return {"type": "attachment", "timestamp": "2026-12-24T10:00:00Z", "attachment": {"type": "queued_command",
+            "commandMode": "prompt", "origin": {"kind": "human"}, "prompt": text}}
+S = {
+ # The level changes inside the session; what a side request or a subagent asked is not it.
+ "lvlmoves": [layer("Rule one", "Rule two"), h("the task"), req("model-five", "xhigh"), a("One."), h("after xhigh"),
+              req("model-six", "medium"), a("Two."), req("model-tiny", "low", "compact"),
+              req("model-tiny", "low", isSidechain=True), h("after medium"), q("typed mid-turn"),
+              req("model-six", "xhigh"), a("Three.")],
+ "lvlsteady": [layer("Rule one"), req("model-five", "xhigh", "repl_main_thread:outputStyle:custom"), a("Done."), h("steady")],
+ # Replies with no request recorded, and a request that names no effort: not known, not a default.
+ "lvlnoreq": [layer("Rule one"), a("Done."), h("no request")],
+ "lvlnoeff": [layer("Rule one"), req("model-tiny", None), a("Done."), h("no effort")],
+ "lvlodd": [layer("Rule one"), {"type": "api-request", "querySource": "repl_main_thread", "params": None}, a("Done."), h("odd record")],
+}
+for sid, recs in S.items():
+    with open(os.path.join(sys.argv[1], sid + ".jsonl"), "w", encoding="utf-8") as fh:
+        for r in recs:
+            fh.write(json.dumps(dict(r, sessionId=sid, cwd="/home/u/eps"), ensure_ascii=False, separators=(",", ":")) + "\n")
+PY
+run --projects-dir "$V" --out "$TMP/v1"; expect_exit "the corpus is written" 0 "$rc"
+CV=$(all "$TMP/v1")
+expect_says "RED: a turn carries the model and effort of the reply it answers" "$CV" $'### lvlmoves.2 · eps · 2026-12-24 · L1 · model-five xhigh\nASSISTANT: One.'
+expect_says "RED: …the nearest request before it, not the first of the file, nor one after" "$CV" "### lvlmoves.3 · eps · 2026-12-24 · L1 · model-six medium"
+expect_says "RED: …a turn typed mid-turn as well" "$CV" "### lvlmoves.4 · eps · 2026-12-24 · L1 · model-six medium"
+expect_says "RED: the first turn answers nothing yet: not known" "$CV" "### lvlmoves.1 · eps · 2026-12-24 · L1 · level unknown"
+expect_says "RED: a main thread with an output style is the main thread" "$CV" " · model-five xhigh"$'\nASSISTANT: Done.\nOWNER: steady'
+expect_says "RED: no request recorded ⇒ unknown, no default" "$CV" $'· level unknown\nASSISTANT: Done.\nOWNER: no request'
+expect_says "RED: a request that names no effort: its model, and unknown" "$CV" $'· model-tiny unknown\nASSISTANT: Done.\nOWNER: no effort'
+expect_says "RED: a request of another shape breaks nothing" "$CV" "OWNER: odd record"
+expect_says "RED: the summary counts turns per level, with the models" "$OUT" "$(printf '\txhigh\t2 turn(s) — model-five 2')"
+expect_says "RED: …each level" "$OUT" "$(printf '\tmedium\t2 turn(s) — model-six 2')"
+expect_says "RED: …and the ones not known, with how many came before any reply" "$OUT" "$(printf '\tunknown\t4 turn(s) — 1 before the first reply of the session')"
+expect_says "RED: the table names a column per level, the highest first" "$OUT" "$(printf 'delivered\tsessions\tturns\txhigh\tmedium\tunknown\trule')"
+# Rule one: five sessions, eight turns. lvlmoves is in all three columns and once in `sessions`.
+expect_says "RED: a session with two levels is counted once in the total" "$OUT" "$(printf '\t5\t8\t2/2\t1/2\t4/4\tRule one')"
+expect_says "RED: …and in each of its levels" "$OUT" "$(printf '\t1\t4\t1/1\t1/2\t1/1\tRule two')"
+expect_says "…and the output says how to read that" "$OUT" "a session that changed its level is in each of its columns and once in \`sessions\`"
+printf 'lvlmoves.3 lvlmoves.4 lvlmoves.2\n' > "$TMP/vids"
+run --projects-dir "$V" --out "$TMP/v2" --only "$TMP/vids"
+expect_says "RED: a pick is counted by level too" "$OUT" "kept by level: xhigh 1, medium 2"
+expect_says "…against the whole corpus" "$OUT" "$(printf '\t5\t8\t2/2\t1/2\t4/4\tRule one')"
 
 printf 'nothing here\n' > "$TMP/noids"
 run --out "$TMP/o8" --only "$TMP/noids"

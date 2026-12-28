@@ -65,7 +65,19 @@ document where the harness has helpers; nothing below depends on one.
 
 1. **Timeline.** What happened, in order. Each line comes from a source read
    now — a log, a diff, a transcript, a command's output — not from memory.
-2. **Cause.** Ask «why» until the answer is a mechanism that can be changed: a
+2. **Cause.** First name what the failed reply ran on:
+
+       "${CLAUDE_PLUGIN_ROOT}/scripts/session-level.py"
+
+   It prints the model and the effort level — of this session, or with
+   `<session id> --at <time of the reply>` of the one where it happened — and,
+   where the vdx profile asks for a level, that level. The reply ran below it:
+   tell the user so before any rule is written, because the setting is a defect
+   of its own. The level aggravates a failure and does not explain it: the same
+   failures are found at the level asked for, so the search for the cause goes
+   on. Not known is said as not known.
+
+   Then ask «why» until the answer is a mechanism that can be changed: a
    check that was missing, a rule that allowed it, a field nobody fills. A
    person or a one-off is not a cause yet. Each «because» carries its evidence;
    one without evidence is a hypothesis, marked so and tested. Test hardest the
@@ -76,7 +88,8 @@ document where the harness has helpers; nothing below depends on one.
    stopgap and is named as one. A check switched off or a test skipped is not
    a fix.
 5. **Route** what was learned through the matrix below. The report to the user
-   names the cause with its evidence, the fix, and what was not verified.
+   names the cause with its evidence, the model and effort of the failed reply,
+   the fix, and what was not verified.
 
 ### For DISCOVERY scenarios:
 
@@ -195,7 +208,8 @@ what comes back.
 
 2. Dispatch a subagent with the prompt in
    `${CLAUDE_PLUGIN_ROOT}/skills/learn/fold-lesson.md`, and give it: the lesson
-   (the user's words where there are any, and the case in a sentence), the
+   (the user's words where there are any, the case in a sentence, and the model
+   and effort it happened on — `session-level.py`, "For PROBLEM scenarios"), the
    fingerprint, the mode (`light` here), and a path for the candidate in the
    session's scratch directory — outside every repository. It writes the whole
    candidate file and returns what it changed and why.
@@ -230,10 +244,12 @@ what comes back.
    goes to `~/.claude/vdm/history/`.
 
    Then tell the owner, in the same answer: which rule now says what it did
-   not say before, what it cost the neighbours, and the line that puts the
-   previous version back — the writer prints it.
+   not say before, what it cost the neighbours, the level the failure happened
+   on, and the line that puts the previous version back — the writer prints it.
 5. The memory record the lesson came from, if any, becomes a pointer:
-   `shared: rules.md → <rule heading>`.
+   `shared: rules.md → <rule heading>`. The level stays in the record, a line of
+   its body — `Seen on: <model>, effort <level>.` — and not in the layer: a rule
+   carries no origin.
 6. **Near the budget, the deep pass.** When the installed layer carries 12 600
    bytes or more of the 14 000 (`shared-rules.sh --measure <file>`, beside
    `rules-write.py`, prints it), brief the agent that

@@ -182,7 +182,11 @@ SID=aaaa-1
 sums() { (cd "$TMP" && find . -type f -exec cksum {} + | sort); }
 before=$(sums); run
 if [ "$before" = "$(sums)" ]; then ok "RED: not a file changed or added"; else bad "RED: not a file changed or added"; fi
-if ls "$PLUGIN"/lib/__pycache__/owner_turns.* >/dev/null 2>&1; then bad "RED: …nor bytecode beside the plugin"; else ok "RED: …nor bytecode beside the plugin"; fi
+# On a copy: beside the plugin itself any other reader of the lib may have left bytecode
+# (2026-12-27: it did, and the suite blamed this script).
+mkdir "$TMP/clean"; cp -R "$PLUGIN/scripts" "$PLUGIN/lib" "$TMP/clean/"; rm -rf "$TMP/clean/scripts/__pycache__" "$TMP/clean/lib/__pycache__"
+(cd "$TMP" && CLAUDE_CODE_SESSION_ID="$SID" python3 "$TMP/clean/scripts/owner-remarks.py" >/dev/null 2>&1); rc=$?
+if [ "$rc" -le 1 ] && [ ! -e "$TMP/clean/lib/__pycache__" ]; then ok "RED: …nor bytecode beside the plugin"; else bad "RED: …nor bytecode beside the plugin" "rc $rc, $(ls "$TMP/clean/lib/__pycache__" 2>&1)"; fi
 
 echo "== the skills call it =="
 for s in wrap crystal-bud; do

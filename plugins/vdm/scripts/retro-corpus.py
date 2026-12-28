@@ -17,7 +17,11 @@ reads them out (crystal `rules-retro`):
     the text the hook printed. A date in a rule's `Origin` line is not that:
     on 01–07.10 the layer reached sessions only as a harness preview, and a
     rule counted from its date would be charged with failures in sessions
-    that never saw it.
+    that never saw it;
+  * which model wrote that answer, at which effort — lib/reply_level.py, shared
+    with session-level.py. A rule that failed at `medium` where `xhigh` was
+    meant is not yet a rule that does not work, and it is not excused either
+    (crystal `learn-retro-see-effort`).
 
 Deciding whether a turn is a correction, and of which rule, is not done here:
 that is judgment, and the skill hands it to the assistant chunk by chunk. A
@@ -42,7 +46,8 @@ Usage:
 Writes <out>/layers.md (each distinct set of delivered rule headings, by id),
 <out>/chunk-NNN.md (the turns), and prints a summary: per heading, how many
 sessions received it and how many owner turns those sessions hold — the
-denominator a count of corrections is read against.
+denominator a count of corrections is read against — and the same two numbers for
+each effort level.
 
 Exit: 0 = written, 2 = usage error or nothing to read.
 """
@@ -58,6 +63,7 @@ import tempfile
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
 from owner_turns import Launch, owner_words, records, text_of, typed_text  # noqa: E402
+from reply_level import UNKNOWN, highest_first, request_level  # noqa: E402
 
 LAYER_MARK = "Cross-project rules"
 HEADING_RE = re.compile(r"(?m)^## (.+?)\s*$")
@@ -114,6 +120,7 @@ def read_session(path, since, assistant_cap, turn_cap):
     """→ ([turn dict], launches passed over: 0 or 1) for one transcript, in order."""
     turns, layer, last_assistant, project, n = [], None, "", None, 0
     launch, launch_turn = Launch(), None
+    level, answered = (UNKNOWN, UNKNOWN), False
     try:
         for rec in records(path):
             if rec.get("isSidechain"):
@@ -123,12 +130,14 @@ def read_session(path, since, assistant_cap, turn_cap):
                 project = os.path.basename(cwd.rstrip("/"))
             raw = typed_text(rec)
             is_first = launch.see(rec, raw)
+            level = request_level(rec) or level
             kind = rec.get("type")
             if kind == "attachment":
                 got = layer_of(rec.get("attachment"))
                 if got is not None:
                     layer = got
             elif kind == "assistant":
+                answered = True
                 said = text_of((rec.get("message") or {}).get("content")).strip()
                 if said:
                     last_assistant = said
@@ -153,6 +162,9 @@ def read_session(path, since, assistant_cap, turn_cap):
                 "session": session,
                 "date": stamp[:10],
                 "layer": layer,
+                "model": level[0],
+                "effort": level[1],
+                "answered": answered,
                 "assistant": before,
                 "owner": said,
             })
@@ -206,9 +218,13 @@ def main(argv):
     for t in turns:
         if t["layer"] is not None:
             for h in t["layer"][0]:
-                sessions[h].add(t["session"])
-                turns_with[h] += 1
+                # Whole, and by level: a session that changed its level belongs to
+                # each of them, so the whole is counted apart, not summed.
+                for key in (h, (h, t["effort"])):
+                    sessions[key].add(t["session"])
+                    turns_with[key] += 1
     total = turns
+    levels = sorted({t["effort"] for t in total}, key=highest_first)
     if only is not None:
         turns = [t for t in turns if t["id"] in only]
     if not turns:
@@ -241,8 +257,10 @@ def main(argv):
     for t in turns:
         # The owner's lines after the first are indented: a pasted `### ` must
         # not read as the next entry's heading.
-        entry = "### %s · %s · %s · %s\n" % (t["id"], t["project"], t["date"],
-                                             ids.get(t["layer"], "L0"))
+        ran_on = "level unknown" if t["model"] == t["effort"] == UNKNOWN \
+            else "%s %s" % (t["model"], t["effort"])
+        entry = "### %s · %s · %s · %s · %s\n" % (t["id"], t["project"], t["date"],
+                                                  ids.get(t["layer"], "L0"), ran_on)
         if args.assistant_cap > 0:
             entry += "ASSISTANT: %s\n" % (t["assistant"].replace("\n", " ") or "—")
         entry += "OWNER: %s\n\n" % t["owner"].replace("\n", "\n  ")
@@ -270,13 +288,28 @@ def main(argv):
         print("passed over: %d launch prompt(s) nobody typed" % launches)
     if only is not None:
         print("kept: %d of %d id(s) named in %s" % (len(turns), len(only), args.only))
+        kept = collections.Counter(t["effort"] for t in turns)
+        print("kept by level: %s" % ", ".join("%s %d" % (e, kept[e]) for e in levels if kept[e]))
     print("written: %s — layers.md and %d chunk(s)" % (out, len(chunks)))
-    print("delivered\tsessions\tturns\trule")
-    for h in sorted(sessions, key=lambda h: (-len(sessions[h]), h)):
-        print("\t%d\t%d\t%s" % (len(sessions[h]), turns_with[h], h))
-    none = sum(1 for t in total if t["layer"] is None)
+    print("level of the reply each turn answers:")
+    for effort in levels:
+        at = [t for t in total if t["effort"] == effort]
+        if effort == UNKNOWN:
+            says = "%d before the first reply of the session" % sum(1 for t in at if not t["answered"])
+        else:
+            says = ", ".join("%s %d" % m for m in
+                             collections.Counter(t["model"] for t in at).most_common())
+        print("\t%s\t%d turn(s) — %s" % (effort, len(at), says))
+    print("a level's column is sessions/turns; a session that changed its level is in each of its "
+          "columns and once in `sessions`")
+    print("\t".join(["delivered", "sessions", "turns"] + levels + ["rule"]))
+    for h in sorted((h for h in sessions if isinstance(h, str)), key=lambda h: (-len(sessions[h]), h)):
+        by_level = ["%d/%d" % (len(sessions.get((h, e), ())), turns_with[(h, e)]) for e in levels]
+        print("\t".join(["", str(len(sessions[h])), str(turns_with[h])] + by_level + [h]))
+    none = collections.Counter(t["effort"] for t in total if t["layer"] is None)
     if none:
-        print("\t—\t%d\t(no rules layer in the session)" % none)
+        print("\t".join(["", "—", str(sum(none.values()))] + ["—/%d" % none[e] for e in levels]
+                        + ["(no rules layer in the session)"]))
     return 0
 
 

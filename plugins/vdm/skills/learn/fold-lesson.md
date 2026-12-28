@@ -12,7 +12,10 @@ away — so what you drop or narrow has to be in your report, every time.
 - the mode: `light` (one lesson, from the session where it was learned) or
   `deep` (the whole layer, with the `conduct` memory records still waiting in
   every project and any proposals from a retrospective);
-- the lesson or lessons: the user's words where there are any, and the case;
+- the lesson or lessons: the user's words where there are any, the case, and the
+  model and effort it happened on. A low effort aggravates a failure and does not
+  explain it: fold the lesson as you would at any level, and write no level into
+  the layer;
 - the path where you write the candidate — the whole file.
 
 ## What the layer is

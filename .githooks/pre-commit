@@ -363,8 +363,13 @@ fi
 if grep -qE '^plugins/vdm/(lib/owner_turns\.py|skills/(wrap|crystal-bud)/SKILL\.md)$' <<<"$staged"; then
   run_suite owner-remarks
 fi
-if grep -qE '^plugins/vdm/(lib/(owner_turns\.py|transcript-lines\.pl)|scripts/intercom-common\.sh)$' <<<"$staged"; then
+if grep -qE '^plugins/vdm/(lib/(owner_turns\.py|reply_level\.py|transcript-lines\.pl)|scripts/intercom-common\.sh)$' <<<"$staged"; then
   run_suite retro-corpus
+fi
+# Which level a reply ran on, the same way: one module for two commands, and the two
+# skills that call the second (learn-retro-see-effort).
+if grep -qE '^plugins/vdm/(lib/(owner_turns|reply_level)\.py|skills/(learn|retro)/.*)$' <<<"$staged"; then
+  run_suite session-level
 fi
 # What intercom reads of a transcript, from which end, and that the answer is grep's.
 if grep -qE '^plugins/vdm/(lib/transcript-lines\.pl|scripts/intercom-common\.sh)$' <<<"$staged"; then
