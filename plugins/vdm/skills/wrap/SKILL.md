@@ -55,12 +55,14 @@ intercom session, not this one, and a session kept open for it waits for nothing
 git status -sb; git stash list | head -3; "${CLAUDE_PLUGIN_ROOT}/scripts/intercom.sh" check; "${CLAUDE_PLUGIN_ROOT}/scripts/list-open-crystals.sh" --waits
 ```
 
-Read it for five things:
+Read it for six things:
 
 - **Changes that are not committed or not pushed.** Separate yours from those a
   parallel session or the user made. Name theirs and don't touch them.
 - **Stashes.**
 - **Pending letters.** Give the count only; the next session reads them.
+- **Letters this session took and did not close** — the `✋` line that ends the output of
+  `check`; absent when there are none. None may stay behind with its mark (step 3).
 - **Active crystals.**
 - **Waits with a day in the coming week and no letter ahead** (`⏳`; the block is absent
   when there are none). Those this session wrote or touched get their letter now
@@ -133,6 +135,19 @@ item. Convert the time with a tool. Then put `letter: <slug>` on the item, and o
 letter may check several items. With no crystal the letter itself is the home. Another
 project's letter about its own part is not yours: hands that check their job do not
 keep your promise.
+
+**A letter this session took goes back, with its reason.** The mark of `take` outlives
+the session: the next one reads «taken by a session that is gone», no intercom session
+takes it, and nothing says why it lies there. For every slug on the `✋` line:
+
+| The letter | What you run |
+|---|---|
+| its work is done | `reply <slug> …`; nothing to answer — `pickup <slug>` |
+| it waits for somebody or something | `release <slug> --note '<what it waits for, and the file where that is written>'`; for a step of the user's the note begins `for the user: ` |
+| it waits for nothing, the work is just not finished | `release <slug>`: open again, any session takes it. Where the work stands goes to the crystal first |
+
+The note is the reason, not the reminder: nothing raises a letter released with one. What
+it waits for is an item of its own, with a date or a letter `--at`, as above.
 
 Ask only what the files cannot hold without the user, and ask it before writing,
 not after. Whatever the answer, it also needs a home, for example a `- [ ]`
@@ -453,6 +468,7 @@ less visibly.
 | A start phrase without a slug | the next session guesses among active crystals |
 | A start phrase with a tail, «…: сначала разобрать X» | the first open item of the crystal was a step the same session had dropped, and the right one lived only in the phrase; the user: the crystal must surface by itself, and say by itself where to begin (2026-11-05) |
 | The line `vdx ai … --focused` and, beside it, «первой фразой: `/vdm:intercom pickup <slug>`» | two first prompts for one session; the note already carried the topic and would have been counted at the start. The owner: «--focused — это и есть промпт, т.е. первая команда» (2026-11-06) |
+| Leaving with a letter still marked as taken | a focused session took two letters, both waiting for the user, and was leaving; the count in step 1 did not tell them from the rest (2026-11-25). A month later four letters in the store of this machine carried the mark of a session that was gone, three of them a focused one's, with no reason beside it (2026-12-27) |
 | Handling the inbox or doing found work during the check | a long answer, a second commit, and the check stops being short |
 | Saying "everything is in files" from memory | an item you believed written wasn't there; grep for it instead |
 | Committing what another session staged | their work lands in your commit |
@@ -476,7 +492,7 @@ less visibly.
 | `/vdm:crystal-grow` | the next goal needs its own crystal (`status: ready`); with `--clear`, work no crystal covers (`status: in-progress`) |
 | `crystal-cave.sh` | with `--clear` and `--done`, finding the crystal the work belongs to |
 | `list-open-crystals.sh --surface` | with `--done`, what brings each open item back; in step 4, whether and when a start reminds of the dated items in a file |
-| `/vdm:intercom` | the line that opens a focused session (`open-line`); the letter for a time that keeps a wait (`send --at`); the note to a future session of this repository; from an HQ session it is marked for the next HQ session (`session: hq`), which takes it |
+| `/vdm:intercom` | the letters this session took, given back (`release --note`); the line that opens a focused session (`open-line`); the letter for a time that keeps a wait (`send --at`); the note to a future session of this repository; from an HQ session it is marked for the next HQ session (`session: hq`), which takes it |
 | `/vdm:learn` | a lesson that is a rule, not a fact |
 | `vdm-git:guard` | the single commit at the end |
 

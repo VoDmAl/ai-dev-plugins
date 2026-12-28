@@ -229,6 +229,17 @@ out="$(sbin sid-twin-2 reply sb-twin --done x --ball "nobody — closed")"; rc=$
 eq "RED: …and its reply" "$rc" "1"
 out="$(sbin sid-twin-1 check)"
 says "…the session that took it reads it as its own (control)" "$(sbline "$out" sb-twin)" "— this session"
+# A session leaving with its mark on a letter tells the next one nothing (wrap-skill,
+# Sidetrack #5): what it took stands apart from a list that may be long, at its end.
+mine() { printf '%s\n' "$1" | grep '^✋' ; }
+says "RED: check names what this session took and has not closed" "$(mine "$out")" "✋ Taken by this session: sb-twin — reply or pickup each, or release it with a note."
+eq "RED: …below the whole list" "$(printf '%s\n' "$out" | grep -v '^$' | tail -1)" "$(mine "$out")"
+eq "…another session's letters are not in it" "$(mine "$(sbin sid-twin-2 check)")" ""
+sbin sid-twin-1 take sb-plain >/dev/null
+says "RED: …every one of them" "$(mine "$(sbin sid-twin-1 check)")" "session: sb-plain, sb-twin —"
+sbin sid-twin-1 release sb-plain --note "waits until the page is up" >/dev/null
+says_not "RED-guard: …none given back" "$(mine "$(sbin sid-twin-1 check)")" "sb-plain"
+sbin sid-twin-1 take sb-plain >/dev/null; sbin sid-twin-1 release sb-plain >/dev/null
 # Waking one of the two: the bare name does not say which (Sidetrack #1). The ref the
 # message tool wants for it is in no file here; the tmux pane its listing shows is.
 for f in 1 2; do

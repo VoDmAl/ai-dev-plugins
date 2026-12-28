@@ -625,10 +625,13 @@ cmd_check() {
   _ic_sync_ask "$id" "${files[@]}"
   [ -z "$_IC_SYNC_OLD" ] || { _ic_sync_old_line "   "; printf '\n'; }
   intercom_hq_session && hq=1
+  _IC_MINE=""
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     _ic_check_entry "$f" "$id" "$hq"
   done < <(intercom_inbox_list "$id")
+  # Last, below a list that may be long: what this session may not leave behind.
+  _ic_mine_line "$_IC_MINE"
 }
 
 # _ic_stays_line — the owner may join an intercom session after its start line said
@@ -796,7 +799,8 @@ _ic_check_entry() {
                  # it was addressed to (intercom-ask-route-and-withdraw, Sidetrack #2).
                  mx=""; [ "$ask" = owner ] || mx="$(_ic_letter_owner "$f")"
                  [ -z "$mx" ] || printf '    ↩ no longer yours — it %s. Give it back before any work: /vdm:intercom release %s\n' \
-                   "${mx#*$'\037'}" "$(basename "$f" .md)" ;;
+                   "${mx#*$'\037'}" "$(basename "$f" .md)"
+                 [ -n "$mx" ] || _IC_MINE="${_IC_MINE:+$_IC_MINE, }$(basename "$f" .md)" ;;
       gone)      printf '    taken by %s at %s — that session is gone: take it over with /vdm:intercom take %s --force\n' \
                    "$mby" "$mat" "$(basename "$f" .md)" ;;
       unchecked) printf '    taken by %s at %s — not checked from here; leave it to that session\n' "$mby" "$mat" ;;
@@ -922,6 +926,13 @@ _ic_passed_line() {
   printf '     • `%s` %s: intercom release %s' "$slug" "${2#*$'\037'}" "$slug"
 }
 
+# _ic_mine_line <slugs> — the letters this session took and has not closed, said once: a
+# mark outlives its session, and the next one reads «taken by a session that is gone»
+# with no word of why it lies there (wrap-skill, Sidetrack #5).
+_ic_mine_line() {
+  [ -z "$1" ] || printf '✋ Taken by this session: %s — reply or pickup each, or release it with a note.\n\n' "$1"
+}
+
 # _ic_work_list <identity> <letters in the inbox> — `check` in an intercom session
 # (intercom-work-list-and-deferral, DL #2). The owner, 2026-12-01: «зачем мы раз за
 # разом трогаем сообщения которые ждут чего-то». Measured that day: an intercom
@@ -957,7 +968,7 @@ _ic_work_list() {
     printf '📨 Open — nobody waits on it; take it after those (%s):\n\n' "${#opn[@]}"
     for f in "${opn[@]}"; do _ic_check_entry "$f" "$id" ""; done
   fi
-  [ -z "$mine" ] || printf '✋ Taken by this session: %s — reply or pickup each, or release it with a note.\n\n' "$mine"
+  _ic_mine_line "$mine"
   [ -z "$passed" ] || printf '↩ Taken by this session, another'"'"'s now — do no work on it, give each back:\n%s\n' "$passed"
   [ -z "$residue" ] || printf '🧹 Closed already — copies sync brought back, no work in them; clear each:\n%s\n' "$residue"
   if [ "$n_aside" -gt 0 ]; then
